@@ -1,0 +1,304 @@
+import { describe, expect, it } from "vitest";
+import { resolveSkillCommand } from "../src/core/skill-command-resolver.js";
+
+describe("skill command resolver", () => {
+	it("widens /plan:max to oppus plus architect review", () => {
+		const resolved = resolveSkillCommand("/plan:max");
+
+		expect(resolved.kind).toBe("outcome");
+		expect(resolved.primaryCommand).toBe("plan");
+		expect(resolved.effectiveDepth).toBe("max");
+		expect(resolved.skillSequence).toEqual([
+			"oppus-reasoning-contract",
+			"architect-review",
+		]);
+		expect(resolved.executionSteps).toEqual([
+			{ kind: "skill", name: "oppus-reasoning-contract" },
+			{ kind: "skill", name: "architect-review" },
+		]);
+		expect(resolved.constructorContract.possibleTransformations).toContain(
+			"organize implementation work into a phase TODO ledger with checkbox progress markers",
+		);
+		expect(resolved.constructorContract.verificationSignals).toContain(
+			"phase TODO ledger marks completed phases with [x] and pending phases with [ ]",
+		);
+	});
+
+	it("widens /audit:max to deep-audit", () => {
+		const resolved = resolveSkillCommand("/audit:max");
+
+		expect(resolved.skillSequence).toEqual(["deep-audit"]);
+	});
+
+	it("keeps doctrine-native commands first-class", () => {
+		const resolved = resolveSkillCommand("/proof-first");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("proof-first");
+		expect(resolved.skillSequence).toEqual([
+			"oppus-reasoning-contract",
+			"rigorous-audit",
+		]);
+	});
+
+	it("composes fuse aliases in listed order", () => {
+		const resolved = resolveSkillCommand("/fuse review+proof-first");
+
+		expect(resolved.kind).toBe("composition");
+		expect(resolved.primaryCommand).toBe("review");
+		expect(resolved.fusedAliases).toEqual(["review", "proof-first"]);
+		expect(resolved.skillSequence).toEqual([
+			"expert-review",
+			"oppus-reasoning-contract",
+			"rigorous-audit",
+		]);
+		expect(resolved.outputStyle).toBe("verdict");
+	});
+
+	it("keeps crucible in the shared registry as a wrapper, not a fake skill", () => {
+		const resolved = resolveSkillCommand("/crucible");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.skillSequence).toEqual([]);
+		expect(resolved.executionSteps).toEqual([{ kind: "crucible-wrapper" }]);
+		expect(resolved.outputStyle).toBe("stress-test");
+	});
+
+	it("routes /fpt to the first-principles-thinking skill", () => {
+		const resolved = resolveSkillCommand("/fpt");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("fpt");
+		expect(resolved.skillSequence).toEqual(["first-principles-thinking"]);
+		expect(resolved.outputStyle).toBe("spec");
+	});
+
+	it("routes transcript fusions without warning on public aliases", () => {
+		const twinFusion = resolveSkillCommand("/fuse yt-transcript+twin");
+		const brainstormFusion = resolveSkillCommand(
+			"/fuse yt-transcript+brainstorm",
+		);
+
+		expect(twinFusion.kind).toBe("composition");
+		expect(twinFusion.primaryCommand).toBe("yt-transcript");
+		expect(twinFusion.fusedAliases).toEqual(["yt-transcript", "twin"]);
+		expect(twinFusion.skillSequence).toEqual(["youtube-transcript"]);
+		expect(twinFusion.executionSteps).toEqual([
+			{ kind: "skill", name: "youtube-transcript" },
+			{ kind: "command-family", name: "twin" },
+		]);
+		expect(brainstormFusion.fusedAliases).toEqual([
+			"yt-transcript",
+			"brainstorm",
+		]);
+		expect(brainstormFusion.skillSequence).toEqual(["youtube-transcript"]);
+		expect(brainstormFusion.executionSteps).toEqual([
+			{ kind: "skill", name: "youtube-transcript" },
+			{ kind: "command-family", name: "brainstorm" },
+		]);
+	});
+
+	it("composes representation and planning aliases as Pearl plus Oppus", () => {
+		const resolved = resolveSkillCommand("/fuse represent+plan");
+
+		expect(resolved.kind).toBe("composition");
+		expect(resolved.primaryCommand).toBe("represent");
+		expect(resolved.skillSequence).toEqual([
+			"pearl-representation",
+			"oppus-reasoning-contract",
+		]);
+		expect(resolved.executionSteps).toEqual([
+			{ kind: "skill", name: "pearl-representation" },
+			{ kind: "skill", name: "oppus-reasoning-contract" },
+		]);
+		expect(resolved.outputStyle).toBe("representation");
+		expect(resolved.constructorContract.possibleTransformations).toContain(
+			"re-encode the problem to expose invariants and reduce search",
+		);
+		expect(resolved.constructorContract.possibleTransformations).toContain(
+			"convert analysis into an implementation-grade plan",
+		);
+		expect(resolved.constructorContract.verificationSignals).toContain(
+			"representation comparison exists",
+		);
+		expect(resolved.constructorContract.verificationSignals).toContain(
+			"assumptions are classified",
+		);
+	});
+
+	it("routes fused crucible commands through the wrapper step", () => {
+		const resolved = resolveSkillCommand("/fuse ship-safe+crucible");
+
+		expect(resolved.kind).toBe("composition");
+		expect(resolved.skillSequence).toEqual([
+			"expert-engineer",
+			"code-quality-skill",
+		]);
+		expect(resolved.executionSteps).toEqual([
+			{ kind: "skill", name: "expert-engineer" },
+			{ kind: "skill", name: "code-quality-skill" },
+			{ kind: "crucible-wrapper" },
+		]);
+		expect(resolved.constructorContract.refusedTransformations).toContain(
+			"mask behavior changes as refactors",
+		);
+		expect(resolved.constructorContract.refusedTransformations).toContain(
+			"treat a beautiful causal graph as validated evidence",
+		);
+	});
+
+	it("routes /japanese-design to the doctrine-native design skill", () => {
+		const resolved = resolveSkillCommand("/japanese-design");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("japanese-design");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual(["japanese-design"]);
+		expect(resolved.outputStyle).toBe("design");
+		expect(resolved.constructorContract.refusedTransformations).toContain(
+			"apply Japanese-coded decoration instead of structural design principles",
+		);
+	});
+
+	it("widens /japanese-design:max to include Oppus reasoning", () => {
+		const resolved = resolveSkillCommand("/japanese-design:max");
+
+		expect(resolved.primaryCommand).toBe("japanese-design");
+		expect(resolved.effectiveDepth).toBe("max");
+		expect(resolved.skillSequence).toEqual([
+			"japanese-design",
+			"oppus-reasoning-contract",
+		]);
+		expect(resolved.outputStyle).toBe("design");
+	});
+
+	it("composes japanese-design with ship-safe without losing design framing", () => {
+		const resolved = resolveSkillCommand("/fuse japanese-design+ship-safe");
+
+		expect(resolved.kind).toBe("composition");
+		expect(resolved.primaryCommand).toBe("japanese-design");
+		expect(resolved.skillSequence).toEqual([
+			"japanese-design",
+			"expert-engineer",
+			"code-quality-skill",
+		]);
+		expect(resolved.outputStyle).toBe("design");
+		expect(resolved.constructorContract.verificationSignals).toContain(
+			"motion and visual choices preserve product truth",
+		);
+		expect(resolved.constructorContract.verificationSignals).toContain(
+			"tests or type checks are named",
+		);
+	});
+
+	it("routes /apple-design through taste, design engineering, and SwiftUI expertise", () => {
+		const resolved = resolveSkillCommand("/apple-design");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("apple-design");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual([
+			"twin-sparrow-taste",
+			"design-engineer",
+			"swiftui-expert-skill",
+		]);
+		expect(resolved.outputStyle).toBe("design");
+		expect(resolved.constructorContract.possibleTransformations).toContain(
+			"blend Twin-Sparrow product taste, production frontend discipline, and SwiftUI API correctness",
+		);
+		expect(resolved.constructorContract.refusedTransformations).toContain(
+			"treat Liquid Glass as generic glassmorphism or visual spectacle",
+		);
+	});
+
+	it("widens /apple-design:max with reasoning pressure", () => {
+		const resolved = resolveSkillCommand("/apple-design:max");
+
+		expect(resolved.primaryCommand).toBe("apple-design");
+		expect(resolved.effectiveDepth).toBe("max");
+		expect(resolved.skillSequence).toEqual([
+			"twin-sparrow-taste",
+			"design-engineer",
+			"swiftui-expert-skill",
+			"oppus-reasoning-contract",
+		]);
+		expect(resolved.outputStyle).toBe("design");
+	});
+
+	it("routes /skill-creator to the skill-creator skill", () => {
+		const resolved = resolveSkillCommand("/skill-creator");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("skill-creator");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual(["skill-creator"]);
+		expect(resolved.outputStyle).toBe("implementation");
+	});
+
+	it("routes /literature-arxiv through scientific literature research skills", () => {
+		const resolved = resolveSkillCommand("/literature-arxiv");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("literature-arxiv");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual([
+			"literature-arxiv",
+			"oppus-reasoning-contract",
+		]);
+		expect(resolved.outputStyle).toBe("spec");
+		expect(resolved.constructorContract.possibleTransformations).toContain(
+			"turn a scientific research question into source-grounded arXiv and journal literature synthesis",
+		);
+		expect(resolved.constructorContract.refusedTransformations).toContain(
+			"present preprints, abstracts, or single benchmark results as scientific consensus",
+		);
+	});
+
+	it("scales /literature-arxiv depth for quick and max research passes", () => {
+		const quick = resolveSkillCommand("/literature-arxiv:quick");
+		const max = resolveSkillCommand("/literature-arxiv:max");
+
+		expect(quick.skillSequence).toEqual(["literature-arxiv"]);
+		expect(max.skillSequence).toEqual([
+			"literature-arxiv",
+			"oppus-reasoning-contract",
+			"first-principles-thinking",
+		]);
+	});
+
+	it("routes /clone-site through the command-family prompt without requiring a loaded skill", () => {
+		const resolved = resolveSkillCommand("/clone-site");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("clone-site");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual([]);
+		expect(resolved.executionSteps).toEqual([
+			{ kind: "command-family", name: "clone-site" },
+		]);
+		expect(resolved.outputStyle).toBe("implementation");
+		expect(resolved.constructorContract.refusedTransformations).toContain(
+			"claim universal or pixel-perfect cloning without fidelity evidence",
+		);
+	});
+
+	it("routes /apps to the Twin Sparrow Apps plugin skill", () => {
+		const resolved = resolveSkillCommand("/apps");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("apps");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual(["twin-sparrow-apps"]);
+		expect(resolved.outputStyle).toBe("implementation");
+	});
+
+	it("routes /computer-use to the Twin Sparrow Computer Use plugin skill", () => {
+		const resolved = resolveSkillCommand("/computer-use");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("computer-use");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual(["twin-sparrow-computer-use"]);
+		expect(resolved.outputStyle).toBe("implementation");
+	});
+});

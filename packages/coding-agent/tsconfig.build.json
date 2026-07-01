@@ -1,0 +1,25 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"outDir": "./dist",
+		"rootDir": "./src",
+		"paths": {
+			"@twin-sparrow/ai": ["../ai/src/index.ts"],
+			"@twin-sparrow/ai/oauth": ["../ai/src/oauth.ts"],
+			"@twin-sparrow/ai/*": ["../ai/src/*", "../ai/src/providers/*"],
+			"@twin-sparrow/agent": ["../agent/src/index.ts"],
+			"@twin-sparrow/agent/*": ["../agent/src/*"],
+			"@twin-sparrow/tui": ["../tui/src/index.ts"],
+			"@twin-sparrow/tui/*": ["../tui/src/*"]
+		}
+	},
+	"include": ["src/**/*.ts"],
+	"exclude": [
+		"node_modules",
+		"dist",
+		"examples",
+		"test",
+		"**/*.d.ts",
+		"src/**/*.d.ts"
+	]
+}

@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# build outputs
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# local/private runtime state
+.aurelian/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# generated TypeScript sidecars
+*.d.ts
+*.d.ts.map
+*.js.map

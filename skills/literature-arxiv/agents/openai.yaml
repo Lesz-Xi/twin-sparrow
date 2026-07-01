@@ -1,0 +1,4 @@
+interface:
+  display_name: "Literature arXiv"
+  short_description: "Research arXiv and journal papers"
+  default_prompt: "Use the literature-arxiv skill to search, triage, and synthesize scientific papers with citation-safe evidence boundaries."

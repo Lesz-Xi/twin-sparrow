@@ -1,0 +1,81 @@
+{
+	"name": "amber",
+	"vars": {
+		"amber": "#8d6f2d",
+		"darkAmber": "#6f5734",
+		"gold": "#9b7a3c",
+		"sand": "#6f6961",
+		"bg": "#f7f1e6",
+		"mutedBg": "#efe7da",
+		"gray": "#8f8678",
+		"dim": "#b7aea1",
+		"muted": "#d8cab8",
+		"success": "#5d8a61",
+		"error": "#b85c5c",
+		"warning": "#a9741f"
+	},
+	"colors": {
+		"accent": "amber",
+		"border": "amber",
+		"borderAccent": "amber",
+		"borderMuted": "amber",
+		"success": "success",
+		"error": "error",
+		"warning": "warning",
+		"muted": "sand",
+		"dim": "dim",
+		"text": "#2f2d2a",
+		"thinkingText": "sand",
+
+		"selectedBg": "#3d3b31",
+		"userMessageBg": "bg",
+		"userMessageText": "#2f2d2a",
+		"customMessageBg": "mutedBg",
+		"customMessageText": "",
+		"customMessageLabel": "amber",
+		"toolPendingBg": "mutedBg",
+		"toolSuccessBg": "#1c2216",
+		"toolErrorBg": "#261a16",
+		"toolTitle": "gold",
+		"toolOutput": "sand",
+
+		"mdHeading": "amber",
+		"mdLink": "gold",
+		"mdLinkUrl": "dim",
+		"mdCode": "amber",
+		"mdCodeBlock": "success",
+		"mdCodeBlockBorder": "dim",
+		"mdQuote": "sand",
+		"mdQuoteBorder": "darkAmber",
+		"mdHr": "sand",
+		"mdListBullet": "amber",
+
+		"toolDiffAdded": "success",
+		"toolDiffRemoved": "error",
+		"toolDiffContext": "sand",
+
+		"syntaxComment": "#6f6a63",
+		"syntaxKeyword": "amber",
+		"syntaxFunction": "#8d4e1f",
+		"syntaxVariable": "#2f2d2a",
+		"syntaxString": "#3f7f56",
+		"syntaxNumber": "#9b5d2a",
+		"syntaxType": "#8d4e1f",
+		"syntaxOperator": "#2f2d2a",
+		"syntaxPunctuation": "#2f2d2a",
+
+		"thinkingOff": "amber",
+		"thinkingMinimal": "amber",
+		"thinkingLow": "amber",
+		"thinkingMedium": "amber",
+		"thinkingHigh": "amber",
+		"thinkingXhigh": "#db7c00",
+
+		"bashMode": "amber"
+	},
+	"export": {
+		"pageBg": "#f7f1e6",
+		"cardBg": "#efe7da",
+		"infoBg": "#eadfd3"
+	}
+}

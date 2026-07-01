@@ -1,0 +1,51 @@
+export type {
+	LoadCheckpointInput,
+	SaveCheckpointInput,
+	SavedCheckpoint,
+	SavedCheckpointCompanion,
+	SavedCheckpointSource,
+} from "./checkpoint-commands.js";
+export {
+	formatCheckpointList,
+	formatCheckpointPreview,
+	formatCheckpointResumePrompt,
+	listCheckpoints,
+	loadCheckpoint,
+	saveCheckpoint,
+} from "./checkpoint-commands.js";
+export {
+	checkpointArtifactFromTaskMemory,
+	checkpointArtifactFromWorkingState,
+	doctrineAnchorToMemoryItem,
+	memoryItemsFromCompanionRecords,
+	memoryItemsFromTaskMemory,
+	memoryItemsFromWorkingState,
+} from "./memory-adapters.js";
+export { retrieveMemory } from "./memory-retrieval.js";
+export type {
+	Checkpoint,
+	CheckpointArtifact,
+	CompanionRecordAdapterInput,
+	Decision,
+	DoctrineAnchor,
+	DoctrineAnchorInput,
+	Fact,
+	FileEvidence,
+	Goal,
+	MemoryAdapterContext,
+	MemoryBase,
+	MemoryCandidate,
+	MemoryConfidence,
+	MemoryItem,
+	MemoryItemKind,
+	MemoryRetrievalOptions,
+	MemoryRetrievalResult,
+	MemorySource,
+	MemoryStatus,
+	Question,
+	RetrievalMode,
+	RetrievalStatus,
+	RetrievalTrace,
+	TaskMemoryAdapterInput,
+	WorkingStateAdapterInput,
+} from "./memory-types.js";

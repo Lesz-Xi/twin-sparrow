@@ -1,0 +1,752 @@
+import type { AssistantMessage } from "@twin-sparrow/ai";
+import { Container, Markdown, type MarkdownTheme, Spacer, Text } from "@twin-sparrow/tui";
+import { routeAssistantCompanion } from "../../../core/companion/companion-routing.js";
+import { getMarkdownTheme, tangerine, theme } from "../theme/theme.js";
+import { appendRhythmSectionBreak, assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
+
+type AssistantCompanionVoice = NonNullable<AssistantMessage["companion"]>;
+const EMBEDDED_HIDDEN_THINKING_STATUS = "Working...";
+const TANGERINE_CHEVRON = `${tangerine("›")} `;
+const ASSISTANT_CONTENT_PADDING_X = 1;
+
+type DeliveryNoteSectionKind = "result" | "changed" | "verified" | "next" | "note" | "why" | "debt";
+type ContinuityNoteSectionKind = "restored" | "roots" | "state" | "note" | "next";
+
+type DeliveryNoteSection = {
+	kind: DeliveryNoteSectionKind;
+	title: string;
+};
+
+type ContinuityNoteSection = {
+	kind: ContinuityNoteSectionKind;
+	title: string;
+};
+
+const DELIVERY_NOTE_SECTION_TITLES: Readonly<Record<string, DeliveryNoteSection>> = {
+	result: { kind: "result", title: "Result" },
+	summary: { kind: "result", title: "Result" },
+	done: { kind: "result", title: "Result" },
+	changed: { kind: "changed", title: "Changed" },
+	changes: { kind: "changed", title: "Changed" },
+	"what changed": { kind: "changed", title: "Changed" },
+	verified: { kind: "verified", title: "Verified" },
+	verification: { kind: "verified", title: "Verified" },
+	"verification passed": { kind: "verified", title: "Verified" },
+	"verification passes": { kind: "verified", title: "Verified" },
+	next: { kind: "next", title: "Next" },
+	"next step": { kind: "next", title: "Next" },
+	"next move": { kind: "next", title: "Next" },
+	"next reasonable move": { kind: "next", title: "Next" },
+	note: { kind: "note", title: "Note" },
+	"one note": { kind: "note", title: "Note" },
+	caveat: { kind: "note", title: "Note" },
+	"known caveat": { kind: "note", title: "Note" },
+	why: { kind: "why", title: "Why" },
+	"why it happened": { kind: "why", title: "Why" },
+	debt: { kind: "debt", title: "Remaining" },
+	"remaining debt": { kind: "debt", title: "Remaining" },
+	"remaining tension": { kind: "debt", title: "Remaining" },
+};
+
+const CONTINUITY_NOTE_SECTION_TITLES: Readonly<Record<string, ContinuityNoteSection>> = {
+	"i read the required roots": { kind: "roots", title: "Roots" },
+	"required roots": { kind: "roots", title: "Roots" },
+	"current authoritative state": { kind: "state", title: "State" },
+	state: { kind: "state", title: "State" },
+	"small note": { kind: "note", title: "Note" },
+	note: { kind: "note", title: "Note" },
+	"likely next move, if you authorize execution": { kind: "next", title: "Next" },
+	"likely next move": { kind: "next", title: "Next" },
+	next: { kind: "next", title: "Next" },
+};
+
+const SOLARIS_SELF_IDENTIFICATION =
+	/\b(?:you(?:'re| are)|i(?:'m| am)|this is)\s+(?:speaking to\s+)?(?:sola|solaris)\b/i;
+const ATOMAN_SELF_IDENTIFICATION = /\b(?:you(?:'re| are)|i(?:'m| am)|this is)\s+(?:speaking to\s+)?(?:ato|atoman)\b/i;
+
+function extractAssistantMessageText(message: AssistantMessage): string {
+	return message.content
+		.flatMap((content) => {
+			switch (content.type) {
+				case "text":
+					return [content.text];
+				case "thinking":
+					return [content.thinking];
+				default:
+					return [];
+			}
+		})
+		.join("\n")
+		.trim();
+}
+
+function inferAssistantCompanion(message: AssistantMessage): AssistantCompanionVoice {
+	if (message.companion) {
+		return message.companion;
+	}
+
+	const assistantText = extractAssistantMessageText(message);
+	if (!assistantText) {
+		return "blended";
+	}
+
+	if (SOLARIS_SELF_IDENTIFICATION.test(assistantText)) {
+		return "solaris";
+	}
+
+	if (ATOMAN_SELF_IDENTIFICATION.test(assistantText)) {
+		return "atoman";
+	}
+
+	const decision = routeAssistantCompanion(assistantText);
+	if (decision.signal === "default" || decision.signal === "weak_continuity") {
+		return "blended";
+	}
+
+	return decision.orientation;
+}
+
+function assistantCompanionVoice(message: AssistantMessage): AssistantCompanionVoice {
+	return inferAssistantCompanion(message);
+}
+
+function formatCompanionDescriptor(companion: AssistantCompanionVoice): string | undefined {
+	switch (companion) {
+		case "solaris":
+			return `${TANGERINE_CHEVRON}${theme.fg("userMessageText", "Solaris")}`;
+		case "atoman":
+			return `${TANGERINE_CHEVRON}${theme.fg("userMessageText", "Atoman")}`;
+		case "blended":
+			return undefined;
+	}
+}
+
+function replaceChiefReferences(text: string): string {
+	return text
+		.replace(/\bthe user\b/gi, "Chief")
+		.replace(/\bthis user\b/gi, "Chief")
+		.replace(/\brespond to user\b/gi, "respond to Chief")
+		.replace(/\brespond to Chief's\b/gi, "respond to Chief's")
+		.replace(/\buser requested\b/gi, "Chief requested")
+		.replace(/\buser requests\b/gi, "Chief requests")
+		.replace(/\buser wants\b/gi, "Chief wants")
+		.replace(/\buser asked\b/gi, "Chief asked")
+		.replace(/\buser says\b/gi, "Chief says")
+		.replace(/\buser said\b/gi, "Chief said");
+}
+
+function normalizeBlendedVoice(text: string): string {
+	return text
+		.replace(/\bI’m\b/g, "We’re")
+		.replace(/\bI'm\b/g, "We're")
+		.replace(/\bI’ll\b/g, "We’ll")
+		.replace(/\bI'll\b/g, "We'll")
+		.replace(/\bI’ve\b/g, "We’ve")
+		.replace(/\bI've\b/g, "We've")
+		.replace(/\bI’d\b/g, "We’d")
+		.replace(/\bI'd\b/g, "We'd")
+		.replace(/\bI am\b/gi, "we are")
+		.replace(/\bI was\b/gi, "we were")
+		.replace(/\bI\b/g, "we")
+		.replace(/\bme\b/gi, "us")
+		.replace(/\bmy\b/gi, "our")
+		.replace(/\bmine\b/gi, "ours")
+		.replace(/\bmyself\b/gi, "ourselves");
+}
+
+function sanitizeThinkingSentence(sentence: string, companion: AssistantCompanionVoice = "blended"): string {
+	const normalized = replaceChiefReferences(sentence)
+		.trim()
+		.replace(/^#+\s+/, "")
+		.replace(/^\*\*(.+?)\*\*$/g, "$1")
+		.replace(/^[-*]\s+/, "")
+		.replace(/\bI think I need to\b/gi, "Need to")
+		.replace(/\bI need to\b/gi, "Need to")
+		.replace(/\bI'm thinking about\b/gi, "Considering")
+		.replace(/\bI am thinking about\b/gi, "Considering")
+		.replace(/\bI should\b/gi, "Should")
+		.replace(/\bI want to\b/gi, "Want to")
+		.replace(/\bI’ll\b/gi, "Will")
+		.replace(/\bI'll\b/gi, "Will")
+		.replace(/\bLet'?s\b/gi, "")
+		.replace(/\bIt seems like\b/gi, "")
+		.replace(/\bMaybe\b/gi, "")
+		.replace(/\bjust to\b/gi, "to")
+		.replace(/\s{2,}/g, " ")
+		.trim();
+
+	const voiced = companion === "blended" ? normalizeBlendedVoice(normalized) : normalized;
+	return voiced
+		.replace(/^we\b/, "We")
+		.replace(/^we're\b/i, "We're")
+		.replace(/^we’ve\b/i, "We’ve")
+		.replace(/^we've\b/i, "We've")
+		.replace(/^we’ll\b/i, "We’ll")
+		.replace(/^we'll\b/i, "We'll")
+		.replace(/^we’d\b/i, "We’d")
+		.replace(/^we'd\b/i, "We'd")
+		.replace(/^we are\b/i, "We are")
+		.replace(/^we were\b/i, "We were")
+		.trim();
+}
+
+function formatStructuredThinkingLine(line: string, companion: AssistantCompanionVoice): string | null {
+	const trimmed = line.trim();
+	if (!trimmed) return null;
+
+	const numberedWithContent = trimmed.match(/^[-*]?\s*(\d+)\.\s+(.+)$/);
+	if (numberedWithContent) {
+		const content = sanitizeThinkingSentence(numberedWithContent[2] ?? "", companion);
+		return content ? `- ${content}` : null;
+	}
+
+	const unordered = trimmed.match(/^[-*]\s+(.+)$/);
+	if (unordered) {
+		const content = sanitizeThinkingSentence(unordered[1] ?? "", companion);
+		return content ? `- ${content}` : null;
+	}
+
+	const orderedMarkerOnly = trimmed.match(/^[-*]?\s*(\d+)\.$/);
+	if (orderedMarkerOnly) {
+		return `-`;
+	}
+
+	const content = sanitizeThinkingSentence(trimmed, companion);
+	return content ? `- ${content}` : null;
+}
+
+function extractThinkingRationaleItems(paragraph: string, companion: AssistantCompanionVoice): string[] {
+	const lines = paragraph
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+
+	if (lines.length > 1) {
+		const structuredItems: string[] = [];
+		for (let index = 0; index < lines.length; index += 1) {
+			const currentLine = lines[index] ?? "";
+			const orderedMarkerOnly = currentLine.match(/^[-*]?\s*(\d+)\.$/);
+			if (orderedMarkerOnly) {
+				const nextLine = lines[index + 1] ?? "";
+				const nextContent = nextLine.replace(/^[-*]\s+/, "").trim();
+				const sanitized = sanitizeThinkingSentence(nextContent, companion);
+				if (sanitized) {
+					structuredItems.push(`- ${sanitized}`);
+					index += 1;
+					continue;
+				}
+			}
+
+			const formatted = formatStructuredThinkingLine(currentLine, companion);
+			if (formatted) {
+				structuredItems.push(formatted);
+			}
+		}
+		if (structuredItems.length > 0) {
+			return structuredItems;
+		}
+	}
+
+	return paragraph
+		.split(/(?<=[.!?])\s+/)
+		.map((sentence) => sanitizeThinkingSentence(sentence, companion))
+		.filter(Boolean)
+		.map((sentence) => `- ${sentence}`);
+}
+
+function isExplicitThinkingTitle(paragraph: string): boolean {
+	const trimmed = paragraph.trim();
+	return /^#+\s+/.test(trimmed) || /^\*\*.+\*\*:?$/.test(trimmed) || /:$/.test(trimmed);
+}
+
+function stripThinkingBullet(line: string): string {
+	return line.replace(/^[-›]\s+/, "").trim();
+}
+
+function formatThinkingTrace(summary: string): string {
+	const lines = summary
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	if (lines.length === 0) {
+		return "";
+	}
+
+	const parent = stripThinkingBullet(lines[0] ?? "");
+	const children = lines.slice(1).map(stripThinkingBullet).filter(Boolean);
+	const output = [`${theme.fg("text", "⌬")} ${theme.fg("text", theme.bold(parent))}`];
+	for (let index = 0; index < children.length; index += 1) {
+		const branch = index === children.length - 1 ? "└─" : "├─";
+		output.push(`${theme.fg("text", `  ${branch}`)} ${theme.fg("text", children[index] ?? "")}`);
+	}
+	return output.join("\n");
+}
+
+export function formatThinkingForDisplay(thinking: string, companion: AssistantCompanionVoice = "blended"): string {
+	const normalized = thinking
+		.trim()
+		.replace(/\r\n/g, "\n")
+		.replace(/^\*\*(.+?)\*\*$/gm, "$1")
+		.replace(/\n{3,}/g, "\n\n");
+
+	const paragraphs = normalized
+		.split(/\n\s*\n/)
+		.map((paragraph) => paragraph.trim())
+		.filter(Boolean);
+
+	if (paragraphs.length === 0) {
+		return "";
+	}
+
+	let title: string | undefined;
+	const bodyParagraphs: string[] = [];
+
+	for (const paragraph of paragraphs) {
+		if (!title && isExplicitThinkingTitle(paragraph)) {
+			title = sanitizeThinkingSentence(paragraph, companion).replace(/:$/, "");
+			continue;
+		}
+		bodyParagraphs.push(paragraph);
+	}
+
+	const rationaleItems = bodyParagraphs
+		.flatMap((paragraph) => extractThinkingRationaleItems(paragraph, companion))
+		.slice(0, 4);
+
+	if (rationaleItems.length === 0) {
+		return title ? title : sanitizeThinkingSentence(normalized, companion);
+	}
+
+	const rationale = rationaleItems.join("\n");
+	return title ? `${title}\n\n${rationale}` : rationale;
+}
+
+export function formatAssistantThinkingTraceForDisplay(message: AssistantMessage): string | undefined {
+	const thinking = message.content
+		.flatMap((content) => {
+			if (content.type !== "thinking") {
+				return [];
+			}
+			const trimmed = content.thinking.trim();
+			return trimmed ? [trimmed] : [];
+		})
+		.join("\n\n");
+	if (!thinking) {
+		return undefined;
+	}
+	const formatted = formatThinkingForDisplay(thinking, assistantCompanionVoice(message));
+	return formatted.trim() ? formatted : undefined;
+}
+
+function stripMarkdownEmphasis(text: string): string {
+	return text
+		.replace(/`([^`]+)`/g, "$1")
+		.replace(/\*\*([^*]+)\*\*/g, "$1")
+		.replace(/__([^_]+)__/g, "$1")
+		.replace(/\*([^*]+)\*/g, "$1")
+		.replace(/_([^_]+)_/g, "$1")
+		.trim();
+}
+
+function normalizeDeliverySectionKey(line: string): string {
+	return stripMarkdownEmphasis(line)
+		.replace(/^#{1,6}\s+/, "")
+		.replace(/:$/, "")
+		.trim()
+		.toLowerCase();
+}
+
+function parseDeliverySection(line: string): DeliveryNoteSection | undefined {
+	return DELIVERY_NOTE_SECTION_TITLES[normalizeDeliverySectionKey(line)];
+}
+
+function parseContinuitySection(line: string): ContinuityNoteSection | undefined {
+	return CONTINUITY_NOTE_SECTION_TITLES[normalizeDeliverySectionKey(line)];
+}
+
+function isContinuityNoteCandidate(text: string): boolean {
+	if (text.includes("```")) {
+		return false;
+	}
+	const normalized = text.toLowerCase();
+	return (
+		/(?:wake-up chain restored|continuity restored|wake-up context restored)/.test(normalized) &&
+		/(?:required roots|current authoritative state|active workspace|canonical next step)/.test(normalized)
+	);
+}
+
+export function formatContinuityNoteForDisplay(text: string): string | undefined {
+	const normalized = text
+		.trim()
+		.replace(/\r\n/g, "\n")
+		.replace(/\n{3,}/g, "\n\n");
+	if (!isContinuityNoteCandidate(normalized)) {
+		return undefined;
+	}
+
+	const lines = normalized.split("\n");
+	let activeSection: ContinuityNoteSection = { kind: "restored", title: "Continuity Restored" };
+	let rootCount = 0;
+	let companion: string | undefined;
+	let workspace: string | undefined;
+
+	for (const line of lines) {
+		const section = parseContinuitySection(line);
+		if (section) {
+			activeSection = section;
+			continue;
+		}
+
+		const trimmed = stripMarkdownEmphasis(line);
+		if (!trimmed) {
+			continue;
+		}
+		if (activeSection.kind === "roots" && /^\d+[.)]\s+/.test(line.trim())) {
+			rootCount += 1;
+		}
+		const companionMatch = trimmed.match(/(?:active companion|companion continuity):\s*([^,.]+)/i);
+		if (companionMatch?.[1]) {
+			companion = companionMatch[1].trim();
+		}
+		const workspaceMatch = trimmed.match(/(?:workspace|active workspace):\s*(.+)$/i);
+		if (workspaceMatch?.[1]) {
+			workspace = workspaceMatch[1].trim();
+		}
+	}
+
+	const details = [];
+	if (rootCount > 0) {
+		details.push(`${rootCount} root${rootCount === 1 ? "" : "s"}`);
+	}
+	if (companion) {
+		details.push(companion);
+	}
+	if (workspace) {
+		details.push(workspace.replace(/^\/Users\/[^/]+/, "~"));
+	}
+	const suffix = details.length > 0 ? theme.fg("muted", ` · ${details.join(" · ")}`) : "";
+	return `${theme.fg("success", "◌")} ${theme.fg("text", theme.bold("Wake-up restored"))}${suffix}`;
+}
+
+function isDeliveryNoteCandidate(text: string): boolean {
+	if (text.includes("```")) {
+		return false;
+	}
+
+	const lines = text
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	const sectionKinds = new Set<DeliveryNoteSectionKind>();
+	for (const line of lines) {
+		const section = parseDeliverySection(line);
+		if (section) {
+			sectionKinds.add(section.kind);
+		}
+	}
+
+	if (sectionKinds.size >= 2) {
+		return true;
+	}
+
+	const normalized = text.toLowerCase();
+	const hasImplementationOpening = /^\s*(?:implemented|done|patched|fixed|updated|landed|verified)\b/.test(normalized);
+	return hasImplementationOpening && (sectionKinds.has("changed") || sectionKinds.has("verified"));
+}
+
+function deliverySectionGlyph(kind: DeliveryNoteSectionKind): string {
+	return kind === "result" ? theme.fg("success", "✓") : tangerine("›_");
+}
+
+function formatDeliverySectionHeader(title: string): string[] {
+	return [theme.fg("text", theme.bold(title)), theme.fg("borderMuted", "─".repeat(title.length))];
+}
+
+function formatDeliveryBodyLine(line: string, section: DeliveryNoteSection): string | undefined {
+	if (!line.trim()) {
+		return "";
+	}
+
+	const leadingWhitespace = line.match(/^\s*/)?.[0].length ?? 0;
+	const trimmed = line.trim();
+	const listItem = trimmed.match(/^[-*]\s+(.+)$/);
+	const numberedItem = trimmed.match(/^\d+[.)]\s+(.+)$/);
+	const content = stripMarkdownEmphasis(listItem?.[1] ?? numberedItem?.[1] ?? trimmed);
+	if (!content) {
+		return undefined;
+	}
+
+	if (listItem || numberedItem) {
+		if (leadingWhitespace >= 2) {
+			return `${" ".repeat(4)}${theme.fg("borderMuted", "└─")} ${theme.fg("muted", content)}`;
+		}
+		return `  ${deliverySectionGlyph(section.kind)} ${theme.fg("userMessageText", content)}`;
+	}
+
+	if (section.kind === "result") {
+		return `  ${deliverySectionGlyph(section.kind)} ${theme.fg("userMessageText", content)}`;
+	}
+
+	return `  ${theme.fg("userMessageText", content)}`;
+}
+
+export function formatDeliveryNoteForDisplay(text: string): string | undefined {
+	const normalized = text
+		.trim()
+		.replace(/\r\n/g, "\n")
+		.replace(/\n{3,}/g, "\n\n");
+	if (!isDeliveryNoteCandidate(normalized)) {
+		return undefined;
+	}
+
+	const lines = normalized.split("\n");
+	const output: string[] = [];
+	let activeSection: DeliveryNoteSection | undefined;
+	let hasRenderedSection = false;
+	let introLines: string[] = [];
+	let consumedIntro = false;
+
+	function renderSection(section: DeliveryNoteSection): void {
+		appendRhythmSectionBreak(output);
+		output.push(...formatDeliverySectionHeader(section.title));
+		hasRenderedSection = true;
+	}
+
+	function flushIntro(): void {
+		if (consumedIntro || introLines.length === 0) {
+			return;
+		}
+		const section: DeliveryNoteSection = { kind: "result", title: "Result" };
+		renderSection(section);
+		for (const introLine of introLines) {
+			const formatted = formatDeliveryBodyLine(introLine, section);
+			if (formatted !== undefined) {
+				output.push(formatted);
+			}
+		}
+		introLines = [];
+		consumedIntro = true;
+	}
+
+	for (const line of lines) {
+		const section = parseDeliverySection(line);
+		if (section) {
+			flushIntro();
+			renderSection(section);
+			activeSection = section;
+			continue;
+		}
+
+		if (!activeSection && !hasRenderedSection) {
+			introLines.push(line);
+			continue;
+		}
+
+		if (!activeSection) {
+			continue;
+		}
+
+		const formatted = formatDeliveryBodyLine(line, activeSection);
+		if (formatted !== undefined) {
+			output.push(formatted);
+		}
+	}
+
+	flushIntro();
+	while (output[output.length - 1] === "") {
+		output.pop();
+	}
+
+	return output.length > 0 ? output.join("\n") : undefined;
+}
+
+/**
+ * Component that renders a complete assistant message
+ */
+export class AssistantMessageComponent extends Container {
+	private leadingSpacer: Spacer;
+	private contentContainer: Container;
+	private hideThinkingBlock: boolean;
+	private markdownTheme: MarkdownTheme;
+	private hiddenThinkingLabel: string;
+	private suppressCompactHiddenThinkingStatus: boolean;
+	private renderToolCallThinking: boolean;
+	private lastMessage?: AssistantMessage;
+	private preservedCompactHiddenThinkingStatus?: {
+		companion: AssistantCompanionVoice;
+		status: string;
+	};
+
+	constructor(
+		message?: AssistantMessage,
+		hideThinkingBlock = false,
+		markdownTheme: MarkdownTheme = getMarkdownTheme(),
+		hiddenThinkingLabel = "Thinking...",
+		suppressCompactHiddenThinkingStatus = false,
+		renderToolCallThinking = true,
+	) {
+		super();
+
+		this.hideThinkingBlock = hideThinkingBlock;
+		this.markdownTheme = markdownTheme;
+		this.hiddenThinkingLabel = hiddenThinkingLabel;
+		this.suppressCompactHiddenThinkingStatus = suppressCompactHiddenThinkingStatus;
+		this.renderToolCallThinking = renderToolCallThinking;
+
+		// Quiet surface for text/thinking content. No border, no title chrome, no card fill.
+		// Keep the leading spacer conditional so tool-call-only assistant turns do not
+		// leave blank rows that break compact tool trace rails.
+		this.leadingSpacer = new Spacer(0);
+		this.addChild(this.leadingSpacer);
+		this.contentContainer = new Container();
+		this.addChild(this.contentContainer);
+
+		if (message) {
+			this.updateContent(message);
+		}
+	}
+
+	override invalidate(): void {
+		super.invalidate();
+		if (this.lastMessage) {
+			this.updateContent(this.lastMessage);
+		}
+	}
+
+	setHideThinkingBlock(hide: boolean): void {
+		this.hideThinkingBlock = hide;
+		if (this.lastMessage) {
+			this.updateContent(this.lastMessage);
+		}
+	}
+
+	setHiddenThinkingLabel(label: string): void {
+		this.hiddenThinkingLabel = label;
+		if (this.lastMessage) {
+			this.updateContent(this.lastMessage);
+		}
+	}
+
+	updateContent(message: AssistantMessage): void {
+		this.lastMessage = message;
+
+		// Clear content container
+		this.contentContainer.clear();
+
+		const hasTextContent = message.content.some((c) => c.type === "text" && c.text.trim());
+		const hasThinkingContent = message.content.some((c) => c.type === "thinking" && c.thinking.trim());
+		const hasToolCalls = message.content.some((c) => c.type === "toolCall");
+		const shouldRenderThinkingInMessage = !hasToolCalls || this.renderToolCallThinking;
+		const hasRenderableThinkingContent = hasThinkingContent && shouldRenderThinkingInMessage;
+		const compactHiddenThinkingStatus =
+			this.hideThinkingBlock &&
+			!this.suppressCompactHiddenThinkingStatus &&
+			hasRenderableThinkingContent &&
+			!hasTextContent &&
+			!this.hiddenThinkingLabel.trim()
+				? EMBEDDED_HIDDEN_THINKING_STATUS
+				: "";
+		const companion = assistantCompanionVoice(message);
+		if (compactHiddenThinkingStatus) {
+			this.preservedCompactHiddenThinkingStatus = { companion, status: compactHiddenThinkingStatus };
+		}
+		const shouldRenderPreservedCompactStatus =
+			!hasTextContent &&
+			!hasThinkingContent &&
+			hasToolCalls &&
+			this.hideThinkingBlock &&
+			!this.hiddenThinkingLabel.trim() &&
+			this.preservedCompactHiddenThinkingStatus !== undefined;
+			const hasVisibleContent = hasTextContent || hasRenderableThinkingContent || shouldRenderPreservedCompactStatus;
+			const companionDescriptor = formatCompanionDescriptor(companion);
+			const hasMessageChrome = hasVisibleContent || companionDescriptor !== undefined;
+			this.leadingSpacer.setLines(assistantLeadingRows(hasMessageChrome));
+
+			if (hasMessageChrome) {
+				if (companionDescriptor) {
+					this.contentContainer.addChild(new Text(companionDescriptor, 0, 0));
+					if (hasVisibleContent) {
+						this.contentContainer.addChild(new Spacer(MESSAGE_RHYTHM.assistant.headerToContentRows));
+					}
+				}
+				if (shouldRenderPreservedCompactStatus) {
+					this.contentContainer.addChild(
+					new Text(
+						theme.italic(theme.fg("thinkingText", this.preservedCompactHiddenThinkingStatus!.status)),
+						1,
+						0,
+					),
+				);
+			}
+		}
+
+		// Render content in order
+		let renderedCompactHiddenThinkingStatus = false;
+		for (let i = 0; i < message.content.length; i++) {
+			const content = message.content[i];
+			if (content.type === "text" && content.text.trim()) {
+				// Set paddingY=0 to avoid extra spacing before tool executions.
+				const authoredNote =
+					formatContinuityNoteForDisplay(content.text) ?? formatDeliveryNoteForDisplay(content.text);
+				this.contentContainer.addChild(
+					authoredNote
+						? new Text(authoredNote, ASSISTANT_CONTENT_PADDING_X, 0)
+						: new Markdown(content.text.trim(), ASSISTANT_CONTENT_PADDING_X, 0, this.markdownTheme, {
+								color: (text: string) => theme.fg("userMessageText", text),
+							}),
+				);
+			} else if (content.type === "thinking" && content.thinking.trim() && shouldRenderThinkingInMessage) {
+				// Add spacing only when another visible assistant content block follows.
+				// This avoids a superfluous blank line before separately-rendered tool execution blocks.
+				const hasVisibleContentAfter = message.content
+					.slice(i + 1)
+					.some((c) => (c.type === "text" && c.text.trim()) || (c.type === "thinking" && c.thinking.trim()));
+
+				const rationaleSummary = formatThinkingForDisplay(content.thinking, companion);
+
+				if (this.hideThinkingBlock) {
+					const hiddenLabel = this.hiddenThinkingLabel.trim() || compactHiddenThinkingStatus;
+					const isCompactStatus =
+						hiddenLabel === compactHiddenThinkingStatus && compactHiddenThinkingStatus !== "";
+					if (hiddenLabel && (!isCompactStatus || !renderedCompactHiddenThinkingStatus)) {
+						this.contentContainer.addChild(new Text(theme.italic(theme.fg("thinkingText", hiddenLabel)), 1, 0));
+						if (isCompactStatus) {
+							renderedCompactHiddenThinkingStatus = true;
+						}
+						if (hasVisibleContentAfter) {
+							this.contentContainer.addChild(new Spacer(MESSAGE_RHYTHM.assistant.blockGapRows));
+						}
+					}
+				} else if (rationaleSummary) {
+					this.contentContainer.addChild(
+						new Text(formatThinkingTrace(rationaleSummary), ASSISTANT_CONTENT_PADDING_X, 0),
+					);
+					if (hasVisibleContentAfter) {
+						this.contentContainer.addChild(new Spacer(MESSAGE_RHYTHM.assistant.blockGapRows));
+					}
+				}
+			}
+		}
+
+		// Check if aborted - show after partial content
+		// But only if there are no tool calls (tool execution components will show the error)
+		if (!hasToolCalls) {
+			if (message.stopReason === "aborted") {
+				const abortMessage =
+					message.errorMessage && message.errorMessage !== "Request was aborted"
+						? message.errorMessage
+						: "Operation aborted";
+				if (hasVisibleContent) {
+					this.contentContainer.addChild(new Spacer(1));
+				} else {
+					this.contentContainer.addChild(new Spacer(1));
+				}
+				this.contentContainer.addChild(new Text(theme.fg("error", abortMessage), 0, 0));
+			} else if (message.stopReason === "error") {
+				const errorMsg = message.errorMessage || "Unknown error";
+				this.contentContainer.addChild(new Spacer(1));
+				this.contentContainer.addChild(new Text(theme.fg("error", `Error: ${errorMsg}`), 0, 0));
+			}
+		}
+	}
+}

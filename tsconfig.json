@@ -1,0 +1,33 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"paths": {
+			"*": ["./*"],
+			"@twin-sparrow/ai": ["./packages/ai/src/index.ts"],
+			"@twin-sparrow/ai/oauth": ["./packages/ai/src/oauth.ts"],
+			"@twin-sparrow/ai/*": ["./packages/ai/src/*.ts", "./packages/ai/src/providers/*.ts"],
+			"@twin-sparrow/ai/dist/*": ["./packages/ai/src/*"],
+			"@twin-sparrow/agent": ["./packages/agent/src/index.ts"],
+			"@twin-sparrow/agent/*": ["./packages/agent/src/*"],
+			"@twin-sparrow/ana-gateway": ["./packages/ana-gateway/src/index.ts"],
+			"@twin-sparrow/ana-gateway/*": ["./packages/ana-gateway/src/*"],
+			"@twin-sparrow/coding-agent": ["./packages/coding-agent/src/index.ts"],
+			"@twin-sparrow/coding-agent/hooks": ["./packages/coding-agent/src/core/hooks/index.ts"],
+			"@twin-sparrow/coding-agent/*": ["./packages/coding-agent/src/*"],
+			"@sinclair/typebox": ["./node_modules/@sinclair/typebox"],
+			"@twin-sparrow/mom": ["./packages/mom/src/index.ts"],
+			"@twin-sparrow/mom/*": ["./packages/mom/src/*"],
+			"@twin-sparrow/pods": ["./packages/pods/src/index.ts"],
+			"@twin-sparrow/pods/*": ["./packages/pods/src/*"],
+			"@twin-sparrow/tui": ["./packages/tui/src/index.ts"],
+			"@twin-sparrow/tui/*": ["./packages/tui/src/*"],
+			"@twin-sparrow/web-ui": ["./packages/web-ui/src/index.ts"],
+			"@twin-sparrow/web-ui/*": ["./packages/web-ui/src/*"],
+			"@twin-sparrow/agent-old": ["./packages/agent-old/src/index.ts"],
+			"@twin-sparrow/agent-old/*": ["./packages/agent-old/src/*"]
+		}
+	},
+	"include": ["packages/*/src/**/*", "packages/*/test/**/*", "packages/coding-agent/examples/**/*"],
+	"exclude": ["packages/coastal-map/**/*", "packages/web-ui/**/*", "**/dist/**"]
+}

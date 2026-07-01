@@ -1,0 +1,10861 @@
+/**
+ * Interactive mode for the coding agent.
+ * Handles TUI rendering and user interaction, delegating business logic to AgentSession.
+ */
+
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import type { AgentMessage, ThinkingLevel } from "@twin-sparrow/agent";
+import type {
+	AssistantCompanion,
+	AssistantMessage,
+	ImageContent,
+	Message,
+	Model,
+	OAuthProviderId,
+} from "@twin-sparrow/ai";
+import type {
+	AutocompleteItem,
+	EditorComponent,
+	EditorTheme,
+	Keybinding,
+	KeyId,
+	MarkdownTheme,
+	OverlayHandle,
+	OverlayOptions,
+	SlashCommand,
+} from "@twin-sparrow/tui";
+import {
+	CombinedAutocompleteProvider,
+	type Component,
+	Container,
+	fuzzyFilter,
+	Loader,
+	Markdown,
+	matchesKey,
+	ProcessTerminal,
+	Spacer,
+	setKeybindings,
+	Text,
+	TruncatedText,
+	TUI,
+	TWIN_LAYOUT,
+	truncateToWidth,
+	visibleWidth,
+} from "@twin-sparrow/tui";
+import { type ChildProcess, spawn, spawnSync } from "child_process";
+import {
+	APP_NAME,
+	getAgentDir,
+	getAuthPath,
+	getDebugLogPath,
+	getShareViewerUrl,
+	getUpdateInstruction,
+	VERSION,
+} from "../../config.js";
+import {
+	ADMISSION_ARTIFACTS_CUSTOM_TYPE,
+	ADMISSION_CREATIVE_LOOP_CUSTOM_TYPE,
+	ADMISSION_DELEGATION_CUSTOM_TYPE,
+	ADMISSION_OPERATION_CUSTOM_TYPE,
+	type AdmissionArtifactCommandName,
+	type AdmissionContextBundle,
+	type AdmissionContextSourceKind,
+	type AdmissionInstrumentSupplementalState,
+	type AdmissionStatus,
+	type ApprovalState,
+	type ArtifactReviewSectionApproval,
+	type ArtifactReviewSectionSummary,
+	type ArtifactReviewSummary,
+	admitContextBundleItem,
+	buildAdmissionInstrumentState,
+	buildContextBundleModelInputSection,
+	type CreativeLoopSummary,
+	canArtifactUnlockAction,
+	createAdmissionArtifactSnapshot,
+	createAdmissionContextBundle,
+	createAdmissionCreativeLoopSnapshot,
+	createAdmissionDelegationSnapshot,
+	createAdmissionOperationSnapshot,
+	createCommandArtifactReviewSummary,
+	createCreativeLoopSummary,
+	createDelegationRunSummary,
+	createOperationVerificationSummary,
+	markArtifactReviewSectionApproval,
+	markCommandArtifactBlocked,
+	markCommandArtifactProduced,
+	markContextBundleUsed,
+	type OperationVerificationSummary,
+	readAdmissionContextFileSnapshot,
+	rejectContextBundlePath,
+	removeContextBundleItem,
+	restoreAdmissionArtifactSnapshot,
+	restoreAdmissionCreativeLoopSnapshot,
+	restoreAdmissionDelegationSnapshot,
+	restoreAdmissionOperationSnapshot,
+	type SubagentRole,
+	type SubagentRunSummary,
+	updateCreativeLoopApproval,
+	updateCreativeLoopStatus,
+	updateDelegationRunStatus,
+	updateOperationVerificationSummary,
+} from "../../core/admission/index.js";
+import {
+	type AgentSession,
+	type AgentSessionEvent,
+	parseSkillBlock,
+} from "../../core/agent-session.js";
+import type { AgentSessionRuntime } from "../../core/agent-session-runtime.js";
+import {
+	type CodeStateAtNode,
+	resolveCodeStateAtNode,
+} from "../../core/code-state-resolver.js";
+import type { ParsedBrainstormCommand } from "../../core/commands/brainstorm-command.js";
+import type { ParsedCloneSiteCommand } from "../../core/commands/clone-site-command.js";
+import {
+	COMMAND_FAMILY_METADATA,
+	COMMAND_FAMILY_ORDER,
+} from "../../core/commands/command-family-metadata.js";
+import type { ParsedDecideCommand } from "../../core/commands/decide-command.js";
+import type { ParsedHandoffCommand } from "../../core/commands/handoff-command.js";
+import type { ParsedSpecCommand } from "../../core/commands/spec-command.js";
+import type {
+	ParsedTwinCommand,
+	TwinCommandMode,
+} from "../../core/commands/twin-command.js";
+import { synthesizeWithElevenLabs } from "../../core/elevenlabs.js";
+import type {
+	ExtensionContext,
+	ExtensionRunner,
+	ExtensionUIContext,
+	ExtensionUIDialogOptions,
+	ExtensionWidgetOptions,
+} from "../../core/extensions/index.js";
+import {
+	FOCUS_MODES,
+	type FocusMode,
+	formatFocusModeList,
+	getNextFocusMode,
+} from "../../core/focus-mode-context.js";
+import {
+	FooterDataProvider,
+	type ReadonlyFooterDataProvider,
+} from "../../core/footer-data-provider.js";
+import { GoalRuntimeController } from "../../core/goal/goal-runtime-controller.js";
+import {
+	type AppKeybinding,
+	KeybindingsManager,
+} from "../../core/keybindings.js";
+import {
+	formatCheckpointResumePrompt,
+	listCheckpoints,
+	loadCheckpoint,
+	type SavedCheckpoint,
+	type SavedCheckpointCompanion,
+	saveCheckpoint,
+} from "../../core/memory/index.js";
+import { createCompactionSummaryMessage } from "../../core/messages.js";
+import {
+	findExactModelReferenceMatch,
+	resolveModelScope,
+} from "../../core/model-resolver.js";
+import { DefaultPackageManager } from "../../core/package-manager.js";
+import {
+	type ClaimCandidate,
+	type ClaimDomain,
+	type ClaimKind,
+	evaluateRuntimeClaim,
+	isClaimDomain,
+	isClaimEpistemicStatus,
+	isClaimKind,
+	isClaimMemoryScope,
+	type ProofObligationEvaluationDetails,
+	queryRuntimeClaims,
+	type RuntimeClaimQuery,
+	toProofObligationEvaluationDetails,
+	toTuiClaimRenderModel,
+} from "../../core/proof-obligations/index.js";
+import type { ResourceDiagnostic } from "../../core/resource-loader.js";
+import {
+	type SessionCardRuntimePatch,
+	SessionCardStateTracker,
+} from "../../core/session-card-state.js";
+import {
+	type SessionContext,
+	SessionManager,
+} from "../../core/session-manager.js";
+import {
+	type SidecarContext,
+	sidecarWatcher,
+} from "../../core/sidecar-watcher.js";
+import {
+	buildAutoSkillRouteMarkdown,
+	buildExpandedSkillBlock,
+	expandAutoSkillPrompt,
+} from "../../core/skill-auto-router.js";
+import {
+	resolveSkillCommand,
+	type SkillCommandResolution,
+} from "../../core/skill-command-resolver.js";
+import {
+	isPublicSkillAlias,
+	PUBLIC_SKILL_ALIASES,
+	SKILL_COMMAND_ROUTES,
+	type SkillCommandExecutionStep,
+} from "../../core/skill-command-routes.js";
+import {
+	createDefaultSkillLoopStore,
+	runLearnSkillFromSessionCommand,
+} from "../../core/skill-loop/index.js";
+import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.js";
+import type { SourceInfo } from "../../core/source-info.js";
+import { getBrowserHarnessConfiguration } from "../../core/tools/browser-harness-run.js";
+import type { TruncationResult } from "../../core/tools/truncate.js";
+import { buildWakeUpPayload } from "../../core/wake-up.js";
+import {
+	getChangelogPath,
+	getNewEntries,
+	parseChangelog,
+} from "../../utils/changelog.js";
+import { copyToClipboard } from "../../utils/clipboard.js";
+import {
+	extensionForImageMimeType,
+	readClipboardImage,
+} from "../../utils/clipboard-image.js";
+import { parseGitUrl } from "../../utils/git.js";
+import { resizeImage } from "../../utils/image-resize.js";
+import { ensureTool } from "../../utils/tools-manager.js";
+import { AdmissionInstrumentComponent } from "./components/admission-instrument.js";
+import { ArminComponent } from "./components/armin.js";
+import {
+	AssistantMessageComponent,
+	formatAssistantThinkingTraceForDisplay,
+} from "./components/assistant-message.js";
+import { BashExecutionComponent } from "./components/bash-execution.js";
+import { BorderedLoader } from "./components/bordered-loader.js";
+import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
+import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
+import { CustomEditor } from "./components/custom-editor.js";
+import { CustomMessageComponent } from "./components/custom-message.js";
+import { DaxnutsComponent } from "./components/daxnuts.js";
+import { DynamicBorder } from "./components/dynamic-border.js";
+import { ExtensionEditorComponent } from "./components/extension-editor.js";
+import { ExtensionInputComponent } from "./components/extension-input.js";
+import { ExtensionSelectorComponent } from "./components/extension-selector.js";
+import { FooterComponent } from "./components/footer.js";
+import { keyText } from "./components/keybinding-hints.js";
+import { LoginDialogComponent } from "./components/login-dialog.js";
+import {
+	checkpointSectionBreakRows,
+	formatTranscriptFocusModeStatus,
+	MESSAGE_RHYTHM,
+	setTranscriptFocusMode,
+	type TranscriptFocusMode,
+} from "./components/message-rhythm.js";
+import { ModelSelectorComponent } from "./components/model-selector.js";
+import { OAuthSelectorComponent } from "./components/oauth-selector.js";
+import { OperationInspectorComponent } from "./components/operation-inspector.js";
+import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.js";
+import { SessionSelectorComponent } from "./components/session-selector.js";
+import { SettingsSelectorComponent } from "./components/settings-selector.js";
+import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.js";
+import { SovereignMascotComponent } from "./components/sovereign-mascot.js";
+import { ToolExecutionComponent } from "./components/tool-execution.js";
+import {
+	type ToolOutputViewMode,
+	ToolTraceCardComponent,
+} from "./components/tool-trace-card.js";
+import { TreeSelectorComponent } from "./components/tree-selector.js";
+import { UserMessageComponent } from "./components/user-message.js";
+import {
+	appendSubmittedComposerImageSuffix,
+	persistSubmittedComposerImages,
+} from "./composer-image-attachments.js";
+import { resolveInteractiveImageReferences } from "./image-reference-resolver.js";
+import {
+	getAvailableThemes,
+	getAvailableThemesWithPaths,
+	getEditorTheme,
+	getMarkdownTheme,
+	getThemeByName,
+	initTheme,
+	onThemeChange,
+	setRegisteredThemes,
+	setTheme,
+	setThemeInstance,
+	stopThemeWatcher,
+	Theme,
+	type ThemeColor,
+	tangerine,
+	theme,
+} from "./theme/theme.js";
+
+/** Interface for components that can be expanded/collapsed */
+interface Expandable {
+	setExpanded(expanded: boolean): void;
+}
+
+interface ToolOutputViewModeTarget {
+	setToolOutputViewMode(mode: ToolOutputViewMode): void;
+}
+
+function materialLight(text: string): string {
+	return theme.fg("text", text);
+}
+
+function materialRail(text: string): string {
+	return theme.fg("borderAccent", text);
+}
+
+function materialAccent(text: string): string {
+	return theme.fg("accent", text);
+}
+
+function isExpandable(obj: unknown): obj is Expandable {
+	return (
+		typeof obj === "object" &&
+		obj !== null &&
+		"setExpanded" in obj &&
+		typeof obj.setExpanded === "function"
+	);
+}
+
+function isToolOutputViewModeTarget(
+	obj: unknown,
+): obj is ToolOutputViewModeTarget {
+	return (
+		typeof obj === "object" &&
+		obj !== null &&
+		"setToolOutputViewMode" in obj &&
+		typeof obj.setToolOutputViewMode === "function"
+	);
+}
+
+type CommandFamilySubjectCarrier = {
+	prompt?: string;
+};
+
+type CompactionQueuedMessage = {
+	text: string;
+	mode: "steer" | "followUp";
+};
+
+type SubmittedInput = {
+	text: string;
+	images?: ImageContent[];
+	contextMessages?: AgentMessage[];
+};
+
+type ParsedEvaluateClaimCommand = {
+	claimText: string;
+	kind: ClaimKind;
+	domain: ClaimDomain;
+};
+
+const PUBLIC_SKILL_ROUTE_SKILL_NAMES = new Set<string>([
+	...PUBLIC_SKILL_ALIASES,
+	...Object.values(SKILL_COMMAND_ROUTES).flatMap((route) =>
+		Object.values(route.depthBehavior).flatMap(
+			(depthRoute) => depthRoute.skillSequence,
+		),
+	),
+]);
+const HIDDEN_TUI_SLASH_COMMAND_NAMES = new Set<string>([
+	"laminar",
+	"crucible",
+	"why-this",
+]);
+const HIDDEN_TUI_SKILL_COMMAND_NAMES = new Set<string>(["crucible-doctrine"]);
+
+function shouldShowSlashCommandInAutocomplete(commandName: string): boolean {
+	const normalized = commandName.trim().replace(/^\/+/, "").toLowerCase();
+	return !HIDDEN_TUI_SLASH_COMMAND_NAMES.has(normalized);
+}
+
+function shouldShowSkillCommandInAutocomplete(skillName: string): boolean {
+	return (
+		!PUBLIC_SKILL_ROUTE_SKILL_NAMES.has(skillName) &&
+		!HIDDEN_TUI_SKILL_COMMAND_NAMES.has(skillName)
+	);
+}
+
+function builtinSlashCommandIcon(name: string): string {
+	switch (name) {
+		case "wake-up":
+			return "◫";
+		case "settings":
+			return "◩";
+		case "auto-skill":
+		case "skill-creator":
+		case "learn-skill-from-session":
+		case "learn-skill":
+			return "◇";
+		case "model":
+		case "scoped-models":
+			return "◬";
+		case "decide":
+		case "spec":
+		case "handoff":
+			return "▱";
+		case "twin":
+		case "brainstorm":
+			return "◌";
+		case "tree":
+		case "fork":
+			return "├";
+		case "resume":
+		case "session":
+		case "load-checkpoint":
+		case "save-checkpoint":
+			return "◧";
+		case "focus-mode":
+			return "◫";
+		default:
+			return "·";
+	}
+}
+
+function builtinSlashCommandLabel(name: string): string {
+	return `${builtinSlashCommandIcon(name)} ${name}`;
+}
+
+type ParsedRuntimeClaimsCommand = {
+	query: RuntimeClaimQuery;
+};
+
+type ParsedWakeUpCommand = {
+	codeWord?: string;
+};
+
+const TRANSCRIPT_FOCUS_MODES: ReadonlySet<string> =
+	new Set<TranscriptFocusMode>(FOCUS_MODES);
+
+function isTranscriptFocusMode(value: string): value is TranscriptFocusMode {
+	return TRANSCRIPT_FOCUS_MODES.has(value);
+}
+
+function parseWakeUpCommand(text: string): ParsedWakeUpCommand | null {
+	if (text !== "/wake-up" && !text.startsWith("/wake-up ")) {
+		return null;
+	}
+
+	const rawArg = text.slice("/wake-up".length).trim();
+	if (!rawArg) {
+		return {};
+	}
+
+	const quotedCodeWord = rawArg.match(/['"`](.+?)['"`]/)?.[1]?.trim();
+	if (quotedCodeWord) {
+		return { codeWord: quotedCodeWord };
+	}
+
+	const explicitMatch = rawArg.match(
+		/(?:--code[-_]?word|--codeword|code[-\s]*word|anchor(?:\s+on)?)(?:\s+context)?\s+(.+)$/i,
+	);
+	const candidate = (explicitMatch?.[1] ?? rawArg)
+		.replace(/\bcode[-\s]*word\b/gi, "")
+		.replace(/\banchor(?:\s+on)?\b/gi, "")
+		.replace(/^[:=\-\s]+/, "")
+		.trim();
+
+	return candidate ? { codeWord: candidate } : {};
+}
+
+function resolveCommandFamilySubject(
+	editor: Pick<EditorComponent, "getText"> & {
+		getExpandedText?: (() => string) | undefined;
+	},
+	parsed: CommandFamilySubjectCarrier,
+): string | undefined {
+	if (parsed.prompt?.trim()) {
+		return parsed.prompt.trim();
+	}
+
+	const editorText = (editor.getExpandedText?.() ?? editor.getText()).trim();
+	return editorText || undefined;
+}
+
+type CommandFamilyHandlerContext = {
+	session: {
+		isCompacting: boolean;
+	};
+	showWarning: (warningMessage: string) => void;
+	showError: (errorMessage: string) => void;
+};
+
+async function handleCommandFamily<Parsed extends CommandFamilySubjectCarrier>(
+	mode: CommandFamilyHandlerContext,
+	metadata: (typeof COMMAND_FAMILY_METADATA)[keyof typeof COMMAND_FAMILY_METADATA],
+	text: string,
+	resolveSubject: (parsed: Parsed) => string | undefined,
+	dispatch: (parsed: Parsed, subject: string) => Promise<void>,
+): Promise<void> {
+	if (mode.session.isCompacting) {
+		mode.showWarning(metadata.compactionWarning);
+		return;
+	}
+
+	const parsed = metadata.parse(text) as Parsed | { error: string } | null;
+	if (!parsed) {
+		return;
+	}
+	if ("error" in parsed) {
+		mode.showWarning(parsed.error);
+		return;
+	}
+
+	const subject = resolveSubject(parsed);
+	if (!subject) {
+		mode.showWarning(metadata.missingSubjectWarning);
+		return;
+	}
+
+	try {
+		await dispatch(parsed, subject);
+	} catch (error) {
+		mode.showError(
+			`${metadata.errorPrefix}: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
+}
+
+function matchesCommandFamilyTrigger(
+	name: (typeof COMMAND_FAMILY_ORDER)[number],
+	text: string,
+): boolean {
+	return (
+		text === `/${name}` ||
+		text.startsWith(`/${name}:`) ||
+		text.startsWith(`/${name} `)
+	);
+}
+
+type ParsedInteractiveSkillCommand =
+	| {
+			kind: "execute";
+			invocationText: string;
+			subjectText: string;
+	  }
+	| {
+			kind: "explain";
+			invocationText: string;
+	  };
+
+type PendingAurelianExplanatoryOutput = {
+	mode: "answer" | "plan" | "spec" | "decision" | "brainstorm" | "status";
+	title: string;
+};
+
+function isAurelianEventBridgeEnabled(): boolean {
+	return process.env.AURELIAN_EVENT_BRIDGE === "1";
+}
+
+function isAurelianEmbeddedTerminal(): boolean {
+	return process.env.AURELIAN_EMBEDDED_TERMINAL === "1";
+}
+
+function getConfiguredAurelianTerminalImageProtocol():
+	| "iterm2"
+	| "kitty"
+	| null {
+	const protocol = process.env.AURELIAN_TERMINAL_IMAGES?.toLowerCase();
+	return protocol === "iterm2" || protocol === "kitty" ? protocol : null;
+}
+
+function isITerm2ImageHost(): boolean {
+	return (
+		Boolean(process.env.ITERM_SESSION_ID) ||
+		process.env.TERM_PROGRAM?.toLowerCase() === "iterm.app"
+	);
+}
+
+function shouldRenderStartupMascotInBanner(): boolean {
+	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "1") return true;
+	if (isAurelianEmbeddedTerminal()) {
+		return (
+			getConfiguredAurelianTerminalImageProtocol() !== null ||
+			isITerm2ImageHost()
+		);
+	}
+	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "0") return false;
+	return true;
+}
+
+function shouldPersistStartupMascotImageInEmbeddedTerminal(): boolean {
+	if (process.env.TWIN_SPARROW_PERSIST_STARTUP_IMAGE === "1") return true;
+	return (
+		getConfiguredAurelianTerminalImageProtocol() !== null || isITerm2ImageHost()
+	);
+}
+
+function shouldForceHideThinkingInEmbeddedTerminal(): boolean {
+	return (
+		isAurelianEmbeddedTerminal() &&
+		process.env.AURELIAN_FORCE_HIDE_THINKING === "1"
+	);
+}
+
+function isBuiltInContextSidebarEnabled(): boolean {
+	// Aurelian already supplies the native right-side Twin panel. Rendering Twin-Sparrow's
+	// large built-in context sidebar inside the embedded TUI creates a second sidebar and
+	// steals the horizontal space the input card needs to reach the terminal edge.
+	return !isAurelianEmbeddedTerminal();
+}
+
+function getEffectiveBuiltInSlashCommands() {
+	return BUILTIN_SLASH_COMMANDS.filter(
+		(command) =>
+			shouldShowSlashCommandInAutocomplete(command.name) &&
+			(command.name !== "context-sidebar" || isBuiltInContextSidebarEnabled()),
+	);
+}
+
+function isAurelianNativeStartupImageHost(): boolean {
+	return process.env.AURELIAN_NATIVE_STARTUP_IMAGE === "1";
+}
+
+function getEffectiveEditorPaddingX(settingsManager: {
+	getEditorPaddingX(): number;
+}): number {
+	// Aurelian embeds Twin-Sparrow inside a framed terminal surface, so extra editor padding
+	// makes the prompt look visually indented. Keep standalone terminals configurable.
+	return isAurelianEmbeddedTerminal() ? 0 : settingsManager.getEditorPaddingX();
+}
+
+function getEffectiveShowImages(settingsManager: {
+	getShowImages(): boolean;
+}): boolean {
+	// Aurelian renders uploaded/attached images in native app chrome and keeps the embedded
+	// Twin-Sparrow TUI text-only. Inline terminal images destabilize xterm app-screen scrollback.
+	return isAurelianEmbeddedTerminal() ? false : settingsManager.getShowImages();
+}
+
+function containsImageLikeReference(text: string): boolean {
+	return /(?:^|[\s([{>'"`])(?:@?(?:~\/|\.\.?\/|\/)?[^\s'"`<>()[\]{}]+?\.(?:png|jpe?g|webp|gif)|\[Image #\d+\])(?:$|[\s.,;:!?)}\]'"`])/i.test(
+		text,
+	);
+}
+
+function formatComposerImageChip(index: number): string {
+	return `[Image #${index}]`;
+}
+
+function parseComposerImageChipIndexes(text: string): number[] {
+	const indexes: number[] = [];
+	const seen = new Set<number>();
+	const chipRegex = /\[Image #(\d+)\]/g;
+	let match = chipRegex.exec(text);
+
+	while (match !== null) {
+		const index = Number.parseInt(match[1] ?? "", 10);
+		if (Number.isSafeInteger(index) && index >= 1 && !seen.has(index)) {
+			seen.add(index);
+			indexes.push(index);
+		}
+		match = chipRegex.exec(text);
+	}
+
+	return indexes;
+}
+
+type TwinScrollTracePayload = Record<string, unknown>;
+
+function traceTwinScroll(
+	stage: string,
+	payload: TwinScrollTracePayload = {},
+): void {
+	if (process.env.TWIN_SCROLL_TRACE !== "1") return;
+	try {
+		const dir = path.join(os.homedir(), ".twin-sparrow");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.appendFileSync(
+			path.join(dir, "scroll-trace.ndjson"),
+			`${JSON.stringify({ source: "twin-interactive", stage, ts: Date.now(), hrtimeNs: process.hrtime.bigint().toString(), ...payload })}\n`,
+		);
+	} catch {
+		// Trace must never affect terminal behavior.
+	}
+}
+
+function shouldForceStartupBanner(): boolean {
+	return (
+		process.env.TWIN_SPARROW_STARTUP_BANNER === "1" ||
+		process.env.PI_TUI_STARTUP_BANNER === "1"
+	);
+}
+
+function formatSidecarContextDisplay(
+	context: SidecarContext | null,
+): string | null {
+	if (!context) return null;
+	const title = context.title.trim() || context.url;
+	if (context.type === "youtube") {
+		if (context.transcript)
+			return `Sidecar: YouTube transcript ready — ${title}`;
+		if (context.error)
+			return `Sidecar: YouTube loaded, transcript unavailable — ${title}`;
+		return `Sidecar: YouTube loading transcript — ${title}`;
+	}
+	if (context.type === "article") return null;
+	return `Sidecar: ${title}`;
+}
+
+export function getPromptInputGapLines(terminalRows: number): number {
+	return terminalRows < 18
+		? TWIN_LAYOUT.spacing.groupGap
+		: TWIN_LAYOUT.spacing.sectionGap;
+}
+
+class PromptInputSpacer implements Component {
+	constructor(private readonly tui: TUI) {}
+
+	invalidate(): void {
+		// Dynamic height only.
+	}
+
+	render(width: number): string[] {
+		void width;
+		return Array.from(
+			{ length: getPromptInputGapLines(this.tui.terminal.rows) },
+			() => "",
+		);
+	}
+}
+
+class ViewportBottomSpacer implements Component {
+	constructor(
+		private readonly tui: TUI,
+		private readonly getTopComponents: () => Component[],
+		private readonly getBottomComponents: () => Component[],
+		private readonly getMaxFillerLines?: () => number | undefined,
+	) {}
+
+	invalidate(): void {
+		// Dynamic height only.
+	}
+
+	render(width: number): string[] {
+		const topHeight = this.getTopComponents().reduce(
+			(sum, component) => sum + component.render(width).length,
+			0,
+		);
+		const bottomHeight = this.getBottomComponents().reduce(
+			(sum, component) => sum + component.render(width).length,
+			0,
+		);
+		const availableFillerHeight = Math.max(
+			0,
+			this.tui.terminal.rows - topHeight - bottomHeight,
+		);
+		const maxFillerLines = this.getMaxFillerLines?.();
+		const fillerHeight =
+			maxFillerLines === undefined
+				? availableFillerHeight
+				: Math.min(availableFillerHeight, maxFillerLines);
+		return Array.from({ length: fillerHeight }, () => "");
+	}
+}
+
+class WakeUpWorkingMarkerComponent extends Container {
+	constructor(_companion: AssistantCompanion | undefined) {
+		super();
+		this.addChild(
+			new Text(
+				`${materialAccent("◫")} ${theme.fg("text", theme.bold("Restoring wake-up context"))}${theme.fg("muted", " · roots + continuity")}`,
+				0,
+				0,
+			),
+		);
+		this.addChild(
+			new Text(theme.fg("muted", "  ├─ Chief SOUL → canonical SOUL"), 0, 0),
+		);
+		this.addChild(
+			new Text(theme.fg("muted", "  └─ Chief continuity field"), 0, 0),
+		);
+	}
+}
+
+class StartupBannerComponent implements Component {
+	private static readonly MAX_CONTENT_WIDTH = 132;
+	private static readonly AURELIAN_MAX_CONTENT_WIDTH = 118;
+	private static readonly AURELIAN_HORIZONTAL_OFFSET = 0;
+	private static readonly MASCOT_COLUMN_WIDTH = 28;
+	private static readonly MASCOT_IMAGE_WIDTH = 20;
+	private mascot: SovereignMascotComponent;
+	private allowMascotImage: boolean;
+
+	constructor(
+		private readonly cwd: string,
+		private readonly model: string,
+		options: { allowMascotImage?: boolean } = {},
+	) {
+		this.allowMascotImage = options.allowMascotImage ?? true;
+		this.mascot = new SovereignMascotComponent({
+			allowImage: this.allowMascotImage,
+		});
+	}
+
+	setAllowMascotImage(allowMascotImage: boolean): void {
+		if (this.allowMascotImage === allowMascotImage) {
+			return;
+		}
+		this.allowMascotImage = allowMascotImage;
+		this.mascot = new SovereignMascotComponent({
+			allowImage: this.allowMascotImage,
+		});
+	}
+
+	invalidate(): void {
+		this.mascot.invalidate();
+	}
+
+	private formatPath(p: string): string {
+		const home = os.homedir();
+		return p.startsWith(home) ? `~${p.slice(home.length)}` : p;
+	}
+
+	private leftPad(text: string, width: number): string {
+		return `${text}${" ".repeat(Math.max(0, width - visibleWidth(text)))}`;
+	}
+
+	private centerLine(
+		text: string,
+		totalWidth: number,
+		contentWidth: number,
+	): string {
+		const horizontalOffset = isAurelianEmbeddedTerminal()
+			? StartupBannerComponent.AURELIAN_HORIZONTAL_OFFSET
+			: 0;
+		const outerPadding = Math.max(
+			0,
+			Math.floor((totalWidth - contentWidth) / 2) + horizontalOffset,
+		);
+		return `${" ".repeat(outerPadding)}${text}`;
+	}
+
+	private startupDensity(
+		width: number,
+	): "wide" | "medium" | "narrow" | "micro" {
+		if (width >= 96) return "wide";
+		if (width >= 72) return "medium";
+		if (width >= 48) return "narrow";
+		return "micro";
+	}
+
+	private commandLine(
+		name: string,
+		branch: "├─" | "└─",
+		width: number,
+	): string {
+		const command = `${materialRail(`  ${branch}`)} ${materialAccent("/")}${materialLight(name)}`;
+		return truncateToWidth(command, width, "…", true);
+	}
+
+	private compactPath(width: number): string {
+		const formatted = this.formatPath(this.cwd);
+		if (visibleWidth(formatted) <= width) {
+			return formatted;
+		}
+		return `…/${path.basename(this.cwd)}`;
+	}
+
+	private snapshotLedgerLines(
+		width: number,
+		density: "wide" | "medium" | "narrow" | "micro",
+	): string[] {
+		const pathBudget = density === "wide" ? 44 : density === "medium" ? 32 : 24;
+		const pathLine = this.compactPath(pathBudget);
+		const modelLine = this.model || "Unknown";
+		const operatorLine = `${os.userInfo().username || "Chief"}@Twin-Sparrow`;
+		return [
+			`${materialAccent("◩")} ${theme.fg("muted", "SESSION")}`,
+			materialRail("  │"),
+			truncateToWidth(`${materialRail("  ├─")} ${pathLine}`, width, "…", true),
+			truncateToWidth(
+				`${materialRail("  ├─")} ${materialLight(modelLine)}`,
+				width,
+				"…",
+				true,
+			),
+			truncateToWidth(
+				`${materialRail("  └─")} ${materialLight(operatorLine)}`,
+				width,
+				"…",
+				true,
+			),
+		];
+	}
+
+	private isTerminalImageLine(line: string): boolean {
+		return line.includes("\x1b]1337;File=") || line.includes("\x1b_G");
+	}
+
+	private centerMascotLine(line: string, contentWidth: number): string {
+		if (this.isTerminalImageLine(line)) {
+			const itermStart = line.indexOf("\x1b]1337;File=");
+			const kittyStart = line.indexOf("\x1b_G");
+			const sequenceStart = itermStart >= 0 ? itermStart : kittyStart;
+			const imageSequence = line.slice(sequenceStart).trimEnd();
+			const leftPadding = Math.max(
+				0,
+				Math.floor(
+					(contentWidth - StartupBannerComponent.MASCOT_IMAGE_WIDTH) / 2,
+				),
+			);
+			return `${" ".repeat(leftPadding)}${imageSequence}`;
+		}
+
+		const mascotLine = truncateToWidth(
+			line.trim(),
+			StartupBannerComponent.MASCOT_COLUMN_WIDTH,
+			"…",
+			true,
+		);
+		const leftPadding = Math.max(
+			0,
+			Math.floor((contentWidth - visibleWidth(mascotLine)) / 2),
+		);
+		return this.leftPad(
+			`${" ".repeat(leftPadding)}${mascotLine}`,
+			contentWidth,
+		);
+	}
+
+	private centerMascotBlock(
+		mascotLines: string[],
+		contentWidth: number,
+	): string[] {
+		const centeredLines = mascotLines.map((line) =>
+			this.centerMascotLine(line, contentWidth),
+		);
+		if (
+			centeredLines.some((line) => this.isTerminalImageLine(line)) &&
+			centeredLines.length === 1
+		) {
+			return [centeredLines[0]!, ...Array.from({ length: 4 }, () => "")];
+		}
+		return centeredLines;
+	}
+
+	private topPaddingLines(): number {
+		// In Aurelian, the native app chrome already provides visual breathing room.
+		// Keep the embedded startup card near the first visible terminal rows so transient
+		// two-sidebar resize states cannot show only intentional blank spacer lines.
+		return 1;
+	}
+
+	private bottomPaddingLines(): number {
+		return isAurelianEmbeddedTerminal() ? 2 : 1;
+	}
+
+	private buildTipsSnapshotCard(width: number): string[] {
+		const contentWidth = Math.max(20, width);
+		const density = this.startupDensity(contentWidth);
+		const tips = ["wake-up", "think-different", "product-design"];
+		const commandWidth =
+			density === "wide" ? Math.min(52, contentWidth) : contentWidth;
+		const lines: string[] = [
+			`${materialAccent("◫")} ${theme.fg("muted", "GET STARTED")}`,
+		];
+		if (density !== "micro") {
+			lines.push(materialRail("  │"));
+		}
+
+		for (let index = 0; index < tips.length; index += 1) {
+			const tip = tips[index]!;
+			const branch = index === tips.length - 1 ? "└─" : "├─";
+			lines.push(this.commandLine(tip, branch, commandWidth));
+		}
+
+		if (density !== "micro") {
+			lines.push("", "");
+		}
+		lines.push(...this.snapshotLedgerLines(contentWidth, density));
+
+		return lines.map((line) => truncateToWidth(line, contentWidth, "…", true));
+	}
+
+	render(width: number): string[] {
+		const lineWidth = Math.max(20, width);
+		const embeddedHorizontalOffset = isAurelianEmbeddedTerminal()
+			? StartupBannerComponent.AURELIAN_HORIZONTAL_OFFSET
+			: 0;
+		const availableContentWidth = Math.max(
+			20,
+			lineWidth - embeddedHorizontalOffset * 2,
+		);
+		const maxContentWidth = isAurelianEmbeddedTerminal()
+			? StartupBannerComponent.AURELIAN_MAX_CONTENT_WIDTH
+			: StartupBannerComponent.MAX_CONTENT_WIDTH;
+		const contentWidth = Math.min(availableContentWidth, maxContentWidth);
+		const mascotWidth = Math.min(
+			StartupBannerComponent.MASCOT_COLUMN_WIDTH,
+			Math.max(22, Math.floor(contentWidth * 0.25)),
+		);
+		const density = this.startupDensity(contentWidth);
+		const shouldRenderInlineMascot =
+			this.allowMascotImage && shouldRenderStartupMascotInBanner();
+		const mascotLines =
+			shouldRenderInlineMascot && density === "wide"
+				? this.mascot.render(mascotWidth)
+				: [];
+		const cardLines = this.buildTipsSnapshotCard(contentWidth);
+		const displayLines =
+			mascotLines.length > 0
+				? [
+						"",
+						...this.centerMascotBlock(mascotLines, contentWidth),
+						"",
+						...cardLines,
+					]
+				: cardLines;
+
+		return [
+			...Array.from({ length: this.topPaddingLines() }, () => ""),
+			...displayLines.map((line) => this.centerLine(line, width, contentWidth)),
+			...Array.from({ length: this.bottomPaddingLines() }, () => ""),
+		];
+	}
+}
+
+function assistantMessageToPlainText(message: AssistantMessage): string {
+	return message.content
+		.filter(
+			(
+				content,
+			): content is Extract<
+				(typeof message.content)[number],
+				{ type: "text" }
+			> => content.type === "text",
+		)
+		.map((content) => content.text)
+		.join("\n")
+		.trim();
+}
+
+function emitAurelianNativeStartupImage(): void {
+	if (
+		!isAurelianEmbeddedTerminal() ||
+		!isAurelianEventBridgeEnabled() ||
+		!isAurelianNativeStartupImageHost()
+	)
+		return;
+	traceTwinScroll("nativeStartupImage.emit");
+	const payload = { type: "terminal.nativeStartupImage", action: "show" };
+	process.stdout.write(
+		`<AURELIAN_EVENT>${JSON.stringify(payload)}</AURELIAN_EVENT>`,
+	);
+}
+
+function emitAurelianExplanatoryOutput(
+	pending: PendingAurelianExplanatoryOutput,
+	message: AssistantMessage,
+): void {
+	if (!isAurelianEventBridgeEnabled()) return;
+	if (message.stopReason === "aborted" || message.stopReason === "error")
+		return;
+
+	const text = assistantMessageToPlainText(message);
+	if (!text) return;
+
+	const lines = text
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter(Boolean);
+	const summary = lines.find((line) => !line.startsWith("#")) ?? pending.title;
+	const payload = {
+		type: "explanatory.output",
+		mode: pending.mode,
+		title: pending.title,
+		summary: summary.slice(0, 700),
+		sections: [
+			{
+				title: "Report",
+				content: text.slice(0, 12_000),
+			},
+		],
+		options: [
+			{
+				id: "continue",
+				label: "Continue",
+				description: "Continue from this result in the terminal agent.",
+				terminalInput: "/continue\r",
+				kind: "continue",
+			},
+		],
+	};
+
+	process.stdout.write(
+		`\n<AURELIAN_EVENT>${JSON.stringify(payload)}</AURELIAN_EVENT>\n`,
+	);
+}
+
+function parseInteractiveSkillCommandText(
+	text: string,
+): ParsedInteractiveSkillCommand | null {
+	const trimmed = text.trim();
+	if (!trimmed.startsWith("/")) {
+		return null;
+	}
+
+	if (trimmed === "/why-this" || trimmed.startsWith("/why-this ")) {
+		return {
+			kind: "explain",
+			invocationText: trimmed.slice("/why-this".length).trim(),
+		};
+	}
+
+	if (trimmed === "/fuse" || trimmed.startsWith("/fuse ")) {
+		const remainder = trimmed.slice("/fuse".length).trim();
+		if (!remainder) {
+			return {
+				kind: "execute",
+				invocationText: "/fuse",
+				subjectText: "",
+			};
+		}
+		const [aliasSpec, ...subjectParts] = remainder.split(/\s+/);
+		return {
+			kind: "execute",
+			invocationText: `/fuse ${aliasSpec}`,
+			subjectText: subjectParts.join(" ").trim(),
+		};
+	}
+
+	const [head, ...subjectParts] = trimmed.split(/\s+/);
+	const alias = head.slice(1).split(":")[0]?.trim();
+	if (!alias || !isPublicSkillAlias(alias)) {
+		return null;
+	}
+
+	return {
+		kind: "execute",
+		invocationText: head,
+		subjectText: subjectParts.join(" ").trim(),
+	};
+}
+
+const CLAIM_KINDS: readonly ClaimKind[] = [
+	"assertion",
+	"hypothesis",
+	"theorem_candidate",
+	"intervention",
+];
+const CLAIM_DOMAINS: readonly ClaimDomain[] = [
+	"general",
+	"formal",
+	"causal",
+	"scientific",
+];
+const CLAIM_MEMORY_SCOPES = ["none", "session", "durable"] as const;
+const CLAIM_STATUSES = [
+	"generated",
+	"constrained",
+	"derived",
+	"verified",
+	"rejected",
+	"inconclusive",
+] as const;
+
+function parseEvaluateClaimCommand(
+	text: string,
+): ParsedEvaluateClaimCommand | { error: string } {
+	const rawArgs = text
+		.replace(/^\/(evaluate-claim|analyze-claim)\b/, "")
+		.trim();
+	if (!rawArgs) {
+		return {
+			error:
+				"Usage: /evaluate-claim [--kind <kind>] [--domain <domain>] <claim text>",
+		};
+	}
+
+	const tokens = rawArgs.split(/\s+/);
+	const claimTokens: string[] = [];
+	let kind: ClaimKind = "assertion";
+	let domain: ClaimDomain = "general";
+
+	for (let index = 0; index < tokens.length; index += 1) {
+		const token = tokens[index];
+		if (token === "--kind") {
+			const value = tokens[index + 1];
+			if (!value || !isClaimKind(value)) {
+				return {
+					error: `Invalid claim kind. Expected one of: ${CLAIM_KINDS.join(", ")}`,
+				};
+			}
+			kind = value;
+			index += 1;
+			continue;
+		}
+		if (token === "--domain") {
+			const value = tokens[index + 1];
+			if (!value || !isClaimDomain(value)) {
+				return {
+					error: `Invalid claim domain. Expected one of: ${CLAIM_DOMAINS.join(", ")}`,
+				};
+			}
+			domain = value;
+			index += 1;
+			continue;
+		}
+		claimTokens.push(token);
+	}
+
+	const claimText = claimTokens.join(" ").trim();
+	if (!claimText) {
+		return {
+			error: "Claim text is required after any /evaluate-claim options.",
+		};
+	}
+
+	return { claimText, kind, domain };
+}
+
+function parseRuntimeClaimsCommand(
+	text: string,
+): ParsedRuntimeClaimsCommand | { error: string } {
+	const rawArgs = text.replace(/^\/(claims|runtime-claims)\b/, "").trim();
+	if (!rawArgs) {
+		return { query: {} };
+	}
+
+	const tokens = rawArgs.split(/\s+/);
+	const query: RuntimeClaimQuery = {};
+
+	for (let index = 0; index < tokens.length; index += 1) {
+		const token = tokens[index];
+		if (!token) {
+			continue;
+		}
+		if (token === "--status") {
+			const value = tokens[index + 1];
+			if (!value || !isClaimEpistemicStatus(value)) {
+				return {
+					error: `Invalid claim status. Expected one of: ${CLAIM_STATUSES.join(", ")}`,
+				};
+			}
+			query.status = value;
+			index += 1;
+			continue;
+		}
+		if (token === "--memory-scope") {
+			const value = tokens[index + 1];
+			if (!value || !isClaimMemoryScope(value)) {
+				return {
+					error: `Invalid memory scope. Expected one of: ${CLAIM_MEMORY_SCOPES.join(", ")}`,
+				};
+			}
+			query.memoryScope = value;
+			index += 1;
+			continue;
+		}
+		if (token === "--kind") {
+			const value = tokens[index + 1];
+			if (!value || !isClaimKind(value)) {
+				return {
+					error: `Invalid claim kind. Expected one of: ${CLAIM_KINDS.join(", ")}`,
+				};
+			}
+			query.kind = value;
+			index += 1;
+			continue;
+		}
+		if (token === "--domain") {
+			const value = tokens[index + 1];
+			if (!value || !isClaimDomain(value)) {
+				return {
+					error: `Invalid claim domain. Expected one of: ${CLAIM_DOMAINS.join(", ")}`,
+				};
+			}
+			query.domain = value;
+			index += 1;
+			continue;
+		}
+		if (token === "--limit") {
+			const value = Number(tokens[index + 1]);
+			if (!Number.isInteger(value) || value <= 0) {
+				return { error: "Invalid limit. Expected a positive integer." };
+			}
+			query.limit = value;
+			index += 1;
+			continue;
+		}
+		if (token === "--memory-eligible") {
+			query.memoryEligible = true;
+			continue;
+		}
+		if (token === "--unresolved") {
+			query.unresolvedOnly = true;
+			continue;
+		}
+		if (token === "--blocked") {
+			query.blockedOnly = true;
+			continue;
+		}
+		return {
+			error:
+				"Usage: /claims [--status <status>] [--memory-scope <scope>] [--kind <kind>] [--domain <domain>] [--memory-eligible] [--unresolved] [--blocked] [--limit <n>]",
+		};
+	}
+
+	return { query };
+}
+
+const ARTIFACT_SECTION_APPROVAL_STATES: readonly ArtifactReviewSectionApproval[] =
+	["required", "approved", "needs_revision", "blocked"];
+type CreativeLoopApprovalCommandState = Exclude<ApprovalState, "not_required">;
+const CREATIVE_LOOP_APPROVAL_STATES: readonly CreativeLoopApprovalCommandState[] =
+	["required", "approved", "approved_with_notes", "rejected", "blocked"];
+const DELEGATION_RUN_ROLES: readonly SubagentRole[] = [
+	"scout",
+	"researcher",
+	"planner",
+	"worker",
+	"reviewer",
+	"oracle",
+	"custom",
+];
+const DELEGATION_RUN_STATUSES: readonly AdmissionStatus[] = [
+	"admitted",
+	"candidate",
+	"blocked",
+	"requires_approval",
+	"verified",
+	"stale",
+	"empty",
+];
+const CONTEXT_SOURCE_KINDS: readonly AdmissionContextSourceKind[] = [
+	"file",
+	"browser",
+	"artifact",
+	"tool_output",
+	"manual",
+];
+
+interface ParsedContextAdmitCommand {
+	readonly path: string;
+	readonly text?: string;
+	readonly displayName?: string;
+	readonly sourceKind?: AdmissionContextSourceKind;
+	readonly maxBytes?: number;
+}
+
+interface ParsedContextRejectCommand {
+	readonly path: string;
+	readonly reason: string;
+	readonly displayName?: string;
+}
+
+interface ParsedContextRemoveCommand {
+	readonly path: string;
+}
+
+interface ParsedContextUseCommand {
+	readonly detail?: string;
+}
+
+interface ParsedArtifactSectionCommand {
+	readonly artifactId?: string;
+	readonly heading: string;
+	readonly approvalState: ArtifactReviewSectionApproval;
+	readonly note?: string;
+}
+
+interface ParsedArtifactActionCommand {
+	readonly artifactId?: string;
+	readonly instruction: string;
+}
+
+interface ParsedDelegationRunCommand {
+	readonly role: SubagentRole;
+	readonly label: string;
+	readonly boundary: string;
+	readonly outputContract: string;
+	readonly status?: AdmissionStatus;
+	readonly runId?: string;
+}
+
+interface ParsedVerificationResultCommand {
+	readonly label: string;
+	readonly status: AdmissionStatus;
+	readonly detail?: string;
+	readonly operationId?: string;
+}
+
+interface ParsedCreativeLoopCommand {
+	readonly intention: string;
+	readonly critiqueSignal: string;
+	readonly tasteCandidate: string;
+	readonly status?: AdmissionStatus;
+	readonly loopId?: string;
+}
+
+interface ParsedCreativeLoopApprovalCommand {
+	readonly loopId?: string;
+	readonly approvalState: CreativeLoopApprovalCommandState;
+	readonly note?: string;
+}
+
+interface ParsedCreativeLoopWriteCommand {
+	readonly loopId?: string;
+	readonly target: string;
+	readonly note?: string;
+}
+
+function normalizeOptionValue(value: string | undefined): string | undefined {
+	const normalized = value?.trim().replace(/^['"]|['"]$/g, "");
+	return normalized || undefined;
+}
+
+function readLongOption(
+	rawArgs: string,
+	optionName: string,
+): string | undefined {
+	const expression = new RegExp(
+		`(?:^|\\s)--${optionName}\\s+(.+?)(?=\\s+--[a-z-]+\\b|$)`,
+		"i",
+	);
+	return normalizeOptionValue(expression.exec(rawArgs)?.[1]);
+}
+
+function isArtifactReviewSectionApproval(
+	value: string,
+): value is ArtifactReviewSectionApproval {
+	return ARTIFACT_SECTION_APPROVAL_STATES.includes(
+		value as ArtifactReviewSectionApproval,
+	);
+}
+
+function isCreativeLoopApprovalState(
+	value: string,
+): value is CreativeLoopApprovalCommandState {
+	return CREATIVE_LOOP_APPROVAL_STATES.includes(
+		value as CreativeLoopApprovalCommandState,
+	);
+}
+
+function isDelegationRunRole(value: string): value is SubagentRole {
+	return DELEGATION_RUN_ROLES.includes(value as SubagentRole);
+}
+
+function isDelegationRunStatus(value: string): value is AdmissionStatus {
+	return DELEGATION_RUN_STATUSES.includes(value as AdmissionStatus);
+}
+
+function isContextSourceKind(
+	value: string,
+): value is AdmissionContextSourceKind {
+	return CONTEXT_SOURCE_KINDS.includes(value as AdmissionContextSourceKind);
+}
+
+function parsePositiveIntegerOption(
+	rawArgs: string,
+	optionName: string,
+): number | undefined {
+	const raw = readLongOption(rawArgs, optionName)?.split(/\s+/)[0];
+	if (!raw) {
+		return undefined;
+	}
+	const parsed = Number.parseInt(raw, 10);
+	return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function parseContextAdmitCommand(
+	text: string,
+): ParsedContextAdmitCommand | { error: string } {
+	const rawArgs = text.replace(/^\/context-admit\b/, "").trim();
+	const usage =
+		"Usage: /context-admit --path <path> [--text <snapshot>] [--name <display name>] [--source <file|browser|artifact|tool_output|manual>] [--max-bytes <n>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const pathValue = readLongOption(rawArgs, "path");
+	const textValue = readLongOption(rawArgs, "text");
+	const displayName = readLongOption(rawArgs, "name");
+	const sourceKindRaw = readLongOption(rawArgs, "source")
+		?.split(/\s+/)[0]
+		?.toLowerCase();
+	const maxBytes = parsePositiveIntegerOption(rawArgs, "max-bytes");
+	if (!pathValue) {
+		return { error: usage };
+	}
+	if (sourceKindRaw && !isContextSourceKind(sourceKindRaw)) {
+		return { error: `Invalid context source kind. ${usage}` };
+	}
+	return {
+		path: pathValue,
+		...(textValue ? { text: textValue } : {}),
+		...(displayName ? { displayName } : {}),
+		...(sourceKindRaw && isContextSourceKind(sourceKindRaw)
+			? { sourceKind: sourceKindRaw }
+			: {}),
+		...(maxBytes ? { maxBytes } : {}),
+	};
+}
+
+function parseContextRejectCommand(
+	text: string,
+): ParsedContextRejectCommand | { error: string } {
+	const rawArgs = text.replace(/^\/context-reject\b/, "").trim();
+	const usage =
+		"Usage: /context-reject --path <path> --reason <reason> [--name <display name>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const pathValue = readLongOption(rawArgs, "path");
+	const reason = readLongOption(rawArgs, "reason");
+	const displayName = readLongOption(rawArgs, "name");
+	if (!pathValue || !reason) {
+		return { error: usage };
+	}
+	return { path: pathValue, reason, ...(displayName ? { displayName } : {}) };
+}
+
+function parseContextRemoveCommand(
+	text: string,
+): ParsedContextRemoveCommand | { error: string } {
+	const rawArgs = text.replace(/^\/context-remove\b/, "").trim();
+	const usage = "Usage: /context-remove --path <admitted path>";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const pathValue = readLongOption(rawArgs, "path");
+	if (!pathValue) {
+		return { error: usage };
+	}
+	return { path: pathValue };
+}
+
+function parseContextUseCommand(
+	text: string,
+): ParsedContextUseCommand | { error: string } {
+	const rawArgs = text.replace(/^\/context-use\b/, "").trim();
+	const detail = readLongOption(rawArgs, "detail");
+	return { ...(detail ? { detail } : {}) };
+}
+
+function parseArtifactSectionCommand(
+	text: string,
+): ParsedArtifactSectionCommand | { error: string } {
+	const rawArgs = text.replace(/^\/artifact-section\b/, "").trim();
+	const usage =
+		"Usage: /artifact-section --heading <section> --state <required|approved|needs_revision|blocked> [--artifact <id|latest>] [--note <text>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+
+	const heading = readLongOption(rawArgs, "heading");
+	const stateRaw = readLongOption(rawArgs, "state")
+		?.split(/\s+/)[0]
+		?.toLowerCase();
+	const artifactId = readLongOption(rawArgs, "artifact");
+	const note = readLongOption(rawArgs, "note");
+
+	if (!heading) {
+		return { error: usage };
+	}
+	if (!stateRaw || !isArtifactReviewSectionApproval(stateRaw)) {
+		return { error: `Invalid artifact section state. ${usage}` };
+	}
+	return {
+		heading,
+		approvalState: stateRaw,
+		...(artifactId ? { artifactId } : {}),
+		...(note ? { note } : {}),
+	};
+}
+
+function parseArtifactActionCommand(
+	text: string,
+): ParsedArtifactActionCommand | { error: string } {
+	const rawArgs = text.replace(/^\/artifact-action\b/, "").trim();
+	const usage =
+		"Usage: /artifact-action --instruction <execution instruction> [--artifact <id|latest>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const instruction = readLongOption(rawArgs, "instruction");
+	const artifactId = readLongOption(rawArgs, "artifact");
+	if (!instruction) {
+		return { error: usage };
+	}
+	return { instruction, ...(artifactId ? { artifactId } : {}) };
+}
+
+function parseDelegationRunCommand(
+	text: string,
+): ParsedDelegationRunCommand | { error: string } {
+	const rawArgs = text.replace(/^\/delegation-run\b/, "").trim();
+	const usage =
+		"Usage: /delegation-run --role <scout|researcher|planner|worker|reviewer|oracle|custom> --label <label> --boundary <boundary> --output <contract> [--status <status>] [--id <run id>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const roleRaw = readLongOption(rawArgs, "role")
+		?.split(/\s+/)[0]
+		?.toLowerCase();
+	const statusRaw = readLongOption(rawArgs, "status")
+		?.split(/\s+/)[0]
+		?.toLowerCase();
+	const label = readLongOption(rawArgs, "label");
+	const boundary = readLongOption(rawArgs, "boundary");
+	const outputContract = readLongOption(rawArgs, "output");
+	const runId = readLongOption(rawArgs, "id");
+	if (
+		!roleRaw ||
+		!isDelegationRunRole(roleRaw) ||
+		!label ||
+		!boundary ||
+		!outputContract
+	) {
+		return { error: usage };
+	}
+	if (statusRaw && !isDelegationRunStatus(statusRaw)) {
+		return { error: `Invalid delegation status. ${usage}` };
+	}
+	const status =
+		statusRaw && isDelegationRunStatus(statusRaw) ? statusRaw : undefined;
+	return {
+		role: roleRaw,
+		label,
+		boundary,
+		outputContract,
+		...(status ? { status } : {}),
+		...(runId ? { runId } : {}),
+	};
+}
+
+function parseVerificationResultCommand(
+	text: string,
+): ParsedVerificationResultCommand | { error: string } {
+	const rawArgs = text.replace(/^\/verification-result\b/, "").trim();
+	const usage =
+		"Usage: /verification-result --label <check> --status <admitted|candidate|blocked|requires_approval|verified|stale|empty> [--detail <detail>] [--id <operation id>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const label = readLongOption(rawArgs, "label");
+	const statusRaw = readLongOption(rawArgs, "status")
+		?.split(/\s+/)[0]
+		?.toLowerCase();
+	const detail = readLongOption(rawArgs, "detail");
+	const operationId = readLongOption(rawArgs, "id");
+	if (!label || !statusRaw || !isDelegationRunStatus(statusRaw)) {
+		return { error: usage };
+	}
+	return {
+		label,
+		status: statusRaw,
+		...(detail ? { detail } : {}),
+		...(operationId ? { operationId } : {}),
+	};
+}
+
+function parseCreativeLoopCommand(
+	text: string,
+): ParsedCreativeLoopCommand | { error: string } {
+	const rawArgs = text.replace(/^\/creative-loop\b/, "").trim();
+	const usage =
+		"Usage: /creative-loop --intention <intention> --critique <critique signal> --taste <candidate rule> [--status <status>] [--id <loop id>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const intention = readLongOption(rawArgs, "intention");
+	const critiqueSignal = readLongOption(rawArgs, "critique");
+	const tasteCandidate = readLongOption(rawArgs, "taste");
+	const statusRaw = readLongOption(rawArgs, "status")
+		?.split(/\s+/)[0]
+		?.toLowerCase();
+	const loopId = readLongOption(rawArgs, "id");
+	if (!intention || !critiqueSignal || !tasteCandidate) {
+		return { error: usage };
+	}
+	if (statusRaw && !isDelegationRunStatus(statusRaw)) {
+		return { error: `Invalid creative loop status. ${usage}` };
+	}
+	const status =
+		statusRaw && isDelegationRunStatus(statusRaw) ? statusRaw : undefined;
+	return {
+		intention,
+		critiqueSignal,
+		tasteCandidate,
+		...(status ? { status } : {}),
+		...(loopId ? { loopId } : {}),
+	};
+}
+
+function parseCreativeLoopApprovalCommand(
+	text: string,
+): ParsedCreativeLoopApprovalCommand | { error: string } {
+	const rawArgs = text.replace(/^\/creative-loop-approval\b/, "").trim();
+	const usage =
+		"Usage: /creative-loop-approval --state <required|approved|approved_with_notes|rejected|blocked> [--loop <id|latest>] [--note <text>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const stateRaw = readLongOption(rawArgs, "state")
+		?.split(/\s+/)[0]
+		?.toLowerCase();
+	const loopId = readLongOption(rawArgs, "loop");
+	const note = readLongOption(rawArgs, "note");
+	if (!stateRaw || !isCreativeLoopApprovalState(stateRaw)) {
+		return { error: `Invalid creative loop approval state. ${usage}` };
+	}
+	return {
+		approvalState: stateRaw,
+		...(loopId ? { loopId } : {}),
+		...(note ? { note } : {}),
+	};
+}
+
+function parseCreativeLoopWriteCommand(
+	text: string,
+): ParsedCreativeLoopWriteCommand | { error: string } {
+	const rawArgs = text.replace(/^\/creative-loop-write\b/, "").trim();
+	const usage =
+		"Usage: /creative-loop-write --target <Loops/file.md|Concepts/file.md> [--loop <id|latest>] [--note <text>]";
+	if (!rawArgs) {
+		return { error: usage };
+	}
+	const target = readLongOption(rawArgs, "target");
+	const loopId = readLongOption(rawArgs, "loop");
+	const note = readLongOption(rawArgs, "note");
+	if (!target) {
+		return { error: usage };
+	}
+	return { target, ...(loopId ? { loopId } : {}), ...(note ? { note } : {}) };
+}
+
+function buildArtifactActionPrompt(
+	artifact: ArtifactReviewSummary,
+	instruction: string,
+): string {
+	const sections = artifact.sections?.length
+		? artifact.sections
+				.map(
+					(section) =>
+						`- ${section.heading}: ${section.preview} [${section.approvalState}]`,
+				)
+				.join("\n")
+		: "- No section metadata captured.";
+	return [
+		'<command kind="artifact-action">',
+		"You are executing from an admission artifact whose action gate is unlocked.",
+		"Do not treat any other plan, spec, memory, or prior response as permission to act.",
+		"If the requested action exceeds this approved artifact, stop and ask for approval instead of broadening scope.",
+		`Artifact: ${artifact.label}`,
+		`Artifact id: ${artifact.id}`,
+		`Action gate: ${artifact.actionGate}`,
+		`Gate reason: ${artifact.actionGateReason ?? "approved artifact"}`,
+		"Approved sections:",
+		sections,
+		"</command>",
+		"",
+		"Instruction:",
+		instruction.trim(),
+	].join("\n");
+}
+
+function isApprovedCreativeLoop(loop: CreativeLoopSummary): boolean {
+	return (
+		loop.status === "verified" &&
+		(loop.approvalState === "approved" ||
+			loop.approvalState === "approved_with_notes")
+	);
+}
+
+function resolveCreativeLoopNotebookPath(
+	agentDir: string,
+	target: string,
+): string | { error: string } {
+	const normalizedTarget = target.replace(/\\/g, "/").replace(/^\/+/, "");
+	if (
+		path.isAbsolute(target) ||
+		normalizedTarget.includes("..") ||
+		!normalizedTarget.endsWith(".md") ||
+		(!normalizedTarget.startsWith("Loops/") &&
+			!normalizedTarget.startsWith("Concepts/"))
+	) {
+		return {
+			error:
+				"Creative Loop Notebook writes must target a relative markdown file under Loops/ or Concepts/.",
+		};
+	}
+	const root = path.resolve(agentDir, "memory", "Creative Loop Notebook");
+	const resolved = path.resolve(root, normalizedTarget);
+	if (!resolved.startsWith(`${root}${path.sep}`)) {
+		return {
+			error: "Creative Loop Notebook target escapes the notebook root.",
+		};
+	}
+	return resolved;
+}
+
+function formatCreativeLoopNotebookAppend(
+	loop: CreativeLoopSummary,
+	note: string | undefined,
+	writtenAt: string,
+): string {
+	return [
+		"",
+		`## Admission Candidate — ${writtenAt}`,
+		"",
+		`- Source: Admission Instrument Creative Loop`,
+		`- Candidate id: \`${loop.id}\``,
+		`- Approval: ${loop.approvalState ?? "approved"}`,
+		`- Status: ${loop.status}`,
+		...(loop.note ? [`- Approval note: ${loop.note}`] : []),
+		...(note ? [`- Write note: ${note}`] : []),
+		"",
+		"### Intention",
+		loop.intention,
+		"",
+		"### Critique Signal",
+		loop.critiqueSignal,
+		"",
+		"### Taste Rule Candidate",
+		loop.tasteCandidate,
+		"",
+		"### Memory Boundary",
+		"Written by explicit `/creative-loop-write`; this was not automatically promoted from journal or admission state.",
+		"",
+	].join("\n");
+}
+
+function formatRuntimeClaimsMarkdown(
+	query: RuntimeClaimQuery,
+	runtimeClaims: ReturnType<typeof queryRuntimeClaims>,
+	totalClaims: number,
+): string {
+	const filters: string[] = [];
+	if (query.status) filters.push(`status=\`${query.status}\``);
+	if (query.memoryScope) filters.push(`memory=\`${query.memoryScope}\``);
+	if (query.kind) filters.push(`kind=\`${query.kind}\``);
+	if (query.domain) filters.push(`domain=\`${query.domain}\``);
+	if (query.memoryEligible) filters.push("memory-eligible");
+	if (query.unresolvedOnly) filters.push("unresolved");
+	if (query.blockedOnly) filters.push("blocked");
+	if (query.limit !== undefined) filters.push(`limit=${query.limit}`);
+
+	const unresolvedCount = runtimeClaims.filter(
+		(claim) => claim.unresolvedBy.length > 0,
+	).length;
+	const blockedCount = runtimeClaims.filter(
+		(claim) => claim.blockedBy.length > 0,
+	).length;
+	const memoryEligibleCount = runtimeClaims.filter(
+		(claim) => claim.memoryEligible,
+	).length;
+	const header = filters.length > 0 ? filters.join(", ") : "none";
+
+	const claimLines =
+		runtimeClaims.length === 0
+			? ["- No matching runtime claims."]
+			: runtimeClaims.map((claim) => {
+					const label = toTuiClaimRenderModel(claim).label;
+					const details = [
+						`status=\`${claim.status}\``,
+						`kind=\`${claim.kind}\``,
+						`domain=\`${claim.domain}\``,
+						`memory=\`${claim.memoryScope}\`${claim.memoryEligible ? "" : " (not eligible)"}`,
+					];
+					if (claim.blockedBy.length > 0) {
+						details.push(
+							`blocked=${claim.blockedBy.map((item) => `\`${item}\``).join(", ")}`,
+						);
+					}
+					if (claim.unresolvedBy.length > 0) {
+						details.push(
+							`unresolved=${claim.unresolvedBy.map((item) => `\`${item}\``).join(", ")}`,
+						);
+					}
+					return `- ${label}\n  - id: \`${claim.claimId}\`\n  - ${details.join(" | ")}\n  - why: ${claim.statusReason}`;
+				});
+
+	return [
+		"## Runtime Claims",
+		"",
+		`- Filters: ${header}`,
+		`- Matched: ${runtimeClaims.length}`,
+		`- Total tracked: ${totalClaims}`,
+		`- Matched unresolved: ${unresolvedCount}`,
+		`- Matched blocked: ${blockedCount}`,
+		`- Matched memory-eligible: ${memoryEligibleCount}`,
+		"",
+		"### Claims",
+		...claimLines,
+	].join("\n");
+}
+
+function formatProofObligationEvaluationMarkdown(
+	claim: ClaimCandidate,
+	result: Awaited<ReturnType<typeof evaluateRuntimeClaim>>,
+): string {
+	const renderModel = toTuiClaimRenderModel(result.runtimeClaimState);
+	const { evaluation } = result;
+	const blockedBy =
+		renderModel.blockedBy.length > 0
+			? renderModel.blockedBy.map((item) => `\`${item}\``).join(", ")
+			: "none";
+	const unresolvedBy =
+		renderModel.unresolvedBy.length > 0
+			? renderModel.unresolvedBy.map((item) => `\`${item}\``).join(", ")
+			: "none";
+	const obligationLines = evaluation.obligationResults
+		.map(
+			(obligation) =>
+				`- \`${obligation.obligationType}\` via \`${obligation.verifierTarget}\` → \`${obligation.decision}\` — ${obligation.rationale}`,
+		)
+		.join("\n");
+
+	return [
+		"## Claim Evaluation",
+		"",
+		`- Claim: ${renderModel.label}`,
+		`- Kind: \`${claim.kind}\``,
+		`- Domain: \`${claim.domain}\``,
+		`- Status: \`${renderModel.status}\``,
+		`- Why: ${renderModel.statusReason}`,
+		`- Blocked by: ${blockedBy}`,
+		`- Unresolved by: ${unresolvedBy}`,
+		`- Memory: \`${renderModel.memoryScope}\`${renderModel.memoryEligible ? "" : " (not eligible)"}`,
+		"",
+		"### Obligation Results",
+		obligationLines,
+	].join("\n");
+}
+
+/**
+ * Options for InteractiveMode initialization.
+ */
+export interface InteractiveModeOptions {
+	/** Providers that were migrated to auth.json (shows warning) */
+	migratedProviders?: string[];
+	/** Warning message if session model couldn't be restored */
+	modelFallbackMessage?: string;
+	/** Initial message to send on startup (can include @file content) */
+	initialMessage?: string;
+	/** Images to attach to the initial message */
+	initialImages?: ImageContent[];
+	/** Additional messages to send after the initial message */
+	initialMessages?: string[];
+	/** Force verbose startup (overrides quietStartup setting) */
+	verbose?: boolean;
+}
+
+type DeferredToolResult = Parameters<ToolExecutionComponent["updateResult"]>[0];
+
+function assistantMessageHasVisibleContent(
+	message: AssistantMessage | undefined,
+	options: { renderToolCallThinking: boolean } = {
+		renderToolCallThinking: true,
+	},
+): boolean {
+	if (!message) {
+		return false;
+	}
+	const hasToolCalls = message.content.some(
+		(content) => content.type === "toolCall",
+	);
+	return message.content.some(
+		(content) =>
+			(content.type === "text" && content.text.trim().length > 0) ||
+			(content.type === "thinking" &&
+				content.thinking.trim().length > 0 &&
+				(!hasToolCalls || options.renderToolCallThinking)),
+	);
+}
+
+export class InteractiveMode {
+	private static readonly VIEWPORT_LIVE_UPDATE_IDLE_MS = 120;
+	private runtimeHost: AgentSessionRuntime;
+	private ui: TUI;
+	private chatContainer: Container;
+	private pendingMessagesContainer: Container;
+	private statusContainer: Container;
+	private defaultEditor: CustomEditor;
+	private editor: EditorComponent;
+	private autocompleteProvider: CombinedAutocompleteProvider | undefined;
+	private fdPath: string | undefined;
+	private editorContainer: Container;
+	private promptInputSpacer: Component;
+	private viewportBottomSpacer: Component;
+	private footer: FooterComponent;
+	private footerDataProvider: FooterDataProvider;
+	// Stored so the same manager can be injected into custom editors, selectors, and extension UI.
+	private keybindings: KeybindingsManager;
+	private version: string;
+	private isInitialized = false;
+	private onInputCallback?: (input: SubmittedInput) => void;
+	private loadingAnimation: Loader | undefined = undefined;
+	private pendingWorkingMessage: string | undefined = undefined;
+	private readonly defaultWorkingMessage = "Working...";
+	private readonly defaultHiddenThinkingLabel = "Thinking...";
+	private hiddenThinkingLabel = this.defaultHiddenThinkingLabel;
+
+	private lastSigintTime = 0;
+	private lastEscapeTime = 0;
+
+	// Status line tracking (for mutating immediately-sequential status updates)
+	private lastStatusSpacer: Spacer | undefined = undefined;
+	private lastStatusText: Text | undefined = undefined;
+
+	// Streaming message tracking
+	private streamingComponent: AssistantMessageComponent | undefined = undefined;
+	private streamingMessage: AssistantMessage | undefined = undefined;
+	private pendingAurelianExplanatoryOutput:
+		| PendingAurelianExplanatoryOutput
+		| undefined = undefined;
+	private aurelianControlInputBuffer = "";
+
+	// Tool execution tracking: toolCallId -> component
+	private pendingTools = new Map<string, ToolExecutionComponent>();
+	private activeToolTraceTail: ToolExecutionComponent | undefined = undefined;
+	private activeToolTraceCard: ToolTraceCardComponent | undefined = undefined;
+	private previousTurnToolTraceTail: ToolExecutionComponent | undefined =
+		undefined;
+	private previousTurnToolTraceCard: ToolTraceCardComponent | undefined =
+		undefined;
+	private lastAssistantMessageHadVisibleContent = true;
+	private deferredToolResults = new Map<
+		string,
+		{ result: DeferredToolResult; isPartial: boolean }
+	>();
+	private deferredStreamingMessage: AssistantMessage | undefined = undefined;
+	private deferredViewportFlushTimer:
+		| ReturnType<typeof setTimeout>
+		| undefined = undefined;
+
+	// Tool output view state
+	private toolOutputViewMode: ToolOutputViewMode = "compact";
+	private operationInspectorComponent: OperationInspectorComponent | undefined =
+		undefined;
+
+	// Thinking block visibility state
+	private hideThinkingBlock = false;
+	private readonly suppressEmbeddedTerminalInternals =
+		isAurelianEmbeddedTerminal();
+	private suppressNextCompactHiddenThinkingStatus = false;
+	private startupBannerRendered = false;
+	private startupBannerComponent: StartupBannerComponent | undefined =
+		undefined;
+	private startupMascotDemotionTimer:
+		| ReturnType<typeof setTimeout>
+		| undefined = undefined;
+
+	// Skill commands: command name -> skill file path
+	private skillCommands = new Map<string, string>();
+
+	// Agent subscription unsubscribe function
+	private unsubscribe?: () => void;
+	private unsubscribeSidecarWatcher?: () => void;
+
+	// Track if editor is in bash mode (text starts with !)
+	private isBashMode = false;
+
+	private static readonly MAX_COMPOSER_IMAGES = 5;
+
+	// Pending multimodal attachments for the active composer state.
+	// The parallel chip-index list is the bridge between visible composer chips and hidden image bytes.
+	private pendingComposerImages: ImageContent[] = [];
+	private pendingComposerImageChipIndexes: number[] = [];
+
+	// Ghost preview state for history-backed composer previews
+	private ghostPreviewText: string | undefined = undefined;
+	private ghostPreviewLabel: string | undefined = undefined;
+
+	// Track current bash execution component
+	private bashComponent: BashExecutionComponent | undefined = undefined;
+
+	// Optional interactive voice playback state
+	private audioPlaybackProcess: ChildProcess | undefined = undefined;
+	private audioPlaybackPath: string | undefined = undefined;
+	private latestAudioCachePath: string | undefined = undefined;
+	private latestAudioCacheText: string | undefined = undefined;
+	private latestAudioCacheVoiceId: string | undefined = undefined;
+	private audioPlaybackWarningShown = false;
+	private audioPlaybackGeneration = 0;
+	private interactiveAudioEnabledOverride: boolean | undefined = undefined;
+	private interactiveAudioVoiceIdOverride: string | undefined = undefined;
+
+	// Track pending bash components (shown in pending area, moved to chat on submit)
+	private pendingBashComponents: BashExecutionComponent[] = [];
+
+	// Auto-compaction state
+	private autoCompactionLoader: Loader | undefined = undefined;
+	private autoCompactionEscapeHandler?: () => void;
+
+	// Auto-retry state
+	private retryLoader: Loader | undefined = undefined;
+	private retryEscapeHandler?: () => void;
+
+	// Messages queued while compaction is running
+	private compactionQueuedMessages: CompactionQueuedMessage[] = [];
+
+	// Shutdown state
+	private shutdownRequested = false;
+
+	// Extension UI state
+	private extensionSelector: ExtensionSelectorComponent | undefined = undefined;
+	private extensionInput: ExtensionInputComponent | undefined = undefined;
+	private extensionEditor: ExtensionEditorComponent | undefined = undefined;
+	private extensionTerminalInputUnsubscribers = new Set<() => void>();
+
+	// Extension widgets (components rendered above/below the editor)
+	private extensionWidgetsAbove = new Map<
+		string,
+		Component & { dispose?(): void }
+	>();
+	private extensionWidgetsBelow = new Map<
+		string,
+		Component & { dispose?(): void }
+	>();
+	private widgetContainerAbove!: Container;
+	private widgetContainerBelow!: Container;
+	private operationDockContainer!: Container;
+
+	// Extension-owned main-session surface rendered above the transcript
+	private extensionMainSurface:
+		| { key: string; component: Component & { dispose?(): void } }
+		| undefined = undefined;
+	private builtInContextSidebar: AdmissionInstrumentComponent | undefined =
+		undefined;
+	private contextSidebarVisible = false;
+	private admissionContextBundle: AdmissionContextBundle =
+		createAdmissionContextBundle({
+			bundleID: "interactive-context",
+		});
+	private admissionCommandArtifacts: ArtifactReviewSummary[] = [];
+	private pendingAdmissionCommandArtifactIds: string[] = [];
+	private admissionDelegationRuns: SubagentRunSummary[] = [];
+	private admissionCreativeLoops: CreativeLoopSummary[] = [];
+	private admissionOperationVerifications: OperationVerificationSummary[] = [];
+	private mainSurfaceContainer!: Container;
+
+	// Custom footer from extension (undefined = use built-in footer)
+	private customFooter: (Component & { dispose?(): void }) | undefined =
+		undefined;
+
+	// Custom headers are intentionally disabled; terminal output should stay transcript-first.
+	private customHeader: (Component & { dispose?(): void }) | undefined =
+		undefined;
+
+	private readonly headerState = new SessionCardStateTracker({
+		lifecycle: "idle",
+		latestStateText: "Ready",
+		stale: false,
+	});
+
+	// Convenience accessors
+	private get session(): AgentSession {
+		return this.runtimeHost.session;
+	}
+	private get agent() {
+		return this.session.agent;
+	}
+	private get sessionManager() {
+		return this.session.sessionManager;
+	}
+	private get settingsManager() {
+		return this.session.settingsManager;
+	}
+
+	private getSavedHideThinkingBlockPreference(): boolean {
+		return this.settingsManager.getHideThinkingBlock();
+	}
+
+	private syncHideThinkingRuntimeState(): void {
+		this.hideThinkingBlock =
+			shouldForceHideThinkingInEmbeddedTerminal() ||
+			this.getSavedHideThinkingBlockPreference();
+		if (shouldForceHideThinkingInEmbeddedTerminal()) {
+			this.hiddenThinkingLabel = "";
+		}
+	}
+
+	constructor(
+		runtimeHost: AgentSessionRuntime,
+		private options: InteractiveModeOptions = {},
+	) {
+		this.runtimeHost = runtimeHost;
+		this.version = VERSION;
+		this.ui = new TUI(
+			new ProcessTerminal(),
+			this.settingsManager.getShowHardwareCursor(),
+		);
+		this.ui.setClearOnShrink(this.settingsManager.getClearOnShrink());
+		this.chatContainer = new Container();
+		this.pendingMessagesContainer = new Container();
+		this.statusContainer = new Container();
+		this.widgetContainerAbove = new Container();
+		this.widgetContainerBelow = new Container();
+		this.operationDockContainer = new Container();
+		this.mainSurfaceContainer = new Container();
+		this.keybindings = KeybindingsManager.create();
+		setKeybindings(this.keybindings);
+		const editorPaddingX = getEffectiveEditorPaddingX(this.settingsManager);
+		const autocompleteMaxVisible =
+			this.settingsManager.getAutocompleteMaxVisible();
+		this.defaultEditor = new CustomEditor(
+			this.ui,
+			getEditorTheme(),
+			this.keybindings,
+			{
+				paddingX: editorPaddingX,
+				autocompleteMaxVisible,
+			},
+		);
+		this.editor = this.defaultEditor;
+		this.editorContainer = new Container();
+		this.editorContainer.addChild(this.editor as Component);
+		this.promptInputSpacer = new PromptInputSpacer(this.ui);
+		this.viewportBottomSpacer = new ViewportBottomSpacer(
+			this.ui,
+			() => [
+				this.mainSurfaceContainer,
+				this.chatContainer,
+				this.pendingMessagesContainer,
+				this.statusContainer,
+				this.widgetContainerAbove,
+			],
+			() => [
+				this.operationDockContainer,
+				this.promptInputSpacer,
+				this.editorContainer,
+				this.widgetContainerBelow,
+				this.customFooter ?? this.footer,
+			],
+			() => (this.startupBannerRendered ? 2 : undefined),
+		);
+		this.footerDataProvider = new FooterDataProvider(
+			this.sessionManager.getCwd(),
+		);
+		this.footer = new FooterComponent(this.session, this.footerDataProvider);
+		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
+
+		// Load runtime display settings. In Aurelian's embedded terminal, hidden reasoning stays
+		// out of the transcript, but visible tool execution cards remain part of the work surface.
+		setTranscriptFocusMode(this.settingsManager.getFocusMode());
+		this.syncHideThinkingRuntimeState();
+
+		// Register themes from resource loader and initialize
+		setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
+		initTheme(this.settingsManager.getTheme(), true);
+		this.restoreAdmissionCommandArtifacts();
+		this.restoreAdmissionDelegationRuns();
+		this.restoreAdmissionCreativeLoops();
+		this.restoreAdmissionOperationVerifications();
+	}
+
+	private getAutocompleteSourceTag(
+		sourceInfo?: SourceInfo,
+	): string | undefined {
+		if (!sourceInfo) {
+			return undefined;
+		}
+
+		const scopePrefix =
+			sourceInfo.scope === "user"
+				? "u"
+				: sourceInfo.scope === "project"
+					? "p"
+					: "t";
+		const source = sourceInfo.source.trim();
+
+		if (source === "auto" || source === "local" || source === "cli") {
+			return scopePrefix;
+		}
+
+		if (source.startsWith("npm:")) {
+			return `${scopePrefix}:${source}`;
+		}
+
+		const gitSource = parseGitUrl(source);
+		if (gitSource) {
+			const ref = gitSource.ref ? `@${gitSource.ref}` : "";
+			return `${scopePrefix}:git:${gitSource.host}/${gitSource.path}${ref}`;
+		}
+
+		return scopePrefix;
+	}
+
+	private prefixAutocompleteDescription(
+		description: string | undefined,
+		sourceInfo?: SourceInfo,
+	): string | undefined {
+		const sourceTag = this.getAutocompleteSourceTag(sourceInfo);
+		if (!sourceTag) {
+			return description;
+		}
+		return description ? `[${sourceTag}] ${description}` : `[${sourceTag}]`;
+	}
+
+	private getBuiltInCommandConflictDiagnostics(
+		extensionRunner: ExtensionRunner | undefined,
+	): ResourceDiagnostic[] {
+		if (!extensionRunner) {
+			return [];
+		}
+
+		const builtinNames = new Set(
+			getEffectiveBuiltInSlashCommands().map((command) => command.name),
+		);
+		return extensionRunner
+			.getRegisteredCommands()
+			.filter((command) => builtinNames.has(command.name))
+			.map((command) => ({
+				type: "warning" as const,
+				message:
+					command.invocationName === command.name
+						? `Extension command '/${command.name}' conflicts with built-in interactive command. Skipping in autocomplete.`
+						: `Extension command '/${command.name}' conflicts with built-in interactive command. Available as '/${command.invocationName}'.`,
+				path: command.sourceInfo.path,
+			}));
+	}
+
+	private setupAutocomplete(fdPath: string | undefined): void {
+		// Define commands for autocomplete
+		const slashCommands: SlashCommand[] = [];
+		for (const command of getEffectiveBuiltInSlashCommands()) {
+			slashCommands.push({
+				name: command.name,
+				label: builtinSlashCommandLabel(command.name),
+				description: command.description,
+			});
+			if (command.aliases) {
+				for (const alias of command.aliases) {
+					slashCommands.push({
+						name: alias,
+						label: builtinSlashCommandLabel(alias),
+						description: command.description,
+					});
+				}
+			}
+		}
+
+		const modelCommand = slashCommands.find(
+			(command) => command.name === "model",
+		);
+		if (modelCommand) {
+			modelCommand.getArgumentCompletions = (
+				prefix: string,
+			): AutocompleteItem[] | null => {
+				// Get available models (scoped or from registry)
+				const models =
+					this.session.scopedModels.length > 0
+						? this.session.scopedModels.map((s) => s.model)
+						: this.session.modelRegistry.getAvailable();
+
+				if (models.length === 0) return null;
+
+				// Create items with provider/id format
+				const items = models.map((m) => ({
+					id: m.id,
+					provider: m.provider,
+					label: `${m.provider}/${m.id}`,
+				}));
+
+				// Fuzzy filter by model ID + provider (allows "opus anthropic" to match)
+				const filtered = fuzzyFilter(
+					items,
+					prefix,
+					(item) => `${item.id} ${item.provider}`,
+				);
+
+				if (filtered.length === 0) return null;
+
+				return filtered.map((item) => ({
+					value: item.label,
+					label: item.id,
+					description: item.provider,
+				}));
+			};
+		}
+
+		// Convert prompt templates to SlashCommand format for autocomplete
+		const templateCommands: SlashCommand[] = this.session.promptTemplates.map(
+			(cmd) => ({
+				name: cmd.name,
+				label: cmd.name,
+				description: this.prefixAutocompleteDescription(
+					cmd.description,
+					cmd.sourceInfo,
+				),
+			}),
+		);
+
+		// Convert extension commands to SlashCommand format
+		const builtinCommandNames = new Set(slashCommands.map((c) => c.name));
+		const extensionCommands: SlashCommand[] = (
+			this.session.extensionRunner
+				?.getRegisteredCommands()
+				.filter(
+					(cmd) =>
+						!builtinCommandNames.has(cmd.name) &&
+						shouldShowSlashCommandInAutocomplete(cmd.invocationName),
+				) ?? []
+		).map((cmd) => ({
+			name: cmd.invocationName,
+			label: cmd.invocationName,
+			description: this.prefixAutocompleteDescription(
+				cmd.description,
+				cmd.sourceInfo,
+			),
+			getArgumentCompletions: cmd.getArgumentCompletions,
+		}));
+
+		// Build skill commands from session.skills (if enabled)
+		this.skillCommands.clear();
+		const skillCommandList: AutocompleteItem[] = [];
+		if (this.settingsManager.getEnableSkillCommands()) {
+			for (const skill of this.session.resourceLoader.getSkills().skills) {
+				const commandName = `skill:${skill.name}`;
+				this.skillCommands.set(commandName, skill.filePath);
+				if (!shouldShowSkillCommandInAutocomplete(skill.name)) {
+					continue;
+				}
+				skillCommandList.push({
+					value: commandName,
+					label: commandName,
+					description: this.prefixAutocompleteDescription(
+						skill.description,
+						skill.sourceInfo,
+					),
+				});
+			}
+		}
+
+		// Setup autocomplete
+		this.autocompleteProvider = new CombinedAutocompleteProvider(
+			[
+				...slashCommands,
+				...templateCommands,
+				...extensionCommands,
+				...skillCommandList,
+			],
+			this.sessionManager.getCwd(),
+			fdPath,
+		);
+		this.defaultEditor.setAutocompleteProvider(this.autocompleteProvider);
+		if (this.editor !== this.defaultEditor) {
+			this.editor.setAutocompleteProvider?.(this.autocompleteProvider);
+		}
+	}
+
+	async init(): Promise<void> {
+		if (this.isInitialized) return;
+
+		// Load changelog (only show new entries, skip for resumed sessions)
+		this.getChangelogForDisplay();
+
+		// Ensure fd and rg are available (downloads if missing, adds to PATH via getBinDir)
+		// Both are needed: fd for autocomplete, rg for grep tool and bash commands
+		const [fdPath] = await Promise.all([ensureTool("fd"), ensureTool("rg")]);
+		this.fdPath = fdPath;
+
+		// Fetch recent sessions for history.
+		await SessionManager.list(
+			this.sessionManager.getCwd(),
+			this.sessionManager.getSessionDir(),
+		);
+
+		this.updateBuiltInHeader({
+			lifecycle: "idle",
+			latestStateText: this.session.getWorkingState().nextStep || "Ready",
+			stale: false,
+		});
+
+		this.ui.addChild(this.mainSurfaceContainer);
+		this.ui.addChild(this.chatContainer);
+		this.ui.addChild(this.pendingMessagesContainer);
+		this.ui.addChild(this.statusContainer);
+		this.renderWidgets(); // Initialize with default spacer
+		this.ui.addChild(this.widgetContainerAbove);
+		this.ui.addChild(this.viewportBottomSpacer);
+		this.ui.addChild(this.operationDockContainer);
+		this.ui.addChild(this.promptInputSpacer);
+		this.ui.addChild(this.editorContainer);
+		this.ui.addChild(this.widgetContainerBelow);
+		this.ui.addChild(this.footer);
+		this.ui.setFocus(this.editor);
+
+		this.setupKeyHandlers();
+		this.setupEditorSubmitHandler();
+
+		// Start the UI before initializing extensions so session_start handlers can use interactive dialogs.
+		this.ui.start();
+		this.isInitialized = true;
+
+		// Render the one-shot startup banner before extension status updates can draw a footer-only frame.
+		// renderInitialMessages() calls the same method later; it is idempotent, so resource ordering is preserved.
+		this.renderMinimalStartupBanner();
+		this.ui.requestRender();
+		this.scheduleStartupMascotImageDemotionForEmbeddedTerminal();
+
+		// Initialize extensions first so resources are shown before messages
+		await this.bindCurrentSessionExtensions();
+
+		// Render initial messages AFTER showing loaded resources.
+		// The startup banner was already inserted before extensions; this pass is idempotent and should not re-emit the mascot image.
+		this.renderInitialMessages();
+
+		// Set terminal title
+		this.updateTerminalTitle();
+
+		// Subscribe to agent events
+		this.subscribeToAgent();
+
+		// Set up theme file watcher
+		onThemeChange(() => {
+			this.ui.invalidate();
+			this.updateEditorBorderColor();
+			this.ui.requestRender();
+		});
+
+		// Set up git branch watcher (uses provider instead of footer)
+		this.footerDataProvider.onBranchChange(() => {
+			this.ui.requestRender();
+		});
+
+		this.footerDataProvider.onSidecarChange(() => {
+			this.ui.requestRender();
+		});
+		this.unsubscribeSidecarWatcher = sidecarWatcher.onChange((context) => {
+			this.footerDataProvider.setSidecarContext(
+				formatSidecarContextDisplay(context),
+			);
+			this.ui.requestRender();
+		});
+		sidecarWatcher.start();
+		this.footerDataProvider.setSidecarContext(
+			formatSidecarContextDisplay(sidecarWatcher.getCurrentContext()),
+		);
+
+		// Initialize available provider count for footer display
+		await this.updateAvailableProviderCount();
+	}
+
+	/**
+	 * Update terminal title with session name and cwd.
+	 */
+	private updateTerminalTitle(): void {
+		const cwdBasename = path.basename(this.sessionManager.getCwd());
+		const sessionName = this.sessionManager.getSessionName();
+		if (sessionName) {
+			this.ui.terminal.setTitle(
+				`${APP_NAME} - ${sessionName} - ${cwdBasename}`,
+			);
+		} else {
+			this.ui.terminal.setTitle(`${APP_NAME} - ${cwdBasename}`);
+		}
+	}
+
+	private updateBuiltInHeader(partial?: SessionCardRuntimePatch): void {
+		this.headerState.applyPatch(partial);
+
+		if (this.isInitialized) {
+			this.ui.requestRender();
+		}
+	}
+
+	private shouldBufferViewportLiveUpdates(): boolean {
+		return this.ui.getViewportMetrics
+			? !this.ui.getViewportMetrics().atBottom
+			: false;
+	}
+
+	private scheduleDeferredViewportFlush(): void {
+		if (this.deferredViewportFlushTimer) {
+			clearTimeout(this.deferredViewportFlushTimer);
+		}
+
+		this.deferredViewportFlushTimer = setTimeout(() => {
+			this.deferredViewportFlushTimer = undefined;
+			if (this.ui.isViewportScrollActive()) {
+				this.scheduleDeferredViewportFlush();
+				return;
+			}
+			this.flushDeferredViewportUpdates();
+		}, InteractiveMode.VIEWPORT_LIVE_UPDATE_IDLE_MS);
+	}
+
+	private clearDeferredViewportFlushTimer(): void {
+		if (!this.deferredViewportFlushTimer) {
+			return;
+		}
+		clearTimeout(this.deferredViewportFlushTimer);
+		this.deferredViewportFlushTimer = undefined;
+	}
+
+	private clearDeferredViewportUpdates(): void {
+		this.clearDeferredViewportFlushTimer();
+		this.deferredStreamingMessage = undefined;
+		this.deferredToolResults.clear();
+	}
+
+	private applyStreamingMessageUpdate(message: AssistantMessage): void {
+		this.streamingMessage = message;
+		this.streamingComponent?.updateContent(message);
+		this.addAssistantThinkingTraceToLedger(message);
+
+		for (const content of message.content) {
+			if (content.type !== "toolCall") {
+				continue;
+			}
+			if (!this.pendingTools.has(content.id)) {
+				const component = new ToolExecutionComponent(
+					content.name,
+					content.id,
+					content.arguments,
+					{
+						showImages: getEffectiveShowImages(this.settingsManager),
+					},
+					this.getRegisteredToolDefinition(content.name),
+					this.ui,
+					this.sessionManager.getCwd(),
+				);
+				component.setExpanded(this.toolOutputViewMode === "detail");
+				this.addToolExecutionComponentToChat(component);
+				this.pendingTools.set(content.id, component);
+				continue;
+			}
+			this.pendingTools.get(content.id)?.updateArgs(content.arguments);
+		}
+	}
+
+	private flushDeferredViewportUpdates(): void {
+		if (this.ui.isViewportScrollActive()) {
+			this.scheduleDeferredViewportFlush();
+			return;
+		}
+
+		let applied = false;
+		this.clearDeferredViewportFlushTimer();
+
+		if (this.deferredStreamingMessage && this.streamingComponent) {
+			this.applyStreamingMessageUpdate(this.deferredStreamingMessage);
+			applied = true;
+		}
+		this.deferredStreamingMessage = undefined;
+
+		for (const [toolCallId, deferred] of this.deferredToolResults.entries()) {
+			const component = this.pendingTools.get(toolCallId);
+			if (!component) {
+				continue;
+			}
+			component.updateResult(deferred.result, deferred.isPartial);
+			applied = true;
+		}
+		this.deferredToolResults.clear();
+
+		if (applied) {
+			this.ui.requestRender();
+		}
+	}
+
+	private maybeFlushDeferredViewportUpdatesAtBottom(): void {
+		if (this.ui.getViewportMetrics?.().atBottom) {
+			this.flushDeferredViewportUpdates();
+		}
+	}
+
+	private scrollTranscriptToBottom(): void {
+		this.ui.scrollViewportToBottom();
+		this.maybeFlushDeferredViewportUpdatesAtBottom();
+	}
+
+	private demoteStartupMascotImageForEmbeddedTerminal(): void {
+		if (
+			!isAurelianEmbeddedTerminal() ||
+			shouldPersistStartupMascotImageInEmbeddedTerminal()
+		) {
+			return;
+		}
+		if (this.startupMascotDemotionTimer) {
+			clearTimeout(this.startupMascotDemotionTimer);
+			this.startupMascotDemotionTimer = undefined;
+		}
+		this.startupBannerComponent?.setAllowMascotImage(false);
+		// A normal differential render can replace the text row while leaving Aurelian/xterm's
+		// image-layer bookkeeping alive. Force a clean viewport-preserving redraw when removing
+		// the startup image so the active app screen becomes text-only after the startup moment.
+		if (this.ui.requestFullRedrawPreservingViewport) {
+			this.ui.requestFullRedrawPreservingViewport();
+		} else {
+			this.ui.requestRender(true);
+		}
+	}
+
+	private scheduleStartupMascotImageDemotionForEmbeddedTerminal(): void {
+		if (
+			!isAurelianEmbeddedTerminal() ||
+			shouldPersistStartupMascotImageInEmbeddedTerminal()
+		) {
+			return;
+		}
+		if (this.startupMascotDemotionTimer) {
+			return;
+		}
+		this.startupMascotDemotionTimer = setTimeout(() => {
+			this.startupMascotDemotionTimer = undefined;
+			this.demoteStartupMascotImageForEmbeddedTerminal();
+		}, 1400);
+	}
+
+	private clearStartupBanner(): void {
+		if (this.startupMascotDemotionTimer) {
+			clearTimeout(this.startupMascotDemotionTimer);
+			this.startupMascotDemotionTimer = undefined;
+		}
+		if (this.startupBannerComponent) {
+			this.chatContainer.removeChild(this.startupBannerComponent);
+		}
+		this.startupBannerRendered = false;
+		this.startupBannerComponent = undefined;
+	}
+
+	private renderMinimalStartupBanner(
+		options: { allowMascotImage?: boolean } = {},
+	): void {
+		const allowMascotImage = options.allowMascotImage ?? true;
+		if (this.startupBannerRendered && this.startupBannerComponent) {
+			this.startupBannerComponent.setAllowMascotImage(allowMascotImage);
+			if (!this.chatContainer.children.includes(this.startupBannerComponent)) {
+				this.chatContainer.addChild(this.startupBannerComponent);
+			}
+			return;
+		}
+		if (this.startupBannerRendered && !this.startupBannerComponent) {
+			this.startupBannerRendered = false;
+		}
+
+		emitAurelianNativeStartupImage();
+
+		if (
+			!shouldForceStartupBanner() &&
+			!isAurelianEmbeddedTerminal() &&
+			!this.options.verbose &&
+			this.settingsManager.getQuietStartup()
+		) {
+			return;
+		}
+
+		this.startupBannerRendered = true;
+		this.startupBannerComponent = new StartupBannerComponent(
+			this.sessionManager.getCwd(),
+			this.session.state.model?.id ?? "Unknown",
+			{ allowMascotImage },
+		);
+		this.chatContainer.addChild(this.startupBannerComponent);
+	}
+
+	/**
+	 * Run the interactive mode. This is the main entry point.
+	 * Initializes the UI, shows warnings, processes initial messages, and starts the interactive loop.
+	 */
+	async run(): Promise<void> {
+		await this.init();
+
+		// Start version check asynchronously
+		this.checkForNewVersion().then((newVersion) => {
+			if (newVersion) {
+				this.showNewVersionNotification(newVersion);
+			}
+		});
+
+		// Start package update check asynchronously
+		this.checkForPackageUpdates().then((updates) => {
+			if (updates.length > 0) {
+				this.showPackageUpdateNotification(updates);
+			}
+		});
+
+		// Check tmux keyboard setup asynchronously
+		this.checkTmuxKeyboardSetup().then((warning) => {
+			if (warning) {
+				this.showWarning(warning);
+			}
+		});
+
+		// Show startup warnings
+		const {
+			migratedProviders,
+			modelFallbackMessage,
+			initialMessage,
+			initialImages,
+			initialMessages,
+		} = this.options;
+
+		if (migratedProviders && migratedProviders.length > 0) {
+			this.showWarning(
+				`Migrated credentials to auth.json: ${migratedProviders.join(", ")}`,
+			);
+		}
+
+		const modelsJsonError = this.session.modelRegistry.getError();
+		if (modelsJsonError) {
+			this.showError(`models.json error: ${modelsJsonError}`);
+		}
+
+		if (modelFallbackMessage) {
+			this.showWarning(modelFallbackMessage);
+		}
+
+		// Process initial messages
+		if (initialMessage) {
+			try {
+				await this.session.prompt(initialMessage, { images: initialImages });
+			} catch (error: unknown) {
+				const errorMessage =
+					error instanceof Error ? error.message : "Unknown error occurred";
+				this.showError(errorMessage);
+			}
+		}
+
+		if (initialMessages) {
+			for (const message of initialMessages) {
+				try {
+					await this.session.prompt(message);
+				} catch (error: unknown) {
+					const errorMessage =
+						error instanceof Error ? error.message : "Unknown error occurred";
+					this.showError(errorMessage);
+				}
+			}
+		}
+
+		// Main interactive loop
+		while (true) {
+			const userInput = await this.getUserInput();
+			try {
+				await this.session.prompt(userInput.text, {
+					images: userInput.images,
+					contextMessages: userInput.contextMessages,
+				});
+			} catch (error: unknown) {
+				const errorMessage =
+					error instanceof Error ? error.message : "Unknown error occurred";
+				this.showError(errorMessage);
+			}
+		}
+	}
+
+	/**
+	 * Check npm registry for a newer version.
+	 */
+	private async checkForNewVersion(): Promise<string | undefined> {
+		if (process.env.PI_SKIP_VERSION_CHECK || process.env.PI_OFFLINE)
+			return undefined;
+
+		try {
+			const response = await fetch(
+				"https://registry.npmjs.org/@twin-sparrow/coding-agent/latest",
+				{
+					signal: AbortSignal.timeout(10000),
+				},
+			);
+			if (!response.ok) return undefined;
+
+			const data = (await response.json()) as { version?: string };
+			const latestVersion = data.version;
+
+			if (latestVersion && latestVersion !== this.version) {
+				return latestVersion;
+			}
+
+			return undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	private async checkForPackageUpdates(): Promise<string[]> {
+		if (process.env.PI_OFFLINE) {
+			return [];
+		}
+
+		try {
+			const packageManager = new DefaultPackageManager({
+				cwd: this.sessionManager.getCwd(),
+				agentDir: getAgentDir(),
+				settingsManager: this.settingsManager,
+			});
+			const updates = await packageManager.checkForAvailableUpdates();
+			return updates.map((update) => update.displayName);
+		} catch {
+			return [];
+		}
+	}
+
+	private async checkTmuxKeyboardSetup(): Promise<string | undefined> {
+		if (!process.env.TMUX) return undefined;
+
+		const runTmuxShow = (option: string): Promise<string | undefined> => {
+			return new Promise((resolve) => {
+				const proc = spawn("tmux", ["show", "-gv", option], {
+					stdio: ["ignore", "pipe", "ignore"],
+				});
+				let stdout = "";
+				const timer = setTimeout(() => {
+					proc.kill();
+					resolve(undefined);
+				}, 2000);
+
+				proc.stdout?.on("data", (data) => {
+					stdout += data.toString();
+				});
+				proc.on("error", () => {
+					clearTimeout(timer);
+					resolve(undefined);
+				});
+				proc.on("close", (code) => {
+					clearTimeout(timer);
+					resolve(code === 0 ? stdout.trim() : undefined);
+				});
+			});
+		};
+
+		const [extendedKeys, extendedKeysFormat] = await Promise.all([
+			runTmuxShow("extended-keys"),
+			runTmuxShow("extended-keys-format"),
+		]);
+
+		// If we couldn't query tmux (timeout, sandbox, etc.), don't warn
+		if (extendedKeys === undefined) return undefined;
+
+		if (extendedKeys !== "on" && extendedKeys !== "always") {
+			return "tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.";
+		}
+
+		if (extendedKeysFormat === "xterm") {
+			return "tmux extended-keys-format is xterm. Pi works best with csi-u. Add `set -g extended-keys-format csi-u` to ~/.tmux.conf and restart tmux.";
+		}
+
+		return undefined;
+	}
+
+	/**
+	 * Get changelog entries to display on startup.
+	 * Only shows new entries since last seen version, skips for resumed sessions.
+	 */
+	private getChangelogForDisplay(): string | undefined {
+		// Skip changelog for resumed/continued sessions (already have messages)
+		if (this.session.state.messages.length > 0) {
+			return undefined;
+		}
+
+		const lastVersion = this.settingsManager.getLastChangelogVersion();
+		const changelogPath = getChangelogPath();
+		const entries = parseChangelog(changelogPath);
+
+		if (!lastVersion) {
+			// Fresh install - just record the version, don't show changelog
+			this.settingsManager.setLastChangelogVersion(VERSION);
+			return undefined;
+		} else {
+			const newEntries = getNewEntries(entries, lastVersion);
+			if (newEntries.length > 0) {
+				this.settingsManager.setLastChangelogVersion(VERSION);
+				return newEntries.map((e) => e.content).join("\n\n");
+			}
+		}
+
+		return undefined;
+	}
+
+	private getMarkdownThemeWithSettings(): MarkdownTheme {
+		return {
+			...getMarkdownTheme(),
+			codeBlockIndent: this.settingsManager.getCodeBlockIndent(),
+		};
+	}
+
+	// =========================================================================
+	// Extension System
+	// =========================================================================
+
+	private formatDisplayPath(p: string): string {
+		const home = os.homedir();
+		let result = p;
+
+		// Replace home directory with ~
+		if (result.startsWith(home)) {
+			result = `~${result.slice(home.length)}`;
+		}
+
+		return result;
+	}
+
+	/**
+	 * Get a short path relative to the package root for display.
+	 */
+	private getShortPath(fullPath: string, sourceInfo?: SourceInfo): string {
+		const source = sourceInfo?.source ?? "";
+		const npmMatch = fullPath.match(
+			/node_modules\/(@?[^/]+(?:\/[^/]+)?)\/(.*)/,
+		);
+		if (npmMatch && source.startsWith("npm:")) {
+			return npmMatch[2];
+		}
+
+		const gitMatch = fullPath.match(/git\/[^/]+\/[^/]+\/(.*)/);
+		if (gitMatch && source.startsWith("git:")) {
+			return gitMatch[1];
+		}
+
+		return this.formatDisplayPath(fullPath);
+	}
+
+	private getDisplaySourceInfo(sourceInfo?: SourceInfo): {
+		label: string;
+		scopeLabel?: string;
+		color: "accent" | "muted";
+	} {
+		const source = sourceInfo?.source ?? "local";
+		const scope = sourceInfo?.scope ?? "project";
+		if (source === "local") {
+			if (scope === "user") {
+				return { label: "user", color: "muted" };
+			}
+			if (scope === "project") {
+				return { label: "project", color: "muted" };
+			}
+			if (scope === "temporary") {
+				return { label: "path", scopeLabel: "temp", color: "muted" };
+			}
+			return { label: "path", color: "muted" };
+		}
+
+		if (source === "cli") {
+			return {
+				label: "path",
+				scopeLabel: scope === "temporary" ? "temp" : undefined,
+				color: "muted",
+			};
+		}
+
+		const scopeLabel =
+			scope === "user"
+				? "user"
+				: scope === "project"
+					? "project"
+					: scope === "temporary"
+						? "temp"
+						: undefined;
+		return { label: source, scopeLabel, color: "accent" };
+	}
+
+	private getScopeGroup(sourceInfo?: SourceInfo): "user" | "project" | "path" {
+		const source = sourceInfo?.source ?? "local";
+		const scope = sourceInfo?.scope ?? "project";
+		if (source === "cli" || scope === "temporary") return "path";
+		if (scope === "user") return "user";
+		if (scope === "project") return "project";
+		return "path";
+	}
+
+	private isPackageSource(sourceInfo?: SourceInfo): boolean {
+		const source = sourceInfo?.source ?? "";
+		return source.startsWith("npm:") || source.startsWith("git:");
+	}
+
+	private buildScopeGroups(
+		items: Array<{ path: string; sourceInfo?: SourceInfo }>,
+	): Array<{
+		scope: "user" | "project" | "path";
+		paths: Array<{ path: string; sourceInfo?: SourceInfo }>;
+		packages: Map<string, Array<{ path: string; sourceInfo?: SourceInfo }>>;
+	}> {
+		const groups: Record<
+			"user" | "project" | "path",
+			{
+				scope: "user" | "project" | "path";
+				paths: Array<{ path: string; sourceInfo?: SourceInfo }>;
+				packages: Map<string, Array<{ path: string; sourceInfo?: SourceInfo }>>;
+			}
+		> = {
+			user: { scope: "user", paths: [], packages: new Map() },
+			project: { scope: "project", paths: [], packages: new Map() },
+			path: { scope: "path", paths: [], packages: new Map() },
+		};
+
+		for (const item of items) {
+			const groupKey = this.getScopeGroup(item.sourceInfo);
+			const group = groups[groupKey];
+			const source = item.sourceInfo?.source ?? "local";
+
+			if (this.isPackageSource(item.sourceInfo)) {
+				const list = group.packages.get(source) ?? [];
+				list.push(item);
+				group.packages.set(source, list);
+			} else {
+				group.paths.push(item);
+			}
+		}
+
+		return [groups.project, groups.user, groups.path].filter(
+			(group) => group.paths.length > 0 || group.packages.size > 0,
+		);
+	}
+
+	private formatScopeGroups(
+		groups: Array<{
+			scope: "user" | "project" | "path";
+			paths: Array<{ path: string; sourceInfo?: SourceInfo }>;
+			packages: Map<string, Array<{ path: string; sourceInfo?: SourceInfo }>>;
+		}>,
+		options: {
+			formatPath: (item: { path: string; sourceInfo?: SourceInfo }) => string;
+			formatPackagePath: (
+				item: { path: string; sourceInfo?: SourceInfo },
+				source: string,
+			) => string;
+		},
+	): string {
+		const lines: string[] = [];
+
+		for (const group of groups) {
+			lines.push(`  ${theme.fg("accent", group.scope)}`);
+
+			const sortedPaths = [...group.paths].sort((a, b) =>
+				a.path.localeCompare(b.path),
+			);
+			for (const item of sortedPaths) {
+				lines.push(theme.fg("dim", `    ${options.formatPath(item)}`));
+			}
+
+			const sortedPackages = Array.from(group.packages.entries()).sort(
+				([a], [b]) => a.localeCompare(b),
+			);
+			for (const [source, items] of sortedPackages) {
+				lines.push(`    ${theme.fg("mdLink", source)}`);
+				const sortedPackagePaths = [...items].sort((a, b) =>
+					a.path.localeCompare(b.path),
+				);
+				for (const item of sortedPackagePaths) {
+					lines.push(
+						theme.fg("dim", `      ${options.formatPackagePath(item, source)}`),
+					);
+				}
+			}
+		}
+
+		return lines.join("\n");
+	}
+
+	private findSourceInfoForPath(
+		p: string,
+		sourceInfos: Map<string, SourceInfo>,
+	): SourceInfo | undefined {
+		const exact = sourceInfos.get(p);
+		if (exact) return exact;
+
+		let current = p;
+		while (current.includes("/")) {
+			current = current.substring(0, current.lastIndexOf("/"));
+			const parent = sourceInfos.get(current);
+			if (parent) return parent;
+		}
+
+		return undefined;
+	}
+
+	private formatPathWithSource(p: string, sourceInfo?: SourceInfo): string {
+		if (sourceInfo) {
+			const shortPath = this.getShortPath(p, sourceInfo);
+			const { label, scopeLabel } = this.getDisplaySourceInfo(sourceInfo);
+			const labelText = scopeLabel ? `${label} (${scopeLabel})` : label;
+			return `${labelText} ${shortPath}`;
+		}
+		return this.formatDisplayPath(p);
+	}
+
+	private formatDiagnostics(
+		diagnostics: readonly ResourceDiagnostic[],
+		sourceInfos: Map<string, SourceInfo>,
+	): string {
+		const lines: string[] = [];
+
+		// Group collision diagnostics by name
+		const collisions = new Map<string, ResourceDiagnostic[]>();
+		const otherDiagnostics: ResourceDiagnostic[] = [];
+
+		for (const d of diagnostics) {
+			if (d.type === "collision" && d.collision) {
+				const list = collisions.get(d.collision.name) ?? [];
+				list.push(d);
+				collisions.set(d.collision.name, list);
+			} else {
+				otherDiagnostics.push(d);
+			}
+		}
+
+		// Format collision diagnostics grouped by name
+		for (const [name, collisionList] of collisions) {
+			const first = collisionList[0]?.collision;
+			if (!first) continue;
+			lines.push(theme.fg("warning", `  "${name}" collision:`));
+			lines.push(
+				theme.fg(
+					"dim",
+					`    ${theme.fg("success", "✓")} ${this.formatPathWithSource(first.winnerPath, this.findSourceInfoForPath(first.winnerPath, sourceInfos))}`,
+				),
+			);
+			for (const d of collisionList) {
+				if (d.collision) {
+					lines.push(
+						theme.fg(
+							"dim",
+							`    ${theme.fg("warning", "✗")} ${this.formatPathWithSource(d.collision.loserPath, this.findSourceInfoForPath(d.collision.loserPath, sourceInfos))} (skipped)`,
+						),
+					);
+				}
+			}
+		}
+
+		for (const d of otherDiagnostics) {
+			if (d.path) {
+				const formattedPath = this.formatPathWithSource(
+					d.path,
+					this.findSourceInfoForPath(d.path, sourceInfos),
+				);
+				lines.push(
+					theme.fg(
+						d.type === "error" ? "error" : "warning",
+						`  ${formattedPath}`,
+					),
+				);
+				lines.push(
+					theme.fg(
+						d.type === "error" ? "error" : "warning",
+						`    ${d.message}`,
+					),
+				);
+			} else {
+				lines.push(
+					theme.fg(d.type === "error" ? "error" : "warning", `  ${d.message}`),
+				);
+			}
+		}
+
+		return lines.join("\n");
+	}
+
+	private showLoadedResources(options?: {
+		extensions?: Array<{ path: string; sourceInfo?: SourceInfo }>;
+		force?: boolean;
+		showDiagnosticsWhenQuiet?: boolean;
+	}): void {
+		const showListing =
+			options?.force ||
+			this.options.verbose ||
+			!this.settingsManager.getQuietStartup();
+		const showDiagnostics =
+			showListing || options?.showDiagnosticsWhenQuiet === true;
+		if (!showListing && !showDiagnostics) {
+			return;
+		}
+
+		const sectionHeader = (name: string, color: ThemeColor = "mdHeading") =>
+			theme.fg(color, `[${name}]`);
+
+		const skillsResult = this.session.resourceLoader.getSkills();
+		const promptsResult = this.session.resourceLoader.getPrompts();
+		const themesResult = this.session.resourceLoader.getThemes();
+		const extensions =
+			options?.extensions ??
+			this.session.resourceLoader
+				.getExtensions()
+				.extensions.map((extension) => ({
+					path: extension.path,
+					sourceInfo: extension.sourceInfo,
+				}));
+		const sourceInfos = new Map<string, SourceInfo>();
+		for (const extension of extensions) {
+			if (extension.sourceInfo) {
+				sourceInfos.set(extension.path, extension.sourceInfo);
+			}
+		}
+		for (const skill of skillsResult.skills) {
+			if (skill.sourceInfo) {
+				sourceInfos.set(skill.filePath, skill.sourceInfo);
+			}
+		}
+		for (const prompt of promptsResult.prompts) {
+			if (prompt.sourceInfo) {
+				sourceInfos.set(prompt.filePath, prompt.sourceInfo);
+			}
+		}
+		for (const loadedTheme of themesResult.themes) {
+			if (loadedTheme.sourcePath && loadedTheme.sourceInfo) {
+				sourceInfos.set(loadedTheme.sourcePath, loadedTheme.sourceInfo);
+			}
+		}
+
+		if (showListing) {
+			const contextFiles =
+				this.session.resourceLoader.getAgentsFiles().agentsFiles;
+			if (contextFiles.length > 0) {
+				this.chatContainer.addChild(new Spacer(1));
+				const contextList = contextFiles
+					.map((f) => theme.fg("dim", `  ${this.formatDisplayPath(f.path)}`))
+					.join("\n");
+				this.chatContainer.addChild(
+					new Text(`${sectionHeader("Context")}\n${contextList}`, 0, 0),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+
+			const skills = skillsResult.skills;
+			if (skills.length > 0) {
+				const groups = this.buildScopeGroups(
+					skills.map((skill) => ({
+						path: skill.filePath,
+						sourceInfo: skill.sourceInfo,
+					})),
+				);
+				const skillList = this.formatScopeGroups(groups, {
+					formatPath: (item) => this.formatDisplayPath(item.path),
+					formatPackagePath: (item) =>
+						this.getShortPath(item.path, item.sourceInfo),
+				});
+				this.chatContainer.addChild(
+					new Text(`${sectionHeader("Skills")}\n${skillList}`, 0, 0),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+
+			const templates = this.session.promptTemplates;
+			if (templates.length > 0) {
+				const groups = this.buildScopeGroups(
+					templates.map((template) => ({
+						path: template.filePath,
+						sourceInfo: template.sourceInfo,
+					})),
+				);
+				const templateByPath = new Map(templates.map((t) => [t.filePath, t]));
+				const templateList = this.formatScopeGroups(groups, {
+					formatPath: (item) => {
+						const template = templateByPath.get(item.path);
+						return template
+							? `/${template.name}`
+							: this.formatDisplayPath(item.path);
+					},
+					formatPackagePath: (item) => {
+						const template = templateByPath.get(item.path);
+						return template
+							? `/${template.name}`
+							: this.formatDisplayPath(item.path);
+					},
+				});
+				this.chatContainer.addChild(
+					new Text(`${sectionHeader("Prompts")}\n${templateList}`, 0, 0),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+
+			if (extensions.length > 0) {
+				const groups = this.buildScopeGroups(extensions);
+				const extList = this.formatScopeGroups(groups, {
+					formatPath: (item) => this.formatDisplayPath(item.path),
+					formatPackagePath: (item) =>
+						this.getShortPath(item.path, item.sourceInfo),
+				});
+				this.chatContainer.addChild(
+					new Text(
+						`${sectionHeader("Extensions", "mdHeading")}\n${extList}`,
+						0,
+						0,
+					),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+
+			// Show loaded themes (excluding built-in)
+			const loadedThemes = themesResult.themes;
+			const customThemes = loadedThemes.filter((t) => t.sourcePath);
+			if (customThemes.length > 0) {
+				const groups = this.buildScopeGroups(
+					customThemes.map((loadedTheme) => ({
+						path: loadedTheme.sourcePath!,
+						sourceInfo: loadedTheme.sourceInfo,
+					})),
+				);
+				const themeList = this.formatScopeGroups(groups, {
+					formatPath: (item) => this.formatDisplayPath(item.path),
+					formatPackagePath: (item) =>
+						this.getShortPath(item.path, item.sourceInfo),
+				});
+				this.chatContainer.addChild(
+					new Text(`${sectionHeader("Themes")}\n${themeList}`, 0, 0),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+		}
+
+		if (showDiagnostics) {
+			const skillDiagnostics = skillsResult.diagnostics;
+			if (skillDiagnostics.length > 0) {
+				const warningLines = this.formatDiagnostics(
+					skillDiagnostics,
+					sourceInfos,
+				);
+				this.chatContainer.addChild(
+					new Text(
+						`${theme.fg("warning", "[Skill conflicts]")}\n${warningLines}`,
+						0,
+						0,
+					),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+
+			const promptDiagnostics = promptsResult.diagnostics;
+			if (promptDiagnostics.length > 0) {
+				const warningLines = this.formatDiagnostics(
+					promptDiagnostics,
+					sourceInfos,
+				);
+				this.chatContainer.addChild(
+					new Text(
+						`${theme.fg("warning", "[Prompt conflicts]")}\n${warningLines}`,
+						0,
+						0,
+					),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+
+			const extensionDiagnostics: ResourceDiagnostic[] = [];
+			const extensionErrors =
+				this.session.resourceLoader.getExtensions().errors;
+			if (extensionErrors.length > 0) {
+				for (const error of extensionErrors) {
+					extensionDiagnostics.push({
+						type: "error",
+						message: error.error,
+						path: error.path,
+					});
+				}
+			}
+
+			const commandDiagnostics =
+				this.session.extensionRunner?.getCommandDiagnostics() ?? [];
+			extensionDiagnostics.push(...commandDiagnostics);
+			extensionDiagnostics.push(
+				...this.getBuiltInCommandConflictDiagnostics(
+					this.session.extensionRunner,
+				),
+			);
+
+			const shortcutDiagnostics =
+				this.session.extensionRunner?.getShortcutDiagnostics() ?? [];
+			extensionDiagnostics.push(...shortcutDiagnostics);
+
+			if (extensionDiagnostics.length > 0) {
+				const warningLines = this.formatDiagnostics(
+					extensionDiagnostics,
+					sourceInfos,
+				);
+				this.chatContainer.addChild(
+					new Text(
+						`${theme.fg("warning", "[Extension issues]")}\n${warningLines}`,
+						0,
+						0,
+					),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+
+			const themeDiagnostics = themesResult.diagnostics;
+			if (themeDiagnostics.length > 0) {
+				const warningLines = this.formatDiagnostics(
+					themeDiagnostics,
+					sourceInfos,
+				);
+				this.chatContainer.addChild(
+					new Text(
+						`${theme.fg("warning", "[Theme conflicts]")}\n${warningLines}`,
+						0,
+						0,
+					),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+			}
+		}
+	}
+
+	/**
+	 * Initialize the extension system with TUI-based UI context.
+	 */
+	private async bindCurrentSessionExtensions(): Promise<void> {
+		const uiContext = this.createExtensionUIContext();
+		await this.session.bindExtensions({
+			uiContext,
+			commandContextActions: {
+				waitForIdle: () => this.session.agent.waitForIdle(),
+				newSession: async (options) => {
+					if (this.loadingAnimation) {
+						this.loadingAnimation.stop();
+						this.loadingAnimation = undefined;
+					}
+					this.statusContainer.clear();
+					try {
+						const result = await this.runtimeHost.newSession(options);
+						if (!result.cancelled) {
+							await this.handleRuntimeSessionChange();
+							this.renderCurrentSessionState();
+							this.ui.requestRender();
+						}
+						return result;
+					} catch (error: unknown) {
+						return this.handleFatalRuntimeError(
+							"Failed to create session",
+							error,
+						);
+					}
+				},
+				navigateTree: async (targetId, options) => {
+					const result = await this.session.navigateTree(targetId, {
+						summarize: options?.summarize,
+						customInstructions: options?.customInstructions,
+						replaceInstructions: options?.replaceInstructions,
+						label: options?.label,
+					});
+					if (result.cancelled) {
+						return { cancelled: true };
+					}
+
+					this.chatContainer.clear();
+					this.renderInitialMessages();
+					if (result.editorText && !this.editor.getText().trim()) {
+						this.editor.setText(result.editorText);
+					}
+					this.showStatus("Navigated to selected point");
+					return { cancelled: false };
+				},
+				switchSession: async (sessionPath) => {
+					await this.handleResumeSession(sessionPath);
+					return { cancelled: false };
+				},
+				reload: async () => {
+					await this.handleReloadCommand();
+				},
+			},
+			shutdownHandler: () => {
+				this.shutdownRequested = true;
+				if (!this.session.isStreaming) {
+					void this.shutdown();
+				}
+			},
+			onError: (error) => {
+				this.showExtensionError(error.extensionPath, error.error, error.stack);
+			},
+		});
+
+		setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
+		this.setupAutocomplete(this.fdPath);
+
+		const extensionRunner = this.session.extensionRunner;
+		if (!extensionRunner) {
+			this.showLoadedResources({ extensions: [], force: false });
+			return;
+		}
+
+		this.setupExtensionShortcuts(extensionRunner);
+		this.showLoadedResources({ force: false });
+	}
+
+	private applyRuntimeSettings(): void {
+		this.footer.setSession(this.session);
+		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
+		this.footerDataProvider.setCwd(this.sessionManager.getCwd());
+		setTranscriptFocusMode(this.settingsManager.getFocusMode());
+		this.syncHideThinkingRuntimeState();
+		this.ui.setShowHardwareCursor(this.settingsManager.getShowHardwareCursor());
+		this.ui.setClearOnShrink(this.settingsManager.getClearOnShrink());
+		const editorPaddingX = getEffectiveEditorPaddingX(this.settingsManager);
+		const autocompleteMaxVisible =
+			this.settingsManager.getAutocompleteMaxVisible();
+		this.defaultEditor.setPaddingX(editorPaddingX);
+		this.defaultEditor.setAutocompleteMaxVisible(autocompleteMaxVisible);
+		if (this.editor !== this.defaultEditor) {
+			this.editor.setPaddingX?.(editorPaddingX);
+			this.editor.setAutocompleteMaxVisible?.(autocompleteMaxVisible);
+		}
+		this.updateBuiltInHeader({
+			latestStateText: this.session.getWorkingState().nextStep || "Ready",
+			stale: false,
+		});
+	}
+
+	private async handleRuntimeSessionChange(): Promise<void> {
+		this.goalController?.destroy();
+		this.goalController = undefined;
+		this.resetExtensionUI();
+		this.unsubscribe?.();
+		this.unsubscribe = undefined;
+		this.applyRuntimeSettings();
+		await this.bindCurrentSessionExtensions();
+		this.subscribeToAgent();
+		await this.updateAvailableProviderCount();
+		this.updateEditorBorderColor();
+		this.updateTerminalTitle();
+	}
+
+	private async handleFatalRuntimeError(
+		prefix: string,
+		error: unknown,
+	): Promise<never> {
+		const message = error instanceof Error ? error.message : String(error);
+		this.showError(`${prefix}: ${message}`);
+		stopThemeWatcher();
+		this.stop();
+		process.exit(1);
+	}
+
+	private renderCurrentSessionState(): void {
+		this.chatContainer.clear();
+		this.pendingMessagesContainer.clear();
+		this.compactionQueuedMessages = [];
+		this.streamingComponent = undefined;
+		this.streamingMessage = undefined;
+		this.pendingTools.clear();
+		this.activeToolTraceTail = undefined;
+		this.activeToolTraceCard = undefined;
+		this.previousTurnToolTraceTail = undefined;
+		this.previousTurnToolTraceCard = undefined;
+		this.lastAssistantMessageHadVisibleContent = true;
+		this.renderInitialMessages();
+	}
+
+	/**
+	 * Get a registered tool definition by name (for custom rendering).
+	 */
+	private getRegisteredToolDefinition(toolName: string) {
+		return this.session.getToolDefinition(toolName);
+	}
+
+	private currentAssistantMessageHasVisibleContent(): boolean {
+		return this.streamingMessage
+			? assistantMessageHasVisibleContent(this.streamingMessage)
+			: this.lastAssistantMessageHadVisibleContent;
+	}
+
+	private shouldExtendPreviousToolTrace(): boolean {
+		return (
+			!this.activeToolTraceTail &&
+			this.previousTurnToolTraceTail !== undefined &&
+			!this.currentAssistantMessageHasVisibleContent()
+		);
+	}
+
+	private ensureToolTraceCardForCurrentTrace(): ToolTraceCardComponent {
+		const shouldExtendPreviousTurnTrace = this.shouldExtendPreviousToolTrace();
+		let traceCard = shouldExtendPreviousTurnTrace
+			? this.previousTurnToolTraceCard
+			: this.activeToolTraceCard;
+		if (!traceCard) {
+			traceCard = new ToolTraceCardComponent();
+			traceCard.setToolOutputViewMode("compact");
+			this.chatContainer.addChild(traceCard);
+		}
+		if (shouldExtendPreviousTurnTrace) {
+			this.activeToolTraceTail = this.previousTurnToolTraceTail;
+			this.previousTurnToolTraceTail = undefined;
+			this.previousTurnToolTraceCard = undefined;
+		}
+		this.activeToolTraceCard = traceCard;
+		return traceCard;
+	}
+
+	private addAssistantThinkingTraceToLedger(message: AssistantMessage): void {
+		const hasToolCalls = message.content.some(
+			(content) => content.type === "toolCall",
+		);
+		if (!hasToolCalls || this.hideThinkingBlock) {
+			return;
+		}
+		const summary = formatAssistantThinkingTraceForDisplay(message);
+		if (!summary) {
+			return;
+		}
+		this.ensureToolTraceCardForCurrentTrace().setTraceSummary(summary);
+	}
+
+	private addToolExecutionComponentToChat(
+		component: ToolExecutionComponent,
+	): void {
+		const traceTail = this.shouldExtendPreviousToolTrace()
+			? this.previousTurnToolTraceTail
+			: this.activeToolTraceTail;
+
+		if (traceTail && traceTail !== component) {
+			traceTail.setTracePosition("middle");
+		}
+		component.setTracePosition("last");
+
+		const traceCard = this.ensureToolTraceCardForCurrentTrace();
+		traceCard.addTool(component);
+		this.activeToolTraceTail = component;
+		this.activeToolTraceCard = traceCard;
+		this.previousTurnToolTraceTail = undefined;
+		this.previousTurnToolTraceCard = undefined;
+		this.syncOperationInspectorSurface();
+	}
+
+	/**
+	 * Set up keyboard shortcuts registered by extensions.
+	 */
+	private setupExtensionShortcuts(extensionRunner: ExtensionRunner): void {
+		const shortcuts = extensionRunner.getShortcuts(
+			this.keybindings.getEffectiveConfig(),
+		);
+		if (shortcuts.size === 0) return;
+
+		// Create a context for shortcut handlers
+		const createContext = (): ExtensionContext => ({
+			ui: this.createExtensionUIContext(),
+			hasUI: true,
+			cwd: this.sessionManager.getCwd(),
+			sessionManager: this.sessionManager,
+			modelRegistry: this.session.modelRegistry,
+			model: this.session.model,
+			isIdle: () => !this.session.isStreaming,
+			signal: this.session.agent.signal,
+			abort: () => this.session.abort(),
+			hasPendingMessages: () => this.session.pendingMessageCount > 0,
+			shutdown: () => {
+				this.shutdownRequested = true;
+			},
+			getContextUsage: () => this.session.getContextUsage(),
+			compact: (options) => {
+				void (async () => {
+					try {
+						const result = await this.session.compact(
+							options?.customInstructions,
+						);
+						options?.onComplete?.(result);
+					} catch (error) {
+						const err =
+							error instanceof Error ? error : new Error(String(error));
+						options?.onError?.(err);
+					}
+				})();
+			},
+			appendEntry: (customType, data) => {
+				this.sessionManager.appendCustomEntry(customType, data);
+			},
+			getSystemPrompt: () => this.session.systemPrompt,
+			getWorkingState: () => this.session.getWorkingState(),
+			getRuntimeClaims: () => this.session.getRuntimeClaims(),
+			getWorkingStatePromptSection: () =>
+				this.session.getWorkingStatePromptSection(),
+			getFocusMode: () => this.settingsManager.getFocusMode(),
+			runCruciblePass: (task) => this.session.runCruciblePass(task),
+			getCrucible: () => this.session.crucible,
+		});
+
+		// Set up the extension shortcut handler on the default editor
+		this.defaultEditor.onExtensionShortcut = (data: string) => {
+			for (const [shortcutStr, shortcut] of shortcuts) {
+				// Cast to KeyId - extension shortcuts use the same format
+				if (matchesKey(data, shortcutStr as KeyId)) {
+					// Run handler async, don't block input
+					Promise.resolve(shortcut.handler(createContext())).catch((err) => {
+						this.showError(
+							`Shortcut handler error: ${err instanceof Error ? err.message : String(err)}`,
+						);
+					});
+					return true;
+				}
+			}
+			return false;
+		};
+	}
+
+	/**
+	 * Set extension status text in the footer.
+	 */
+	private setExtensionStatus(key: string, text: string | undefined): void {
+		this.footerDataProvider.setExtensionStatus(key, text);
+		this.ui.requestRender();
+	}
+
+	private setHiddenThinkingLabel(label?: string): void {
+		this.hiddenThinkingLabel = shouldForceHideThinkingInEmbeddedTerminal()
+			? ""
+			: (label ?? this.defaultHiddenThinkingLabel);
+		for (const child of this.chatContainer.children) {
+			if (child instanceof AssistantMessageComponent) {
+				child.setHiddenThinkingLabel(this.hiddenThinkingLabel);
+			}
+		}
+		if (this.streamingComponent) {
+			this.streamingComponent.setHiddenThinkingLabel(this.hiddenThinkingLabel);
+		}
+		this.ui.requestRender();
+	}
+
+	/**
+	 * Set an extension widget (string array or custom component).
+	 */
+	private setExtensionWidget(
+		key: string,
+		content:
+			| string[]
+			| ((tui: TUI, thm: Theme) => Component & { dispose?(): void })
+			| undefined,
+		options?: ExtensionWidgetOptions,
+	): void {
+		const placement = options?.placement ?? "aboveEditor";
+		const removeExisting = (
+			map: Map<string, Component & { dispose?(): void }>,
+		) => {
+			const existing = map.get(key);
+			if (existing?.dispose) existing.dispose();
+			map.delete(key);
+		};
+
+		removeExisting(this.extensionWidgetsAbove);
+		removeExisting(this.extensionWidgetsBelow);
+
+		if (content === undefined) {
+			this.renderWidgets();
+			return;
+		}
+
+		let component: Component & { dispose?(): void };
+
+		if (Array.isArray(content)) {
+			// Wrap string array in a Container with Text components
+			const container = new Container();
+			for (const line of content.slice(0, InteractiveMode.MAX_WIDGET_LINES)) {
+				container.addChild(new Text(line, 1, 0));
+			}
+			if (content.length > InteractiveMode.MAX_WIDGET_LINES) {
+				container.addChild(
+					new Text(theme.fg("muted", "... (widget truncated)"), 1, 0),
+				);
+			}
+			component = container;
+		} else {
+			// Factory function - create component
+			component = content(this.ui, theme);
+		}
+
+		const targetMap =
+			placement === "belowEditor"
+				? this.extensionWidgetsBelow
+				: this.extensionWidgetsAbove;
+		targetMap.set(key, component);
+		this.renderWidgets();
+	}
+
+	private clearExtensionWidgets(): void {
+		for (const widget of this.extensionWidgetsAbove.values()) {
+			widget.dispose?.();
+		}
+		for (const widget of this.extensionWidgetsBelow.values()) {
+			widget.dispose?.();
+		}
+		this.extensionWidgetsAbove.clear();
+		this.extensionWidgetsBelow.clear();
+		this.renderWidgets();
+	}
+
+	private clearExtensionMainSurface(): void {
+		if (this.extensionMainSurface?.component.dispose) {
+			this.extensionMainSurface.component.dispose();
+		}
+		this.extensionMainSurface = undefined;
+		this.renderExtensionMainSurface();
+	}
+
+	private setExtensionMainSurface(
+		key: string,
+		content:
+			| string[]
+			| ((tui: TUI, thm: Theme) => string[])
+			| ((tui: TUI, thm: Theme) => Component & { dispose?(): void })
+			| undefined,
+	): void {
+		if (content === undefined) {
+			if (!this.extensionMainSurface || this.extensionMainSurface.key !== key) {
+				return;
+			}
+			this.clearExtensionMainSurface();
+			return;
+		}
+
+		if (this.extensionMainSurface?.component.dispose) {
+			this.extensionMainSurface.component.dispose();
+		}
+
+		let component: Component & { dispose?(): void };
+		if (Array.isArray(content)) {
+			const container = new Container();
+			for (const line of content) {
+				container.addChild(new Text(line, 0, 0));
+			}
+			component = container;
+		} else {
+			const produced = content(this.ui, theme);
+			if (Array.isArray(produced)) {
+				const container = new Container();
+				for (const line of produced) {
+					container.addChild(new Text(line, 0, 0));
+				}
+				component = container;
+			} else {
+				component = produced;
+			}
+		}
+
+		this.extensionMainSurface = { key, component };
+		this.renderExtensionMainSurface();
+	}
+
+	private restoreAdmissionCommandArtifacts(): void {
+		const snapshot = restoreAdmissionArtifactSnapshot(
+			this.sessionManager.getBranch(),
+		);
+		if (!snapshot) {
+			return;
+		}
+		const artifactIds = new Set(
+			snapshot.artifacts.map((artifact) => artifact.id),
+		);
+		this.admissionCommandArtifacts = snapshot.artifacts.slice(0, 6);
+		this.pendingAdmissionCommandArtifactIds = snapshot.pendingArtifactIds
+			.filter((id) => artifactIds.has(id))
+			.slice(0, 6);
+	}
+
+	private persistAdmissionCommandArtifacts(): void {
+		this.sessionManager.appendCustomEntry(
+			ADMISSION_ARTIFACTS_CUSTOM_TYPE,
+			createAdmissionArtifactSnapshot(
+				this.admissionCommandArtifacts,
+				this.pendingAdmissionCommandArtifactIds,
+			),
+		);
+	}
+
+	private restoreAdmissionDelegationRuns(): void {
+		const snapshot = restoreAdmissionDelegationSnapshot(
+			this.sessionManager.getBranch(),
+		);
+		if (!snapshot) {
+			return;
+		}
+		this.admissionDelegationRuns = snapshot.runs.slice(0, 6);
+	}
+
+	private persistAdmissionDelegationRuns(): void {
+		this.sessionManager.appendCustomEntry(
+			ADMISSION_DELEGATION_CUSTOM_TYPE,
+			createAdmissionDelegationSnapshot(this.admissionDelegationRuns),
+		);
+	}
+
+	private restoreAdmissionOperationVerifications(): void {
+		const snapshot = restoreAdmissionOperationSnapshot(
+			this.sessionManager.getBranch(),
+		);
+		if (!snapshot) {
+			return;
+		}
+		this.admissionOperationVerifications = snapshot.operations.slice(0, 6);
+	}
+
+	private persistAdmissionOperationVerifications(): void {
+		this.sessionManager.appendCustomEntry(
+			ADMISSION_OPERATION_CUSTOM_TYPE,
+			createAdmissionOperationSnapshot(this.admissionOperationVerifications),
+		);
+	}
+
+	private recordOperationVerification(
+		input: ParsedVerificationResultCommand,
+	): OperationVerificationSummary {
+		const existingOperation = input.operationId
+			? this.admissionOperationVerifications.find(
+					(operation) => operation.id === input.operationId,
+				)
+			: undefined;
+		const nextOperation = existingOperation
+			? updateOperationVerificationSummary(existingOperation, {
+					status: input.status,
+					detail: input.detail,
+				})
+			: createOperationVerificationSummary({
+					label: input.label,
+					status: input.status,
+					detail: input.detail,
+					operationId: input.operationId,
+					createdAt: Date.now(),
+				});
+		this.admissionOperationVerifications = [
+			nextOperation,
+			...this.admissionOperationVerifications.filter(
+				(operation) => operation.id !== nextOperation.id,
+			),
+		].slice(0, 6);
+		this.persistAdmissionOperationVerifications();
+		if (this.contextSidebarVisible) {
+			this.renderMainSurfaceContainer();
+		}
+		return nextOperation;
+	}
+
+	private recordDelegationRun(
+		input: ParsedDelegationRunCommand,
+	): SubagentRunSummary {
+		const existingRun = input.runId
+			? this.admissionDelegationRuns.find((run) => run.id === input.runId)
+			: undefined;
+		const nextRun = existingRun
+			? updateDelegationRunStatus(
+					existingRun,
+					input.status ?? existingRun.status,
+				)
+			: createDelegationRunSummary({
+					role: input.role,
+					label: input.label,
+					boundary: input.boundary,
+					outputContract: input.outputContract,
+					createdAt: Date.now(),
+					status: input.status,
+				});
+		this.admissionDelegationRuns = [
+			nextRun,
+			...this.admissionDelegationRuns.filter((run) => run.id !== nextRun.id),
+		].slice(0, 6);
+		this.persistAdmissionDelegationRuns();
+		if (this.contextSidebarVisible) {
+			this.renderMainSurfaceContainer();
+		}
+		return nextRun;
+	}
+
+	private restoreAdmissionCreativeLoops(): void {
+		const snapshot = restoreAdmissionCreativeLoopSnapshot(
+			this.sessionManager.getBranch(),
+		);
+		if (!snapshot) {
+			return;
+		}
+		this.admissionCreativeLoops = snapshot.loops.slice(0, 6);
+	}
+
+	private persistAdmissionCreativeLoops(): void {
+		this.sessionManager.appendCustomEntry(
+			ADMISSION_CREATIVE_LOOP_CUSTOM_TYPE,
+			createAdmissionCreativeLoopSnapshot(this.admissionCreativeLoops),
+		);
+	}
+
+	private recordCreativeLoop(
+		input: ParsedCreativeLoopCommand,
+	): CreativeLoopSummary {
+		const existingLoop = input.loopId
+			? this.admissionCreativeLoops.find((loop) => loop.id === input.loopId)
+			: undefined;
+		const nextLoop = existingLoop
+			? updateCreativeLoopStatus(
+					existingLoop,
+					input.status ?? existingLoop.status,
+				)
+			: createCreativeLoopSummary({
+					intention: input.intention,
+					critiqueSignal: input.critiqueSignal,
+					tasteCandidate: input.tasteCandidate,
+					createdAt: Date.now(),
+					status: input.status,
+				});
+		this.admissionCreativeLoops = [
+			nextLoop,
+			...this.admissionCreativeLoops.filter((loop) => loop.id !== nextLoop.id),
+		].slice(0, 6);
+		this.persistAdmissionCreativeLoops();
+		if (this.contextSidebarVisible) {
+			this.renderMainSurfaceContainer();
+		}
+		return nextLoop;
+	}
+
+	private resolveCreativeLoop(
+		loopId: string | undefined,
+	): CreativeLoopSummary | undefined {
+		if (loopId && loopId !== "latest") {
+			return this.admissionCreativeLoops.find((loop) => loop.id === loopId);
+		}
+		return this.admissionCreativeLoops[0];
+	}
+
+	private applyCreativeLoopApproval(
+		input: ParsedCreativeLoopApprovalCommand,
+	): CreativeLoopSummary | undefined {
+		const loop = this.resolveCreativeLoop(input.loopId);
+		if (!loop) {
+			return undefined;
+		}
+		const updated = updateCreativeLoopApproval(loop, input);
+		this.admissionCreativeLoops = [
+			updated,
+			...this.admissionCreativeLoops.filter((item) => item.id !== updated.id),
+		].slice(0, 6);
+		this.persistAdmissionCreativeLoops();
+		if (this.contextSidebarVisible) {
+			this.renderMainSurfaceContainer();
+		}
+		return updated;
+	}
+
+	private writeCreativeLoopToNotebook(
+		input: ParsedCreativeLoopWriteCommand,
+	): string | { error: string } {
+		const loop = this.resolveCreativeLoop(input.loopId);
+		if (!loop) {
+			return {
+				error:
+					"No Creative Loop admission candidate is available for Notebook write.",
+			};
+		}
+		if (!isApprovedCreativeLoop(loop)) {
+			return {
+				error:
+					"Creative Loop Notebook write blocked: candidate must be approved first.",
+			};
+		}
+		const targetPath = resolveCreativeLoopNotebookPath(
+			getAgentDir(),
+			input.target,
+		);
+		if (typeof targetPath !== "string") {
+			return targetPath;
+		}
+		fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+		fs.appendFileSync(
+			targetPath,
+			formatCreativeLoopNotebookAppend(
+				loop,
+				input.note,
+				new Date().toISOString(),
+			),
+			"utf8",
+		);
+		return targetPath;
+	}
+
+	private recordAdmissionCommandArtifact(
+		commandName: AdmissionArtifactCommandName,
+		subject: string,
+	): void {
+		const artifact = createCommandArtifactReviewSummary({
+			commandName,
+			subject,
+			createdAt: Date.now(),
+		});
+		this.admissionCommandArtifacts = [
+			artifact,
+			...this.admissionCommandArtifacts.filter(
+				(item) => item.id !== artifact.id,
+			),
+		].slice(0, 6);
+		this.pendingAdmissionCommandArtifactIds = [
+			artifact.id,
+			...this.pendingAdmissionCommandArtifactIds.filter(
+				(id) => id !== artifact.id,
+			),
+		].slice(0, 6);
+		this.persistAdmissionCommandArtifacts();
+		if (this.contextSidebarVisible) {
+			this.renderMainSurfaceContainer();
+		}
+	}
+
+	private updatePendingAdmissionCommandArtifacts(
+		update: "produced" | "blocked",
+		producedText?: string,
+	): void {
+		if (this.pendingAdmissionCommandArtifactIds.length === 0) {
+			return;
+		}
+		const pendingIds = new Set(this.pendingAdmissionCommandArtifactIds);
+		this.admissionCommandArtifacts = this.admissionCommandArtifacts.map(
+			(artifact) => {
+				if (!pendingIds.has(artifact.id)) {
+					return artifact;
+				}
+				return update === "produced"
+					? markCommandArtifactProduced(artifact, producedText)
+					: markCommandArtifactBlocked(artifact);
+			},
+		);
+		this.pendingAdmissionCommandArtifactIds = [];
+		this.persistAdmissionCommandArtifacts();
+		if (this.contextSidebarVisible) {
+			this.renderMainSurfaceContainer();
+		}
+	}
+
+	private reconcilePendingAdmissionCommandArtifacts(
+		message: AssistantMessage,
+	): void {
+		if (this.pendingAdmissionCommandArtifactIds.length === 0) {
+			return;
+		}
+		if (message.stopReason === "aborted" || message.stopReason === "error") {
+			this.updatePendingAdmissionCommandArtifacts("blocked");
+			return;
+		}
+		const producedText = assistantMessageToPlainText(message);
+		if (producedText) {
+			this.updatePendingAdmissionCommandArtifacts("produced", producedText);
+		}
+	}
+
+	private renderMainSurfaceContainer(): void {
+		this.mainSurfaceContainer.clear();
+		const shouldRenderContextSidebar =
+			this.contextSidebarVisible && isBuiltInContextSidebarEnabled();
+		if (shouldRenderContextSidebar || this.extensionMainSurface) {
+			this.mainSurfaceContainer.addChild(new Spacer(1));
+		}
+		if (shouldRenderContextSidebar) {
+			const admissionCommandArtifacts = this.admissionCommandArtifacts ?? [];
+			const admissionDelegationRuns = this.admissionDelegationRuns ?? [];
+			const admissionCreativeLoops = this.admissionCreativeLoops ?? [];
+			const admissionOperationVerifications =
+				this.admissionOperationVerifications ?? [];
+			const supplementalState: AdmissionInstrumentSupplementalState = {
+				...(admissionCommandArtifacts.length > 0
+					? { artifactReview: admissionCommandArtifacts }
+					: {}),
+				...(admissionDelegationRuns.length > 0
+					? { delegationDock: admissionDelegationRuns }
+					: {}),
+				...(admissionCreativeLoops.length > 0
+					? { creativeLoop: admissionCreativeLoops }
+					: {}),
+				...(admissionOperationVerifications.length > 0
+					? { operationDock: admissionOperationVerifications }
+					: {}),
+			};
+			const admissionState = buildAdmissionInstrumentState({
+				workingState: this.session.getWorkingState(),
+				contextBundle: this.admissionContextBundle,
+				supplemental: supplementalState,
+			});
+			if (!this.builtInContextSidebar) {
+				this.builtInContextSidebar = new AdmissionInstrumentComponent({
+					state: admissionState,
+				});
+			} else {
+				this.builtInContextSidebar.setState(admissionState);
+			}
+			this.mainSurfaceContainer.addChild(this.builtInContextSidebar);
+		}
+		if (this.extensionMainSurface) {
+			if (shouldRenderContextSidebar) {
+				this.mainSurfaceContainer.addChild(new Spacer(1));
+			}
+			this.mainSurfaceContainer.addChild(this.extensionMainSurface.component);
+		}
+		this.ui.requestRender();
+	}
+
+	private renderOperationDockContainer(): void {
+		this.operationDockContainer.clear();
+		if (this.operationInspectorComponent) {
+			this.operationDockContainer.addChild(this.operationInspectorComponent);
+		}
+		if (this.ui.requestFullRedrawPreservingViewport) {
+			this.ui.requestFullRedrawPreservingViewport();
+			return;
+		}
+		this.ui.requestRender(true);
+	}
+
+	private renderExtensionMainSurface(): void {
+		this.renderMainSurfaceContainer();
+	}
+
+	private applyFocusMode(mode: FocusMode): void {
+		this.settingsManager.setFocusMode(mode);
+		setTranscriptFocusMode(mode);
+		this.rebuildChatFromMessages();
+		this.showStatus(formatTranscriptFocusModeStatus(mode));
+	}
+
+	private cycleFocusMode(): void {
+		this.applyFocusMode(getNextFocusMode(this.settingsManager.getFocusMode()));
+	}
+
+	private handleFocusModeCommand(text: string): void {
+		const rawArg = text.slice("/focus-mode".length).trim().toLowerCase();
+		if (!rawArg || rawArg === "status") {
+			this.showStatus(formatTranscriptFocusModeStatus());
+			return;
+		}
+
+		if (!isTranscriptFocusMode(rawArg)) {
+			this.showWarning(`Usage: /focus-mode ${formatFocusModeList("|")}`);
+			return;
+		}
+
+		this.applyFocusMode(rawArg);
+	}
+
+	private handleVoiceCommand(text: string): void {
+		const rawArg = text.slice("/voice".length).trim();
+		if (!rawArg || rawArg.toLowerCase() === "status") {
+			const audioOptions = this.getInteractiveAudioOptions();
+			this.showStatus(
+				`voice: ${audioOptions?.enabled ? "enabled" : "disabled"}${audioOptions?.voiceId ? ` (${audioOptions.voiceId})` : ""}`,
+			);
+			return;
+		}
+
+		if (rawArg.toLowerCase() === "on") {
+			this.interactiveAudioEnabledOverride = true;
+			const voiceId = this.getInteractiveAudioOptions()?.voiceId;
+			this.showStatus(`voice enabled${voiceId ? ` (${voiceId})` : ""}`);
+			return;
+		}
+
+		if (rawArg.toLowerCase() === "off") {
+			this.interactiveAudioEnabledOverride = false;
+			this.stopActiveAudioPlayback();
+			this.showStatus("voice disabled");
+			return;
+		}
+
+		if (rawArg.toLowerCase() === "stop") {
+			this.stopActiveAudioPlayback();
+			this.showStatus("voice stopped");
+			return;
+		}
+
+		if (rawArg.toLowerCase() === "replay") {
+			const latestText = this.session.getLastAssistantText();
+			if (!latestText) {
+				this.showWarning("No assistant response available to replay.");
+				return;
+			}
+			void this.playAudioForLatestAssistant({
+				textOverride: latestText,
+				force: true,
+			}).catch((error: unknown) => {
+				this.showWarning(
+					`Interactive audio playback failed: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			});
+			this.showStatus("Replaying latest assistant response");
+			return;
+		}
+
+		if (rawArg.toLowerCase().startsWith("set ")) {
+			const voiceId = rawArg.slice(4).trim();
+			if (!voiceId) {
+				this.showWarning("Usage: /voice set <voiceId>");
+				return;
+			}
+			const currentVoiceId = this.getInteractiveAudioOptions()?.voiceId;
+			this.interactiveAudioVoiceIdOverride = voiceId;
+			this.interactiveAudioEnabledOverride = true;
+			if (currentVoiceId !== voiceId) {
+				this.clearLatestAudioCache();
+			}
+			this.showStatus(`voice set to ${voiceId}`);
+			return;
+		}
+
+		this.showWarning("Usage: /voice [on|off|stop|replay|status|set <voiceId>]");
+	}
+
+	private refreshAdmissionContextBundleSurface(): void {
+		if (this.contextSidebarVisible) {
+			this.renderMainSurfaceContainer();
+		}
+	}
+
+	private handleContextAdmitCommand(text: string): void {
+		const parsed = parseContextAdmitCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		const snapshot = parsed.text
+			? {
+					ok: true as const,
+					path: parsed.path,
+					displayName: parsed.displayName ?? path.basename(parsed.path),
+					text: parsed.text,
+				}
+			: readAdmissionContextFileSnapshot({
+					cwd: this.sessionManager.getCwd(),
+					inputPath: parsed.path,
+					...(parsed.maxBytes ? { maxBytes: parsed.maxBytes } : {}),
+				});
+		if (!snapshot.ok) {
+			this.admissionContextBundle = rejectContextBundlePath(
+				this.admissionContextBundle,
+				{
+					path: snapshot.path,
+					reason: snapshot.reason,
+					...(parsed.displayName ? { displayName: parsed.displayName } : {}),
+				},
+			);
+			this.refreshAdmissionContextBundleSurface();
+			this.showWarning(`Context admission rejected: ${snapshot.reason}`);
+			return;
+		}
+		this.admissionContextBundle = admitContextBundleItem(
+			this.admissionContextBundle,
+			{
+				path: snapshot.path,
+				text: snapshot.text,
+				displayName: parsed.displayName ?? snapshot.displayName,
+				...(parsed.sourceKind ? { sourceKind: parsed.sourceKind } : {}),
+				...(parsed.maxBytes ? { maxBytes: parsed.maxBytes } : {}),
+			},
+		);
+		this.refreshAdmissionContextBundleSurface();
+		this.showStatus(
+			`context admitted: ${snapshot.path} (${this.admissionContextBundle.revisionID})`,
+		);
+	}
+
+	private handleContextRejectCommand(text: string): void {
+		const parsed = parseContextRejectCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		this.admissionContextBundle = rejectContextBundlePath(
+			this.admissionContextBundle,
+			parsed,
+		);
+		this.refreshAdmissionContextBundleSurface();
+		this.showStatus(`context rejected: ${parsed.path}`);
+	}
+
+	private handleContextRemoveCommand(text: string): void {
+		const parsed = parseContextRemoveCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		const wasAdmitted = this.admissionContextBundle.items.some(
+			(item) => item.path === parsed.path,
+		);
+		if (!wasAdmitted) {
+			this.showWarning(`Context path is not admitted: ${parsed.path}`);
+			return;
+		}
+		this.admissionContextBundle = removeContextBundleItem(
+			this.admissionContextBundle,
+			parsed,
+		);
+		this.refreshAdmissionContextBundleSurface();
+		this.showStatus(
+			`context removed: ${parsed.path} (${this.admissionContextBundle.revisionID})`,
+		);
+	}
+
+	private handleContextUseCommand(text: string): void {
+		const parsed = parseContextUseCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		this.admissionContextBundle = markContextBundleUsed(
+			this.admissionContextBundle,
+			parsed,
+		);
+		this.refreshAdmissionContextBundleSurface();
+		this.showStatus(
+			`context bundle used: ${this.admissionContextBundle.revisionID}`,
+		);
+	}
+
+	private handleContextSidebarCommand(text: string): void {
+		const rawArg = text.slice("/context-sidebar".length).trim().toLowerCase();
+		const nextMode = rawArg || "toggle";
+
+		if (!isBuiltInContextSidebarEnabled()) {
+			this.contextSidebarVisible = false;
+			this.renderMainSurfaceContainer();
+			this.showStatus("context sidebar disabled in Aurelian embedded terminal");
+			return;
+		}
+
+		if (nextMode === "status") {
+			this.showStatus(
+				`context sidebar: ${this.contextSidebarVisible ? "visible" : "hidden"}`,
+			);
+			return;
+		}
+
+		if (nextMode === "on" || nextMode === "show") {
+			if (this.contextSidebarVisible) {
+				this.showStatus("context sidebar already visible");
+				return;
+			}
+			this.contextSidebarVisible = true;
+			this.renderMainSurfaceContainer();
+			this.showStatus("context sidebar visible");
+			return;
+		}
+
+		if (nextMode === "off" || nextMode === "hide") {
+			if (!this.contextSidebarVisible) {
+				this.showStatus("context sidebar already hidden");
+				return;
+			}
+			this.contextSidebarVisible = false;
+			this.renderMainSurfaceContainer();
+			this.showStatus("context sidebar hidden");
+			return;
+		}
+
+		if (nextMode === "toggle") {
+			this.contextSidebarVisible = !this.contextSidebarVisible;
+			this.renderMainSurfaceContainer();
+			this.showStatus(
+				`context sidebar ${this.contextSidebarVisible ? "visible" : "hidden"}`,
+			);
+			return;
+		}
+
+		this.showWarning("Usage: /context-sidebar [on|off|toggle|status]");
+	}
+
+	private resolveAdmissionCommandArtifact(
+		artifactId: string | undefined,
+	): ArtifactReviewSummary | undefined {
+		if (artifactId && artifactId !== "latest") {
+			return this.admissionCommandArtifacts.find(
+				(item) => item.id === artifactId,
+			);
+		}
+		return this.admissionCommandArtifacts.find(
+			(item) => item.sections && item.sections.length > 0,
+		);
+	}
+
+	private handleArtifactSectionCommand(text: string): void {
+		const parsed = parseArtifactSectionCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+
+		const artifact = this.resolveAdmissionCommandArtifact(parsed.artifactId);
+		if (!artifact) {
+			this.showWarning(
+				"No produced admission artifact with sections is available for section approval.",
+			);
+			return;
+		}
+		if (
+			!artifact.sections?.some(
+				(section) =>
+					section.heading.toLowerCase() === parsed.heading.toLowerCase(),
+			)
+		) {
+			const headings =
+				artifact.sections?.map((section) => section.heading).join(", ") ||
+				"none";
+			this.showWarning(`Section not found. Available sections: ${headings}`);
+			return;
+		}
+
+		const updated = markArtifactReviewSectionApproval(artifact, parsed);
+		this.admissionCommandArtifacts = this.admissionCommandArtifacts.map(
+			(item) => (item.id === updated.id ? updated : item),
+		);
+		this.pendingAdmissionCommandArtifactIds =
+			this.pendingAdmissionCommandArtifactIds.filter((id) => id !== updated.id);
+		this.persistAdmissionCommandArtifacts();
+		if (this.contextSidebarVisible) {
+			this.renderMainSurfaceContainer();
+		}
+		this.showStatus(
+			`artifact section ${parsed.heading}: ${parsed.approvalState}`,
+		);
+	}
+
+	private resolveNextArtifactSectionForApproval():
+		| {
+				readonly artifact: ArtifactReviewSummary;
+				readonly section: ArtifactReviewSectionSummary;
+		  }
+		| undefined {
+		const artifact = this.resolveAdmissionCommandArtifact(undefined);
+		if (!artifact?.sections || artifact.sections.length === 0) {
+			return undefined;
+		}
+		const section =
+			artifact.sections.find(
+				(candidate) =>
+					candidate.approvalState === "required" ||
+					candidate.approvalState === "needs_revision",
+			) ??
+			artifact.sections.find(
+				(candidate) => candidate.approvalState !== "approved",
+			) ??
+			artifact.sections[0];
+		return section ? { artifact, section } : undefined;
+	}
+
+	private quoteSlashCommandOption(value: string): string {
+		return `"${value.replace(/"/g, "'")}"`;
+	}
+
+	private prepareArtifactSectionApprovalCommand(
+		approvalState: ArtifactReviewSectionApproval,
+	): void {
+		if (this.editor.getText().trim()) {
+			this.showWarning(
+				"Composer is not empty; refusing to overwrite it with an artifact approval command.",
+			);
+			return;
+		}
+		const resolved = this.resolveNextArtifactSectionForApproval();
+		if (!resolved) {
+			this.showWarning(
+				"No produced admission artifact with sections is available for section approval.",
+			);
+			return;
+		}
+		const command = [
+			"/artifact-section",
+			"--artifact",
+			resolved.artifact.id,
+			"--heading",
+			this.quoteSlashCommandOption(resolved.section.heading),
+			"--state",
+			approvalState,
+		].join(" ");
+		this.editor.setText(command);
+		this.showStatus(
+			`artifact section command prepared: ${resolved.section.heading} → ${approvalState}`,
+		);
+		this.ui.requestRender();
+	}
+
+	private async handleArtifactActionCommand(text: string): Promise<void> {
+		const parsed = parseArtifactActionCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		if (this.session.isCompacting) {
+			this.showWarning(
+				"Wait for compaction to finish before running /artifact-action.",
+			);
+			return;
+		}
+
+		const artifact = this.resolveAdmissionCommandArtifact(parsed.artifactId);
+		if (!artifact) {
+			this.showWarning(
+				"No admission artifact with sections is available for action execution.",
+			);
+			return;
+		}
+		if (!canArtifactUnlockAction(artifact)) {
+			this.showWarning(
+				`Artifact action gate locked: ${artifact.actionGateReason ?? "approval is incomplete"}`,
+			);
+			return;
+		}
+
+		await this.session.prompt(
+			buildArtifactActionPrompt(artifact, parsed.instruction),
+			{
+				expandPromptTemplates: false,
+			},
+		);
+		this.showStatus(`artifact action dispatched: ${artifact.label}`);
+	}
+
+	private handleDelegationRunCommand(text: string): void {
+		const parsed = parseDelegationRunCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		const run = this.recordDelegationRun(parsed);
+		this.showStatus(`delegation run ${run.id}: ${run.status}`);
+	}
+
+	private handleVerificationResultCommand(text: string): void {
+		const parsed = parseVerificationResultCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		const operation = this.recordOperationVerification(parsed);
+		this.showStatus(`verification result ${operation.id}: ${operation.status}`);
+	}
+
+	private handleCreativeLoopCommand(text: string): void {
+		const parsed = parseCreativeLoopCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		const loop = this.recordCreativeLoop(parsed);
+		this.showStatus(`creative loop ${loop.id}: ${loop.status}`);
+	}
+
+	private handleCreativeLoopApprovalCommand(text: string): void {
+		const parsed = parseCreativeLoopApprovalCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		const loop = this.applyCreativeLoopApproval(parsed);
+		if (!loop) {
+			this.showWarning(
+				"No Creative Loop admission candidate is available for approval.",
+			);
+			return;
+		}
+		this.showStatus(
+			`creative loop ${loop.id}: ${loop.approvalState ?? "required"}`,
+		);
+	}
+
+	private handleCreativeLoopWriteCommand(text: string): void {
+		const parsed = parseCreativeLoopWriteCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+		const result = this.writeCreativeLoopToNotebook(parsed);
+		if (typeof result !== "string") {
+			this.showWarning(result.error);
+			return;
+		}
+		this.showStatus(`creative loop written: ${result}`);
+	}
+
+	private goalController: GoalRuntimeController | undefined = undefined;
+	private resetExtensionUI(): void {
+		if (this.extensionSelector) {
+			this.hideExtensionSelector();
+		}
+		if (this.extensionInput) {
+			this.hideExtensionInput();
+		}
+		if (this.extensionEditor) {
+			this.hideExtensionEditor();
+		}
+		this.ui.hideOverlay();
+		this.clearExtensionTerminalInputListeners();
+		this.setExtensionFooter(undefined);
+		this.setExtensionHeader(undefined);
+		this.clearExtensionMainSurface();
+		this.clearExtensionWidgets();
+		this.footerDataProvider.clearExtensionStatuses();
+		this.footer.invalidate();
+		this.setCustomEditorComponent(undefined);
+		this.defaultEditor.onExtensionShortcut = undefined;
+		this.updateTerminalTitle();
+		if (this.loadingAnimation) {
+			this.loadingAnimation.setMessage(
+				`${this.defaultWorkingMessage} (${keyText("app.interrupt")} to interrupt)`,
+			);
+		}
+		this.setHiddenThinkingLabel();
+	}
+
+	// Maximum total widget lines to prevent viewport overflow
+	private static readonly MAX_WIDGET_LINES = 10;
+
+	/**
+	 * Render all extension widgets to the widget container.
+	 */
+	private renderWidgets(): void {
+		if (!this.widgetContainerAbove || !this.widgetContainerBelow) return;
+		this.renderWidgetContainer(
+			this.widgetContainerAbove,
+			this.extensionWidgetsAbove,
+			true,
+			true,
+		);
+		this.renderWidgetContainer(
+			this.widgetContainerBelow,
+			this.extensionWidgetsBelow,
+			false,
+			false,
+			{
+				includeGhostPreview: true,
+			},
+		);
+		this.ui.requestRender();
+	}
+
+	private buildGhostPreviewComponents(): Component[] {
+		if (!this.ghostPreviewText) {
+			return [];
+		}
+
+		const previewLines = this.ghostPreviewText.split("\n").slice(0, 4);
+		const previewText = previewLines
+			.map((line) => theme.fg("dim", line || " "))
+			.join("\n");
+		const truncatedLineCount =
+			this.ghostPreviewText.split("\n").length - previewLines.length;
+		const components: Component[] = [
+			new DynamicBorder(),
+			new Text(
+				theme.fg("accent", this.ghostPreviewLabel ?? "Ghost preview"),
+				1,
+				0,
+			),
+			new Text(previewText, 1, 0),
+		];
+		if (truncatedLineCount > 0) {
+			components.push(
+				new Text(
+					theme.fg(
+						"muted",
+						`… ${truncatedLineCount} more line${truncatedLineCount === 1 ? "" : "s"}`,
+					),
+					1,
+					0,
+				),
+			);
+		}
+		components.push(
+			new Text(theme.fg("muted", `Tab in selector: paste into composer`), 1, 0),
+		);
+		components.push(new DynamicBorder());
+		return components;
+	}
+
+	private clearGhostPreview(): void {
+		if (!this.ghostPreviewText && !this.ghostPreviewLabel) {
+			this.editor.clearGhostText?.();
+			return;
+		}
+		this.ghostPreviewText = undefined;
+		this.ghostPreviewLabel = undefined;
+		this.editor.clearGhostText?.();
+		this.renderWidgets();
+	}
+
+	private renderWidgetContainer(
+		container: Container,
+		widgets: Map<string, Component & { dispose?(): void }>,
+		spacerWhenEmpty: boolean,
+		leadingSpacer: boolean,
+		options?: { includeGhostPreview?: boolean },
+	): void {
+		container.clear();
+
+		const includeGhostPreview =
+			options?.includeGhostPreview === true && !!this.ghostPreviewText;
+		if (!includeGhostPreview && widgets.size === 0) {
+			if (spacerWhenEmpty) {
+				container.addChild(new Spacer(1));
+			}
+			return;
+		}
+
+		if (leadingSpacer) {
+			container.addChild(new Spacer(1));
+		}
+		if (includeGhostPreview) {
+			for (const component of this.buildGhostPreviewComponents()) {
+				container.addChild(component);
+			}
+		}
+		for (const component of widgets.values()) {
+			container.addChild(component);
+		}
+	}
+
+	/**
+	 * Set a custom footer component, or restore the built-in footer.
+	 */
+	private setExtensionFooter(
+		factory:
+			| ((
+					tui: TUI,
+					thm: Theme,
+					footerData: ReadonlyFooterDataProvider,
+			  ) => Component & { dispose?(): void })
+			| undefined,
+	): void {
+		// Dispose existing custom footer
+		if (this.customFooter?.dispose) {
+			this.customFooter.dispose();
+		}
+
+		// Remove current footer from UI
+		if (this.customFooter) {
+			this.ui.removeChild(this.customFooter);
+		} else {
+			this.ui.removeChild(this.footer);
+		}
+
+		if (factory) {
+			// Create and add custom footer, passing the data provider
+			this.customFooter = factory(this.ui, theme, this.footerDataProvider);
+			this.ui.addChild(this.customFooter);
+		} else {
+			// Restore built-in footer
+			this.customFooter = undefined;
+			this.ui.addChild(this.footer);
+		}
+
+		this.ui.requestRender();
+	}
+
+	/**
+	 * Set a custom header component, or restore the built-in header.
+	 */
+	private setExtensionHeader(
+		factory:
+			| ((tui: TUI, thm: Theme) => Component & { dispose?(): void })
+			| undefined,
+	): void {
+		void factory;
+		if (this.customHeader?.dispose) {
+			this.customHeader.dispose();
+		}
+		this.customHeader = undefined;
+		this.ui.requestRender();
+	}
+
+	private addExtensionTerminalInputListener(
+		handler: (data: string) => { consume?: boolean; data?: string } | undefined,
+	): () => void {
+		const unsubscribe = this.ui.addInputListener(handler);
+		this.extensionTerminalInputUnsubscribers.add(unsubscribe);
+		return () => {
+			unsubscribe();
+			this.extensionTerminalInputUnsubscribers.delete(unsubscribe);
+		};
+	}
+
+	private clearExtensionTerminalInputListeners(): void {
+		for (const unsubscribe of this.extensionTerminalInputUnsubscribers) {
+			unsubscribe();
+		}
+		this.extensionTerminalInputUnsubscribers.clear();
+	}
+
+	/**
+	 * Create the ExtensionUIContext for extensions.
+	 */
+	private createExtensionUIContext(): ExtensionUIContext {
+		return {
+			select: (title, options, opts) =>
+				this.showExtensionSelector(title, options, opts),
+			confirm: (title, message, opts) =>
+				this.showExtensionConfirm(title, message, opts),
+			input: (title, placeholder, opts) =>
+				this.showExtensionInput(title, placeholder, opts),
+			notify: (message, type) => this.showExtensionNotify(message, type),
+			onTerminalInput: (handler) =>
+				this.addExtensionTerminalInputListener(handler),
+			setStatus: (key, text) => this.setExtensionStatus(key, text),
+			setWorkingMessage: (message) => {
+				if (this.loadingAnimation) {
+					if (message) {
+						this.loadingAnimation.setMessage(message);
+					} else {
+						this.loadingAnimation.setMessage(
+							`${this.defaultWorkingMessage} (${keyText("app.interrupt")} to interrupt)`,
+						);
+					}
+				} else {
+					// Queue message for when loadingAnimation is created (handles agent_start race)
+					this.pendingWorkingMessage = message;
+				}
+			},
+			setHiddenThinkingLabel: (label) => this.setHiddenThinkingLabel(label),
+			setWidget: (key, content, options) =>
+				this.setExtensionWidget(key, content, options),
+			setFooter: (factory) => this.setExtensionFooter(factory),
+			setHeader: (factory) => this.setExtensionHeader(factory),
+			setMainSurface: (key, content) =>
+				this.setExtensionMainSurface(key, content),
+			setTitle: (title) => this.ui.terminal.setTitle(title),
+			custom: (factory, options) => this.showExtensionCustom(factory, options),
+			pasteToEditor: (text) =>
+				this.editor.handleInput(`\x1b[200~${text}\x1b[201~`),
+			setEditorText: (text) => this.editor.setText(text),
+			getEditorText: () =>
+				this.editor.getExpandedText?.() ?? this.editor.getText(),
+			editor: (title, prefill) => this.showExtensionEditor(title, prefill),
+			setEditorComponent: (factory) => this.setCustomEditorComponent(factory),
+			get theme() {
+				return theme;
+			},
+			getAllThemes: () => getAvailableThemesWithPaths(),
+			getTheme: (name) => getThemeByName(name),
+			setTheme: (themeOrName) => {
+				if (themeOrName instanceof Theme) {
+					setThemeInstance(themeOrName);
+					this.ui.requestRender();
+					return { success: true };
+				}
+				const result = setTheme(themeOrName, true);
+				if (result.success) {
+					if (this.settingsManager.getTheme() !== themeOrName) {
+						this.settingsManager.setTheme(themeOrName);
+					}
+					this.ui.requestRender();
+				}
+				return result;
+			},
+			getToolsExpanded: () => this.toolOutputViewMode === "detail",
+			setToolsExpanded: (expanded) => this.setToolsExpanded(expanded),
+		};
+	}
+
+	/**
+	 * Show a selector for extensions.
+	 */
+	private showExtensionSelector(
+		title: string,
+		options: string[],
+		opts?: ExtensionUIDialogOptions,
+	): Promise<string | undefined> {
+		return new Promise((resolve) => {
+			if (opts?.signal?.aborted) {
+				resolve(undefined);
+				return;
+			}
+
+			const onAbort = () => {
+				this.hideExtensionSelector();
+				resolve(undefined);
+			};
+			opts?.signal?.addEventListener("abort", onAbort, { once: true });
+
+			this.extensionSelector = new ExtensionSelectorComponent(
+				title,
+				options,
+				(option) => {
+					opts?.signal?.removeEventListener("abort", onAbort);
+					this.hideExtensionSelector();
+					resolve(option);
+				},
+				() => {
+					opts?.signal?.removeEventListener("abort", onAbort);
+					this.hideExtensionSelector();
+					resolve(undefined);
+				},
+				{ tui: this.ui, timeout: opts?.timeout },
+			);
+
+			this.editorContainer.clear();
+			this.editorContainer.addChild(this.extensionSelector);
+			this.ui.setFocus(this.extensionSelector);
+			this.ui.requestRender();
+		});
+	}
+
+	/**
+	 * Hide the extension selector.
+	 */
+	private hideExtensionSelector(): void {
+		this.extensionSelector?.dispose();
+		this.editorContainer.clear();
+		this.editorContainer.addChild(this.editor);
+		this.extensionSelector = undefined;
+		this.ui.setFocus(this.editor);
+		this.ui.requestRender();
+	}
+
+	/**
+	 * Show a confirmation dialog for extensions.
+	 */
+	private async showExtensionConfirm(
+		title: string,
+		message: string,
+		opts?: ExtensionUIDialogOptions,
+	): Promise<boolean> {
+		const result = await this.showExtensionSelector(
+			`${title}\n${message}`,
+			["Yes", "No"],
+			opts,
+		);
+		return result === "Yes";
+	}
+
+	/**
+	 * Show a text input for extensions.
+	 */
+	private showExtensionInput(
+		title: string,
+		placeholder?: string,
+		opts?: ExtensionUIDialogOptions,
+	): Promise<string | undefined> {
+		return new Promise((resolve) => {
+			if (opts?.signal?.aborted) {
+				resolve(undefined);
+				return;
+			}
+
+			const onAbort = () => {
+				this.hideExtensionInput();
+				resolve(undefined);
+			};
+			opts?.signal?.addEventListener("abort", onAbort, { once: true });
+
+			this.extensionInput = new ExtensionInputComponent(
+				title,
+				placeholder,
+				(value) => {
+					opts?.signal?.removeEventListener("abort", onAbort);
+					this.hideExtensionInput();
+					resolve(value);
+				},
+				() => {
+					opts?.signal?.removeEventListener("abort", onAbort);
+					this.hideExtensionInput();
+					resolve(undefined);
+				},
+				{ tui: this.ui, timeout: opts?.timeout },
+			);
+
+			this.editorContainer.clear();
+			this.editorContainer.addChild(this.extensionInput);
+			this.ui.setFocus(this.extensionInput);
+			this.ui.requestRender();
+		});
+	}
+
+	/**
+	 * Hide the extension input.
+	 */
+	private hideExtensionInput(): void {
+		this.extensionInput?.dispose();
+		this.editorContainer.clear();
+		this.editorContainer.addChild(this.editor);
+		this.extensionInput = undefined;
+		this.ui.setFocus(this.editor);
+		this.ui.requestRender();
+	}
+
+	/**
+	 * Show a multi-line editor for extensions (with Ctrl+G support).
+	 */
+	private showExtensionEditor(
+		title: string,
+		prefill?: string,
+	): Promise<string | undefined> {
+		return new Promise((resolve) => {
+			this.extensionEditor = new ExtensionEditorComponent(
+				this.ui,
+				this.keybindings,
+				title,
+				prefill,
+				(value) => {
+					this.hideExtensionEditor();
+					resolve(value);
+				},
+				() => {
+					this.hideExtensionEditor();
+					resolve(undefined);
+				},
+			);
+
+			this.editorContainer.clear();
+			this.editorContainer.addChild(this.extensionEditor);
+			this.ui.setFocus(this.extensionEditor);
+			this.ui.requestRender();
+		});
+	}
+
+	/**
+	 * Hide the extension editor.
+	 */
+	private hideExtensionEditor(): void {
+		this.editorContainer.clear();
+		this.editorContainer.addChild(this.editor);
+		this.extensionEditor = undefined;
+		this.ui.setFocus(this.editor);
+		this.ui.requestRender();
+	}
+
+	/**
+	 * Set a custom editor component from an extension.
+	 * Pass undefined to restore the default editor.
+	 */
+	private setCustomEditorComponent(
+		factory:
+			| ((
+					tui: TUI,
+					theme: EditorTheme,
+					keybindings: KeybindingsManager,
+			  ) => EditorComponent)
+			| undefined,
+	): void {
+		// Save text from current editor before switching
+		const currentText = this.editor.getText();
+
+		this.editorContainer.clear();
+
+		if (factory) {
+			// Create the custom editor with tui, theme, and keybindings
+			const newEditor = factory(this.ui, getEditorTheme(), this.keybindings);
+
+			// Wire up callbacks from the default editor
+			newEditor.onSubmit = this.defaultEditor.onSubmit;
+			newEditor.onChange = this.defaultEditor.onChange;
+
+			// Copy text from previous editor
+			newEditor.setText(currentText);
+
+			// Copy appearance settings if supported
+			if (newEditor.borderColor !== undefined) {
+				newEditor.borderColor = this.defaultEditor.borderColor;
+			}
+			if (newEditor.setPaddingX !== undefined) {
+				newEditor.setPaddingX(this.defaultEditor.getPaddingX());
+			}
+
+			// Set autocomplete if supported
+			if (newEditor.setAutocompleteProvider && this.autocompleteProvider) {
+				newEditor.setAutocompleteProvider(this.autocompleteProvider);
+			}
+
+			// If extending CustomEditor, copy app-level handlers
+			// Use duck typing since instanceof fails across jiti module boundaries
+			const customEditor = newEditor as unknown as Record<string, unknown>;
+			if (
+				"actionHandlers" in customEditor &&
+				customEditor.actionHandlers instanceof Map
+			) {
+				if (!customEditor.onEscape) {
+					customEditor.onEscape = () => this.defaultEditor.onEscape?.();
+				}
+				if (!customEditor.onCtrlD) {
+					customEditor.onCtrlD = () => this.defaultEditor.onCtrlD?.();
+				}
+				if (!customEditor.onPasteImage) {
+					customEditor.onPasteImage = () => this.defaultEditor.onPasteImage?.();
+				}
+				if (!customEditor.onExtensionShortcut) {
+					customEditor.onExtensionShortcut = (data: string) =>
+						this.defaultEditor.onExtensionShortcut?.(data);
+				}
+				// Copy action handlers (clear, suspend, model switching, etc.)
+				for (const [action, handler] of this.defaultEditor.actionHandlers) {
+					(customEditor.actionHandlers as Map<string, () => void>).set(
+						action,
+						handler,
+					);
+				}
+			}
+
+			this.editor = newEditor;
+		} else {
+			// Restore default editor with text from custom editor
+			this.defaultEditor.setText(currentText);
+			this.editor = this.defaultEditor;
+		}
+
+		this.editorContainer.addChild(this.editor as Component);
+		this.ui.setFocus(this.editor as Component);
+		this.ui.requestRender();
+	}
+
+	/**
+	 * Show a notification for extensions.
+	 */
+	private showExtensionNotify(
+		message: string,
+		type?: "info" | "warning" | "error",
+	): void {
+		if (type === "error") {
+			this.showError(message);
+		} else if (type === "warning") {
+			this.showWarning(message);
+		} else {
+			this.showStatus(message);
+		}
+	}
+
+	/** Show a custom component with keyboard focus. Overlay mode renders on top of existing content. */
+	private async showExtensionCustom<T>(
+		factory: (
+			tui: TUI,
+			theme: Theme,
+			keybindings: KeybindingsManager,
+			done: (result: T) => void,
+		) =>
+			| (Component & { dispose?(): void })
+			| Promise<Component & { dispose?(): void }>,
+		options?: {
+			overlay?: boolean;
+			overlayOptions?: OverlayOptions | (() => OverlayOptions);
+			onHandle?: (handle: OverlayHandle) => void;
+		},
+	): Promise<T> {
+		const savedText = this.editor.getText();
+		const isOverlay = options?.overlay ?? false;
+
+		const restoreEditor = () => {
+			this.editorContainer.clear();
+			this.editorContainer.addChild(this.editor);
+			this.editor.setText(savedText);
+			this.ui.setFocus(this.editor);
+			this.ui.requestRender();
+		};
+
+		return new Promise((resolve, reject) => {
+			let component: Component & { dispose?(): void };
+			let closed = false;
+
+			const close = (result: T) => {
+				if (closed) return;
+				closed = true;
+				if (isOverlay) this.ui.hideOverlay();
+				else restoreEditor();
+				// Note: both branches above already call requestRender
+				resolve(result);
+				try {
+					component?.dispose?.();
+				} catch {
+					/* ignore dispose errors */
+				}
+			};
+
+			Promise.resolve(factory(this.ui, theme, this.keybindings, close))
+				.then((c) => {
+					if (closed) return;
+					component = c;
+					if (isOverlay) {
+						// Resolve overlay options - can be static or dynamic function
+						const resolveOptions = (): OverlayOptions | undefined => {
+							if (options?.overlayOptions) {
+								const opts =
+									typeof options.overlayOptions === "function"
+										? options.overlayOptions()
+										: options.overlayOptions;
+								return opts;
+							}
+							// Fallback: use component's width property if available
+							const w = (component as { width?: number }).width;
+							return w ? { width: w } : undefined;
+						};
+						const handle = this.ui.showOverlay(component, resolveOptions());
+						// Expose handle to caller for visibility control
+						options?.onHandle?.(handle);
+					} else {
+						this.editorContainer.clear();
+						this.editorContainer.addChild(component);
+						this.ui.setFocus(component);
+						this.ui.requestRender();
+					}
+				})
+				.catch((err) => {
+					if (closed) return;
+					if (!isOverlay) restoreEditor();
+					reject(err);
+				});
+		});
+	}
+
+	/**
+	 * Show an extension error in the UI.
+	 */
+	private showExtensionError(
+		extensionPath: string,
+		error: string,
+		stack?: string,
+	): void {
+		const errorMsg = `Extension "${extensionPath}" error: ${error}`;
+		const errorText = new Text(theme.fg("error", errorMsg), 1, 0);
+		this.chatContainer.addChild(errorText);
+		if (stack) {
+			// Show stack trace in dim color, indented
+			const stackLines = stack
+				.split("\n")
+				.slice(1) // Skip first line (duplicates error message)
+				.map((line) => theme.fg("dim", `  ${line.trim()}`))
+				.join("\n");
+			if (stackLines) {
+				this.chatContainer.addChild(new Text(stackLines, 1, 0));
+			}
+		}
+		this.ui.requestRender();
+	}
+
+	// =========================================================================
+	// Key Handlers
+	// =========================================================================
+
+	private setupKeyHandlers(): void {
+		// Set up handlers on defaultEditor - they use this.editor for text access
+		// so they work correctly regardless of which editor is active
+		this.defaultEditor.onEscape = () => {
+			if (this.loadingAnimation) {
+				this.restoreQueuedMessagesToEditor({ abort: true });
+			} else if (this.session.isBashRunning) {
+				this.session.abortBash();
+			} else if (this.isBashMode) {
+				this.editor.setText("");
+				this.isBashMode = false;
+				this.updateEditorBorderColor();
+			} else if (!this.editor.getText().trim()) {
+				// Double-escape with empty editor triggers /tree or nothing based on setting
+				const action = this.settingsManager.getDoubleEscapeAction();
+				if (action !== "none") {
+					const now = Date.now();
+					if (now - this.lastEscapeTime < 500) {
+						this.showTreeSelector();
+						this.lastEscapeTime = 0;
+					} else {
+						this.lastEscapeTime = now;
+					}
+				}
+			}
+		};
+
+		this.ui.addInputListener((data) => this.consumeAurelianControlInput(data));
+
+		// Register app action handlers
+		this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
+		this.defaultEditor.onCtrlD = () => this.handleCtrlD();
+		this.defaultEditor.onAction("app.suspend", () => this.handleCtrlZ());
+		this.defaultEditor.onAction("app.thinking.cycle", () =>
+			this.cycleThinkingLevel(),
+		);
+		this.defaultEditor.onAction("app.model.cycleForward", () =>
+			this.cycleModel("forward"),
+		);
+		this.defaultEditor.onAction("app.model.cycleBackward", () =>
+			this.cycleModel("backward"),
+		);
+
+		// Global debug handler on TUI (works regardless of focus)
+		this.ui.onDebug = () => this.handleDebugCommand();
+		this.defaultEditor.onAction("app.model.select", () =>
+			this.showModelSelector(),
+		);
+		this.defaultEditor.onAction("app.tools.expand", () =>
+			this.toggleToolOutputExpansion(),
+		);
+		this.defaultEditor.onAction("app.thinking.toggle", () =>
+			this.toggleThinkingBlockVisibility(),
+		);
+		this.defaultEditor.onAction("app.focusMode.cycle", () =>
+			this.cycleFocusMode(),
+		);
+		this.defaultEditor.onAction("app.editor.external", () =>
+			this.openExternalEditor(),
+		);
+		this.defaultEditor.onAction("app.message.followUp", () =>
+			this.handleFollowUp(),
+		);
+		this.defaultEditor.onAction("app.message.dequeue", () =>
+			this.handleDequeue(),
+		);
+		this.defaultEditor.onAction(
+			"app.admission.artifact.approveNextSection",
+			() => this.prepareArtifactSectionApprovalCommand("approved"),
+		);
+		this.defaultEditor.onAction(
+			"app.admission.artifact.reviseNextSection",
+			() => this.prepareArtifactSectionApprovalCommand("needs_revision"),
+		);
+		this.defaultEditor.onAction("app.admission.artifact.blockNextSection", () =>
+			this.prepareArtifactSectionApprovalCommand("blocked"),
+		);
+		this.defaultEditor.onAction("app.viewport.scrollUp", () =>
+			this.scrollTranscript(-1),
+		);
+		this.defaultEditor.onAction("app.viewport.scrollDown", () =>
+			this.scrollTranscript(1),
+		);
+		this.defaultEditor.onAction("app.viewport.bottom", () =>
+			this.scrollTranscriptToBottom(),
+		);
+		this.defaultEditor.onAction("app.session.new", () =>
+			this.handleClearCommand(),
+		);
+		this.defaultEditor.onAction("app.session.tree", () =>
+			this.showTreeSelector(),
+		);
+		this.defaultEditor.onAction("app.session.resume", () =>
+			this.showSessionSelector(),
+		);
+
+		this.defaultEditor.onChange = (text: string) => {
+			const wasBashMode = this.isBashMode;
+			this.isBashMode = text.trimStart().startsWith("!");
+			if (wasBashMode !== this.isBashMode) {
+				this.updateEditorBorderColor();
+			}
+			this.reconcileComposerImagesWithText(text);
+			if (text.trim().length > 0) {
+				this.clearGhostPreview();
+			}
+		};
+
+		// Handle clipboard image paste (triggered on Ctrl+V)
+		this.defaultEditor.onPasteImage = () => {
+			this.handleClipboardImagePaste();
+		};
+	}
+
+	private async handleClipboardImagePaste(): Promise<void> {
+		try {
+			this.reconcileComposerImagesWithCurrentEditorText();
+			if (
+				this.pendingComposerImages.length >= InteractiveMode.MAX_COMPOSER_IMAGES
+			) {
+				this.showWarning(
+					`Screenshot limit reached (${InteractiveMode.MAX_COMPOSER_IMAGES} images per message).`,
+				);
+				this.ui.requestRender();
+				return;
+			}
+
+			const image = await readClipboardImage();
+			if (!image) {
+				return;
+			}
+
+			const base64Data = Buffer.from(image.bytes).toString("base64");
+			const originalAttachment: ImageContent = {
+				type: "image",
+				mimeType: image.mimeType,
+				data: base64Data,
+			};
+
+			let attachment = originalAttachment;
+			if (this.settingsManager.getImageAutoResize()) {
+				const resizedAttachment = await resizeImage(originalAttachment);
+				if (!resizedAttachment) {
+					this.showWarning(
+						"Clipboard image omitted: could not be resized below the inline image size limit.",
+					);
+					this.ui.requestRender();
+					return;
+				}
+				attachment = {
+					type: "image",
+					mimeType: resizedAttachment.mimeType,
+					data: resizedAttachment.data,
+				};
+			}
+
+			this.reconcileComposerImagesWithCurrentEditorText();
+			if (
+				this.pendingComposerImages.length >= InteractiveMode.MAX_COMPOSER_IMAGES
+			) {
+				this.showWarning(
+					`Screenshot limit reached (${InteractiveMode.MAX_COMPOSER_IMAGES} images per message).`,
+				);
+				this.ui.requestRender();
+				return;
+			}
+
+			const fileIndex = this.getNextComposerImageChipIndex();
+			if (!fileIndex) {
+				this.showWarning(
+					`Screenshot limit reached (${InteractiveMode.MAX_COMPOSER_IMAGES} images per message).`,
+				);
+				this.ui.requestRender();
+				return;
+			}
+
+			const marker = formatComposerImageChip(fileIndex);
+			if (isAurelianEmbeddedTerminal()) {
+				try {
+					const persistedAttachments = await persistSubmittedComposerImages(
+						[attachment],
+						{
+							agentDir: getAgentDir(),
+							sessionId: this.sessionManager.getSessionId(),
+							chipIndexes: [fileIndex],
+						},
+					);
+					const persistedAttachment = persistedAttachments[0];
+					if (!persistedAttachment) {
+						throw new Error(
+							"Clipboard image persistence returned no attachment.",
+						);
+					}
+					this.editor.insertTextAtCursor?.(
+						`${appendSubmittedComposerImageSuffix(marker, [persistedAttachment])}\n`,
+					);
+					this.showStatus(
+						`Attached ${marker} from clipboard (${persistedAttachment.displayName})`,
+					);
+					this.ui.requestRender();
+					return;
+				} catch {
+					this.showWarning(
+						"Could not persist clipboard image for readable_path metadata. Falling back to in-memory image attachment.",
+					);
+				}
+			}
+
+			this.pendingComposerImages.push(attachment);
+			this.pendingComposerImageChipIndexes.push(fileIndex);
+
+			const ext = extensionForImageMimeType(attachment.mimeType) ?? "png";
+			const fileName = `clipboard-image-${fileIndex}.${ext}`;
+			this.editor.insertTextAtCursor?.(`${marker} `);
+			this.showStatus(`Attached ${marker} from clipboard (${fileName})`);
+			this.ui.requestRender();
+		} catch {
+			// Silently ignore clipboard errors (may not have permission, etc.)
+		}
+	}
+
+	private takeAdmissionContextMessagesForModelInput():
+		| AgentMessage[]
+		| undefined {
+		if (this.admissionContextBundle.items.length === 0) {
+			return undefined;
+		}
+		const workingState = this.session.getWorkingState();
+		const visibleSources = workingState.activeFiles.map((file) => ({
+			path: file.path,
+			displayName: path.basename(file.path),
+			sourceKind: "file" as const,
+			detail: file.lastChangeSummary ?? `${file.path} · visible · not admitted`,
+		}));
+		const contextSection = buildContextBundleModelInputSection(
+			this.admissionContextBundle,
+			visibleSources,
+		);
+		this.admissionContextBundle = markContextBundleUsed(
+			this.admissionContextBundle,
+			{
+				detail: `${this.admissionContextBundle.items.length} admitted context item${this.admissionContextBundle.items.length === 1 ? "" : "s"} attached to assistant request`,
+			},
+		);
+		this.refreshAdmissionContextBundleSurface();
+		return [
+			{
+				role: "custom" as const,
+				customType: "admission.context_bundle",
+				content: [
+					{
+						type: "text" as const,
+						text: [
+							"<admitted-context-bundle>",
+							contextSection,
+							"</admitted-context-bundle>",
+						].join("\n"),
+					},
+				],
+				display: false,
+				details: {
+					bundleID: this.admissionContextBundle.bundleID,
+					revisionID: this.admissionContextBundle.revisionID,
+					itemCount: this.admissionContextBundle.items.length,
+				},
+				timestamp: Date.now(),
+			},
+		];
+	}
+
+	private async prepareSubmittedInput(
+		text: string,
+		images?: ImageContent[],
+	): Promise<SubmittedInput> {
+		const contextMessages = this.takeAdmissionContextMessagesForModelInput();
+		if (images && images.length > 0) {
+			try {
+				const persistedImages = await persistSubmittedComposerImages(images, {
+					agentDir: getAgentDir(),
+					sessionId: this.sessionManager.getSessionId(),
+				});
+				return {
+					text: appendSubmittedComposerImageSuffix(text, persistedImages),
+					images,
+					...(contextMessages ? { contextMessages } : {}),
+				};
+			} catch {
+				this.showWarning(
+					"Could not persist clipboard image attachments for tool-readable paths. Sending raw image bytes only.",
+				);
+				return {
+					text,
+					images,
+					...(contextMessages ? { contextMessages } : {}),
+				};
+			}
+		}
+
+		const resolution = await resolveInteractiveImageReferences(text, {
+			cwd: this.sessionManager.getCwd(),
+			autoResizeImages: this.settingsManager.getImageAutoResize(),
+			maxImages: InteractiveMode.MAX_COMPOSER_IMAGES,
+		});
+
+		for (const warning of resolution.warnings) {
+			this.showWarning(warning);
+		}
+		if (resolution.resolved.length > 0) {
+			this.showStatus(
+				`Attached ${resolution.resolved.length} image reference${resolution.resolved.length === 1 ? "" : "s"}: ${resolution.resolved.map((item) => item.displayName).join(", ")}`,
+			);
+		} else if (resolution.unresolved.length > 0) {
+			this.showWarning(
+				`Image reference not found or unreadable: ${resolution.unresolved.join(", ")}`,
+			);
+		}
+
+		return {
+			text: resolution.text,
+			images: resolution.images.length > 0 ? resolution.images : undefined,
+			...(contextMessages ? { contextMessages } : {}),
+		};
+	}
+
+	private setupEditorSubmitHandler(): void {
+		this.defaultEditor.onSubmit = async (text: string) => {
+			text = text.trim();
+			if (!text) return;
+
+			// In Aurelian, inline image tiles remain heavier than text even after the payload is no
+			// longer resent. Keep the PNG as startup chrome, then downgrade to the lightweight
+			// typography mascot once the user starts working so transcript scrolling stays responsive.
+			this.demoteStartupMascotImageForEmbeddedTerminal?.();
+
+			if (text.startsWith("/") && !containsImageLikeReference(text)) {
+				this.clearComposerImages();
+			}
+
+			// Handle commands
+			if (text === "/settings") {
+				this.showSettingsSelector();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/scoped-models") {
+				this.editor.setText("");
+				await this.showModelsSelector();
+				return;
+			}
+			if (text === "/model" || text.startsWith("/model ")) {
+				const searchTerm = text.startsWith("/model ")
+					? text.slice(7).trim()
+					: undefined;
+				this.editor.setText("");
+				await this.handleModelCommand(searchTerm);
+				return;
+			}
+			if (text.startsWith("/export")) {
+				await this.handleExportCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text.startsWith("/import")) {
+				await this.handleImportCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/share") {
+				await this.handleShareCommand();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/copy") {
+				await this.handleCopyCommand();
+				this.editor.setText("");
+				return;
+			}
+			if (
+				text === "/name" ||
+				text.startsWith("/name ") ||
+				text === "/rename" ||
+				text.startsWith("/rename ")
+			) {
+				this.handleNameCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/session") {
+				this.handleSessionCommand();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/context-sidebar" || text.startsWith("/context-sidebar ")) {
+				this.handleContextSidebarCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/context-admit" || text.startsWith("/context-admit ")) {
+				this.handleContextAdmitCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/context-reject" || text.startsWith("/context-reject ")) {
+				this.handleContextRejectCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/context-remove" || text.startsWith("/context-remove ")) {
+				this.handleContextRemoveCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/context-use" || text.startsWith("/context-use ")) {
+				this.handleContextUseCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (
+				text === "/artifact-section" ||
+				text.startsWith("/artifact-section ")
+			) {
+				this.handleArtifactSectionCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/artifact-action" || text.startsWith("/artifact-action ")) {
+				this.editor.setText("");
+				await this.handleArtifactActionCommand(text);
+				return;
+			}
+			if (text === "/delegation-run" || text.startsWith("/delegation-run ")) {
+				this.handleDelegationRunCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (
+				text === "/verification-result" ||
+				text.startsWith("/verification-result ")
+			) {
+				this.handleVerificationResultCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (
+				text === "/creative-loop-approval" ||
+				text.startsWith("/creative-loop-approval ")
+			) {
+				this.handleCreativeLoopApprovalCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (
+				text === "/creative-loop-write" ||
+				text.startsWith("/creative-loop-write ")
+			) {
+				this.handleCreativeLoopWriteCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/creative-loop" || text.startsWith("/creative-loop ")) {
+				this.handleCreativeLoopCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/focus-mode" || text.startsWith("/focus-mode ")) {
+				this.handleFocusModeCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/voice" || text.startsWith("/voice ")) {
+				this.handleVoiceCommand(text);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/changelog") {
+				this.handleChangelogCommand();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/hotkeys" || text === "/help") {
+				this.handleHotkeysCommand();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/tree") {
+				this.showTreeSelector();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/login") {
+				this.showOAuthSelector("login");
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/logout") {
+				this.showOAuthSelector("logout");
+				this.editor.setText("");
+				return;
+			}
+			const parsedWakeUpCommand = parseWakeUpCommand(text);
+			if (parsedWakeUpCommand) {
+				this.editor.setText("");
+				await this.handleWakeUpCommand(parsedWakeUpCommand);
+				return;
+			}
+			if (text === "/save-checkpoint" || text.startsWith("/save-checkpoint ")) {
+				this.editor.setText("");
+				this.handleSaveCheckpointCommand(text);
+				return;
+			}
+			if (text === "/load-checkpoint" || text.startsWith("/load-checkpoint ")) {
+				this.editor.setText("");
+				await this.handleLoadCheckpointCommand(text);
+				return;
+			}
+			if (
+				text === "/goal" ||
+				text.startsWith("/goal ") ||
+				text.startsWith("/goal:")
+			) {
+				this.editor.setText("");
+				await this.handleGoalCommand(text);
+				return;
+			}
+			if (
+				text === "/subgoal" ||
+				text.startsWith("/subgoal ") ||
+				text.startsWith("/subgoal:")
+			) {
+				this.editor.setText("");
+				this.handleSubgoalCommand(text);
+				return;
+			}
+			if (text === "/browser-harness" || text.startsWith("/browser-harness ")) {
+				this.editor.setText("");
+				await this.handleBrowserHarnessCommand(text);
+				return;
+			}
+			if (
+				text === "/learn-skill-from-session" ||
+				text.startsWith("/learn-skill-from-session ") ||
+				text === "/learn-skill" ||
+				text.startsWith("/learn-skill ")
+			) {
+				this.editor.setText("");
+				await this.handleLearnSkillFromSessionCommand(text);
+				return;
+			}
+			if (await this.tryHandleCommandFamilyInput(text)) {
+				return;
+			}
+			if (await this.tryHandleSkillCommandInput(text)) {
+				return;
+			}
+			if (
+				text === "/evaluate-claim" ||
+				text.startsWith("/evaluate-claim ") ||
+				text === "/analyze-claim" ||
+				text.startsWith("/analyze-claim ")
+			) {
+				this.editor.setText("");
+				await this.handleEvaluateClaimCommand(text);
+				return;
+			}
+			if (
+				text === "/claims" ||
+				text.startsWith("/claims ") ||
+				text === "/runtime-claims" ||
+				text.startsWith("/runtime-claims ")
+			) {
+				this.editor.setText("");
+				this.handleRuntimeClaimsCommand(text);
+				return;
+			}
+			if (text === "/new") {
+				this.editor.setText("");
+				await this.handleClearCommand();
+				return;
+			}
+			if (text === "/compact" || text.startsWith("/compact ")) {
+				const customInstructions = text.startsWith("/compact ")
+					? text.slice(9).trim()
+					: undefined;
+				this.editor.setText("");
+				await this.handleCompactCommand(customInstructions);
+				return;
+			}
+			if (text === "/reload") {
+				this.editor.setText("");
+				await this.handleReloadCommand();
+				return;
+			}
+			if (text === "/clear") {
+				this.editor.setText("");
+				this.handleClearScreenCommand();
+				return;
+			}
+			if (text.startsWith("/reload-config")) {
+				this.editor.setText("");
+				await this.handleReloadConfigCommand();
+				return;
+			}
+			if (text === "/debug") {
+				this.handleDebugCommand();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/arminsayshi") {
+				this.handleArminSaysHi();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/resume") {
+				this.showSessionSelector();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/quit") {
+				this.editor.setText("");
+				await this.shutdown();
+				return;
+			}
+
+			// Handle bash command (! for normal, !! for excluded from context)
+			if (text.startsWith("!")) {
+				const isExcluded = text.startsWith("!!");
+				const command = isExcluded
+					? text.slice(2).trim()
+					: text.slice(1).trim();
+				if (command) {
+					if (this.session.isBashRunning) {
+						this.showWarning(
+							"A bash command is already running. Press Esc to cancel it first.",
+						);
+						this.editor.setText(text);
+						return;
+					}
+					this.editor.addToHistory?.(text);
+					await this.handleBashCommand(command, isExcluded);
+					this.isBashMode = false;
+					this.updateEditorBorderColor();
+					return;
+				}
+			}
+
+			// Queue input during compaction (extension commands execute immediately)
+			if (this.session.isCompacting) {
+				if (this.isExtensionCommand(text)) {
+					this.editor.addToHistory?.(text);
+					this.editor.setText("");
+					await this.session.prompt(text);
+				} else {
+					this.queueCompactionMessage(text, "steer");
+				}
+				return;
+			}
+
+			// If streaming, use prompt() with steer behavior
+			// This handles extension commands (execute immediately), prompt template expansion, and queueing
+			if (this.session.isStreaming) {
+				const composerImages = this.takeComposerImages(text);
+				const preparedInput =
+					typeof this.prepareSubmittedInput === "function"
+						? await this.prepareSubmittedInput(text, composerImages)
+						: { text, images: composerImages };
+				this.editor.addToHistory?.(text);
+				this.editor.setText("");
+				await this.session.prompt(preparedInput.text, {
+					streamingBehavior: "steer",
+					images: preparedInput.images,
+					contextMessages: preparedInput.contextMessages,
+				});
+				this.updatePendingMessagesDisplay();
+				this.ui.requestRender();
+				return;
+			}
+
+			if (
+				expandAutoSkillPrompt(
+					text,
+					this.session.resourceLoader.getSkills().skills,
+					undefined,
+				)
+			) {
+				this.maybeShowAutoSkillRoute(text);
+			}
+
+			// Normal message submission
+			// First, move any pending bash components to chat
+			this.flushPendingBashComponents();
+
+			if (this.onInputCallback) {
+				const composerImages = this.takeComposerImages(text);
+				this.onInputCallback(
+					typeof this.prepareSubmittedInput === "function"
+						? await this.prepareSubmittedInput(text, composerImages)
+						: { text, images: composerImages },
+				);
+			}
+			this.editor.addToHistory?.(text);
+			this.editor.setText("");
+		};
+	}
+
+	private subscribeToAgent(): void {
+		this.unsubscribe = this.session.subscribe(async (event) => {
+			await this.handleEvent(event);
+		});
+	}
+
+	private getInteractiveAudioOptions():
+		| { enabled: boolean; voiceId?: string }
+		| undefined {
+		const envEnabled =
+			process.env.PI_AUDIO_ENABLED === "1" ||
+			process.env.PI_AUDIO_ENABLED?.toLowerCase() === "true";
+		const enabled = this.interactiveAudioEnabledOverride ?? envEnabled;
+		if (!enabled) {
+			return undefined;
+		}
+		return {
+			enabled: true,
+			voiceId:
+				this.interactiveAudioVoiceIdOverride ?? process.env.ELEVENLABS_VOICE_ID,
+		};
+	}
+
+	private clearAudioPlaybackPath(): void {
+		if (!this.audioPlaybackPath) {
+			return;
+		}
+		if (this.audioPlaybackPath !== this.latestAudioCachePath) {
+			try {
+				fs.unlinkSync(this.audioPlaybackPath);
+			} catch {
+				// Ignore cleanup failures for temp audio files.
+			}
+		}
+		this.audioPlaybackPath = undefined;
+	}
+
+	private clearLatestAudioCache(): void {
+		if (this.latestAudioCachePath) {
+			try {
+				fs.unlinkSync(this.latestAudioCachePath);
+			} catch {
+				// Ignore cleanup failures for temp audio files.
+			}
+		}
+		this.latestAudioCachePath = undefined;
+		this.latestAudioCacheText = undefined;
+		this.latestAudioCacheVoiceId = undefined;
+	}
+
+	private stopActiveAudioPlayback(): void {
+		this.audioPlaybackGeneration += 1;
+		if (this.audioPlaybackProcess && !this.audioPlaybackProcess.killed) {
+			this.audioPlaybackProcess.kill();
+		}
+		this.audioPlaybackProcess = undefined;
+		this.clearAudioPlaybackPath();
+	}
+
+	private invalidateLatestAudioState(): void {
+		this.stopActiveAudioPlayback();
+		this.clearLatestAudioCache();
+	}
+
+	private startAudioPlayback(
+		tempPath: string,
+		playbackGeneration: number,
+	): void {
+		if (this.audioPlaybackProcess && !this.audioPlaybackProcess.killed) {
+			this.audioPlaybackProcess.kill();
+		}
+		this.audioPlaybackProcess = undefined;
+		this.clearAudioPlaybackPath();
+		this.audioPlaybackPath = tempPath;
+		const playback = spawn("afplay", [tempPath], {
+			stdio: ["ignore", "ignore", "ignore"],
+		});
+		if (this.audioPlaybackGeneration !== playbackGeneration) {
+			this.clearAudioPlaybackPath();
+			return;
+		}
+		this.audioPlaybackProcess = playback;
+		playback.on("close", () => {
+			if (this.audioPlaybackGeneration !== playbackGeneration) {
+				return;
+			}
+			if (this.audioPlaybackProcess === playback) {
+				this.audioPlaybackProcess = undefined;
+			}
+			if (this.audioPlaybackPath === tempPath) {
+				this.clearAudioPlaybackPath();
+			}
+		});
+		playback.on("error", () => {
+			if (this.audioPlaybackGeneration !== playbackGeneration) {
+				return;
+			}
+			if (this.audioPlaybackProcess === playback) {
+				this.audioPlaybackProcess = undefined;
+			}
+			if (this.audioPlaybackPath === tempPath) {
+				this.clearAudioPlaybackPath();
+			}
+			this.showWarning("Failed to start afplay for interactive audio output.");
+		});
+	}
+
+	private async playAudioForLatestAssistant(options?: {
+		textOverride?: string;
+		force?: boolean;
+	}): Promise<void> {
+		const playbackGeneration = this.audioPlaybackGeneration + 1;
+		this.audioPlaybackGeneration = playbackGeneration;
+		const audioOptions = this.getInteractiveAudioOptions();
+		if (!audioOptions?.enabled && !options?.force) {
+			return;
+		}
+
+		if (process.platform !== "darwin") {
+			if (!this.audioPlaybackWarningShown) {
+				this.audioPlaybackWarningShown = true;
+				this.showWarning(
+					"Interactive audio playback currently supports macOS afplay only.",
+				);
+			}
+			return;
+		}
+
+		const text = options?.textOverride ?? this.session.getLastAssistantText();
+		if (!text) {
+			return;
+		}
+
+		const voiceId = audioOptions?.voiceId;
+		if (
+			this.latestAudioCachePath &&
+			this.latestAudioCacheText === text &&
+			this.latestAudioCacheVoiceId === voiceId
+		) {
+			this.startAudioPlayback(this.latestAudioCachePath, playbackGeneration);
+			return;
+		}
+
+		const result = await synthesizeWithElevenLabs(text, { voiceId });
+		if (this.audioPlaybackGeneration !== playbackGeneration) {
+			return;
+		}
+		this.clearLatestAudioCache();
+		const tempPath = path.join(
+			os.tmpdir(),
+			`twin-sparrow-reply-${Date.now()}.mp3`,
+		);
+		fs.writeFileSync(tempPath, Buffer.from(result.base64, "base64"));
+		this.latestAudioCachePath = tempPath;
+		this.latestAudioCacheText = text;
+		this.latestAudioCacheVoiceId = voiceId;
+		this.startAudioPlayback(tempPath, playbackGeneration);
+	}
+
+	private async handleEvent(event: AgentSessionEvent): Promise<void> {
+		if (!this.isInitialized) {
+			await this.init();
+		}
+
+		this.footer.invalidate();
+
+		switch (event.type) {
+			case "agent_start":
+				this.invalidateLatestAudioState();
+				// Restore main escape handler if retry handler is still active
+				// (retry success event fires later, but we need main handler now)
+				if (this.retryEscapeHandler) {
+					this.defaultEditor.onEscape = this.retryEscapeHandler;
+					this.retryEscapeHandler = undefined;
+				}
+				if (this.retryLoader) {
+					this.retryLoader.stop();
+					this.retryLoader = undefined;
+				}
+				if (this.loadingAnimation) {
+					this.loadingAnimation.stop();
+				}
+				this.statusContainer.clear();
+				this.loadingAnimation = new Loader(
+					this.ui,
+					(spinner) => theme.fg("accent", spinner),
+					(text) => theme.fg("muted", text),
+					this.defaultWorkingMessage,
+				);
+				this.statusContainer.addChild(this.loadingAnimation);
+				this.updateBuiltInHeader({
+					lifecycle: "executing",
+					latestStateText:
+						this.pendingWorkingMessage || this.defaultWorkingMessage,
+					stale: false,
+				});
+				// Apply any pending working message queued before loader existed
+				if (this.pendingWorkingMessage !== undefined) {
+					if (this.pendingWorkingMessage) {
+						this.loadingAnimation.setMessage(this.pendingWorkingMessage);
+					}
+					this.pendingWorkingMessage = undefined;
+				}
+				this.ui.requestRender();
+				break;
+
+			case "queue_update":
+				this.updatePendingMessagesDisplay();
+				this.ui.requestRender();
+				break;
+
+			case "message_start":
+				if (event.message.role === "custom") {
+					this.addMessageToChat(event.message);
+					this.ui.requestRender();
+				} else if (event.message.role === "user") {
+					this.addMessageToChat(event.message);
+					this.updatePendingMessagesDisplay();
+					this.ui.requestRender();
+				} else if (event.message.role === "assistant") {
+					this.previousTurnToolTraceTail = this
+						.lastAssistantMessageHadVisibleContent
+						? undefined
+						: this.activeToolTraceTail;
+					this.previousTurnToolTraceCard = this
+						.lastAssistantMessageHadVisibleContent
+						? undefined
+						: this.activeToolTraceCard;
+					this.activeToolTraceTail = undefined;
+					this.activeToolTraceCard = undefined;
+					this.lastAssistantMessageHadVisibleContent =
+						assistantMessageHasVisibleContent(event.message, {
+							renderToolCallThinking: !this.hideThinkingBlock,
+						});
+					const suppressCompactHiddenThinkingStatus =
+						this.suppressNextCompactHiddenThinkingStatus;
+					this.suppressNextCompactHiddenThinkingStatus = false;
+					this.streamingComponent = new AssistantMessageComponent(
+						undefined,
+						this.hideThinkingBlock,
+						this.getMarkdownThemeWithSettings(),
+						this.hiddenThinkingLabel,
+						suppressCompactHiddenThinkingStatus,
+						!this.hideThinkingBlock,
+					);
+					this.streamingMessage = event.message;
+					this.chatContainer.addChild(this.streamingComponent);
+					this.streamingComponent.updateContent(this.streamingMessage);
+					this.addAssistantThinkingTraceToLedger(this.streamingMessage);
+					this.ui.requestRender();
+				}
+				break;
+
+			case "message_update":
+				if (this.streamingComponent && event.message.role === "assistant") {
+					if (this.shouldBufferViewportLiveUpdates()) {
+						this.streamingMessage = event.message;
+						this.deferredStreamingMessage = event.message;
+						this.scheduleDeferredViewportFlush();
+					} else {
+						this.applyStreamingMessageUpdate(event.message);
+						this.ui.requestRender();
+					}
+				}
+				break;
+
+			case "message_end":
+				if (event.message.role === "user") break;
+				if (this.streamingComponent && event.message.role === "assistant") {
+					this.deferredStreamingMessage = undefined;
+					this.streamingMessage = event.message;
+					let errorMessage: string | undefined;
+					if (this.streamingMessage.stopReason === "aborted") {
+						const retryAttempt = this.session.retryAttempt;
+						errorMessage =
+							retryAttempt > 0
+								? `Aborted after ${retryAttempt} retry attempt${retryAttempt > 1 ? "s" : ""}`
+								: "Operation aborted";
+						this.streamingMessage.errorMessage = errorMessage;
+					}
+					this.streamingComponent.updateContent(this.streamingMessage);
+					this.addAssistantThinkingTraceToLedger(this.streamingMessage);
+					this.lastAssistantMessageHadVisibleContent =
+						assistantMessageHasVisibleContent(this.streamingMessage, {
+							renderToolCallThinking: !this.hideThinkingBlock,
+						});
+
+					if (
+						this.streamingMessage.stopReason === "aborted" ||
+						this.streamingMessage.stopReason === "error"
+					) {
+						if (!errorMessage) {
+							errorMessage = this.streamingMessage.errorMessage || "Error";
+						}
+						for (const [, component] of this.pendingTools.entries()) {
+							component.updateResult({
+								content: [{ type: "text", text: errorMessage }],
+								isError: true,
+							});
+						}
+						this.pendingTools.clear();
+					} else {
+						// Args are now complete - trigger diff computation for edit tools
+						for (const [, component] of this.pendingTools.entries()) {
+							component.setArgsComplete();
+						}
+					}
+					const pendingAurelianOutput = this.pendingAurelianExplanatoryOutput;
+					this.pendingAurelianExplanatoryOutput = undefined;
+					if (pendingAurelianOutput) {
+						emitAurelianExplanatoryOutput(
+							pendingAurelianOutput,
+							this.streamingMessage,
+						);
+					}
+					this.reconcilePendingAdmissionCommandArtifacts(this.streamingMessage);
+					this.streamingComponent = undefined;
+					this.streamingMessage = undefined;
+					this.footer.invalidate();
+					this.updateBuiltInHeader({
+						lifecycle:
+							event.message.stopReason === "aborted" ||
+							event.message.stopReason === "error"
+								? "failed"
+								: "done",
+						latestStateText:
+							event.message.stopReason === "aborted"
+								? "Operation aborted"
+								: event.message.stopReason === "error"
+									? event.message.errorMessage || "Assistant response failed"
+									: this.session.getWorkingState().nextStep ||
+										"Assistant response completed",
+						stale: false,
+					});
+				}
+				this.ui.requestRender();
+				break;
+
+			case "tool_execution_start": {
+				let component = this.pendingTools.get(event.toolCallId);
+				if (!component) {
+					component = new ToolExecutionComponent(
+						event.toolName,
+						event.toolCallId,
+						event.args,
+						{
+							showImages: getEffectiveShowImages(this.settingsManager),
+						},
+						this.getRegisteredToolDefinition(event.toolName),
+						this.ui,
+						this.sessionManager.getCwd(),
+					);
+					component.setExpanded(this.toolOutputViewMode === "detail");
+					this.addToolExecutionComponentToChat(component);
+					this.pendingTools.set(event.toolCallId, component);
+				}
+				component.markExecutionStarted();
+				this.updateBuiltInHeader({
+					lifecycle: "executing",
+					latestStateText: `Running ${event.toolName}`,
+					stale: false,
+				});
+				this.ui.requestRender();
+				break;
+			}
+
+			case "tool_execution_update": {
+				const component = this.pendingTools.get(event.toolCallId);
+				if (component) {
+					const deferredResult = { ...event.partialResult, isError: false };
+					if (this.shouldBufferViewportLiveUpdates()) {
+						this.deferredToolResults.set(event.toolCallId, {
+							result: deferredResult,
+							isPartial: true,
+						});
+						this.scheduleDeferredViewportFlush();
+					} else {
+						component.updateResult(deferredResult, true);
+						this.ui.requestRender();
+					}
+				}
+				break;
+			}
+
+			case "tool_execution_end": {
+				const component = this.pendingTools.get(event.toolCallId);
+				if (component) {
+					this.deferredToolResults.delete(event.toolCallId);
+					component.updateResult({ ...event.result, isError: event.isError });
+					this.pendingTools.delete(event.toolCallId);
+					this.updateBuiltInHeader({
+						lifecycle: event.isError ? "failed" : "executing",
+						latestStateText: event.isError
+							? `${event.toolName} failed`
+							: this.session.getWorkingState().nextStep ||
+								`${event.toolName} complete`,
+						stale: false,
+					});
+					this.ui.requestRender();
+				}
+				break;
+			}
+
+			case "agent_end":
+				this.clearDeferredViewportUpdates();
+				if (this.loadingAnimation) {
+					this.loadingAnimation.stop();
+					this.loadingAnimation = undefined;
+					this.statusContainer.clear();
+				}
+				if (this.streamingComponent) {
+					this.chatContainer.removeChild(this.streamingComponent);
+					this.streamingComponent = undefined;
+					this.streamingMessage = undefined;
+				}
+				this.pendingTools.clear();
+				this.updateBuiltInHeader({
+					lifecycle: "done",
+					latestStateText:
+						this.session.getWorkingState().nextStep || "Agent turn finished",
+					stale: false,
+				});
+				try {
+					await this.playAudioForLatestAssistant();
+				} catch (error) {
+					this.showWarning(
+						`Interactive audio playback failed: ${error instanceof Error ? error.message : String(error)}`,
+					);
+				}
+
+				await this.handleStandingGoalObserveOnly(event.messages);
+				await this.checkShutdownRequested();
+
+				this.ui.requestRender();
+				break;
+
+			case "compaction_start": {
+				// Keep editor active; submissions are queued during compaction.
+				this.autoCompactionEscapeHandler = this.defaultEditor.onEscape;
+				this.defaultEditor.onEscape = () => {
+					this.session.abortCompaction();
+				};
+				this.statusContainer.clear();
+				const cancelHint = `(${keyText("app.interrupt")} to cancel)`;
+				const label =
+					event.reason === "manual"
+						? `Compacting context... ${cancelHint}`
+						: `${event.reason === "overflow" ? "Context overflow detected, " : ""}Auto-compacting... ${cancelHint}`;
+				this.autoCompactionLoader = new Loader(
+					this.ui,
+					(spinner) => theme.fg("accent", spinner),
+					(text) => theme.fg("muted", text),
+					label,
+				);
+				this.statusContainer.addChild(this.autoCompactionLoader);
+				this.updateBuiltInHeader({
+					lifecycle: "partial",
+					latestStateText:
+						event.reason === "manual"
+							? "Compacting context"
+							: "Auto-compacting context",
+					stale: false,
+				});
+				this.ui.requestRender();
+				break;
+			}
+
+			case "compaction_end": {
+				if (this.autoCompactionEscapeHandler) {
+					this.defaultEditor.onEscape = this.autoCompactionEscapeHandler;
+					this.autoCompactionEscapeHandler = undefined;
+				}
+				if (this.autoCompactionLoader) {
+					this.autoCompactionLoader.stop();
+					this.autoCompactionLoader = undefined;
+					this.statusContainer.clear();
+				}
+				if (event.aborted) {
+					if (event.reason === "manual") {
+						this.showError("Compaction cancelled");
+					} else {
+						this.showStatus("Auto-compaction cancelled");
+					}
+				} else if (event.result) {
+					this.chatContainer.clear();
+					this.rebuildChatFromMessages();
+					this.addMessageToChat(
+						createCompactionSummaryMessage(
+							event.result.summary,
+							event.result.tokensBefore,
+							new Date().toISOString(),
+						),
+					);
+					this.footer.invalidate();
+				} else if (event.errorMessage) {
+					if (event.reason === "manual") {
+						this.showError(event.errorMessage);
+					} else {
+						this.chatContainer.addChild(new Spacer(1));
+						this.chatContainer.addChild(
+							new Text(theme.fg("error", event.errorMessage), 1, 0),
+						);
+					}
+				}
+				this.restoreAdmissionCreativeLoops();
+				if (this.contextSidebarVisible) {
+					this.renderMainSurfaceContainer();
+				}
+				void this.flushCompactionQueue({ willRetry: event.willRetry });
+				this.ui.requestRender();
+				break;
+			}
+
+			case "auto_retry_start": {
+				// Set up escape to abort retry
+				this.retryEscapeHandler = this.defaultEditor.onEscape;
+				this.defaultEditor.onEscape = () => {
+					this.session.abortRetry();
+				};
+				// Show retry indicator
+				this.statusContainer.clear();
+				const delaySeconds = Math.round(event.delayMs / 1000);
+				this.retryLoader = new Loader(
+					this.ui,
+					(spinner) => theme.fg("warning", spinner),
+					(text) => theme.fg("muted", text),
+					`Retrying (${event.attempt}/${event.maxAttempts}) in ${delaySeconds}s... (${keyText("app.interrupt")} to cancel)`,
+				);
+				this.statusContainer.addChild(this.retryLoader);
+				this.updateBuiltInHeader({
+					lifecycle: "waiting",
+					latestStateText: `Retrying (${event.attempt}/${event.maxAttempts}) after error`,
+					stale: false,
+				});
+				this.ui.requestRender();
+				break;
+			}
+
+			case "auto_retry_end": {
+				// Restore escape handler
+				if (this.retryEscapeHandler) {
+					this.defaultEditor.onEscape = this.retryEscapeHandler;
+					this.retryEscapeHandler = undefined;
+				}
+				// Stop loader
+				if (this.retryLoader) {
+					this.retryLoader.stop();
+					this.retryLoader = undefined;
+					this.statusContainer.clear();
+				}
+				// Show error only on final failure (success shows normal response)
+				if (!event.success) {
+					this.showError(
+						`Retry failed after ${event.attempt} attempts: ${event.finalError || "Unknown error"}`,
+					);
+				}
+				this.ui.requestRender();
+				break;
+			}
+		}
+	}
+
+	/** Extract text content from a user message */
+	private getUserMessageText(message: Message): string {
+		if (message.role !== "user") return "";
+		const textBlocks =
+			typeof message.content === "string"
+				? [{ type: "text", text: message.content }]
+				: message.content.filter((c: { type: string }) => c.type === "text");
+		return textBlocks.map((c) => (c as { text: string }).text).join("");
+	}
+
+	/**
+	 * Show a status message in the chat.
+	 *
+	 * If multiple status messages are emitted back-to-back (without anything else being added to the chat),
+	 * we update the previous status line instead of appending new ones to avoid log spam.
+	 */
+	private showStatus(message: string): void {
+		const children = this.chatContainer.children;
+		const last =
+			children.length > 0 ? children[children.length - 1] : undefined;
+		const secondLast =
+			children.length > 1 ? children[children.length - 2] : undefined;
+
+		if (
+			last &&
+			secondLast &&
+			last === this.lastStatusText &&
+			secondLast === this.lastStatusSpacer
+		) {
+			this.lastStatusText.setText(theme.fg("dim", message));
+			this.updateBuiltInHeader({ latestStateText: message, stale: false });
+			this.ui.requestRender();
+			return;
+		}
+
+		const spacer = new Spacer(1);
+		const text = new Text(theme.fg("dim", message), 1, 0);
+		this.chatContainer.addChild(spacer);
+		this.chatContainer.addChild(text);
+		this.lastStatusSpacer = spacer;
+		this.lastStatusText = text;
+		this.updateBuiltInHeader({ latestStateText: message, stale: false });
+		this.ui.requestRender();
+	}
+
+	private addUserPromptToChat(text: string): void {
+		const leadingRows =
+			this.chatContainer.children.length > 0
+				? MESSAGE_RHYTHM.userPrompt.leadingRows
+				: 0;
+		if (leadingRows > 0) {
+			this.chatContainer.addChild(new Spacer(leadingRows));
+		}
+		this.chatContainer.addChild(
+			new UserMessageComponent(text, this.getMarkdownThemeWithSettings()),
+		);
+	}
+
+	private addMessageToChat(
+		message: AgentMessage,
+		options?: { populateHistory?: boolean },
+	): void {
+		if (message.role === "assistant") {
+			const hasVisibleContent = assistantMessageHasVisibleContent(message, {
+				renderToolCallThinking: !this.hideThinkingBlock,
+			});
+			this.previousTurnToolTraceTail = hasVisibleContent
+				? undefined
+				: this.activeToolTraceTail;
+			this.previousTurnToolTraceCard = hasVisibleContent
+				? undefined
+				: this.activeToolTraceCard;
+			this.activeToolTraceTail = undefined;
+			this.activeToolTraceCard = undefined;
+			this.lastAssistantMessageHadVisibleContent = hasVisibleContent;
+		} else if (message.role !== "toolResult") {
+			this.activeToolTraceTail = undefined;
+			this.activeToolTraceCard = undefined;
+			this.previousTurnToolTraceTail = undefined;
+			this.previousTurnToolTraceCard = undefined;
+			this.lastAssistantMessageHadVisibleContent = true;
+		}
+		switch (message.role) {
+			case "bashExecution": {
+				const component = new BashExecutionComponent(
+					message.command,
+					this.ui,
+					message.excludeFromContext,
+				);
+				if (message.output) {
+					component.appendOutput(message.output);
+				}
+				component.setComplete(
+					message.exitCode,
+					message.cancelled,
+					message.truncated
+						? ({ truncated: true } as TruncationResult)
+						: undefined,
+					message.fullOutputPath,
+				);
+				this.chatContainer.addChild(component);
+				break;
+			}
+			case "custom": {
+				if (message.display) {
+					const renderer = this.session.extensionRunner?.getMessageRenderer(
+						message.customType,
+					);
+					const component = new CustomMessageComponent(
+						message,
+						renderer,
+						this.getMarkdownThemeWithSettings(),
+					);
+					component.setExpanded(this.toolOutputViewMode === "detail");
+					this.chatContainer.addChild(component);
+				}
+				break;
+			}
+			case "compactionSummary": {
+				this.chatContainer.addChild(new Spacer(1));
+				const component = new CompactionSummaryMessageComponent(
+					message,
+					this.getMarkdownThemeWithSettings(),
+				);
+				component.setExpanded(this.toolOutputViewMode === "detail");
+				this.chatContainer.addChild(component);
+				break;
+			}
+			case "branchSummary": {
+				this.chatContainer.addChild(new Spacer(1));
+				const component = new BranchSummaryMessageComponent(
+					message,
+					this.getMarkdownThemeWithSettings(),
+				);
+				component.setExpanded(this.toolOutputViewMode === "detail");
+				this.chatContainer.addChild(component);
+				break;
+			}
+			case "user": {
+				const textContent = this.getUserMessageText(message);
+				if (textContent) {
+					const skillBlock = parseSkillBlock(textContent);
+					if (skillBlock) {
+						if (this.suppressEmbeddedTerminalInternals) {
+							if (skillBlock.userMessage) {
+								this.addUserPromptToChat(skillBlock.userMessage);
+							}
+						} else {
+							// Render skill blocks collapsed by default even when global tool expansion is enabled.
+							// This avoids dumping large skill payloads into the transcript when doctrine-native
+							// slash commands like /laminar resolve to expanded skill prompts.
+							this.chatContainer.addChild(new Spacer(1));
+							const component = new SkillInvocationMessageComponent(
+								skillBlock,
+								this.getMarkdownThemeWithSettings(),
+							);
+							this.chatContainer.addChild(component);
+							// Render user message separately if present
+							if (skillBlock.userMessage) {
+								this.addUserPromptToChat(skillBlock.userMessage);
+							}
+						}
+					} else {
+						this.addUserPromptToChat(textContent);
+					}
+					if (options?.populateHistory) {
+						this.editor.addToHistory?.(textContent);
+					}
+				}
+				break;
+			}
+			case "assistant": {
+				const assistantComponent = new AssistantMessageComponent(
+					message,
+					this.hideThinkingBlock,
+					this.getMarkdownThemeWithSettings(),
+					this.hiddenThinkingLabel,
+					false,
+					!this.hideThinkingBlock,
+				);
+				this.chatContainer.addChild(assistantComponent);
+				break;
+			}
+			case "toolResult": {
+				// Tool results are rendered inline with tool calls, handled separately
+				break;
+			}
+			default: {
+				const _exhaustive: never = message;
+			}
+		}
+	}
+
+	/**
+	 * Render session context to chat. Used for initial load and rebuild after compaction.
+	 * @param sessionContext Session context to render
+	 * @param options.updateFooter Update footer state
+	 * @param options.populateHistory Add user messages to editor history
+	 */
+	private renderSessionContext(
+		sessionContext: SessionContext,
+		options: { updateFooter?: boolean; populateHistory?: boolean } = {},
+	): void {
+		this.pendingTools.clear();
+		this.activeToolTraceTail = undefined;
+		this.activeToolTraceCard = undefined;
+		this.previousTurnToolTraceTail = undefined;
+		this.previousTurnToolTraceCard = undefined;
+		this.lastAssistantMessageHadVisibleContent = true;
+
+		if (options.updateFooter) {
+			this.footer.invalidate();
+			this.updateEditorBorderColor();
+		}
+
+		for (const message of sessionContext.messages) {
+			// Assistant messages need special handling for tool calls
+			if (message.role === "assistant") {
+				this.addMessageToChat(message);
+				this.addAssistantThinkingTraceToLedger(message);
+				// Render visible tool call components even in Aurelian embedded mode.
+				for (const content of message.content) {
+					if (content.type === "toolCall") {
+						const component = new ToolExecutionComponent(
+							content.name,
+							content.id,
+							content.arguments,
+							{ showImages: getEffectiveShowImages(this.settingsManager) },
+							this.getRegisteredToolDefinition(content.name),
+							this.ui,
+							this.sessionManager.getCwd(),
+						);
+						component.setExpanded(this.toolOutputViewMode === "detail");
+						this.addToolExecutionComponentToChat(component);
+
+						if (
+							message.stopReason === "aborted" ||
+							message.stopReason === "error"
+						) {
+							let errorMessage: string;
+							if (message.stopReason === "aborted") {
+								const retryAttempt = this.session.retryAttempt;
+								errorMessage =
+									retryAttempt > 0
+										? `Aborted after ${retryAttempt} retry attempt${retryAttempt > 1 ? "s" : ""}`
+										: "Operation aborted";
+							} else {
+								errorMessage = message.errorMessage || "Error";
+							}
+							component.updateResult({
+								content: [{ type: "text", text: errorMessage }],
+								isError: true,
+							});
+						} else {
+							this.pendingTools.set(content.id, component);
+						}
+					}
+				}
+			} else if (message.role === "toolResult") {
+				// Match tool results to pending tool components
+				const component = this.pendingTools.get(message.toolCallId);
+				if (component) {
+					component.updateResult(message);
+					this.pendingTools.delete(message.toolCallId);
+				}
+			} else {
+				// All other messages use standard rendering
+				this.addMessageToChat(message, options);
+			}
+		}
+
+		this.pendingTools.clear();
+		this.syncOperationInspectorSurface();
+		this.ui.requestRender();
+	}
+
+	renderInitialMessages(): void {
+		// Get aligned messages and entries from session context before deciding whether
+		// the idle startup surface belongs in the transcript. If the session already
+		// has visible context, the mascot/get-started banner would duplicate the main view.
+		const context = this.sessionManager.buildSessionContext();
+		if (context.messages.length === 0) {
+			this.renderMinimalStartupBanner();
+		} else {
+			this.clearStartupBanner();
+		}
+		this.renderSessionContext(context, {
+			updateFooter: true,
+			populateHistory: true,
+		});
+
+		// Show compaction info if session was compacted
+		const allEntries = this.sessionManager.getEntries();
+		const compactionCount = allEntries.filter(
+			(e) => e.type === "compaction",
+		).length;
+		if (compactionCount > 0) {
+			const times =
+				compactionCount === 1 ? "1 time" : `${compactionCount} times`;
+			this.showStatus(`Session compacted ${times}`);
+		}
+	}
+
+	async getUserInput(): Promise<SubmittedInput> {
+		return new Promise((resolve) => {
+			this.onInputCallback = (input: SubmittedInput) => {
+				this.onInputCallback = undefined;
+				resolve(input);
+			};
+		});
+	}
+
+	private rebuildChatFromMessages(): void {
+		this.chatContainer.clear();
+		const context = this.sessionManager.buildSessionContext();
+		if (context.messages.length === 0) {
+			this.renderMinimalStartupBanner();
+		} else {
+			this.clearStartupBanner();
+		}
+		this.renderSessionContext(context);
+	}
+
+	// =========================================================================
+	// Key handlers
+	// =========================================================================
+
+	private handleCtrlC(): void {
+		const now = Date.now();
+		if (now - this.lastSigintTime < 500) {
+			void this.shutdown();
+		} else {
+			this.clearEditor();
+			this.lastSigintTime = now;
+		}
+	}
+
+	private handleCtrlD(): void {
+		// Only called when editor is empty (enforced by CustomEditor)
+		void this.shutdown();
+	}
+
+	/**
+	 * Gracefully shutdown the agent.
+	 * Emits shutdown event to extensions, then exits.
+	 */
+	private isShuttingDown = false;
+
+	private async shutdown(): Promise<void> {
+		if (this.isShuttingDown) return;
+		this.isShuttingDown = true;
+		this.invalidateLatestAudioState();
+		await this.runtimeHost.dispose();
+
+		// Wait for any pending renders to complete
+		// requestRender() uses process.nextTick(), so we wait one tick
+		await new Promise((resolve) => process.nextTick(resolve));
+
+		// Drain any in-flight Kitty key release events before stopping.
+		// This prevents escape sequences from leaking to the parent shell over slow SSH.
+		await this.ui.terminal.drainInput(1000);
+
+		this.stop();
+		process.exit(0);
+	}
+
+	/**
+	 * Check if shutdown was requested and perform shutdown if so.
+	 */
+	private async checkShutdownRequested(): Promise<void> {
+		if (!this.shutdownRequested) return;
+		await this.shutdown();
+	}
+
+	private handleCtrlZ(): void {
+		// Keep the event loop alive while suspended. Without this, stopping the TUI
+		// can leave Node with no ref'ed handles, causing the process to exit on fg
+		// before the SIGCONT handler gets a chance to restore the terminal.
+		const suspendKeepAlive = setInterval(() => {}, 2 ** 30);
+
+		// Ignore SIGINT while suspended so Ctrl+C in the terminal does not
+		// kill the backgrounded process. The handler is removed on resume.
+		const ignoreSigint = () => {};
+		process.on("SIGINT", ignoreSigint);
+
+		// Set up handler to restore TUI when resumed
+		process.once("SIGCONT", () => {
+			clearInterval(suspendKeepAlive);
+			process.removeListener("SIGINT", ignoreSigint);
+			this.ui.start();
+			this.ui.requestRender(true);
+		});
+
+		try {
+			// Stop the TUI (restore terminal to normal mode)
+			this.ui.stop();
+
+			// Send SIGTSTP to process group (pid=0 means all processes in group)
+			process.kill(0, "SIGTSTP");
+		} catch (error) {
+			clearInterval(suspendKeepAlive);
+			process.removeListener("SIGINT", ignoreSigint);
+			throw error;
+		}
+	}
+
+	private async handleFollowUp(): Promise<void> {
+		const text = (
+			this.editor.getExpandedText?.() ?? this.editor.getText()
+		).trim();
+		if (!text) return;
+
+		// Queue input during compaction (extension commands execute immediately)
+		if (this.session.isCompacting) {
+			if (this.isExtensionCommand(text)) {
+				this.editor.addToHistory?.(text);
+				this.editor.setText("");
+				await this.session.prompt(text);
+			} else {
+				this.queueCompactionMessage(text, "followUp");
+			}
+			return;
+		}
+
+		// Alt+Enter queues a follow-up message (waits until agent finishes)
+		// This handles extension commands (execute immediately), prompt template expansion, and queueing
+		if (this.session.isStreaming) {
+			if (
+				expandAutoSkillPrompt(
+					text,
+					this.session.resourceLoader.getSkills().skills,
+					undefined,
+				)
+			) {
+				this.maybeShowAutoSkillRoute(text);
+			}
+			const composerImages = this.takeComposerImages(text);
+			const preparedInput =
+				typeof this.prepareSubmittedInput === "function"
+					? await this.prepareSubmittedInput(text, composerImages)
+					: { text, images: composerImages };
+			this.editor.addToHistory?.(text);
+			this.editor.setText("");
+			await this.session.prompt(preparedInput.text, {
+				streamingBehavior: "followUp",
+				images: preparedInput.images,
+				contextMessages: preparedInput.contextMessages,
+			});
+			this.updatePendingMessagesDisplay();
+			this.ui.requestRender();
+		}
+		// If not streaming, Alt+Enter acts like regular Enter (trigger onSubmit)
+		else if (this.editor.onSubmit) {
+			this.editor.onSubmit(text);
+		}
+	}
+
+	private handleDequeue(): void {
+		const restored = this.restoreQueuedMessagesToEditor();
+		if (restored === 0) {
+			this.showStatus("No queued messages to restore");
+		} else {
+			this.showStatus(
+				`Restored ${restored} queued message${restored > 1 ? "s" : ""} to editor`,
+			);
+		}
+	}
+
+	private scrollTranscript(direction: -1 | 1): void {
+		const page = Math.max(1, this.ui.terminal.rows - 2);
+		this.ui.scrollViewport(direction * page);
+		this.maybeFlushDeferredViewportUpdatesAtBottom();
+	}
+
+	private updateEditorBorderColor(): void {
+		if (this.isBashMode) {
+			this.editor.borderColor = theme.getBashModeBorderColor();
+		} else {
+			const level = this.session.thinkingLevel || "off";
+			this.editor.borderColor = theme.getThinkingBorderColor(level);
+		}
+		this.ui.requestRender();
+	}
+
+	private ensureComposerImageChipIndexes(): void {
+		if (
+			this.pendingComposerImageChipIndexes.length ===
+			this.pendingComposerImages.length
+		) {
+			return;
+		}
+
+		this.pendingComposerImageChipIndexes = this.pendingComposerImages.map(
+			(_, index) => index + 1,
+		);
+	}
+
+	private reconcileComposerImagesWithCurrentEditorText(): void {
+		const text = this.editor.getText?.();
+		if (typeof text === "string") {
+			this.reconcileComposerImagesWithText(text);
+		}
+	}
+
+	private reconcileComposerImagesWithText(text: string): void {
+		if (this.pendingComposerImages.length === 0) {
+			this.pendingComposerImageChipIndexes = [];
+			return;
+		}
+
+		this.ensureComposerImageChipIndexes();
+
+		const visibleIndexes = parseComposerImageChipIndexes(text);
+		if (visibleIndexes.length === 0) {
+			this.clearComposerImages();
+			return;
+		}
+
+		const imagesByChipIndex = new Map<number, ImageContent>();
+		for (const [index, image] of this.pendingComposerImages.entries()) {
+			imagesByChipIndex.set(
+				this.pendingComposerImageChipIndexes[index] ?? index + 1,
+				image,
+			);
+		}
+
+		const nextImages: ImageContent[] = [];
+		const nextChipIndexes: number[] = [];
+		for (const chipIndex of visibleIndexes) {
+			const image = imagesByChipIndex.get(chipIndex);
+			if (!image) continue;
+			nextImages.push(image);
+			nextChipIndexes.push(chipIndex);
+		}
+
+		this.pendingComposerImages = nextImages;
+		this.pendingComposerImageChipIndexes = nextChipIndexes;
+	}
+
+	private getNextComposerImageChipIndex(): number | undefined {
+		this.ensureComposerImageChipIndexes();
+		const usedIndexes = new Set(this.pendingComposerImageChipIndexes);
+		const editorText = this.editor.getText?.();
+		if (typeof editorText === "string") {
+			for (const index of parseComposerImageChipIndexes(editorText)) {
+				usedIndexes.add(index);
+			}
+		}
+		for (
+			let index = 1;
+			index <= InteractiveMode.MAX_COMPOSER_IMAGES;
+			index += 1
+		) {
+			if (!usedIndexes.has(index)) return index;
+		}
+		return undefined;
+	}
+
+	private clearComposerImages(): void {
+		this.pendingComposerImages = [];
+		this.pendingComposerImageChipIndexes = [];
+	}
+
+	private takeComposerImages(
+		submittedText?: string,
+	): ImageContent[] | undefined {
+		if (submittedText !== undefined) {
+			this.reconcileComposerImagesWithText(submittedText);
+		} else {
+			this.reconcileComposerImagesWithCurrentEditorText();
+		}
+		if (this.pendingComposerImages.length === 0) {
+			return undefined;
+		}
+
+		const images = [...this.pendingComposerImages];
+		this.clearComposerImages();
+		return images;
+	}
+
+	private applyExternalThinkingLevel(level: ThinkingLevel): void {
+		const previousLevel = this.session.thinkingLevel;
+		this.session.setThinkingLevel(level);
+		const nextLevel = this.session.thinkingLevel;
+		this.footer.invalidate();
+		this.updateEditorBorderColor();
+		if (nextLevel === previousLevel || this.suppressEmbeddedTerminalInternals) {
+			return;
+		}
+		this.showStatus(`Thinking level: ${nextLevel}`);
+	}
+
+	private executeAurelianControlInput(control: string): boolean {
+		traceTwinScroll("viewportControl.received", { bytes: control.length });
+		const thinkingMatch = control.match(
+			/^\x1b\]777;thinking=(low|medium|high|max|xhigh)(?:\x07|\x1b\\)$/,
+		);
+		if (thinkingMatch) {
+			const requestedLevel =
+				thinkingMatch[1] === "max" ? "xhigh" : thinkingMatch[1];
+			this.applyExternalThinkingLevel(requestedLevel as ThinkingLevel);
+			return true;
+		}
+
+		const viewportLineMatch = control.match(
+			/^\x1b\]777;viewport=scrollLines;lines=(-?\d+)(?:\x07|\x1b\\)$/,
+		);
+		if (viewportLineMatch) {
+			const requestedLines = Number.parseInt(viewportLineMatch[1], 10);
+			if (Number.isFinite(requestedLines) && requestedLines !== 0) {
+				const maxLines = Math.max(1, this.ui.terminal.rows);
+				const boundedLines = Math.max(
+					-maxLines,
+					Math.min(maxLines, requestedLines),
+				);
+				traceTwinScroll("viewportControl.parsed", {
+					control: "scrollLines",
+					requestedLines,
+					boundedLines,
+					maxLines,
+					metricsBefore: this.ui.getViewportMetrics?.(),
+				});
+				if (this.ui.queueViewportScroll) {
+					this.ui.queueViewportScroll(boundedLines);
+				} else {
+					this.ui.scrollViewport(boundedLines);
+				}
+				this.maybeFlushDeferredViewportUpdatesAtBottom();
+			}
+			return true;
+		}
+
+		const viewportMatch = control.match(
+			/^\x1b\]777;viewport=(scrollUp|scrollDown|bottom|repaint)(?:\x07|\x1b\\)$/,
+		);
+		if (viewportMatch) {
+			const command = viewportMatch[1];
+			traceTwinScroll("viewportControl.parsed", {
+				control: command,
+				metricsBefore: this.ui.getViewportMetrics?.(),
+			});
+			if (command === "scrollUp") {
+				this.scrollTranscript(-1);
+			} else if (command === "scrollDown") {
+				this.scrollTranscript(1);
+			} else if (command === "bottom") {
+				this.scrollTranscriptToBottom();
+			} else {
+				if (this.ui.requestFullRedrawPreservingViewport) {
+					this.ui.requestFullRedrawPreservingViewport();
+				} else {
+					this.ui.requestRender(true);
+				}
+				return true;
+			}
+			this.ui.requestRender();
+			return true;
+		}
+
+		return false;
+	}
+
+	private findAurelianControlTerminator(
+		text: string,
+		start: number,
+	): { index: number; length: number } | undefined {
+		const belIndex = text.indexOf("\x07", start);
+		const stIndex = text.indexOf("\x1b\\", start);
+		if (belIndex === -1 && stIndex === -1) return undefined;
+		if (belIndex !== -1 && (stIndex === -1 || belIndex < stIndex))
+			return { index: belIndex, length: 1 };
+		return { index: stIndex, length: 2 };
+	}
+
+	private readAurelianControlPrefixTailLength(text: string): number {
+		const prefix = "\x1b]777;";
+		const maxLength = Math.min(prefix.length - 1, text.length);
+		for (let length = maxLength; length > 0; length--) {
+			if (prefix.startsWith(text.slice(-length))) return length;
+		}
+		return 0;
+	}
+
+	private consumeAurelianControlInput(
+		data: string,
+	): { consume?: boolean; data?: string } | undefined {
+		const prefix = "\x1b]777;";
+		if (data.includes(prefix) || this.aurelianControlInputBuffer.length > 0) {
+			traceTwinScroll("stdin.received", {
+				bytes: data.length,
+				bufferedBytes: this.aurelianControlInputBuffer.length,
+				containsAurelianControl: data.includes(prefix),
+			});
+		}
+		const combined = `${this.aurelianControlInputBuffer}${data}`;
+		this.aurelianControlInputBuffer = "";
+
+		let output = "";
+		let cursor = 0;
+		let consumedControl = false;
+
+		while (cursor < combined.length) {
+			const start = combined.indexOf(prefix, cursor);
+			if (start === -1) {
+				const remaining = combined.slice(cursor);
+				const tailLength = this.readAurelianControlPrefixTailLength(remaining);
+				if (tailLength > 0) {
+					output += remaining.slice(0, -tailLength);
+					this.aurelianControlInputBuffer = remaining.slice(-tailLength);
+					consumedControl = true;
+				} else {
+					output += remaining;
+				}
+				break;
+			}
+
+			output += combined.slice(cursor, start);
+			const terminator = this.findAurelianControlTerminator(
+				combined,
+				start + prefix.length,
+			);
+			if (!terminator) {
+				this.aurelianControlInputBuffer = combined.slice(start);
+				consumedControl = true;
+				break;
+			}
+
+			const end = terminator.index + terminator.length;
+			const control = combined.slice(start, end);
+			traceTwinScroll("viewportControl.extracted", { bytes: control.length });
+			this.executeAurelianControlInput(control);
+			consumedControl = true;
+			cursor = end;
+		}
+
+		if (!consumedControl && output === data) return undefined;
+		if (output.length > 0) return { data: output };
+		return { consume: true };
+	}
+
+	private cycleThinkingLevel(): void {
+		const newLevel = this.session.cycleThinkingLevel();
+		if (newLevel === undefined) {
+			this.showStatus("Current model does not support thinking");
+		} else {
+			this.footer.invalidate();
+			this.updateEditorBorderColor();
+			this.showStatus(`Thinking level: ${newLevel}`);
+		}
+	}
+
+	private async cycleModel(direction: "forward" | "backward"): Promise<void> {
+		try {
+			const result = await this.session.cycleModel(direction);
+			if (result === undefined) {
+				const msg =
+					this.session.scopedModels.length > 0
+						? "Only one model in scope"
+						: "Only one model available";
+				this.showStatus(msg);
+			} else {
+				this.footer.invalidate();
+				this.updateEditorBorderColor();
+				const thinkingStr =
+					result.model.reasoning && result.thinkingLevel !== "off"
+						? ` (thinking: ${result.thinkingLevel})`
+						: "";
+				this.showStatus(
+					`Switched to ${result.model.name || result.model.id}${thinkingStr}`,
+				);
+			}
+		} catch (error) {
+			this.showError(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	private toggleToolOutputExpansion(): void {
+		const nextMode = this.getNextToolOutputViewMode();
+		this.setToolOutputViewMode(nextMode);
+		this.showStatus(this.formatToolOutputViewStatus(nextMode));
+	}
+
+	private formatToolOutputViewStatus(mode: ToolOutputViewMode): string {
+		switch (mode) {
+			case "compact":
+				return "proof: compact";
+			case "outline":
+				return "proof: rail";
+			case "detail":
+				return "proof: lens";
+		}
+	}
+
+	private getNextToolOutputViewMode(): ToolOutputViewMode {
+		switch (this.toolOutputViewMode) {
+			case "compact":
+				return "outline";
+			case "outline":
+				return "detail";
+			case "detail":
+				return "compact";
+		}
+	}
+
+	private setToolsExpanded(expanded: boolean): void {
+		this.setToolOutputViewMode(expanded ? "detail" : "compact");
+	}
+
+	private setToolOutputViewMode(mode: ToolOutputViewMode): void {
+		this.toolOutputViewMode = mode;
+		for (const child of this.chatContainer.children) {
+			if (child instanceof ToolTraceCardComponent) {
+				child.setToolOutputViewMode("compact");
+				continue;
+			}
+			if (isToolOutputViewModeTarget(child)) {
+				child.setToolOutputViewMode(mode);
+				continue;
+			}
+			if (isExpandable(child)) {
+				child.setExpanded(mode === "detail");
+			}
+		}
+		this.syncOperationInspectorSurface();
+		this.ui.requestRender();
+	}
+
+	private syncOperationInspectorSurface(): void {
+		if (this.toolOutputViewMode === "compact") {
+			this.clearOperationInspectorSurface();
+			return;
+		}
+
+		const latestTraceCard =
+			this.activeToolTraceCard ??
+			this.previousTurnToolTraceCard ??
+			this.getLatestToolTraceCard();
+		if (!latestTraceCard) {
+			this.clearOperationInspectorSurface();
+			return;
+		}
+
+		const mode = this.toolOutputViewMode === "detail" ? "detail" : "outline";
+		if (!this.operationInspectorComponent) {
+			this.operationInspectorComponent = new OperationInspectorComponent({
+				traceCard: latestTraceCard,
+				mode,
+				ui: this.ui,
+			});
+		} else {
+			this.operationInspectorComponent.setState({
+				traceCard: latestTraceCard,
+				mode,
+			});
+		}
+		this.renderOperationDockContainer();
+	}
+
+	private clearOperationInspectorSurface(): void {
+		if (!this.operationInspectorComponent) {
+			return;
+		}
+		this.operationInspectorComponent.dispose();
+		this.operationInspectorComponent = undefined;
+		this.renderOperationDockContainer();
+	}
+
+	private getLatestToolTraceCard(): ToolTraceCardComponent | undefined {
+		for (
+			let index = this.chatContainer.children.length - 1;
+			index >= 0;
+			index -= 1
+		) {
+			const child = this.chatContainer.children[index];
+			if (child instanceof ToolTraceCardComponent) {
+				return child;
+			}
+		}
+		return undefined;
+	}
+
+	private toggleThinkingBlockVisibility(): void {
+		if (shouldForceHideThinkingInEmbeddedTerminal()) {
+			this.hideThinkingBlock = true;
+			this.hiddenThinkingLabel = "";
+			this.showStatus(
+				"Thinking blocks are forced hidden by Aurelian embedded terminal policy",
+			);
+			return;
+		}
+
+		this.settingsManager.setHideThinkingBlock(
+			!this.getSavedHideThinkingBlockPreference(),
+		);
+		this.syncHideThinkingRuntimeState();
+
+		// Rebuild chat from session messages
+		this.chatContainer.clear();
+		this.rebuildChatFromMessages();
+
+		// If streaming, re-add the streaming component with updated visibility and re-render
+		if (this.streamingComponent && this.streamingMessage) {
+			this.streamingComponent.setHideThinkingBlock(this.hideThinkingBlock);
+			this.streamingComponent.updateContent(this.streamingMessage);
+			this.chatContainer.addChild(this.streamingComponent);
+		}
+
+		this.showStatus(
+			`Thinking blocks: ${this.hideThinkingBlock ? "hidden" : "visible"}`,
+		);
+	}
+
+	private openExternalEditor(): void {
+		// Determine editor (respect $VISUAL, then $EDITOR)
+		const editorCmd = process.env.VISUAL || process.env.EDITOR;
+		if (!editorCmd) {
+			this.showWarning(
+				"No editor configured. Set $VISUAL or $EDITOR environment variable.",
+			);
+			return;
+		}
+
+		const currentText =
+			this.editor.getExpandedText?.() ?? this.editor.getText();
+		const tmpFile = path.join(os.tmpdir(), `pi-editor-${Date.now()}.pi.md`);
+
+		try {
+			// Write current content to temp file
+			fs.writeFileSync(tmpFile, currentText, "utf-8");
+
+			// Stop TUI to release terminal
+			this.ui.stop();
+
+			// Split by space to support editor arguments (e.g., "code --wait")
+			const [editor, ...editorArgs] = editorCmd.split(" ");
+
+			// Spawn editor synchronously with inherited stdio for interactive editing
+			const result = spawnSync(editor, [...editorArgs, tmpFile], {
+				stdio: "inherit",
+				shell: process.platform === "win32",
+			});
+
+			// On successful exit (status 0), replace editor content
+			if (result.status === 0) {
+				const newContent = fs.readFileSync(tmpFile, "utf-8").replace(/\n$/, "");
+				this.editor.setText(newContent);
+			}
+			// On non-zero exit, keep original text (no action needed)
+		} finally {
+			// Clean up temp file
+			try {
+				fs.unlinkSync(tmpFile);
+			} catch {
+				// Ignore cleanup errors
+			}
+
+			// Restart TUI
+			this.ui.start();
+			// Force full re-render since external editor uses alternate screen
+			this.ui.requestRender(true);
+		}
+	}
+
+	// =========================================================================
+	// UI helpers
+	// =========================================================================
+
+	clearEditor(): void {
+		this.clearComposerImages();
+		this.editor.setText("");
+		this.ui.requestRender();
+	}
+
+	showError(errorMessage: string): void {
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Text(theme.fg("error", `Error: ${errorMessage}`), 1, 0),
+		);
+		this.updateBuiltInHeader({
+			lifecycle: "failed",
+			latestStateText: errorMessage,
+			stale: false,
+		});
+		this.ui.requestRender();
+	}
+
+	showWarning(warningMessage: string): void {
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Text(theme.fg("warning", `Warning: ${warningMessage}`), 1, 0),
+		);
+		this.updateBuiltInHeader({ latestStateText: warningMessage, stale: false });
+		this.ui.requestRender();
+	}
+
+	showNewVersionNotification(newVersion: string): void {
+		const action = theme.fg(
+			"accent",
+			getUpdateInstruction("@twin-sparrow/coding-agent"),
+		);
+		const updateInstruction =
+			theme.fg("muted", `New version ${newVersion} is available. `) + action;
+		const changelogUrl = theme.fg(
+			"accent",
+			"https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/CHANGELOG.md",
+		);
+		const changelogLine = theme.fg("muted", "Changelog: ") + changelogUrl;
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new DynamicBorder((text) => theme.fg("warning", text)),
+		);
+		this.chatContainer.addChild(
+			new Text(
+				`${theme.bold(theme.fg("warning", "Update Available"))}\n${updateInstruction}\n${changelogLine}`,
+				1,
+				0,
+			),
+		);
+		this.chatContainer.addChild(
+			new DynamicBorder((text) => theme.fg("warning", text)),
+		);
+		this.ui.requestRender();
+	}
+
+	showPackageUpdateNotification(packages: string[]): void {
+		const action = theme.fg("accent", `${APP_NAME} update`);
+		const updateInstruction =
+			theme.fg("muted", "Package updates are available. Run ") + action;
+		const packageLines = packages.map((pkg) => `- ${pkg}`).join("\n");
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new DynamicBorder((text) => theme.fg("warning", text)),
+		);
+		this.chatContainer.addChild(
+			new Text(
+				`${theme.bold(theme.fg("warning", "Package Updates Available"))}\n${updateInstruction}\n${theme.fg("muted", "Packages:")}\n${packageLines}`,
+				1,
+				0,
+			),
+		);
+		this.chatContainer.addChild(
+			new DynamicBorder((text) => theme.fg("warning", text)),
+		);
+		this.ui.requestRender();
+	}
+
+	/**
+	 * Get all queued messages (read-only).
+	 * Combines session queue and compaction queue.
+	 */
+	private getAllQueuedMessages(): { steering: string[]; followUp: string[] } {
+		return {
+			steering: [
+				...this.session.getSteeringMessages(),
+				...this.compactionQueuedMessages
+					.filter((msg) => msg.mode === "steer")
+					.map((msg) => msg.text),
+			],
+			followUp: [
+				...this.session.getFollowUpMessages(),
+				...this.compactionQueuedMessages
+					.filter((msg) => msg.mode === "followUp")
+					.map((msg) => msg.text),
+			],
+		};
+	}
+
+	/**
+	 * Clear all queued messages and return their contents.
+	 * Clears both session queue and compaction queue.
+	 */
+	private clearAllQueues(): { steering: string[]; followUp: string[] } {
+		const { steering, followUp } = this.session.clearQueue();
+		const compactionSteering = this.compactionQueuedMessages
+			.filter((msg) => msg.mode === "steer")
+			.map((msg) => msg.text);
+		const compactionFollowUp = this.compactionQueuedMessages
+			.filter((msg) => msg.mode === "followUp")
+			.map((msg) => msg.text);
+		this.compactionQueuedMessages = [];
+		return {
+			steering: [...steering, ...compactionSteering],
+			followUp: [...followUp, ...compactionFollowUp],
+		};
+	}
+
+	private updatePendingMessagesDisplay(): void {
+		this.pendingMessagesContainer.clear();
+		const { steering: steeringMessages, followUp: followUpMessages } =
+			this.getAllQueuedMessages();
+		if (steeringMessages.length > 0 || followUpMessages.length > 0) {
+			this.pendingMessagesContainer.addChild(new Spacer(1));
+			for (const message of steeringMessages) {
+				const text = theme.fg("dim", `Steering: ${message}`);
+				this.pendingMessagesContainer.addChild(new TruncatedText(text, 1, 0));
+			}
+			for (const message of followUpMessages) {
+				const text = theme.fg("dim", `Follow-up: ${message}`);
+				this.pendingMessagesContainer.addChild(new TruncatedText(text, 1, 0));
+			}
+			const dequeueHint = this.getAppKeyDisplay("app.message.dequeue");
+			const hintText = theme.fg(
+				"dim",
+				`↳ ${dequeueHint} to edit all queued messages`,
+			);
+			this.pendingMessagesContainer.addChild(new TruncatedText(hintText, 1, 0));
+		}
+	}
+
+	private restoreQueuedMessagesToEditor(options?: {
+		abort?: boolean;
+		currentText?: string;
+	}): number {
+		const { steering, followUp } = this.clearAllQueues();
+		const allQueued = [...steering, ...followUp];
+		if (allQueued.length === 0) {
+			this.updatePendingMessagesDisplay();
+			if (options?.abort) {
+				this.agent.abort();
+			}
+			return 0;
+		}
+		const queuedText = allQueued.join("\n\n");
+		const currentText = options?.currentText ?? this.editor.getText();
+		const combinedText = [queuedText, currentText]
+			.filter((t) => t.trim())
+			.join("\n\n");
+		this.editor.setText(combinedText);
+		this.updatePendingMessagesDisplay();
+		if (options?.abort) {
+			this.agent.abort();
+		}
+		return allQueued.length;
+	}
+
+	private queueCompactionMessage(
+		text: string,
+		mode: "steer" | "followUp",
+	): void {
+		this.compactionQueuedMessages.push({ text, mode });
+		this.editor.addToHistory?.(text);
+		this.editor.setText("");
+		this.updatePendingMessagesDisplay();
+		this.showStatus("Queued message for after compaction");
+	}
+
+	private isExtensionCommand(text: string): boolean {
+		if (!text.startsWith("/")) return false;
+
+		const extensionRunner = this.session.extensionRunner;
+		if (!extensionRunner) return false;
+
+		const spaceIndex = text.indexOf(" ");
+		const commandName =
+			spaceIndex === -1 ? text.slice(1) : text.slice(1, spaceIndex);
+		return !!extensionRunner.getCommand(commandName);
+	}
+
+	private async flushCompactionQueue(options?: {
+		willRetry?: boolean;
+	}): Promise<void> {
+		if (this.compactionQueuedMessages.length === 0) {
+			return;
+		}
+
+		const queuedMessages = [...this.compactionQueuedMessages];
+		this.compactionQueuedMessages = [];
+		this.updatePendingMessagesDisplay();
+
+		const restoreQueue = (error: unknown) => {
+			this.session.clearQueue();
+			this.compactionQueuedMessages = queuedMessages;
+			this.updatePendingMessagesDisplay();
+			this.showError(
+				`Failed to send queued message${queuedMessages.length > 1 ? "s" : ""}: ${
+					error instanceof Error ? error.message : String(error)
+				}`,
+			);
+		};
+
+		try {
+			if (options?.willRetry) {
+				// When retry is pending, queue messages for the retry turn
+				for (const message of queuedMessages) {
+					if (this.isExtensionCommand(message.text)) {
+						await this.session.prompt(message.text);
+					} else if (message.mode === "followUp") {
+						await this.session.followUp(message.text);
+					} else {
+						await this.session.steer(message.text);
+					}
+				}
+				this.updatePendingMessagesDisplay();
+				return;
+			}
+
+			// Find first non-extension-command message to use as prompt
+			const firstPromptIndex = queuedMessages.findIndex(
+				(message) => !this.isExtensionCommand(message.text),
+			);
+			if (firstPromptIndex === -1) {
+				// All extension commands - execute them all
+				for (const message of queuedMessages) {
+					await this.session.prompt(message.text);
+				}
+				return;
+			}
+
+			// Execute any extension commands before the first prompt
+			const preCommands = queuedMessages.slice(0, firstPromptIndex);
+			const firstPrompt = queuedMessages[firstPromptIndex];
+			const rest = queuedMessages.slice(firstPromptIndex + 1);
+
+			for (const message of preCommands) {
+				await this.session.prompt(message.text);
+			}
+
+			// Send first prompt (starts streaming)
+			const promptPromise = this.session
+				.prompt(firstPrompt.text)
+				.catch((error) => {
+					restoreQueue(error);
+				});
+
+			// Queue remaining messages
+			for (const message of rest) {
+				if (this.isExtensionCommand(message.text)) {
+					await this.session.prompt(message.text);
+				} else if (message.mode === "followUp") {
+					await this.session.followUp(message.text);
+				} else {
+					await this.session.steer(message.text);
+				}
+			}
+			this.updatePendingMessagesDisplay();
+			void promptPromise;
+		} catch (error) {
+			restoreQueue(error);
+		}
+	}
+
+	/** Move pending bash components from pending area to chat */
+	private flushPendingBashComponents(): void {
+		for (const component of this.pendingBashComponents) {
+			this.pendingMessagesContainer.removeChild(component);
+			this.chatContainer.addChild(component);
+		}
+		this.pendingBashComponents = [];
+	}
+
+	// =========================================================================
+	// Selectors
+	// =========================================================================
+
+	/**
+	 * Shows a selector component in place of the editor.
+	 * @param create Factory that receives a `done` callback and returns the component and focus target
+	 */
+	private showSelector(
+		create: (done: () => void) => { component: Component; focus: Component },
+	): void {
+		const done = () => {
+			this.editorContainer.clear();
+			this.editorContainer.addChild(this.editor);
+			this.ui.setFocus(this.editor);
+		};
+		const { component, focus } = create(done);
+		this.editorContainer.clear();
+		this.editorContainer.addChild(component);
+		this.ui.setFocus(focus);
+		this.ui.requestRender();
+	}
+
+	private showSettingsSelector(): void {
+		this.showSelector((done) => {
+			const selector = new SettingsSelectorComponent(
+				{
+					autoCompact: this.session.autoCompactionEnabled,
+					showImages: getEffectiveShowImages(this.settingsManager),
+					autoResizeImages: this.settingsManager.getImageAutoResize(),
+					blockImages: this.settingsManager.getBlockImages(),
+					enableSkillCommands: this.settingsManager.getEnableSkillCommands(),
+					steeringMode: this.session.steeringMode,
+					followUpMode: this.session.followUpMode,
+					transport: this.settingsManager.getTransport(),
+					thinkingLevel: this.session.thinkingLevel,
+					availableThinkingLevels: this.session.getAvailableThinkingLevels(),
+					currentTheme: this.settingsManager.getTheme() || "dark",
+					availableThemes: getAvailableThemes(),
+					hideThinkingBlock: this.getSavedHideThinkingBlockPreference(),
+					hideThinkingForcedHidden: shouldForceHideThinkingInEmbeddedTerminal(),
+					collapseChangelog: this.settingsManager.getCollapseChangelog(),
+					doubleEscapeAction: this.settingsManager.getDoubleEscapeAction(),
+					treeFilterMode: this.settingsManager.getTreeFilterMode(),
+					showHardwareCursor: this.settingsManager.getShowHardwareCursor(),
+					editorPaddingX: this.settingsManager.getEditorPaddingX(),
+					autocompleteMaxVisible:
+						this.settingsManager.getAutocompleteMaxVisible(),
+					quietStartup: this.settingsManager.getQuietStartup(),
+					clearOnShrink: this.settingsManager.getClearOnShrink(),
+				},
+				{
+					onAutoCompactChange: (enabled) => {
+						this.session.setAutoCompactionEnabled(enabled);
+						this.footer.setAutoCompactEnabled(enabled);
+					},
+					onShowImagesChange: (enabled) => {
+						this.settingsManager.setShowImages(enabled);
+						for (const child of this.chatContainer.children) {
+							if (
+								child instanceof ToolExecutionComponent ||
+								child instanceof ToolTraceCardComponent
+							) {
+								child.setShowImages(
+									getEffectiveShowImages(this.settingsManager),
+								);
+							}
+						}
+					},
+					onAutoResizeImagesChange: (enabled) => {
+						this.settingsManager.setImageAutoResize(enabled);
+					},
+					onBlockImagesChange: (blocked) => {
+						this.settingsManager.setBlockImages(blocked);
+					},
+					onEnableSkillCommandsChange: (enabled) => {
+						this.settingsManager.setEnableSkillCommands(enabled);
+						this.setupAutocomplete(this.fdPath);
+					},
+					onSteeringModeChange: (mode) => {
+						this.session.setSteeringMode(mode);
+					},
+					onFollowUpModeChange: (mode) => {
+						this.session.setFollowUpMode(mode);
+					},
+					onTransportChange: (transport) => {
+						this.settingsManager.setTransport(transport);
+						this.session.agent.transport = transport;
+					},
+					onThinkingLevelChange: (level) => {
+						this.session.setThinkingLevel(level);
+						this.footer.invalidate();
+						this.updateEditorBorderColor();
+					},
+					onThemeChange: (themeName) => {
+						const result = setTheme(themeName, true);
+						this.settingsManager.setTheme(themeName);
+						this.ui.invalidate();
+						if (!result.success) {
+							this.showError(
+								`Failed to load theme "${themeName}": ${result.error}\nFell back to dark theme.`,
+							);
+						}
+					},
+					onThemePreview: (themeName) => {
+						const result = setTheme(themeName, true);
+						if (result.success) {
+							this.ui.invalidate();
+							this.ui.requestRender();
+						}
+					},
+					onHideThinkingBlockChange: (hidden) => {
+						this.settingsManager.setHideThinkingBlock(hidden);
+						this.syncHideThinkingRuntimeState();
+						for (const child of this.chatContainer.children) {
+							if (child instanceof AssistantMessageComponent) {
+								child.setHideThinkingBlock(this.hideThinkingBlock);
+							}
+						}
+						this.chatContainer.clear();
+						this.rebuildChatFromMessages();
+						if (shouldForceHideThinkingInEmbeddedTerminal()) {
+							this.showStatus(
+								`Saved Hide thinking preference: ${hidden ? "hidden" : "visible"}. Aurelian embedded terminal policy still hides thinking blocks in the current session.`,
+							);
+						}
+					},
+					onCollapseChangelogChange: (collapsed) => {
+						this.settingsManager.setCollapseChangelog(collapsed);
+					},
+					onQuietStartupChange: (enabled) => {
+						this.settingsManager.setQuietStartup(enabled);
+					},
+					onDoubleEscapeActionChange: (action) => {
+						this.settingsManager.setDoubleEscapeAction(action);
+					},
+					onTreeFilterModeChange: (mode) => {
+						this.settingsManager.setTreeFilterMode(mode);
+					},
+					onShowHardwareCursorChange: (enabled) => {
+						this.settingsManager.setShowHardwareCursor(enabled);
+						this.ui.setShowHardwareCursor(enabled);
+					},
+					onEditorPaddingXChange: (padding) => {
+						this.settingsManager.setEditorPaddingX(padding);
+						this.defaultEditor.setPaddingX(padding);
+						if (
+							this.editor !== this.defaultEditor &&
+							this.editor.setPaddingX !== undefined
+						) {
+							this.editor.setPaddingX(padding);
+						}
+					},
+					onAutocompleteMaxVisibleChange: (maxVisible) => {
+						this.settingsManager.setAutocompleteMaxVisible(maxVisible);
+						this.defaultEditor.setAutocompleteMaxVisible(maxVisible);
+						if (
+							this.editor !== this.defaultEditor &&
+							this.editor.setAutocompleteMaxVisible !== undefined
+						) {
+							this.editor.setAutocompleteMaxVisible(maxVisible);
+						}
+					},
+					onClearOnShrinkChange: (enabled) => {
+						this.settingsManager.setClearOnShrink(enabled);
+						this.ui.setClearOnShrink(enabled);
+					},
+					onCancel: () => {
+						done();
+						this.ui.requestRender();
+					},
+				},
+			);
+			return { component: selector, focus: selector.getSettingsList() };
+		});
+	}
+
+	private async handleModelCommand(searchTerm?: string): Promise<void> {
+		if (!searchTerm) {
+			this.showModelSelector();
+			return;
+		}
+
+		const model = await this.findExactModelMatch(searchTerm);
+		if (model) {
+			try {
+				await this.session.setModel(model);
+				this.footer.invalidate();
+				this.updateEditorBorderColor();
+				this.showStatus(`Model: ${model.id}`);
+				this.checkDaxnutsEasterEgg(model);
+			} catch (error) {
+				this.showError(error instanceof Error ? error.message : String(error));
+			}
+			return;
+		}
+
+		this.showModelSelector(searchTerm);
+	}
+
+	private async findExactModelMatch(
+		searchTerm: string,
+	): Promise<Model<any> | undefined> {
+		const models = await this.getModelCandidates();
+		return findExactModelReferenceMatch(searchTerm, models);
+	}
+
+	private async getModelCandidates(): Promise<Model<any>[]> {
+		if (this.session.scopedModels.length > 0) {
+			return this.session.scopedModels.map((scoped) => scoped.model);
+		}
+
+		this.session.modelRegistry.refresh();
+		try {
+			return await this.session.modelRegistry.getAvailable();
+		} catch {
+			return [];
+		}
+	}
+
+	/** Update the footer's available provider count from current model candidates */
+	private async updateAvailableProviderCount(): Promise<void> {
+		const models = await this.getModelCandidates();
+		const uniqueProviders = new Set(models.map((m) => m.provider));
+		this.footerDataProvider.setAvailableProviderCount(uniqueProviders.size);
+	}
+
+	private showModelSelector(initialSearchInput?: string): void {
+		this.showSelector((done) => {
+			const selector = new ModelSelectorComponent(
+				this.ui,
+				this.session.model,
+				this.settingsManager,
+				this.session.modelRegistry,
+				this.session.scopedModels,
+				async (model) => {
+					try {
+						await this.session.setModel(model);
+						this.footer.invalidate();
+						this.updateEditorBorderColor();
+						done();
+						this.showStatus(`Model: ${model.id}`);
+						this.checkDaxnutsEasterEgg(model);
+					} catch (error) {
+						done();
+						this.showError(
+							error instanceof Error ? error.message : String(error),
+						);
+					}
+				},
+				() => {
+					done();
+					this.ui.requestRender();
+				},
+				initialSearchInput,
+			);
+			return { component: selector, focus: selector };
+		});
+	}
+
+	private async showModelsSelector(): Promise<void> {
+		// Get all available models
+		this.session.modelRegistry.refresh();
+		const allModels = this.session.modelRegistry.getAvailable();
+
+		if (allModels.length === 0) {
+			this.showStatus("No models available");
+			return;
+		}
+
+		// Check if session has scoped models (from previous session-only changes or CLI --models)
+		const sessionScopedModels = this.session.scopedModels;
+		const hasSessionScope = sessionScopedModels.length > 0;
+
+		// Build enabled model IDs from session state or settings
+		const enabledModelIds = new Set<string>();
+		let hasFilter = false;
+
+		if (hasSessionScope) {
+			// Use current session's scoped models
+			for (const sm of sessionScopedModels) {
+				enabledModelIds.add(`${sm.model.provider}/${sm.model.id}`);
+			}
+			hasFilter = true;
+		} else {
+			// Fall back to settings
+			const patterns = this.settingsManager.getEnabledModels();
+			if (patterns !== undefined && patterns.length > 0) {
+				hasFilter = true;
+				const scopedModels = await resolveModelScope(
+					patterns,
+					this.session.modelRegistry,
+				);
+				for (const sm of scopedModels) {
+					enabledModelIds.add(`${sm.model.provider}/${sm.model.id}`);
+				}
+			}
+		}
+
+		// Track current enabled state (session-only until persisted)
+		const currentEnabledIds = new Set(enabledModelIds);
+		let currentHasFilter = hasFilter;
+
+		// Helper to update session's scoped models (session-only, no persist)
+		const updateSessionModels = async (enabledIds: Set<string>) => {
+			if (enabledIds.size > 0 && enabledIds.size < allModels.length) {
+				const newScopedModels = await resolveModelScope(
+					Array.from(enabledIds),
+					this.session.modelRegistry,
+				);
+				this.session.setScopedModels(
+					newScopedModels.map((sm) => ({
+						model: sm.model,
+						thinkingLevel: sm.thinkingLevel,
+					})),
+				);
+			} else {
+				// All enabled or none enabled = no filter
+				this.session.setScopedModels([]);
+			}
+			await this.updateAvailableProviderCount();
+			this.ui.requestRender();
+		};
+
+		this.showSelector((done) => {
+			const selector = new ScopedModelsSelectorComponent(
+				{
+					allModels,
+					enabledModelIds: currentEnabledIds,
+					hasEnabledModelsFilter: currentHasFilter,
+				},
+				{
+					onModelToggle: async (modelId, enabled) => {
+						if (enabled) {
+							currentEnabledIds.add(modelId);
+						} else {
+							currentEnabledIds.delete(modelId);
+						}
+						currentHasFilter = true;
+						await updateSessionModels(currentEnabledIds);
+					},
+					onEnableAll: async (allModelIds) => {
+						currentEnabledIds.clear();
+						for (const id of allModelIds) {
+							currentEnabledIds.add(id);
+						}
+						currentHasFilter = false;
+						await updateSessionModels(currentEnabledIds);
+					},
+					onClearAll: async () => {
+						currentEnabledIds.clear();
+						currentHasFilter = true;
+						await updateSessionModels(currentEnabledIds);
+					},
+					onToggleProvider: async (_provider, modelIds, enabled) => {
+						for (const id of modelIds) {
+							if (enabled) {
+								currentEnabledIds.add(id);
+							} else {
+								currentEnabledIds.delete(id);
+							}
+						}
+						currentHasFilter = true;
+						await updateSessionModels(currentEnabledIds);
+					},
+					onPersist: (enabledIds) => {
+						// Persist to settings
+						const newPatterns =
+							enabledIds.length === allModels.length
+								? undefined // All enabled = clear filter
+								: enabledIds;
+						this.settingsManager.setEnabledModels(newPatterns);
+						this.showStatus("Model selection saved to settings");
+					},
+					onCancel: () => {
+						done();
+						this.ui.requestRender();
+					},
+				},
+			);
+			return { component: selector, focus: selector };
+		});
+	}
+
+	private shortHash(hash: string | undefined): string {
+		return hash ? hash.slice(0, 12) : "unknown";
+	}
+
+	private safeMarkdownFence(value: string): string {
+		return value.replace(/```/g, "`\\`\\`");
+	}
+
+	private formatCodeStatePreviewMarkdown(
+		entryId: string,
+		state: CodeStateAtNode,
+	): string {
+		const lines = [
+			"## Code state preview",
+			"",
+			`- Node: \`${entryId}\``,
+			`- Files touched: ${state.files.length}`,
+			`- Hash chains: ${state.allChainsIntact ? "intact" : "broken"}`,
+		];
+
+		if (state.files.length === 0) {
+			lines.push(
+				"",
+				"No code-change metadata exists on the path to this node.",
+			);
+			return lines.join("\n");
+		}
+
+		for (const file of state.files) {
+			lines.push(
+				"",
+				`### ${this.formatDisplayPath(file.path)}`,
+				`- Events: ${file.events.length}`,
+				`- First hash: \`${this.shortHash(file.firstHash)}\``,
+				`- Last hash: \`${this.shortHash(file.lastHash)}\``,
+				`- Hash chain: ${file.hashChainIntact ? "intact" : "broken"}`,
+			);
+
+			for (const event of file.events) {
+				lines.push(
+					"",
+					`#### ${event.toolName} @ ${event.timestamp}`,
+					`- Entry: \`${event.nodeId}\``,
+					`- Before: \`${this.shortHash(event.beforeHash)}\``,
+					`- After: \`${this.shortHash(event.afterHash)}\``,
+				);
+				if (event.diff) {
+					lines.push("", "```diff", this.safeMarkdownFence(event.diff), "```");
+				} else {
+					lines.push(
+						"",
+						"_Whole-file write recorded; no inline diff stored for this event._",
+					);
+				}
+			}
+		}
+
+		return lines.join("\n");
+	}
+
+	private renderCodeStatePreview(entryId: string): void {
+		try {
+			const state = resolveCodeStateAtNode(this.sessionManager, entryId);
+			this.chatContainer.addChild(new Spacer(1));
+			this.chatContainer.addChild(
+				new Markdown(
+					this.formatCodeStatePreviewMarkdown(entryId, state),
+					1,
+					1,
+					this.getMarkdownThemeWithSettings(),
+				),
+			);
+			this.ui.requestRender();
+			this.showStatus(
+				`Code state preview: ${state.files.length} file${state.files.length === 1 ? "" : "s"}`,
+			);
+		} catch (error) {
+			this.showError(
+				`Code state preview failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	private async navigateTreeFromSelection(entryId: string): Promise<void> {
+		// Loop until user makes a complete choice or cancels to tree
+		let wantsSummary = false;
+		let customInstructions: string | undefined;
+
+		// Check if we should skip the prompt (user preference to always default to no summary)
+		if (!this.settingsManager.getBranchSummarySkipPrompt()) {
+			while (true) {
+				const summaryChoice = await this.showExtensionSelector(
+					"Summarize branch?",
+					["No summary", "Summarize", "Summarize with custom prompt"],
+				);
+
+				if (summaryChoice === undefined) {
+					// User pressed escape - re-show tree selector with same selection
+					this.showTreeSelector(entryId);
+					return;
+				}
+
+				wantsSummary = summaryChoice !== "No summary";
+
+				if (summaryChoice === "Summarize with custom prompt") {
+					customInstructions = await this.showExtensionEditor(
+						"Custom summarization instructions",
+					);
+					if (customInstructions === undefined) {
+						// User cancelled - loop back to summary selector
+						continue;
+					}
+				}
+
+				// User made a complete choice
+				break;
+			}
+		}
+
+		// Set up escape handler and loader if summarizing
+		let summaryLoader: Loader | undefined;
+		const originalOnEscape = this.defaultEditor.onEscape;
+
+		if (wantsSummary) {
+			this.defaultEditor.onEscape = () => {
+				this.session.abortBranchSummary();
+			};
+			this.chatContainer.addChild(new Spacer(1));
+			summaryLoader = new Loader(
+				this.ui,
+				(spinner) => theme.fg("accent", spinner),
+				(text) => theme.fg("muted", text),
+				`Summarizing branch... (${keyText("app.interrupt")} to cancel)`,
+			);
+			this.statusContainer.addChild(summaryLoader);
+			this.ui.requestRender();
+		}
+
+		try {
+			const result = await this.session.navigateTree(entryId, {
+				summarize: wantsSummary,
+				customInstructions,
+			});
+
+			if (result.aborted) {
+				// Summarization aborted - re-show tree selector with same selection
+				this.showStatus("Branch summarization cancelled");
+				this.showTreeSelector(entryId);
+				return;
+			}
+			if (result.cancelled) {
+				this.showStatus("Navigation cancelled");
+				return;
+			}
+
+			// Update UI
+			this.chatContainer.clear();
+			this.renderInitialMessages();
+			if (result.editorText && !this.editor.getText().trim()) {
+				this.editor.setText(result.editorText);
+			}
+			this.showStatus("Navigated to selected point");
+		} catch (error) {
+			this.showError(error instanceof Error ? error.message : String(error));
+		} finally {
+			if (summaryLoader) {
+				summaryLoader.stop();
+				this.statusContainer.clear();
+			}
+			this.defaultEditor.onEscape = originalOnEscape;
+		}
+	}
+
+	private showTreeSelector(initialSelectedId?: string): void {
+		const tree = this.sessionManager.getTree();
+		const realLeafId = this.sessionManager.getLeafId();
+		const initialFilterMode = this.settingsManager.getTreeFilterMode();
+
+		if (tree.length === 0) {
+			this.showStatus("No entries in session");
+			return;
+		}
+
+		this.showSelector((done) => {
+			const selector = new TreeSelectorComponent(
+				tree,
+				realLeafId,
+				this.ui.terminal.rows,
+				async (entryId) => {
+					done(); // Close selector first
+
+					const action = await this.showExtensionSelector("Tree action", [
+						"Navigate",
+						"Preview code state",
+						"Back to tree",
+					]);
+
+					if (action === undefined || action === "Back to tree") {
+						this.showTreeSelector(entryId);
+						return;
+					}
+
+					if (action === "Preview code state") {
+						this.renderCodeStatePreview(entryId);
+						this.showTreeSelector(entryId);
+						return;
+					}
+
+					// Selecting the current leaf is a no-op when the chosen action is navigation.
+					if (entryId === realLeafId) {
+						this.showStatus("Already at this point");
+						return;
+					}
+
+					await this.navigateTreeFromSelection(entryId);
+				},
+				() => {
+					done();
+					this.ui.requestRender();
+				},
+				(entryId, label) => {
+					this.sessionManager.appendLabelChange(entryId, label);
+					this.ui.requestRender();
+				},
+				initialSelectedId,
+				initialFilterMode,
+			);
+			return { component: selector, focus: selector };
+		});
+	}
+
+	private showSessionSelector(): void {
+		this.showSelector((done) => {
+			const selector = new SessionSelectorComponent(
+				(onProgress) =>
+					SessionManager.list(
+						this.sessionManager.getCwd(),
+						this.sessionManager.getSessionDir(),
+						onProgress,
+					),
+				SessionManager.listAll,
+				async (sessionPath) => {
+					done();
+					await this.handleResumeSession(sessionPath);
+				},
+				() => {
+					done();
+					this.ui.requestRender();
+				},
+				() => {
+					void this.shutdown();
+				},
+				() => this.ui.requestRender(),
+				{
+					renameSession: async (
+						sessionFilePath: string,
+						nextName: string | undefined,
+					) => {
+						const next = (nextName ?? "").trim();
+						if (!next) return;
+						const mgr = SessionManager.open(sessionFilePath);
+						mgr.appendSessionInfo(next);
+					},
+					showRenameHint: true,
+					keybindings: this.keybindings,
+				},
+
+				this.sessionManager.getSessionFile(),
+			);
+			return { component: selector, focus: selector };
+		});
+	}
+
+	private async handleResumeSession(sessionPath: string): Promise<void> {
+		this.clearDeferredViewportUpdates();
+		if (this.loadingAnimation) {
+			this.loadingAnimation.stop();
+			this.loadingAnimation = undefined;
+		}
+		this.statusContainer.clear();
+		try {
+			const result = await this.runtimeHost.switchSession(sessionPath);
+			if (result.cancelled) {
+				return;
+			}
+			await this.handleRuntimeSessionChange();
+			this.renderCurrentSessionState();
+			this.showStatus("Resumed session");
+		} catch (error: unknown) {
+			await this.handleFatalRuntimeError("Failed to resume session", error);
+		}
+	}
+
+	private async showOAuthSelector(mode: "login" | "logout"): Promise<void> {
+		if (mode === "logout") {
+			const providers = this.session.modelRegistry.authStorage.list();
+			const loggedInProviders = providers.filter(
+				(p) => this.session.modelRegistry.authStorage.get(p)?.type === "oauth",
+			);
+			if (loggedInProviders.length === 0) {
+				this.showStatus("No OAuth providers logged in. Use /login first.");
+				return;
+			}
+		}
+
+		this.showSelector((done) => {
+			const selector = new OAuthSelectorComponent(
+				mode,
+				this.session.modelRegistry.authStorage,
+				async (providerId: string) => {
+					done();
+
+					if (mode === "login") {
+						await this.showLoginDialog(providerId);
+					} else {
+						// Logout flow
+						const providerInfo = this.session.modelRegistry.authStorage
+							.getOAuthProviders()
+							.find((p) => p.id === providerId);
+						const providerName = providerInfo?.name || providerId;
+
+						try {
+							this.session.modelRegistry.authStorage.logout(providerId);
+							this.session.modelRegistry.refresh();
+							await this.updateAvailableProviderCount();
+							this.showStatus(`Logged out of ${providerName}`);
+						} catch (error: unknown) {
+							this.showError(
+								`Logout failed: ${error instanceof Error ? error.message : String(error)}`,
+							);
+						}
+					}
+				},
+				() => {
+					done();
+					this.ui.requestRender();
+				},
+			);
+			return { component: selector, focus: selector };
+		});
+	}
+
+	private async showLoginDialog(providerId: string): Promise<void> {
+		const providerInfo = this.session.modelRegistry.authStorage
+			.getOAuthProviders()
+			.find((p) => p.id === providerId);
+		const providerName = providerInfo?.name || providerId;
+
+		// Providers that use callback servers (can paste redirect URL)
+		const usesCallbackServer = providerInfo?.usesCallbackServer ?? false;
+
+		// Create login dialog component
+		const dialog = new LoginDialogComponent(
+			this.ui,
+			providerId,
+			(_success, _message) => {
+				// Completion handled below
+			},
+		);
+
+		// Show dialog in editor container
+		this.editorContainer.clear();
+		this.editorContainer.addChild(dialog);
+		this.ui.setFocus(dialog);
+		this.ui.requestRender();
+
+		// Promise for manual code input (racing with callback server)
+		let manualCodeResolve: ((code: string) => void) | undefined;
+		let manualCodeReject: ((err: Error) => void) | undefined;
+		const manualCodePromise = new Promise<string>((resolve, reject) => {
+			manualCodeResolve = resolve;
+			manualCodeReject = reject;
+		});
+
+		// Restore editor helper
+		const restoreEditor = () => {
+			this.editorContainer.clear();
+			this.editorContainer.addChild(this.editor);
+			this.ui.setFocus(this.editor);
+			this.ui.requestRender();
+		};
+
+		try {
+			await this.session.modelRegistry.authStorage.login(
+				providerId as OAuthProviderId,
+				{
+					onAuth: (info: { url: string; instructions?: string }) => {
+						dialog.showAuth(info.url, info.instructions);
+
+						if (usesCallbackServer) {
+							// Show input for manual paste, racing with callback
+							dialog
+								.showManualInput(
+									"Paste redirect URL below, or complete login in browser:",
+								)
+								.then((value) => {
+									if (value && manualCodeResolve) {
+										manualCodeResolve(value);
+										manualCodeResolve = undefined;
+									}
+								})
+								.catch(() => {
+									if (manualCodeReject) {
+										manualCodeReject(new Error("Login cancelled"));
+										manualCodeReject = undefined;
+									}
+								});
+						} else if (providerId === "github-copilot") {
+							// GitHub Copilot polls after onAuth
+							dialog.showWaiting("Waiting for browser authentication...");
+						}
+						// For Anthropic: onPrompt is called immediately after
+					},
+
+					onPrompt: async (prompt: {
+						message: string;
+						placeholder?: string;
+					}) => {
+						return dialog.showPrompt(prompt.message, prompt.placeholder);
+					},
+
+					onProgress: (message: string) => {
+						dialog.showProgress(message);
+					},
+
+					onManualCodeInput: () => manualCodePromise,
+
+					signal: dialog.signal,
+				},
+			);
+
+			// Success
+			restoreEditor();
+			this.session.modelRegistry.refresh();
+			await this.updateAvailableProviderCount();
+			this.showStatus(
+				`Logged in to ${providerName}. Credentials saved to ${getAuthPath()}`,
+			);
+		} catch (error: unknown) {
+			restoreEditor();
+			const errorMsg = error instanceof Error ? error.message : String(error);
+			if (errorMsg !== "Login cancelled") {
+				this.showError(`Failed to login to ${providerName}: ${errorMsg}`);
+			}
+		}
+	}
+
+	// =========================================================================
+	// Command handlers
+	// =========================================================================
+
+	private async handleReloadCommand(): Promise<void> {
+		if (this.session.isStreaming) {
+			this.showWarning(
+				"Wait for the current response to finish before reloading.",
+			);
+			return;
+		}
+		if (this.session.isCompacting) {
+			this.showWarning("Wait for compaction to finish before reloading.");
+			return;
+		}
+
+		this.resetExtensionUI();
+
+		const loader = new BorderedLoader(
+			this.ui,
+			theme,
+			"Reloading keybindings, extensions, skills, prompts, themes...",
+			{
+				cancellable: false,
+			},
+		);
+		const previousEditor = this.editor;
+		this.editorContainer.clear();
+		this.editorContainer.addChild(loader);
+		this.ui.setFocus(loader);
+		this.ui.requestRender();
+
+		const dismissLoader = (editor: Component) => {
+			loader.dispose();
+			this.editorContainer.clear();
+			this.editorContainer.addChild(editor);
+			this.ui.setFocus(editor);
+			this.ui.requestRender();
+		};
+
+		try {
+			await this.session.reload();
+			this.keybindings.reload();
+			setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
+			this.syncHideThinkingRuntimeState();
+			const themeName = this.settingsManager.getTheme();
+			const themeResult = themeName
+				? setTheme(themeName, true)
+				: { success: true };
+			if (!themeResult.success) {
+				this.showError(
+					`Failed to load theme "${themeName}": ${themeResult.error}\nFell back to dark theme.`,
+				);
+			}
+			const editorPaddingX = getEffectiveEditorPaddingX(this.settingsManager);
+			const autocompleteMaxVisible =
+				this.settingsManager.getAutocompleteMaxVisible();
+			this.defaultEditor.setPaddingX(editorPaddingX);
+			this.defaultEditor.setAutocompleteMaxVisible(autocompleteMaxVisible);
+			if (this.editor !== this.defaultEditor) {
+				this.editor.setPaddingX?.(editorPaddingX);
+				this.editor.setAutocompleteMaxVisible?.(autocompleteMaxVisible);
+			}
+			this.ui.setShowHardwareCursor(
+				this.settingsManager.getShowHardwareCursor(),
+			);
+			this.ui.setClearOnShrink(this.settingsManager.getClearOnShrink());
+			this.setupAutocomplete(this.fdPath);
+			const runner = this.session.extensionRunner;
+			if (runner) {
+				this.setupExtensionShortcuts(runner);
+			}
+			this.rebuildChatFromMessages();
+			dismissLoader(this.editor as Component);
+			this.showLoadedResources({
+				force: false,
+				showDiagnosticsWhenQuiet: true,
+			});
+			const modelsJsonError = this.session.modelRegistry.getError();
+			if (modelsJsonError) {
+				this.showError(`models.json error: ${modelsJsonError}`);
+			}
+			this.showStatus(
+				"Reloaded keybindings, extensions, skills, prompts, themes",
+			);
+		} catch (error) {
+			dismissLoader(previousEditor as Component);
+			this.showError(
+				`Reload failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	private async handleReloadConfigCommand(): Promise<void> {
+		if (this.session.isStreaming) {
+			this.showWarning(
+				"Wait for the current response to finish before reloading config.",
+			);
+			return;
+		}
+
+		const loader = new BorderedLoader(
+			this.ui,
+			theme,
+			"Reloading config (settings, keybindings)...",
+			{
+				cancellable: false,
+			},
+		);
+		const previousEditor = this.editor;
+		this.editorContainer.clear();
+		this.editorContainer.addChild(loader);
+		this.ui.setFocus(loader);
+		this.ui.requestRender();
+
+		const dismissLoader = (editor: Component) => {
+			loader.dispose();
+			this.editorContainer.clear();
+			this.editorContainer.addChild(editor);
+			this.ui.setFocus(editor);
+			this.ui.requestRender();
+		};
+
+		try {
+			await this.session.reloadConfig();
+			this.keybindings.reload();
+			this.syncHideThinkingRuntimeState();
+			const editorPaddingX = getEffectiveEditorPaddingX(this.settingsManager);
+			const autocompleteMaxVisible =
+				this.settingsManager.getAutocompleteMaxVisible();
+			this.defaultEditor.setPaddingX(editorPaddingX);
+			this.defaultEditor.setAutocompleteMaxVisible(autocompleteMaxVisible);
+			if (this.editor !== this.defaultEditor) {
+				this.editor.setPaddingX?.(editorPaddingX);
+				this.editor.setAutocompleteMaxVisible?.(autocompleteMaxVisible);
+			}
+			this.ui.setShowHardwareCursor(
+				this.settingsManager.getShowHardwareCursor(),
+			);
+			this.ui.setClearOnShrink(this.settingsManager.getClearOnShrink());
+			const themeName = this.settingsManager.getTheme();
+			if (themeName) {
+				const themeResult = setTheme(themeName, true);
+				if (!themeResult.success) {
+					this.showError(
+						`Failed to load theme "${themeName}": ${themeResult.error}\nFell back to dark theme.`,
+					);
+				}
+			}
+			this.applyRuntimeSettings();
+			dismissLoader(this.editor as Component);
+			this.showStatus(
+				"Config reloaded (settings, keybindings, theme) — extensions and conversation preserved",
+			);
+		} catch (error) {
+			dismissLoader(previousEditor as Component);
+			this.showError(
+				`Config reload failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	private async handleExportCommand(text: string): Promise<void> {
+		const parts = text.split(/\s+/);
+		const outputPath = parts.length > 1 ? parts[1] : undefined;
+
+		try {
+			if (outputPath?.endsWith(".jsonl")) {
+				const filePath = this.session.exportToJsonl(outputPath);
+				this.showStatus(`Session exported to: ${filePath}`);
+			} else {
+				const filePath = await this.session.exportToHtml(outputPath);
+				this.showStatus(`Session exported to: ${filePath}`);
+			}
+		} catch (error: unknown) {
+			this.showError(
+				`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`,
+			);
+		}
+	}
+
+	private async handleImportCommand(text: string): Promise<void> {
+		const parts = text.split(/\s+/);
+		if (parts.length < 2 || !parts[1]) {
+			this.showError("Usage: /import <path.jsonl>");
+			return;
+		}
+		const inputPath = parts[1];
+
+		const confirmed = await this.showExtensionConfirm(
+			"Import session",
+			`Replace current session with ${inputPath}?`,
+		);
+		if (!confirmed) {
+			this.showStatus("Import cancelled");
+			return;
+		}
+
+		try {
+			if (this.loadingAnimation) {
+				this.loadingAnimation.stop();
+				this.loadingAnimation = undefined;
+			}
+			this.statusContainer.clear();
+			const result = await this.runtimeHost.importFromJsonl(inputPath);
+			if (result.cancelled) {
+				this.showStatus("Import cancelled");
+				return;
+			}
+			await this.handleRuntimeSessionChange();
+			this.renderCurrentSessionState();
+			this.showStatus(`Session imported from: ${inputPath}`);
+		} catch (error: unknown) {
+			await this.handleFatalRuntimeError("Failed to import session", error);
+		}
+	}
+
+	private async handleShareCommand(): Promise<void> {
+		// Check if gh is available and logged in
+		try {
+			const authResult = spawnSync("gh", ["auth", "status"], {
+				encoding: "utf-8",
+			});
+			if (authResult.status !== 0) {
+				this.showError(
+					"GitHub CLI is not logged in. Run 'gh auth login' first.",
+				);
+				return;
+			}
+		} catch {
+			this.showError(
+				"GitHub CLI (gh) is not installed. Install it from https://cli.github.com/",
+			);
+			return;
+		}
+
+		// Export to a temp file
+		const tmpFile = path.join(os.tmpdir(), "session.html");
+		try {
+			await this.session.exportToHtml(tmpFile);
+		} catch (error: unknown) {
+			this.showError(
+				`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`,
+			);
+			return;
+		}
+
+		// Show cancellable loader, replacing the editor
+		const loader = new BorderedLoader(this.ui, theme, "Creating gist...");
+		this.editorContainer.clear();
+		this.editorContainer.addChild(loader);
+		this.ui.setFocus(loader);
+		this.ui.requestRender();
+
+		const restoreEditor = () => {
+			loader.dispose();
+			this.editorContainer.clear();
+			this.editorContainer.addChild(this.editor);
+			this.ui.setFocus(this.editor);
+			try {
+				fs.unlinkSync(tmpFile);
+			} catch {
+				// Ignore cleanup errors
+			}
+		};
+
+		// Create a secret gist asynchronously
+		let proc: ReturnType<typeof spawn> | null = null;
+
+		loader.onAbort = () => {
+			proc?.kill();
+			restoreEditor();
+			this.showStatus("Share cancelled");
+		};
+
+		try {
+			const result = await new Promise<{
+				stdout: string;
+				stderr: string;
+				code: number | null;
+			}>((resolve) => {
+				proc = spawn("gh", ["gist", "create", "--public=false", tmpFile]);
+				let stdout = "";
+				let stderr = "";
+				proc.stdout?.on("data", (data) => {
+					stdout += data.toString();
+				});
+				proc.stderr?.on("data", (data) => {
+					stderr += data.toString();
+				});
+				proc.on("close", (code) => resolve({ stdout, stderr, code }));
+			});
+
+			if (loader.signal.aborted) return;
+
+			restoreEditor();
+
+			if (result.code !== 0) {
+				const errorMsg = result.stderr?.trim() || "Unknown error";
+				this.showError(`Failed to create gist: ${errorMsg}`);
+				return;
+			}
+
+			// Extract gist ID from the URL returned by gh
+			// gh returns something like: https://gist.github.com/username/GIST_ID
+			const gistUrl = result.stdout?.trim();
+			const gistId = gistUrl?.split("/").pop();
+			if (!gistId) {
+				this.showError("Failed to parse gist ID from gh output");
+				return;
+			}
+
+			// Create the preview URL
+			const previewUrl = getShareViewerUrl(gistId);
+			this.showStatus(`Share URL: ${previewUrl}\nGist: ${gistUrl}`);
+		} catch (error: unknown) {
+			if (!loader.signal.aborted) {
+				restoreEditor();
+				this.showError(
+					`Failed to create gist: ${error instanceof Error ? error.message : "Unknown error"}`,
+				);
+			}
+		}
+	}
+
+	private async handleCopyCommand(): Promise<void> {
+		const text = this.session.getLastAssistantText();
+		if (!text) {
+			this.showError("No agent messages to copy yet.");
+			return;
+		}
+
+		try {
+			await copyToClipboard(text);
+			this.showStatus("Copied last agent message to clipboard");
+		} catch (error) {
+			this.showError(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	private async handleEvaluateClaimCommand(text: string): Promise<void> {
+		if (this.session.isStreaming) {
+			this.showWarning(
+				"Wait for the current response to finish before running /evaluate-claim.",
+			);
+			return;
+		}
+
+		if (this.session.isCompacting) {
+			this.showWarning(
+				"Wait for compaction to finish before running /evaluate-claim.",
+			);
+			return;
+		}
+
+		const parsed = parseEvaluateClaimCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+
+		const timestamp = new Date().toISOString();
+		const claimNonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+		const claim: ClaimCandidate = {
+			claimId: `claim-${claimNonce}`,
+			text: parsed.claimText,
+			kind: parsed.kind,
+			domain: parsed.domain,
+			evidenceRefs: [
+				{
+					id: `interactive:${claimNonce}`,
+					type: "message",
+					description: "Explicit /evaluate-claim command invocation.",
+				},
+			],
+			structuredSupport: ["Explicit command-triggered claim evaluation."],
+			createdAt: timestamp,
+		};
+
+		try {
+			const evaluationResult = await evaluateRuntimeClaim(claim, {
+				now: timestamp,
+				acceptedClaims: this.session.runtimeClaimStore.toAcceptedClaims(),
+			});
+			this.session.runtimeClaimStore.upsert(evaluationResult.runtimeClaimState);
+			await this.session.sendCustomMessage({
+				customType: "proof-obligation-evaluation",
+				content: formatProofObligationEvaluationMarkdown(
+					claim,
+					evaluationResult,
+				),
+				display: true,
+				details: toProofObligationEvaluationDetails(
+					evaluationResult.runtimeClaimState,
+				) satisfies ProofObligationEvaluationDetails,
+			});
+			this.showStatus(
+				`Claim evaluated: ${evaluationResult.runtimeClaimState.status}`,
+			);
+		} catch (error) {
+			this.showError(
+				`Claim evaluation failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	private handleRuntimeClaimsCommand(text: string): void {
+		const parsed = parseRuntimeClaimsCommand(text);
+		if ("error" in parsed) {
+			this.showWarning(parsed.error);
+			return;
+		}
+
+		const allClaims = this.session.getRuntimeClaims();
+		const matchingClaims = queryRuntimeClaims(allClaims, parsed.query);
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Markdown(
+				formatRuntimeClaimsMarkdown(
+					parsed.query,
+					matchingClaims,
+					allClaims.length,
+				),
+				1,
+				1,
+				this.getMarkdownThemeWithSettings(),
+			),
+		);
+		this.ui.requestRender();
+		this.showStatus(
+			`Claim query: ${matchingClaims.length} match${matchingClaims.length === 1 ? "" : "es"}`,
+		);
+	}
+
+	private resolveBrainstormCommandSubject(
+		parsed: ParsedBrainstormCommand,
+	): string | undefined {
+		return resolveCommandFamilySubject(this.editor, parsed);
+	}
+
+	private async handleBrainstormCommand(text: string): Promise<void> {
+		await handleCommandFamily(
+			{
+				session: this.session,
+				showWarning: this.showWarning.bind(this),
+				showError: this.showError.bind(this),
+			},
+			COMMAND_FAMILY_METADATA.brainstorm,
+			text,
+			this.resolveBrainstormCommandSubject.bind(this),
+			async (_parsed, subject) => {
+				await this.session.promptBrainstorm({ subject });
+			},
+		);
+	}
+
+	private resolveHandoffCommandSubject(
+		parsed: ParsedHandoffCommand,
+	): string | undefined {
+		return resolveCommandFamilySubject(this.editor, parsed);
+	}
+
+	private async handleHandoffCommand(text: string): Promise<void> {
+		await handleCommandFamily(
+			{
+				session: this.session,
+				showWarning: this.showWarning.bind(this),
+				showError: this.showError.bind(this),
+			},
+			COMMAND_FAMILY_METADATA.handoff,
+			text,
+			this.resolveHandoffCommandSubject.bind(this),
+			async (_parsed, subject) => {
+				this.recordAdmissionCommandArtifact("handoff", subject);
+				await this.session.promptHandoff({ subject });
+			},
+		);
+	}
+
+	private resolveSpecCommandSubject(
+		parsed: ParsedSpecCommand,
+	): string | undefined {
+		return resolveCommandFamilySubject(this.editor, parsed);
+	}
+
+	private async handleSpecCommand(text: string): Promise<void> {
+		await handleCommandFamily(
+			{
+				session: this.session,
+				showWarning: this.showWarning.bind(this),
+				showError: this.showError.bind(this),
+			},
+			COMMAND_FAMILY_METADATA.spec,
+			text,
+			this.resolveSpecCommandSubject.bind(this),
+			async (_parsed, subject) => {
+				this.recordAdmissionCommandArtifact("spec", subject);
+				await this.session.promptSpec({ subject });
+			},
+		);
+	}
+
+	private resolveDecideCommandSubject(
+		parsed: ParsedDecideCommand,
+	): string | undefined {
+		return resolveCommandFamilySubject(this.editor, parsed);
+	}
+
+	private resolveCloneSiteCommandSubject(
+		parsed: ParsedCloneSiteCommand,
+	): string | undefined {
+		return resolveCommandFamilySubject(this.editor, parsed);
+	}
+
+	private async handleDecideCommand(text: string): Promise<void> {
+		await handleCommandFamily(
+			{
+				session: this.session,
+				showWarning: this.showWarning.bind(this),
+				showError: this.showError.bind(this),
+			},
+			COMMAND_FAMILY_METADATA.decide,
+			text,
+			this.resolveDecideCommandSubject.bind(this),
+			async (_parsed, subject) => {
+				this.recordAdmissionCommandArtifact("decide", subject);
+				await this.session.promptDecide({ subject });
+			},
+		);
+	}
+
+	private resolveTwinCommandSubject(
+		parsed: ParsedTwinCommand,
+	): string | undefined {
+		return resolveCommandFamilySubject(this.editor, parsed);
+	}
+
+	private getCommandFamilyHandlers(): Record<
+		(typeof COMMAND_FAMILY_ORDER)[number],
+		(text: string) => Promise<void>
+	> {
+		return {
+			brainstorm: (text) => this.handleBrainstormCommand(text),
+			twin: (text) => this.handleTwinCommand(text),
+			decide: (text) => this.handleDecideCommand(text),
+			spec: (text) => this.handleSpecCommand(text),
+			handoff: (text) => this.handleHandoffCommand(text),
+			"clone-site": (text) => this.handleCloneSiteCommand(text),
+		};
+	}
+
+	private async tryHandleCommandFamilyInput(text: string): Promise<boolean> {
+		const handlers = this.getCommandFamilyHandlers();
+		for (const name of COMMAND_FAMILY_ORDER) {
+			if (!matchesCommandFamilyTrigger(name, text)) {
+				continue;
+			}
+			this.editor.setText("");
+			await handlers[name](text);
+			return true;
+		}
+		return false;
+	}
+
+	private async handleTwinCommand(text: string): Promise<void> {
+		await handleCommandFamily(
+			{
+				session: this.session,
+				showWarning: this.showWarning.bind(this),
+				showError: this.showError.bind(this),
+			},
+			COMMAND_FAMILY_METADATA.twin,
+			text,
+			this.resolveTwinCommandSubject.bind(this),
+			async (parsed, subject) => {
+				const twin = parsed as ParsedTwinCommand;
+				await this.session.promptTwin({
+					mode: twin.mode,
+					subject,
+				});
+			},
+		);
+	}
+
+	private async handleCloneSiteCommand(text: string): Promise<void> {
+		await handleCommandFamily(
+			{
+				session: this.session,
+				showWarning: this.showWarning.bind(this),
+				showError: this.showError.bind(this),
+			},
+			COMMAND_FAMILY_METADATA["clone-site"],
+			text,
+			this.resolveCloneSiteCommandSubject.bind(this),
+			async (_parsed, subject) => {
+				this.recordAdmissionCommandArtifact("clone-site", subject);
+				await this.session.prompt(
+					COMMAND_FAMILY_METADATA["clone-site"].buildPrompt({ subject }),
+					{
+						expandPromptTemplates: false,
+					},
+				);
+			},
+		);
+	}
+
+	private maybeShowAutoSkillRoute(text: string): void {
+		const availableSkills = this.session.resourceLoader.getSkills().skills;
+		const workingState = this.session.getWorkingState();
+		const decision = expandAutoSkillPrompt(
+			text,
+			availableSkills,
+			workingState.nextStep || workingState.goal,
+		);
+		if (!decision) {
+			return;
+		}
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Markdown(
+				buildAutoSkillRouteMarkdown(decision, availableSkills),
+				1,
+				1,
+				this.getMarkdownThemeWithSettings(),
+			),
+		);
+		this.ui.requestRender();
+	}
+
+	private resolveTwinMode(mode: string | undefined): TwinCommandMode {
+		if (mode === "explore" || mode === "act" || mode === "default") {
+			return mode;
+		}
+		return "default";
+	}
+
+	private buildCommandFamilyStepPrompt(
+		step: SkillCommandExecutionStep,
+		subject: string,
+	): string {
+		if (step.kind !== "command-family") {
+			throw new Error(
+				`Expected command-family execution step, got ${step.kind}`,
+			);
+		}
+
+		switch (step.name) {
+			case "brainstorm":
+				return COMMAND_FAMILY_METADATA.brainstorm.buildPrompt({ subject });
+			case "twin":
+				return COMMAND_FAMILY_METADATA.twin.buildPrompt({
+					mode: this.resolveTwinMode(step.mode),
+					subject,
+				});
+			case "decide":
+				return COMMAND_FAMILY_METADATA.decide.buildPrompt({ subject });
+			case "spec":
+				return COMMAND_FAMILY_METADATA.spec.buildPrompt({ subject });
+			case "handoff":
+				return COMMAND_FAMILY_METADATA.handoff.buildPrompt({ subject });
+			case "clone-site":
+				return COMMAND_FAMILY_METADATA["clone-site"].buildPrompt({ subject });
+		}
+	}
+
+	private validateResolvedSkillCommandRoute(
+		resolution: SkillCommandResolution,
+		availableSkills: ReadonlyMap<string, unknown>,
+	): void {
+		for (const step of resolution.executionSteps) {
+			switch (step.kind) {
+				case "skill":
+					if (!availableSkills.has(step.name)) {
+						throw new Error(
+							`Resolved route references an unloaded skill: ${step.name}`,
+						);
+					}
+					break;
+				case "command-family":
+					if (!COMMAND_FAMILY_METADATA[step.name]) {
+						throw new Error(
+							`Resolved route references an unknown command family: ${step.name}`,
+						);
+					}
+					break;
+				case "crucible-wrapper":
+					break;
+			}
+		}
+	}
+
+	private buildPlanPhaseLedgerInstruction(
+		resolution: SkillCommandResolution,
+	): string {
+		const includesPlan =
+			resolution.primaryCommand === "plan" ||
+			resolution.fusedAliases?.includes("plan") === true;
+		if (!includesPlan) {
+			return "";
+		}
+		return [
+			"## /plan phase ledger requirement",
+			"When producing an implementation plan, include a `Phase TODO Ledger` section unless the user explicitly asks for a tiny one-step answer.",
+			"Use checkbox progress markers with normal TODO semantics:",
+			"- `[x]` means the phase is done.",
+			"- `[ ]` means the phase is not done yet.",
+			"Each phase row must include a short status field such as `current`, `next`, `later`, `blocked`, or `done / verifying`.",
+			"If implementation later advances the plan, update this ledger instead of leaving stale prose.",
+			"Minimal shape:",
+			"```md",
+			"## Phase TODO Ledger",
+			"- [x] Phase 0 — <name>",
+			"  status: done",
+			"- [ ] Phase 1 — <name>",
+			"  status: current",
+			"- [ ] Phase 2 — <name>",
+			"  status: next",
+			"```",
+		].join("\n");
+	}
+
+	private buildResolvedSkillPrompt(
+		resolution: SkillCommandResolution,
+		subject: string,
+	): string {
+		const availableSkills = new Map(
+			this.session.resourceLoader
+				.getSkills()
+				.skills.map((skill) => [skill.name, skill] as const),
+		);
+		this.validateResolvedSkillCommandRoute(resolution, availableSkills);
+		const hasCommandFamilyStep = resolution.executionSteps.some(
+			(step) => step.kind === "command-family",
+		);
+		const renderedSteps = resolution.executionSteps.flatMap((step) => {
+			if (step.kind === "crucible-wrapper") {
+				return [];
+			}
+			if (step.kind === "command-family") {
+				return [this.buildCommandFamilyStepPrompt(step, subject)];
+			}
+			const skill = availableSkills.get(step.name);
+			if (!skill) {
+				throw new Error(
+					`Resolved route references an unloaded skill: ${step.name}`,
+				);
+			}
+			return [buildExpandedSkillBlock(skill)];
+		});
+		const phaseLedgerInstruction =
+			this.buildPlanPhaseLedgerInstruction(resolution);
+		const promptParts = hasCommandFamilyStep
+			? [...renderedSteps, phaseLedgerInstruction]
+			: [...renderedSteps, phaseLedgerInstruction, subject];
+		return promptParts.filter((part) => part.trim().length > 0).join("\n\n");
+	}
+
+	private buildResolvedCrucibleCommand(
+		resolution: SkillCommandResolution,
+		subject: string,
+	): string {
+		const taskBody = this.buildResolvedSkillPrompt(resolution, subject).trim();
+		return `/crucible ${taskBody}`;
+	}
+
+	private formatMarkdownListItems(items: readonly string[]): string[] {
+		return items.length > 0 ? items.map((item) => `- ${item}`) : ["- none"];
+	}
+
+	private formatConstructorContractMarkdown(
+		contract: SkillCommandResolution["constructorContract"],
+	): string[] {
+		return [
+			"### Expected transformations",
+			...this.formatMarkdownListItems(contract.possibleTransformations),
+			"",
+			"### Scale anchors",
+			...this.formatMarkdownListItems(
+				contract.scaleAnchors.map((anchor) => `\`${anchor}\``),
+			),
+			"",
+			"### Verification signals",
+			...this.formatMarkdownListItems(contract.verificationSignals),
+			"",
+			"### Refusal boundary",
+			...this.formatMarkdownListItems(contract.refusedTransformations),
+		];
+	}
+
+	private renderSkillCommandExplanation(
+		rawInput: string,
+		resolution: SkillCommandResolution,
+	): void {
+		const target = resolution.explanationTarget;
+		const lines = ["## Skill command route", ""];
+		lines.push(`- Input: \`${rawInput}\``);
+		if (!target) {
+			lines.push("- No target provided.");
+		} else {
+			const primary = `/${target.primaryCommand}${target.effectiveDepth === "strict" ? "" : `:${target.effectiveDepth}`}`;
+			lines.push(`- Resolved command: \`${primary}\``);
+			lines.push(`- Mode: \`${target.mode}\``);
+			lines.push(`- Kind: \`${target.kind}\``);
+			lines.push(`- Output style: \`${target.outputStyle}\``);
+			lines.push(
+				`- Skills: ${target.skillSequence.length > 0 ? target.skillSequence.map((skill) => `\`${skill}\``).join(", ") : "none"}`,
+			);
+			lines.push(
+				`- Execution steps: ${
+					target.executionSteps.length > 0
+						? target.executionSteps
+								.map((step) =>
+									step.kind === "skill"
+										? `\`skill:${step.name}\``
+										: step.kind === "command-family"
+											? `\`command-family:${step.name}${step.mode ? `:${step.mode}` : ""}\``
+											: "`crucible-wrapper`",
+								)
+								.join(", ")
+						: "none"
+				}`,
+			);
+			if (target.fusedAliases) {
+				lines.push(
+					`- Fused aliases: \`${target.fusedAliases[0]}\` + \`${target.fusedAliases[1]}\``,
+				);
+			}
+			if (target.recommendedNearbyCommand) {
+				lines.push(
+					`- Better nearby command: \`/${target.recommendedNearbyCommand}\``,
+				);
+			}
+			lines.push(
+				"",
+				...this.formatConstructorContractMarkdown(target.constructorContract),
+			);
+		}
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Markdown(lines.join("\n"), 1, 1, this.getMarkdownThemeWithSettings()),
+		);
+		this.ui.requestRender();
+	}
+
+	private async tryHandleSkillCommandInput(text: string): Promise<boolean> {
+		const parsed = parseInteractiveSkillCommandText(text);
+		if (!parsed) {
+			return false;
+		}
+
+		this.editor.setText("");
+
+		if (this.session.isStreaming) {
+			const commandLabel =
+				parsed.kind === "explain"
+					? "/why-this"
+					: parsed.invocationText.split(/\s+/)[0] || "/skill";
+			this.showWarning(
+				`Wait for the current response to finish before running ${commandLabel}.`,
+			);
+			return true;
+		}
+
+		if (this.session.isCompacting) {
+			const commandLabel =
+				parsed.kind === "explain"
+					? "/why-this"
+					: parsed.invocationText.split(/\s+/)[0] || "/skill";
+			this.showWarning(
+				`Wait for compaction to finish before running ${commandLabel}.`,
+			);
+			return true;
+		}
+
+		if (parsed.kind === "explain") {
+			if (!parsed.invocationText) {
+				this.showWarning(
+					"Usage: /why-this <command[:depth] | fuse <alias>+<alias>[:depth]>",
+				);
+				return true;
+			}
+			try {
+				const resolution = resolveSkillCommand(
+					`/why-this ${parsed.invocationText}`,
+				);
+				this.renderSkillCommandExplanation(text, resolution);
+			} catch (error) {
+				this.showWarning(
+					error instanceof Error ? error.message : String(error),
+				);
+			}
+			return true;
+		}
+
+		let resolution: SkillCommandResolution;
+		try {
+			resolution = resolveSkillCommand(parsed.invocationText);
+		} catch (error) {
+			this.showWarning(error instanceof Error ? error.message : String(error));
+			return true;
+		}
+
+		if (resolution.primaryCommand === "crucible" && !resolution.fusedAliases) {
+			const composerImages =
+				typeof this.takeComposerImages === "function"
+					? this.takeComposerImages(text)
+					: undefined;
+			const preparedInput =
+				typeof this.prepareSubmittedInput === "function"
+					? await this.prepareSubmittedInput(text, composerImages)
+					: { text, images: composerImages };
+			this.editor.addToHistory?.(text);
+			await this.session.prompt(preparedInput.text, {
+				images: preparedInput.images,
+				contextMessages: preparedInput.contextMessages,
+			});
+			return true;
+		}
+
+		if (!parsed.subjectText) {
+			this.showWarning(`Usage: ${parsed.invocationText} <task or subject>`);
+			return true;
+		}
+
+		try {
+			const composerImages =
+				typeof this.takeComposerImages === "function"
+					? this.takeComposerImages(parsed.subjectText)
+					: undefined;
+			const preparedSubject =
+				typeof this.prepareSubmittedInput === "function"
+					? await this.prepareSubmittedInput(parsed.subjectText, composerImages)
+					: { text: parsed.subjectText, images: composerImages };
+			const usesCrucibleWrapper = resolution.executionSteps.some(
+				(step) => step.kind === "crucible-wrapper",
+			);
+			const prompt = usesCrucibleWrapper
+				? this.buildResolvedCrucibleCommand(resolution, preparedSubject.text)
+				: this.buildResolvedSkillPrompt(resolution, preparedSubject.text);
+			this.pendingAurelianExplanatoryOutput =
+				resolution.outputStyle === "audit"
+					? { mode: "answer", title: "Rigorous Audit Report" }
+					: undefined;
+			this.editor.addToHistory?.(text);
+			await this.session.prompt(prompt, {
+				images: preparedSubject.images,
+				contextMessages: preparedSubject.contextMessages,
+			});
+		} catch (error) {
+			this.pendingAurelianExplanatoryOutput = undefined;
+			this.showError(error instanceof Error ? error.message : String(error));
+		}
+		return true;
+	}
+
+	private getCheckpointCompanionOrientation():
+		| SavedCheckpointCompanion
+		| undefined {
+		const companion = this.session.activeCompanion;
+		if (companion === "solaris" || companion === "atoman") return companion;
+		return companion ? "blended" : undefined;
+	}
+
+	private checkpointNoteHeader(title: string): string[] {
+		return [
+			theme.fg("text", theme.bold(title)),
+			theme.fg("borderMuted", "─".repeat(title.length)),
+		];
+	}
+
+	private checkpointNoteList(
+		title: string,
+		items: readonly string[],
+		glyph: string,
+	): string[] {
+		if (items.length === 0) return [];
+		const itemIndent = " ".repeat(MESSAGE_RHYTHM.checkpoint.itemPaddingX);
+		return [
+			...checkpointSectionBreakRows(),
+			...this.checkpointNoteHeader(title),
+			...items
+				.slice(0, 6)
+				.map(
+					(item) =>
+						`${itemIndent}${glyph} ${theme.fg("userMessageText", item)}`,
+				),
+		];
+	}
+
+	private renderCheckpointNote(
+		checkpoint: SavedCheckpoint,
+		mode: "saved" | "loaded",
+	): void {
+		const title = mode === "saved" ? "Checkpoint Saved" : "Checkpoint Loaded";
+		const verb =
+			mode === "saved"
+				? "Saved checkpoint capsule."
+				: "Loaded checkpoint preview.";
+		const itemIndent = " ".repeat(MESSAGE_RHYTHM.checkpoint.itemPaddingX);
+		const lines = [
+			...this.checkpointNoteHeader(title),
+			`${itemIndent}${theme.fg("success", "✓")} ${theme.fg("userMessageText", verb)}`,
+			...checkpointSectionBreakRows(),
+			...this.checkpointNoteHeader("Identity"),
+			`${itemIndent}${theme.fg("borderMuted", "◇")} ${theme.fg("userMessageText", checkpoint.title)}`,
+			`${itemIndent}${theme.fg("borderMuted", "◇")} ${theme.fg("muted", checkpoint.id)}`,
+			`${itemIndent}${theme.fg("borderMuted", "◇")} ${theme.fg("muted", checkpoint.createdAt)}`,
+			...checkpointSectionBreakRows(),
+			...this.checkpointNoteHeader("State"),
+			`${itemIndent}${theme.fg("borderMuted", "◆")} ${theme.fg("userMessageText", checkpoint.goal || "Goal not captured")}`,
+			`${itemIndent}${theme.fg("borderMuted", "◆")} ${theme.fg("muted", checkpoint.summary)}`,
+		];
+
+		if (checkpoint.nextMove) {
+			lines.push(
+				...checkpointSectionBreakRows(),
+				...this.checkpointNoteHeader("Next"),
+				`${itemIndent}${theme.fg("accent", "→")} ${theme.fg("userMessageText", checkpoint.nextMove)}`,
+			);
+		}
+
+		lines.push(
+			...this.checkpointNoteList(
+				"Active Files",
+				checkpoint.activeFiles.map((file) => this.formatDisplayPath(file)),
+				theme.fg("borderMuted", "◇"),
+			),
+			...this.checkpointNoteList(
+				"Changed",
+				checkpoint.whatChanged,
+				theme.fg("borderMuted", "⌁"),
+			),
+			...this.checkpointNoteList(
+				"Learned",
+				checkpoint.whatLearned,
+				theme.fg("borderMuted", "◆"),
+			),
+			...this.checkpointNoteList(
+				"Unresolved",
+				checkpoint.unresolved,
+				theme.fg("warning", "△"),
+			),
+			...this.checkpointNoteList(
+				"Verified",
+				checkpoint.verification,
+				tangerine("›_"),
+			),
+			...checkpointSectionBreakRows(),
+			...this.checkpointNoteHeader("Load Behavior"),
+			`${itemIndent}${theme.fg("borderMuted", "◇")} ${theme.fg("muted", "Preview only. This does not overwrite live working-state.")}`,
+			`${itemIndent}${theme.fg("accent", "→")} ${theme.fg("userMessageText", `Resume from checkpoint ${checkpoint.id}`)}`,
+		);
+
+		this.chatContainer.addChild(
+			new Spacer(MESSAGE_RHYTHM.checkpoint.noteLeadingRows),
+		);
+		this.chatContainer.addChild(
+			new Text(lines.join("\n"), MESSAGE_RHYTHM.checkpoint.notePaddingX, 0),
+		);
+		this.ui.requestRender();
+	}
+
+	private renderCheckpointListNote(
+		checkpoints: readonly SavedCheckpoint[],
+		query?: string,
+	): void {
+		const title = query ? "Checkpoint Search" : "Recent Checkpoints";
+		const itemIndent = " ".repeat(MESSAGE_RHYTHM.checkpoint.itemPaddingX);
+		const nestedIndent = " ".repeat(
+			MESSAGE_RHYTHM.checkpoint.nestedItemPaddingX,
+		);
+		const lines = [...this.checkpointNoteHeader(title)];
+		if (checkpoints.length === 0) {
+			lines.push(
+				`${itemIndent}${theme.fg("warning", "△")} ${theme.fg("userMessageText", query ? `No checkpoint matched: ${query}` : "No project-scoped checkpoints found.")}`,
+			);
+		} else {
+			for (const checkpoint of checkpoints.slice(0, 12)) {
+				lines.push(
+					`${itemIndent}${theme.fg("borderMuted", "◇")} ${theme.fg("userMessageText", checkpoint.title)} ${theme.fg("dim", `· ${checkpoint.id}`)}`,
+					`${nestedIndent}${theme.fg("borderMuted", "└─")} ${theme.fg("muted", checkpoint.nextMove ? `next: ${checkpoint.nextMove}` : checkpoint.summary)}`,
+				);
+			}
+		}
+		lines.push(
+			...checkpointSectionBreakRows(),
+			...this.checkpointNoteHeader("Next"),
+			`${itemIndent}${theme.fg("accent", "→")} ${theme.fg("userMessageText", "Run /load-checkpoint to pick one, or /load-checkpoint <id-or-query> to preview one match.")}`,
+		);
+
+		this.chatContainer.addChild(
+			new Spacer(MESSAGE_RHYTHM.checkpoint.noteLeadingRows),
+		);
+		this.chatContainer.addChild(
+			new Text(lines.join("\n"), MESSAGE_RHYTHM.checkpoint.notePaddingX, 0),
+		);
+		this.ui.requestRender();
+	}
+
+	private getGoalController(): GoalRuntimeController {
+		if (!this.goalController) {
+			this.goalController = new GoalRuntimeController({
+				sessionId: this.session.sessionId,
+				getBranch: () => this.sessionManager.getBranch(),
+				appendCustomEntry: (customType, data) =>
+					this.sessionManager.appendCustomEntry(customType, data),
+				prompt: (text, options) => this.session.prompt(text, options),
+				streamFn: (model, input, options) =>
+					this.session.agent.streamFn(
+						model,
+						input as unknown as Parameters<
+							typeof this.session.agent.streamFn
+						>[1],
+						options as unknown as Parameters<
+							typeof this.session.agent.streamFn
+						>[2],
+					),
+				getModel: () => this.session.model,
+				isStreaming: () => this.session.isStreaming,
+				isCompacting: () => this.session.isCompacting,
+				hasQueuedUserInput: () => {
+					const queued = this.getAllQueuedMessages();
+					return queued.steering.length > 0 || queued.followUp.length > 0;
+				},
+				showStatus: (message) => this.showStatus(message),
+				showWarning: (message) => this.showWarning(message),
+			});
+		}
+		return this.goalController;
+	}
+
+	private async handleGoalCommand(text: string): Promise<void> {
+		await this.getGoalController().handleGoalCommand(text);
+	}
+
+	private handleSubgoalCommand(text: string): void {
+		this.getGoalController().handleSubgoalCommand(text);
+	}
+
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: Reserved for goal status rendering surfaces.
+	private formatGoalCriteria(): string {
+		return (
+			this.goalController?.formatCriteria() ??
+			"No criteria set. Use /subgoal <criterion> to add one."
+		);
+	}
+
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: Reserved for goal status rendering surfaces.
+	private formatGoalConstraints(): string {
+		return (
+			this.goalController?.formatConstraints() ??
+			"No constraints set. Use /goal constraint <constraint> to add one."
+		);
+	}
+
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: Reserved for goal status rendering surfaces.
+	private formatGoalEvidence(): string {
+		return (
+			this.goalController?.formatEvidence() ?? "No goal evidence recorded yet."
+		);
+	}
+
+	private async handleStandingGoalObserveOnly(
+		messages: readonly AgentMessage[],
+	): Promise<void> {
+		await this.getGoalController().observeOnly(messages);
+	}
+
+	private handleSaveCheckpointCommand(text: string): void {
+		if (this.session.isStreaming) {
+			this.showWarning(
+				"Wait for the current response to finish before running /save-checkpoint.",
+			);
+			return;
+		}
+
+		if (this.session.isCompacting) {
+			this.showWarning(
+				"Wait for compaction to finish before running /save-checkpoint.",
+			);
+			return;
+		}
+
+		const title = text.slice("/save-checkpoint".length).trim() || undefined;
+		try {
+			const checkpoint = saveCheckpoint({
+				agentDir: getAgentDir(),
+				cwd: this.sessionManager.getCwd(),
+				sessionId: this.session.sessionId,
+				title,
+				workingState: this.session.getWorkingState(),
+				companionOrientation: this.getCheckpointCompanionOrientation(),
+			});
+			this.renderCheckpointNote(checkpoint, "saved");
+			this.showStatus(`Saved checkpoint: ${checkpoint.id}`);
+		} catch (error) {
+			this.showError(
+				`Save checkpoint failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	private formatCheckpointSelectorOption(
+		checkpoint: SavedCheckpoint,
+		index: number,
+	): string {
+		const position = String(index + 1).padStart(2, "0");
+		const nextMove = checkpoint.nextMove
+			? ` · next: ${checkpoint.nextMove}`
+			: "";
+		return `${position}. ${checkpoint.title} · ${checkpoint.createdAt}${nextMove}`;
+	}
+
+	private async resumeFromCheckpoint(
+		checkpoint: SavedCheckpoint,
+	): Promise<void> {
+		if (this.session.isStreaming) {
+			this.showWarning(
+				"Wait for the current response to finish before resuming a checkpoint.",
+			);
+			return;
+		}
+
+		if (this.session.isCompacting) {
+			this.showWarning(
+				"Wait for compaction to finish before resuming a checkpoint.",
+			);
+			return;
+		}
+
+		const prompt = formatCheckpointResumePrompt(checkpoint);
+		this.editor.addToHistory?.(prompt);
+		this.showStatus(`Resuming checkpoint: ${checkpoint.title}`);
+		await this.session.prompt(prompt);
+	}
+
+	private async showCheckpointSelector(
+		checkpoints: readonly SavedCheckpoint[],
+	): Promise<void> {
+		if (checkpoints.length === 0) {
+			this.renderCheckpointListNote(checkpoints);
+			this.showStatus("No project-scoped checkpoints found");
+			return;
+		}
+
+		const optionPairs = checkpoints.map((checkpoint, index) => ({
+			checkpoint,
+			option: this.formatCheckpointSelectorOption(checkpoint, index),
+		}));
+		const options = optionPairs.map((pair) => pair.option);
+		const checkpointsByOption = new Map(
+			optionPairs.map((pair) => [pair.option, pair.checkpoint] as const),
+		);
+		const selectedOption = await this.showExtensionSelector(
+			"Load checkpoint\nSelect a saved checkpoint to resume automatically.",
+			options,
+		);
+
+		if (!selectedOption) {
+			this.showStatus("Checkpoint load cancelled");
+			return;
+		}
+
+		const checkpoint = checkpointsByOption.get(selectedOption);
+		if (!checkpoint) {
+			this.showWarning(
+				"Selected checkpoint was not found. Run /load-checkpoint again.",
+			);
+			return;
+		}
+
+		await this.resumeFromCheckpoint(checkpoint);
+	}
+
+	private async handleLoadCheckpointCommand(text: string): Promise<void> {
+		if (this.session.isCompacting) {
+			this.showWarning(
+				"Wait for compaction to finish before running /load-checkpoint.",
+			);
+			return;
+		}
+
+		const query = text.slice("/load-checkpoint".length).trim();
+		try {
+			if (!query) {
+				if (this.session.isStreaming) {
+					this.showWarning(
+						"Wait for the current response to finish before running /load-checkpoint.",
+					);
+					return;
+				}
+
+				const checkpoints = listCheckpoints({
+					agentDir: getAgentDir(),
+					cwd: this.sessionManager.getCwd(),
+					limit: 30,
+				});
+				await this.showCheckpointSelector(checkpoints);
+				return;
+			}
+
+			const checkpoint = loadCheckpoint({
+				agentDir: getAgentDir(),
+				cwd: this.sessionManager.getCwd(),
+				query,
+			});
+			if (!checkpoint) {
+				this.renderCheckpointListNote([], query);
+				this.showStatus("No matching checkpoint found");
+				return;
+			}
+
+			this.renderCheckpointNote(checkpoint, "loaded");
+			this.showStatus(`Loaded checkpoint preview: ${checkpoint.id}`);
+		} catch (error) {
+			this.showError(
+				`Load checkpoint failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	private async handleWakeUpCommand(
+		parsed: ParsedWakeUpCommand = {},
+	): Promise<void> {
+		if (this.session.isStreaming) {
+			this.showWarning(
+				"Wait for the current response to finish before running /wake-up.",
+			);
+			return;
+		}
+
+		if (this.session.isCompacting) {
+			this.showWarning(
+				"Wait for compaction to finish before running /wake-up.",
+			);
+			return;
+		}
+
+		try {
+			const wakeUpOptions = {
+				cwd: this.sessionManager.getCwd(),
+				codeWord: parsed.codeWord,
+			};
+			this.chatContainer.addChild(
+				new WakeUpWorkingMarkerComponent(this.session.activeCompanion),
+			);
+			this.suppressNextCompactHiddenThinkingStatus = true;
+			this.ui.requestRender();
+			// Let the marker paint before synchronous wake-up context reconstruction reads doctrine,
+			// journal, session, and companion-memory files.
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			const { doctrinePacket, prompt: content } =
+				buildWakeUpPayload(wakeUpOptions);
+			await this.session.sendCustomMessage(
+				{
+					customType: "wake-up-doctrine",
+					content: doctrinePacket,
+					display: false,
+				},
+				{ deliverAs: "nextTurn" },
+			);
+			await this.session.sendCustomMessage(
+				{
+					customType: "wake-up",
+					content,
+					display: false,
+				},
+				{ triggerTurn: true },
+			);
+			this.showStatus(
+				parsed.codeWord
+					? `Wake-up triggered with code word: ${parsed.codeWord}`
+					: "Wake-up triggered",
+			);
+		} catch (error) {
+			this.showError(
+				`Wake-up failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	private async handleLearnSkillFromSessionCommand(
+		text: string,
+	): Promise<void> {
+		if (this.session.isStreaming) {
+			this.showWarning(
+				"Wait for the current response to finish before running /learn-skill-from-session.",
+			);
+			return;
+		}
+
+		if (this.session.isCompacting) {
+			this.showWarning(
+				"Wait for compaction to finish before running /learn-skill-from-session.",
+			);
+			return;
+		}
+
+		try {
+			const commandResult = await runLearnSkillFromSessionCommand(
+				text,
+				this.sessionManager.getEntries(),
+				createDefaultSkillLoopStore(getAgentDir()),
+				{ now: new Date().toISOString() },
+			);
+			if (!commandResult.handled) return;
+
+			this.chatContainer.addChild(new Spacer(1));
+			this.chatContainer.addChild(
+				new Markdown(
+					commandResult.output,
+					1,
+					1,
+					this.getMarkdownThemeWithSettings(),
+				),
+			);
+			this.ui.requestRender();
+			if (commandResult.status === "executed") {
+				this.showStatus(
+					`learn-skill-from-session: ${commandResult.result.status}`,
+				);
+			}
+		} catch (error) {
+			this.showError(
+				`Learn skill from session failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	private async handleBrowserHarnessCommand(text: string): Promise<void> {
+		if (this.session.isStreaming) {
+			this.showWarning(
+				"Wait for the current response to finish before running /browser-harness.",
+			);
+			return;
+		}
+
+		if (this.session.isCompacting) {
+			this.showWarning(
+				"Wait for compaction to finish before running /browser-harness.",
+			);
+			return;
+		}
+
+		const rawArg = text.slice("/browser-harness".length).trim().toLowerCase();
+		const nextMode = rawArg || "on";
+		const activeTools = this.session.getActiveToolNames();
+		const isEnabled = activeTools.includes("browser_harness_run");
+
+		if (nextMode === "status") {
+			const config = getBrowserHarnessConfiguration(process.cwd());
+			this.showStatus(
+				[
+					`browser_harness_run: ${isEnabled ? "enabled" : "disabled"}`,
+					`command: ${config.command}`,
+					`browser app: ${config.browserApp} (${config.browserAppSource})`,
+				].join("; "),
+			);
+			return;
+		}
+
+		if (nextMode === "on" || nextMode === "enable") {
+			if (isEnabled) {
+				this.showStatus("browser_harness_run already enabled");
+				return;
+			}
+			this.session.setActiveToolsByName([
+				...activeTools,
+				"browser_harness_run",
+			]);
+			this.showStatus("browser_harness_run enabled for this session");
+			return;
+		}
+
+		if (nextMode === "off" || nextMode === "disable") {
+			if (!isEnabled) {
+				this.showStatus("browser_harness_run already disabled");
+				return;
+			}
+			this.session.setActiveToolsByName(
+				activeTools.filter((toolName) => toolName !== "browser_harness_run"),
+			);
+			this.showStatus("browser_harness_run disabled for this session");
+			return;
+		}
+
+		this.showWarning("Usage: /browser-harness [on|off|status]");
+	}
+
+	private handleNameCommand(text: string): void {
+		const name = text.replace(/^\/(name|rename)\s*/, "").trim();
+		if (!name) {
+			const currentName = this.sessionManager.getSessionName();
+			if (currentName) {
+				this.chatContainer.addChild(new Spacer(1));
+				this.chatContainer.addChild(
+					new Text(theme.fg("dim", `Session name: ${currentName}`), 1, 0),
+				);
+			} else {
+				this.showWarning("Usage: /name <name>");
+			}
+			this.ui.requestRender();
+			return;
+		}
+
+		this.sessionManager.appendSessionInfo(name);
+		this.updateTerminalTitle();
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Text(theme.fg("dim", `Session name set: ${name}`), 1, 0),
+		);
+		this.ui.requestRender();
+	}
+
+	private formatWorkingStateBlock(): string {
+		const state = this.session.getWorkingState();
+		const lines = [`${theme.bold("Working State")}`];
+		lines.push(`${theme.fg("dim", "Goal:")} ${state.goal || "(not set)"}`);
+		lines.push(`${theme.fg("dim", "Task Type:")} ${state.taskType}`);
+		if (state.nextStep) {
+			lines.push(`${theme.fg("dim", "Next Step:")} ${state.nextStep}`);
+		}
+		if (state.activeFiles.length > 0) {
+			lines.push("");
+			lines.push(theme.bold("Active Files"));
+			for (const file of state.activeFiles) {
+				const regions = file.lastReadRegions
+					.map((region) =>
+						region.start === region.end
+							? `${region.start}`
+							: `${region.start}-${region.end}`,
+					)
+					.join(", ");
+				const suffix = file.lastChangeSummary
+					? ` | ${file.lastChangeSummary}`
+					: "";
+				lines.push(
+					`${theme.fg("dim", "- ")}${file.path} [${file.status}]${regions ? ` lines ${regions}` : ""}${suffix}`,
+				);
+			}
+		}
+		if (state.pendingActions.length > 0) {
+			lines.push("");
+			lines.push(theme.bold("Pending Actions"));
+			for (const action of state.pendingActions) {
+				lines.push(`${theme.fg("dim", "- ")}${action}`);
+			}
+		}
+		if (state.openQuestions.length > 0) {
+			lines.push("");
+			lines.push(theme.bold("Open Questions"));
+			for (const question of state.openQuestions) {
+				lines.push(`${theme.fg("dim", "- ")}${question}`);
+			}
+		}
+		return lines.join("\n");
+	}
+
+	private handleSessionCommand(): void {
+		const stats = this.session.getSessionStats();
+		const sessionName = this.sessionManager.getSessionName();
+
+		let info = `${theme.bold("Session Info")}\n\n`;
+		if (sessionName) {
+			info += `${theme.fg("dim", "Name:")} ${sessionName}\n`;
+		}
+		info += `${theme.fg("dim", "File:")} ${stats.sessionFile ?? "In-memory"}\n`;
+		info += `${theme.fg("dim", "ID:")} ${stats.sessionId}\n`;
+		if (stats.contextUsage) {
+			const usage = stats.contextUsage;
+			const usageText =
+				usage.tokens !== null && usage.percent !== null
+					? `${usage.tokens.toLocaleString()} / ${usage.contextWindow.toLocaleString()} (${usage.percent.toFixed(1)}%)`
+					: `unknown / ${usage.contextWindow.toLocaleString()}`;
+			info += `${theme.fg("dim", "Context:")} ${usageText}\n`;
+		}
+		info += `\n${theme.bold("Messages")}\n`;
+		info += `${theme.fg("dim", "User:")} ${stats.userMessages}\n`;
+		info += `${theme.fg("dim", "Assistant:")} ${stats.assistantMessages}\n`;
+		info += `${theme.fg("dim", "Tool Calls:")} ${stats.toolCalls}\n`;
+		info += `${theme.fg("dim", "Tool Results:")} ${stats.toolResults}\n`;
+		info += `${theme.fg("dim", "Total:")} ${stats.totalMessages}\n\n`;
+		info += `${theme.bold("Tokens")}\n`;
+		info += `${theme.fg("dim", "Input:")} ${stats.tokens.input.toLocaleString()}\n`;
+		info += `${theme.fg("dim", "Output:")} ${stats.tokens.output.toLocaleString()}\n`;
+		if (stats.tokens.cacheRead > 0) {
+			info += `${theme.fg("dim", "Cache Read:")} ${stats.tokens.cacheRead.toLocaleString()}\n`;
+		}
+		if (stats.tokens.cacheWrite > 0) {
+			info += `${theme.fg("dim", "Cache Write:")} ${stats.tokens.cacheWrite.toLocaleString()}\n`;
+		}
+		info += `${theme.fg("dim", "Total:")} ${stats.tokens.total.toLocaleString()}\n`;
+
+		if (stats.cost > 0) {
+			info += `\n${theme.bold("Cost")}\n`;
+			info += `${theme.fg("dim", "Total:")} ${stats.cost.toFixed(4)}\n`;
+		}
+
+		info += `\n${this.formatWorkingStateBlock()}`;
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new Text(info, 1, 0));
+		this.ui.requestRender();
+	}
+
+	private handleChangelogCommand(): void {
+		const changelogPath = getChangelogPath();
+		const allEntries = parseChangelog(changelogPath);
+
+		const changelogMarkdown =
+			allEntries.length > 0
+				? allEntries
+						.reverse()
+						.map((e) => e.content)
+						.join("\n\n")
+				: "No changelog entries found.";
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new DynamicBorder());
+		this.chatContainer.addChild(
+			new Text(theme.bold(theme.fg("accent", "What's New")), 1, 0),
+		);
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Markdown(
+				changelogMarkdown,
+				1,
+				1,
+				this.getMarkdownThemeWithSettings(),
+			),
+		);
+		this.chatContainer.addChild(new DynamicBorder());
+		this.ui.requestRender();
+	}
+
+	/**
+	 * Capitalize keybinding for display (e.g., "ctrl+c" -> "Ctrl+C").
+	 */
+	private capitalizeKey(key: string): string {
+		return key
+			.split("/")
+			.map((k) =>
+				k
+					.split("+")
+					.map((part) => {
+						const lower = part.toLowerCase();
+						// Map meta modifier to platform-appropriate display
+						if (lower === "meta") {
+							if (process.platform === "darwin") return "⌘";
+							if (process.platform === "win32") return "Win";
+							return "Super";
+						}
+						return part.charAt(0).toUpperCase() + part.slice(1);
+					})
+					.join("+"),
+			)
+			.join("/");
+	}
+
+	/**
+	 * Get capitalized display string for an app keybinding action.
+	 */
+	private getAppKeyDisplay(action: AppKeybinding): string {
+		return this.capitalizeKey(keyText(action));
+	}
+
+	private getOptionalAppKeyDisplay(action: AppKeybinding): string {
+		const keys = keyText(action);
+		return keys ? this.capitalizeKey(keys) : "unbound";
+	}
+
+	/**
+	 * Get capitalized display string for an editor keybinding action.
+	 */
+	private getEditorKeyDisplay(action: Keybinding): string {
+		return this.capitalizeKey(keyText(action));
+	}
+
+	private handleHotkeysCommand(): void {
+		// Navigation keybindings
+		const cursorUp = this.getEditorKeyDisplay("tui.editor.cursorUp");
+		const cursorDown = this.getEditorKeyDisplay("tui.editor.cursorDown");
+		const cursorLeft = this.getEditorKeyDisplay("tui.editor.cursorLeft");
+		const cursorRight = this.getEditorKeyDisplay("tui.editor.cursorRight");
+		const cursorWordLeft = this.getEditorKeyDisplay(
+			"tui.editor.cursorWordLeft",
+		);
+		const cursorWordRight = this.getEditorKeyDisplay(
+			"tui.editor.cursorWordRight",
+		);
+		const cursorLineStart = this.getEditorKeyDisplay(
+			"tui.editor.cursorLineStart",
+		);
+		const cursorLineEnd = this.getEditorKeyDisplay("tui.editor.cursorLineEnd");
+		const jumpForward = this.getEditorKeyDisplay("tui.editor.jumpForward");
+		const jumpBackward = this.getEditorKeyDisplay("tui.editor.jumpBackward");
+		const pageUp = this.getEditorKeyDisplay("tui.editor.pageUp");
+		const pageDown = this.getEditorKeyDisplay("tui.editor.pageDown");
+
+		// Editing keybindings
+		const submit = this.getEditorKeyDisplay("tui.input.submit");
+		const newLine = this.getEditorKeyDisplay("tui.input.newLine");
+		const deleteWordBackward = this.getEditorKeyDisplay(
+			"tui.editor.deleteWordBackward",
+		);
+		const deleteWordForward = this.getEditorKeyDisplay(
+			"tui.editor.deleteWordForward",
+		);
+		const deleteToLineStart = this.getEditorKeyDisplay(
+			"tui.editor.deleteToLineStart",
+		);
+		const deleteToLineEnd = this.getEditorKeyDisplay(
+			"tui.editor.deleteToLineEnd",
+		);
+		const yank = this.getEditorKeyDisplay("tui.editor.yank");
+		const yankPop = this.getEditorKeyDisplay("tui.editor.yankPop");
+		const undo = this.getEditorKeyDisplay("tui.editor.undo");
+		const tab = this.getEditorKeyDisplay("tui.input.tab");
+
+		// App keybindings
+		const interrupt = this.getAppKeyDisplay("app.interrupt");
+		const clear = this.getAppKeyDisplay("app.clear");
+		const exit = this.getAppKeyDisplay("app.exit");
+		const suspend = this.getAppKeyDisplay("app.suspend");
+		const cycleThinkingLevel = this.getAppKeyDisplay("app.thinking.cycle");
+		const cycleModelForward = this.getAppKeyDisplay("app.model.cycleForward");
+		const selectModel = this.getAppKeyDisplay("app.model.select");
+		const expandTools = this.getAppKeyDisplay("app.tools.expand");
+		const toggleThinking = this.getAppKeyDisplay("app.thinking.toggle");
+		const externalEditor = this.getAppKeyDisplay("app.editor.external");
+		const cycleModelBackward = this.getAppKeyDisplay("app.model.cycleBackward");
+		const followUp = this.getAppKeyDisplay("app.message.followUp");
+		const dequeue = this.getAppKeyDisplay("app.message.dequeue");
+		const transcriptScrollUp = this.getAppKeyDisplay("app.viewport.scrollUp");
+		const transcriptScrollDown = this.getAppKeyDisplay(
+			"app.viewport.scrollDown",
+		);
+		const transcriptBottom = this.getAppKeyDisplay("app.viewport.bottom");
+		const pasteImage = this.getAppKeyDisplay("app.clipboard.pasteImage");
+		const approveNextArtifactSection = this.getOptionalAppKeyDisplay(
+			"app.admission.artifact.approveNextSection",
+		);
+		const reviseNextArtifactSection = this.getOptionalAppKeyDisplay(
+			"app.admission.artifact.reviseNextSection",
+		);
+		const blockNextArtifactSection = this.getOptionalAppKeyDisplay(
+			"app.admission.artifact.blockNextSection",
+		);
+
+		let hotkeys = `
+**Navigation**
+| Key | Action |
+|-----|--------|
+| \`${cursorUp}\` / \`${cursorDown}\` / \`${cursorLeft}\` / \`${cursorRight}\` | Move cursor / browse history (Up when empty) |
+| \`${cursorWordLeft}\` / \`${cursorWordRight}\` | Move by word |
+| \`${cursorLineStart}\` | Start of line |
+| \`${cursorLineEnd}\` | End of line |
+| \`${jumpForward}\` | Jump forward to character |
+| \`${jumpBackward}\` | Jump backward to character |
+| \`${pageUp}\` / \`${pageDown}\` | Scroll by page |
+
+**Editing**
+| Key | Action |
+|-----|--------|
+| \`${submit}\` | Send message |
+| \`${newLine}\` | New line${process.platform === "darwin" ? " (⇧+Enter, ^+Enter, or ⌘+⇧+Enter)" : process.platform === "win32" ? " (Shift+Enter or Win+Shift+Enter)" : " (Shift+Enter or Super+Shift+Enter)"} |
+| \`${deleteWordBackward}\` | Delete word backwards |
+| \`${deleteWordForward}\` | Delete word forwards |
+| \`${deleteToLineStart}\` | Delete to start of line |
+| \`${deleteToLineEnd}\` | Delete to end of line |
+| \`${yank}\` | Paste the most-recently-deleted text |
+| \`${yankPop}\` | Cycle through the deleted text after pasting |
+| \`${undo}\` | Undo |
+
+**Other**
+| Key | Action |
+|-----|--------|
+| \`${tab}\` | Path completion / accept autocomplete |
+| \`${interrupt}\` | Cancel autocomplete / abort streaming |
+| \`${clear}\` | Clear editor (first) / exit (second) |
+| \`${exit}\` | Exit (when editor is empty) |
+| \`${suspend}\` | Suspend to background |
+| \`${cycleThinkingLevel}\` | Cycle thinking level |
+| \`${cycleModelForward}\` / \`${cycleModelBackward}\` | Cycle models |
+| \`${selectModel}\` | Open model selector |
+| \`${expandTools}\` | Cycle proof visibility: compact → rail → inspect |
+| \`${toggleThinking}\` | Toggle thinking block visibility |
+| \`${externalEditor}\` | Edit message in external editor |
+| \`${followUp}\` | Queue follow-up message |
+| \`${dequeue}\` | Restore queued messages |
+| \`${transcriptScrollUp}\` / \`${transcriptScrollDown}\` | Scroll transcript without snapping to live output |
+| \`${transcriptBottom}\` | Return transcript to latest output |
+| \`${pasteImage}\` | Paste image from clipboard |
+| \`/\` | Slash commands |
+| \`!\` | Run bash command |
+| \`!!\` | Run bash command (excluded from context) |
+
+**Admission Flows**
+| Command / Key | Authority path |
+|---------------|----------------|
+| \`/artifact-section\` → \`/artifact-action\` | Approve produced artifact sections before execution can run from that artifact. |
+| \`${approveNextArtifactSection}\` / \`${reviseNextArtifactSection}\` / \`${blockNextArtifactSection}\` | Prepare approve / needs-revision / block commands for the next artifact section. |
+| \`/context-admit\` / \`/context-remove\` / \`/context-reject\` / \`/context-use\` | Mutate the explicit interactive Context Bundle and ledger instead of treating visible files as admitted. |
+| \`/creative-loop\` → \`/creative-loop-approval\` → \`/creative-loop-write\` | Candidate → approval/rejection → explicit Notebook append under \`Loops/\` or \`Concepts/\`. |
+| \`/delegation-run\` | Record a visible bounded \`twin-sparrow-subagents\` lifecycle row. |
+| \`/verification-result\` | Persist a verification/operation result into the Admission Instrument Verification Strip. |
+`;
+
+		// Add extension-registered shortcuts
+		const extensionRunner = this.session.extensionRunner;
+		if (extensionRunner) {
+			const shortcuts = extensionRunner.getShortcuts(
+				this.keybindings.getEffectiveConfig(),
+			);
+			if (shortcuts.size > 0) {
+				hotkeys += `
+**Extensions**
+| Key | Action |
+|-----|--------|
+`;
+				for (const [key, shortcut] of shortcuts) {
+					const description = shortcut.description ?? shortcut.extensionPath;
+					const keyDisplay = key.replace(/\b\w/g, (c) => c.toUpperCase());
+					hotkeys += `| \`${keyDisplay}\` | ${description} |\n`;
+				}
+			}
+		}
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new DynamicBorder());
+		this.chatContainer.addChild(
+			new Text(theme.bold(theme.fg("accent", "Keyboard Shortcuts")), 1, 0),
+		);
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Markdown(hotkeys.trim(), 1, 1, this.getMarkdownThemeWithSettings()),
+		);
+		this.chatContainer.addChild(new DynamicBorder());
+		this.ui.requestRender();
+	}
+
+	private async handleClearCommand(): Promise<void> {
+		this.clearDeferredViewportUpdates();
+		if (this.loadingAnimation) {
+			this.loadingAnimation.stop();
+			this.loadingAnimation = undefined;
+		}
+		this.statusContainer.clear();
+		try {
+			const result = await this.runtimeHost.newSession();
+			if (result.cancelled) {
+				return;
+			}
+			await this.handleRuntimeSessionChange();
+			this.renderCurrentSessionState();
+			this.chatContainer.addChild(new Spacer(1));
+			this.chatContainer.addChild(
+				new Text(`${theme.fg("accent", "✓ New session started")}`, 1, 1),
+			);
+			this.ui.requestRender();
+		} catch (error: unknown) {
+			await this.handleFatalRuntimeError("Failed to create session", error);
+		}
+	}
+
+	private handleDebugCommand(): void {
+		const width = this.ui.terminal.columns;
+		const height = this.ui.terminal.rows;
+		const allLines = this.ui.render(width);
+
+		const debugLogPath = getDebugLogPath();
+		const debugData = [
+			`Debug output at ${new Date().toISOString()}`,
+			`Terminal: ${width}x${height}`,
+			`Total lines: ${allLines.length}`,
+			"",
+			"=== Working state ===",
+			JSON.stringify(this.session.getWorkingState(), null, 2),
+			"",
+			"=== Working state prompt section ===",
+			this.session.getWorkingStatePromptSection(),
+			"",
+			"=== Effective system prompt ===",
+			this.session.systemPrompt,
+			"",
+			"=== All rendered lines with visible widths ===",
+			...allLines.map((line, idx) => {
+				const vw = visibleWidth(line);
+				const escaped = JSON.stringify(line);
+				return `[${idx}] (w=${vw}) ${escaped}`;
+			}),
+			"",
+			"=== Agent messages (JSONL) ===",
+			...this.session.messages.map((msg) => JSON.stringify(msg)),
+			"",
+		].join("\n");
+
+		fs.mkdirSync(path.dirname(debugLogPath), { recursive: true });
+		fs.writeFileSync(debugLogPath, debugData);
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(
+			new Text(
+				`${theme.fg("accent", "✓ Debug log written")}\n${theme.fg("muted", debugLogPath)}`,
+				1,
+				1,
+			),
+		);
+		this.ui.requestRender();
+	}
+
+	private handleClearScreenCommand(): void {
+		// Clear transient transcript/status output without killing session state or the persistent startup surface.
+		this.chatContainer.clear();
+		this.pendingMessagesContainer.clear();
+		this.statusContainer.clear();
+		if (this.loadingAnimation) {
+			this.loadingAnimation.stop();
+			this.loadingAnimation = undefined;
+		}
+
+		// The startup banner/mascot live in the chat container for layout, but semantically they are TUI chrome.
+		// Reset the idempotency guard after an explicit screen clear so the persistent identity surface returns.
+		this.startupBannerRendered = false;
+		this.startupBannerComponent = undefined;
+		this.renderMinimalStartupBanner({ allowMascotImage: true });
+		this.scheduleStartupMascotImageDemotionForEmbeddedTerminal();
+
+		this.ui.requestRender();
+	}
+
+	private handleArminSaysHi(): void {
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new ArminComponent(this.ui));
+		this.ui.requestRender();
+	}
+
+	private handleDaxnuts(): void {
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new DaxnutsComponent(this.ui));
+		this.ui.requestRender();
+	}
+
+	private checkDaxnutsEasterEgg(model: { provider: string; id: string }): void {
+		if (
+			model.provider === "opencode" &&
+			model.id.toLowerCase().includes("kimi-k2.5")
+		) {
+			this.handleDaxnuts();
+		}
+	}
+
+	private async handleBashCommand(
+		command: string,
+		excludeFromContext = false,
+	): Promise<void> {
+		const extensionRunner = this.session.extensionRunner;
+
+		// Emit user_bash event to let extensions intercept
+		const eventResult = extensionRunner
+			? await extensionRunner.emitUserBash({
+					type: "user_bash",
+					command,
+					excludeFromContext,
+					cwd: this.sessionManager.getCwd(),
+				})
+			: undefined;
+
+		// If extension returned a full result, use it directly
+		if (eventResult?.result) {
+			const result = eventResult.result;
+
+			// Create UI component for display
+			this.bashComponent = new BashExecutionComponent(
+				command,
+				this.ui,
+				excludeFromContext,
+			);
+			if (this.session.isStreaming) {
+				this.pendingMessagesContainer.addChild(this.bashComponent);
+				this.pendingBashComponents.push(this.bashComponent);
+			} else {
+				this.chatContainer.addChild(this.bashComponent);
+			}
+
+			// Show output and complete
+			if (result.output) {
+				this.bashComponent.appendOutput(result.output);
+			}
+			this.bashComponent.setComplete(
+				result.exitCode,
+				result.cancelled,
+				result.truncated
+					? ({ truncated: true, content: result.output } as TruncationResult)
+					: undefined,
+				result.fullOutputPath,
+			);
+
+			// Record the result in session
+			this.session.recordBashResult(command, result, { excludeFromContext });
+			this.bashComponent = undefined;
+			this.ui.requestRender();
+			return;
+		}
+
+		// Normal execution path (possibly with custom operations)
+		const isDeferred = this.session.isStreaming;
+		this.bashComponent = new BashExecutionComponent(
+			command,
+			this.ui,
+			excludeFromContext,
+		);
+
+		if (isDeferred) {
+			// Show in pending area when agent is streaming
+			this.pendingMessagesContainer.addChild(this.bashComponent);
+			this.pendingBashComponents.push(this.bashComponent);
+		} else {
+			// Show in chat immediately when agent is idle
+			this.chatContainer.addChild(this.bashComponent);
+		}
+		this.ui.requestRender();
+
+		try {
+			const result = await this.session.executeBash(
+				command,
+				(chunk) => {
+					if (this.bashComponent) {
+						this.bashComponent.appendOutput(chunk);
+						this.ui.requestRender();
+					}
+				},
+				{ excludeFromContext, operations: eventResult?.operations },
+			);
+
+			if (this.bashComponent) {
+				this.bashComponent.setComplete(
+					result.exitCode,
+					result.cancelled,
+					result.truncated
+						? ({ truncated: true, content: result.output } as TruncationResult)
+						: undefined,
+					result.fullOutputPath,
+				);
+			}
+		} catch (error) {
+			if (this.bashComponent) {
+				this.bashComponent.setComplete(undefined, false);
+			}
+			this.showError(
+				`Bash command failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+			);
+		}
+
+		this.bashComponent = undefined;
+		this.ui.requestRender();
+	}
+
+	private async handleCompactCommand(
+		customInstructions?: string,
+	): Promise<void> {
+		const entries = this.sessionManager.getEntries();
+		const messageCount = entries.filter((e) => e.type === "message").length;
+
+		if (messageCount < 2) {
+			this.showWarning("Nothing to compact (no messages yet)");
+			return;
+		}
+
+		if (this.loadingAnimation) {
+			this.loadingAnimation.stop();
+			this.loadingAnimation = undefined;
+		}
+		this.statusContainer.clear();
+
+		try {
+			await this.session.compact(customInstructions);
+		} catch {
+			// Ignore, will be emitted as an event
+		}
+	}
+
+	stop(): void {
+		this.clearDeferredViewportUpdates();
+		this.goalController?.destroy();
+		if (this.startupMascotDemotionTimer) {
+			clearTimeout(this.startupMascotDemotionTimer);
+			this.startupMascotDemotionTimer = undefined;
+		}
+		if (this.loadingAnimation) {
+			this.loadingAnimation.stop();
+			this.loadingAnimation = undefined;
+		}
+		this.clearExtensionTerminalInputListeners();
+		this.unsubscribeSidecarWatcher?.();
+		this.unsubscribeSidecarWatcher = undefined;
+		sidecarWatcher.stop();
+		this.footer.dispose();
+		this.footerDataProvider.dispose();
+		if (this.unsubscribe) {
+			this.unsubscribe();
+		}
+		if (this.isInitialized) {
+			this.ui.stop();
+			this.isInitialized = false;
+		}
+	}
+}
