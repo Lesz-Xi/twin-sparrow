@@ -19,6 +19,7 @@ export const PUBLIC_SKILL_ALIASES = [
 	"brainstorm",
 	"twin",
 	"represent",
+	"sequential-thinking",
 	"japanese-design",
 	"apple-design",
 	"skill-creator",
@@ -244,6 +245,13 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 		defaultDepth: "strict",
 		recommendation: "fpt",
 		depthBehavior: sameSkillRoute(["pearl-representation"], "representation"),
+	},
+	"sequential-thinking": {
+		command: "sequential-thinking",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "plan",
+		depthBehavior: sameSkillRoute(["sequential-thinking"], "explanation"),
 	},
 	"japanese-design": {
 		command: "japanese-design",
@@ -486,6 +494,19 @@ export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
 		verificationSignals: [
 			"representation comparison exists",
 			"operations made cheaper are named",
+		],
+	},
+	"sequential-thinking": {
+		possibleTransformations: [
+			"slow a complex problem into explicit sequential reasoning and hypothesis verification",
+		],
+		refusedTransformations: [
+			"use sequential-thinking as a decorative label without stepwise verification",
+		],
+		scaleAnchors: ["source", "uncertainty", "invariant", "risk"],
+		verificationSignals: [
+			"the problem is decomposed into ordered steps",
+			"hypotheses are checked before the final answer",
 		],
 	},
 	"japanese-design": {

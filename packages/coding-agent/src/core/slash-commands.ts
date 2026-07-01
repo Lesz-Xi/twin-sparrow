@@ -188,6 +188,10 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 		description: "Run the Pearl representation skill route",
 	},
 	{
+		name: "sequential-thinking",
+		description: "Run the sequential-thinking skill route",
+	},
+	{
 		name: "apple-design",
 		description:
 			"Blend Twin-Sparrow taste, design-engineer, and SwiftUI expertise for Ana/iOS surface work",
