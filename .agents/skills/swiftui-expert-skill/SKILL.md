@@ -6,6 +6,12 @@ description: Use when writing, reviewing, or refactoring SwiftUI code for iOS or
 
 # SwiftUI Expert Skill
 
+## Twin-Sparrow Context
+
+Maintained for Twin-Sparrow by Rhine Lesther Tague.
+
+This skill is packaged as a Twin-Sparrow SwiftUI/iOS/macOS implementation and review protocol. It preserves upstream MIT attribution where applicable while making the local context explicit: Ana, `/apple-design`, Twin-Sparrow taste, source grounding, accessibility, Instruments verification, and Apple-native API correctness.
+
 ## Operating Rules
 
 - Consult `references/latest-apis.md` at the start of every task to avoid deprecated APIs
