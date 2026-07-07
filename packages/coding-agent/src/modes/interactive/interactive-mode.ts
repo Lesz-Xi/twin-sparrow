@@ -555,38 +555,20 @@ function isAurelianEmbeddedTerminal(): boolean {
 	return process.env.AURELIAN_EMBEDDED_TERMINAL === "1";
 }
 
-function getConfiguredAurelianTerminalImageProtocol():
-	| "iterm2"
-	| "kitty"
-	| null {
-	const protocol = process.env.AURELIAN_TERMINAL_IMAGES?.toLowerCase();
-	return protocol === "iterm2" || protocol === "kitty" ? protocol : null;
-}
-
-function isITerm2ImageHost(): boolean {
-	return (
-		Boolean(process.env.ITERM_SESSION_ID) ||
-		process.env.TERM_PROGRAM?.toLowerCase() === "iterm.app"
-	);
-}
-
 function shouldRenderStartupMascotInBanner(): boolean {
+	// In Aurelian's embedded terminal this no longer means "emit terminal image".
+	// The mascot component renders a PNG-derived text raster there, which is owned by
+	// the normal TUI buffer and is safe across sidebar relayout.
+	if (isAurelianEmbeddedTerminal()) return true;
 	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "1") return true;
-	if (isAurelianEmbeddedTerminal()) {
-		return (
-			getConfiguredAurelianTerminalImageProtocol() !== null ||
-			isITerm2ImageHost()
-		);
-	}
 	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "0") return false;
 	return true;
 }
 
 function shouldPersistStartupMascotImageInEmbeddedTerminal(): boolean {
-	if (process.env.TWIN_SPARROW_PERSIST_STARTUP_IMAGE === "1") return true;
-	return (
-		getConfiguredAurelianTerminalImageProtocol() !== null || isITerm2ImageHost()
-	);
+	// The embedded mascot is now text-cell raster art by default, not a host image plane.
+	// It is safe to keep it mounted; demotion was only needed for unstable inline PNGs.
+	return true;
 }
 
 function shouldForceHideThinkingInEmbeddedTerminal(): boolean {
@@ -1042,10 +1024,11 @@ function emitAurelianNativeStartupImage(): void {
 	)
 		return;
 	traceTwinScroll("nativeStartupImage.emit");
-	const payload = { type: "terminal.nativeStartupImage", action: "show" };
-	process.stdout.write(
-		`<AURELIAN_EVENT>${JSON.stringify(payload)}</AURELIAN_EVENT>`,
-	);
+	// OSC 1337 Custom control sequence — consumed natively by Aurelian's PTYSession
+	// (screenDidReceiveCustomEscapeSequenceWithParameters:payload:). id=aurelian selects
+	// the Twin-Sparrow handler; everything after the first ':' is the JSON payload.
+	const payload = JSON.stringify({ type: "nativeStartupImage", action: "show" });
+	process.stdout.write(`\u001b]1337;Custom=id=aurelian:${payload}\u0007`);
 }
 
 function emitAurelianExplanatoryOutput(
@@ -2096,6 +2079,12 @@ export class InteractiveMode {
 
 	// Shutdown state
 	private shutdownRequested = false;
+
+	// Set immediately before this process manually raises SIGTSTP (app-level Ctrl+Z
+	// path in handleCtrlZ). The OS-level SIGTSTP backstop checks this to avoid running
+	// terminal cleanup twice for the same suspend.
+	private suspendingViaAppLevel = false;
+	private osSigtstpBackstopInstalled = false;
 
 	// Extension UI state
 	private extensionSelector: ExtensionSelectorComponent | undefined = undefined;
@@ -5431,6 +5420,11 @@ export class InteractiveMode {
 
 		this.ui.addInputListener((data) => this.consumeAurelianControlInput(data));
 
+		// Install the OS-level SIGTSTP backstop unconditionally, not lazily from
+		// handleCtrlZ(): its entire purpose is to catch suspends that bypass our own
+		// Ctrl+Z key detection, so it must be listening before that can happen.
+		this.installOsSigtstpBackstop();
+
 		// Register app action handlers
 		this.defaultEditor.onAction("app.clear", () => this.handleCtrlC());
 		this.defaultEditor.onCtrlD = () => this.handleCtrlD();
@@ -7042,7 +7036,66 @@ export class InteractiveMode {
 		await this.shutdown();
 	}
 
+	/**
+	 * Defense-in-depth for suspend/resume. handleCtrlZ() is normally reached via our
+	 * own byte-level detection of Ctrl+Z bound to the "app.suspend" action, which
+	 * relies on raw mode fully suppressing the terminal driver's ISIG behavior. If a
+	 * host's PTY layer doesn't suppress ISIG the way a vanilla terminal does, a real
+	 * SIGTSTP can be delivered to this process directly, bypassing handleCtrlZ()
+	 * entirely — so the terminal (raw mode, alternate screen) never gets restored
+	 * before the process freezes mid-frame. This installs a real OS-level listener
+	 * so cleanup runs either way. suspendingViaAppLevel distinguishes "this is the
+	 * SIGTSTP handleCtrlZ() just raised on purpose, already cleaned up" from "this
+	 * SIGTSTP arrived on its own and nothing has cleaned up yet".
+	 */
+	private installOsSigtstpBackstop(): void {
+		if (this.osSigtstpBackstopInstalled) return;
+		this.osSigtstpBackstopInstalled = true;
+		process.on("SIGTSTP", () => {
+			if (this.suspendingViaAppLevel) {
+				// handleCtrlZ() already ran ui.stop() and registered its own SIGCONT
+				// restore handler before raising this signal. Just complete the actual
+				// stop; registering a SIGTSTP listener suppresses Node's default action.
+				this.suspendingViaAppLevel = false;
+				process.kill(process.pid, "SIGSTOP");
+				return;
+			}
+			// Bypass path: nothing has cleaned up yet. Mirror handleCtrlZ()'s flow.
+			const suspendKeepAlive = setInterval(() => {}, 2 ** 30);
+			const ignoreSigint = () => {};
+			process.on("SIGINT", ignoreSigint);
+			process.once("SIGCONT", () => {
+				clearInterval(suspendKeepAlive);
+				process.removeListener("SIGINT", ignoreSigint);
+				this.ui.start();
+				this.ui.requestRender(true);
+			});
+			try {
+				this.stopUiForSuspend();
+			} finally {
+				process.kill(process.pid, "SIGSTOP");
+			}
+		});
+	}
+
+	private stopUiForSuspend(): void {
+		this.ui.stop();
+
+		// Stopping restores raw/input state, but host terminals can still leave the last
+		// full-screen frame painted behind the shell prompt after Ctrl+Z. Alternate-screen
+		// mode normally restores the primary buffer by itself; Aurelian's embedded terminal
+		// still needs an explicit clear because its host surface can retain the last frame.
+		if (process.env.PI_TUI_ALT_SCREEN !== "1" || isAurelianEmbeddedTerminal()) {
+			// Clear scrollback + visible screen on the primary buffer after stop() has
+			// restored it. This is intentionally suspend-only: the Twin-Sparrow banner may
+			// render inside the TUI, but it must not remain on the shell/main screen.
+			this.ui.terminal.write("\x1b[3J\x1b[2J\x1b[H");
+		}
+	}
+
 	private handleCtrlZ(): void {
+		this.installOsSigtstpBackstop();
+
 		// Keep the event loop alive while suspended. Without this, stopping the TUI
 		// can leave Node with no ref'ed handles, causing the process to exit on fg
 		// before the SIGCONT handler gets a chance to restore the terminal.
@@ -7062,12 +7115,17 @@ export class InteractiveMode {
 		});
 
 		try {
-			// Stop the TUI (restore terminal to normal mode)
-			this.ui.stop();
+			// Stop the TUI, restore terminal input state, and clear the stale frame before
+			// handing the terminal back to the shell.
+			this.stopUiForSuspend();
 
-			// Send SIGTSTP to process group (pid=0 means all processes in group)
+			// Send SIGTSTP to process group (pid=0 means all processes in group). The
+			// OS-level backstop listener will see suspendingViaAppLevel=true and just
+			// complete the stop without re-running cleanup.
+			this.suspendingViaAppLevel = true;
 			process.kill(0, "SIGTSTP");
 		} catch (error) {
+			this.suspendingViaAppLevel = false;
 			clearInterval(suspendKeepAlive);
 			process.removeListener("SIGINT", ignoreSigint);
 			throw error;

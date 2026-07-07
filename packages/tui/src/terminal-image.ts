@@ -42,6 +42,17 @@ export function detectCapabilities(): TerminalCapabilities {
 	const term = process.env.TERM?.toLowerCase() || "";
 	const colorTerm = process.env.COLORTERM?.toLowerCase() || "";
 
+	if (process.env.AURELIAN_EMBEDDED_TERMINAL === "1") {
+		const forcedProtocol = process.env.AURELIAN_TERMINAL_IMAGES?.toLowerCase();
+		if (
+			process.env.TWIN_SPARROW_FORCE_INLINE_STARTUP_IMAGE === "1" &&
+			(forcedProtocol === "kitty" || forcedProtocol === "iterm2")
+		) {
+			return { images: forcedProtocol, trueColor: true, hyperlinks: true };
+		}
+		return { images: null, trueColor: true, hyperlinks: true };
+	}
+
 	if (process.env.KITTY_WINDOW_ID || termProgram === "kitty") {
 		return { images: "kitty", trueColor: true, hyperlinks: true };
 	}

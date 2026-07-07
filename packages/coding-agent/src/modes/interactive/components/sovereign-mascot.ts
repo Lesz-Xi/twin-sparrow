@@ -1,29 +1,72 @@
 import * as fs from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { type Component, getCapabilities, Image, visibleWidth } from "@twin-sparrow/tui";
 import { getPackageDir } from "../../../config.js";
 import { theme } from "../theme/theme.js";
 
+const cjsRequire = createRequire(import.meta.url);
+
+type PhotonImageLike = {
+	get_width(): number;
+	get_height(): number;
+	get_raw_pixels(): Uint8Array;
+	free(): void;
+};
+
+type PhotonModuleLike = {
+	PhotonImage: {
+		new_from_byteslice(bytes: Uint8Array): PhotonImageLike;
+	};
+};
+
+type RasterSource = {
+	width: number;
+	height: number;
+	pixels: Uint8Array;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return (typeof value === "object" && value !== null) || typeof value === "function";
+}
+
+function getPhotonModule(): PhotonModuleLike | undefined {
+	try {
+		const candidate: unknown = cjsRequire("@silvia-odwyer/photon-node");
+		if (!isRecord(candidate)) return undefined;
+		const photonImage = candidate.PhotonImage;
+		if (!isRecord(photonImage)) return undefined;
+		const newFromByteslice = photonImage.new_from_byteslice;
+		if (typeof newFromByteslice !== "function") return undefined;
+		return candidate as PhotonModuleLike;
+	} catch {
+		return undefined;
+	}
+}
+
 /**
  * SovereignMascotComponent renders the Twin Sparrow mark.
- * Primary: a stylized Typography mascot for a clean, tech-native feel.
- * Secondary: the repository mascot PNG for image-capable terminals.
+ *
+ * Standalone image-capable terminals may use Kitty/iTerm2 inline images.
+ * Aurelian embedded terminal can use a managed inline PNG path: Twin-Sparrow TUI
+ * emits the mascot image once, owns the component lifecycle, and reserves the same
+ * rows afterward so sidebar resize does not stamp duplicate image planes.
  */
-function hasConfiguredAurelianTerminalImageProtocol(): boolean {
-	const protocol = process.env.AURELIAN_TERMINAL_IMAGES?.toLowerCase();
-	return protocol === "iterm2" || protocol === "kitty";
+function isAurelianEmbeddedTerminal(): boolean {
+	return process.env.AURELIAN_EMBEDDED_TERMINAL === "1";
 }
 
-function isITerm2ImageHost(): boolean {
-	return Boolean(process.env.ITERM_SESSION_ID) || process.env.TERM_PROGRAM?.toLowerCase() === "iterm.app";
-}
-
-function shouldUseStartupImage(): boolean {
+function shouldUseInlineStartupImage(): boolean {
+	// Aurelian's embedded terminal can retain terminal image planes across host/sidebar
+	// relayout. Text clears and alternate-screen redraws do not reliably delete those
+	// planes, so the robust default is: no inline PNG mascot in embedded mode. Keep a
+	// separate force escape hatch for local debugging, but do not let the normal launcher
+	// opt back into the unstable path with TWIN_SPARROW_STARTUP_IMAGE=1.
+	if (isAurelianEmbeddedTerminal() && process.env.TWIN_SPARROW_FORCE_INLINE_STARTUP_IMAGE !== "1") {
+		return false;
+	}
 	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "1") {
 		return true;
-	}
-	if (process.env.AURELIAN_EMBEDDED_TERMINAL === "1") {
-		return hasConfiguredAurelianTerminalImageProtocol() || isITerm2ImageHost();
 	}
 	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "0") {
 		return false;
@@ -32,10 +75,17 @@ function shouldUseStartupImage(): boolean {
 }
 
 export class SovereignMascotComponent implements Component {
-	private static readonly IMAGE_WIDTH_CELLS = 20;
-	private static readonly IMAGE_HEIGHT_CELLS = 5;
+	// Inline image sizing for standalone image-capable terminals.
+	private static readonly IMAGE_WIDTH_CELLS = 16;
+	private static readonly IMAGE_HEIGHT_CELLS = 6;
 
-	// Stylized Typography Mascot - designed to be visually robust across all CLI hosts
+	// Text-cell raster sizing remains as a last-resort fallback if the real PNG cannot
+	// be decoded/emitted. It is not the primary embedded experience.
+	private static readonly RASTER_MAX_WIDTH_CELLS = 28;
+	private static readonly RASTER_MIN_WIDTH_CELLS = 8;
+	private static readonly RASTER_INK_THRESHOLD = 0.16;
+
+	// Stylized Typography Mascot - last-resort fallback for tiny/unsafe terminals.
 	private static readonly TYPOGRAPHY_MASCOT = [
 		"      .      ",
 		"     / \\     ",
@@ -47,6 +97,12 @@ export class SovereignMascotComponent implements Component {
 	];
 
 	private image?: Image;
+	private rasterSource?: RasterSource;
+	private readonly rasterLineCache = new Map<number, string[]>();
+	private emittedManagedAurelianInlineImage = false;
+	private managedAurelianInlineImageRows = 0;
+	private managedAurelianInlineImageWidth: number | undefined;
+	private managedAurelianInlineImageLines: string[] | undefined;
 	private typographyLines: string[];
 	private readonly allowImage: boolean;
 
@@ -54,8 +110,8 @@ export class SovereignMascotComponent implements Component {
 		const packageDir = getPackageDir();
 		const possiblePaths = [
 			// Prefer the startup-sized asset. The original PNG is much larger than the
-			// 20×5-cell banner needs, and Aurelian/xterm still pays image-tile cost even
-			// when the TUI avoids re-sending the payload during scroll-only renders.
+			// banner needs, and Aurelian/xterm pays image-plane cost even when the TUI
+			// avoids re-sending the payload during scroll-only renders.
 			join(packageDir, "src", "modes", "interactive", "assets", "ASCII-TWIN-startup.png"),
 			join(packageDir, "dist", "modes", "interactive", "assets", "ASCII-TWIN-startup.png"),
 			join(packageDir, "modes", "interactive", "assets", "ASCII-TWIN-startup.png"),
@@ -70,17 +126,43 @@ export class SovereignMascotComponent implements Component {
 		return possiblePaths.find((path) => fs.existsSync(path));
 	}
 
+	private loadRasterSource(imagePath: string): RasterSource | undefined {
+		const photon = getPhotonModule();
+		if (!photon) return undefined;
+
+		let image: PhotonImageLike | undefined;
+		try {
+			image = photon.PhotonImage.new_from_byteslice(fs.readFileSync(imagePath));
+			const width = image.get_width();
+			const height = image.get_height();
+			const pixels = image.get_raw_pixels();
+			if (width <= 0 || height <= 0 || pixels.length < width * height * 4) {
+				return undefined;
+			}
+			return { width, height, pixels: new Uint8Array(pixels) };
+		} catch {
+			return undefined;
+		} finally {
+			image?.free();
+		}
+	}
+
 	constructor(options: { allowImage?: boolean } = {}) {
 		this.allowImage = options.allowImage ?? true;
 		const caps = getCapabilities();
 		const imagePath = this.resolveAssetPath();
 
-		// Initialize Typography lines first to ensure we always have content
+		// Initialize Typography lines first to ensure we always have content.
 		this.typographyLines = SovereignMascotComponent.TYPOGRAPHY_MASCOT.map((line) => theme.fg("accent", line));
 
-		// Attempt to load PNG if the terminal claims image capability.
-		// Startup image emission can be disabled for hosts where inline-image painting is unstable.
-		if (this.allowImage && shouldUseStartupImage() && caps.images && imagePath) {
+		if (imagePath && isAurelianEmbeddedTerminal() && process.env.TWIN_SPARROW_FORCE_INLINE_STARTUP_IMAGE !== "1") {
+			this.rasterSource = this.loadRasterSource(imagePath);
+		}
+
+		// Attempt to load PNG as a real terminal image. In Aurelian embedded mode this is
+		// only enabled by the launcher/debug force flag and is rendered through the managed
+		// one-shot path below to avoid resize duplication.
+		if (this.allowImage && shouldUseInlineStartupImage() && caps.images && imagePath) {
 			try {
 				const data = fs.readFileSync(imagePath).toString("base64");
 				this.image = new Image(
@@ -94,29 +176,139 @@ export class SovereignMascotComponent implements Component {
 					},
 				);
 			} catch {
-				// Silently fail, render() will use typographyLines
+				// Silently fail, render() will use raster/typography fallback.
 			}
 		}
 	}
 
 	render(width: number): string[] {
-		// If image is present, try to render it.
-		// We'll also check if the image output is likely empty strings (silent failure).
+		// If a real terminal image is present, try it first. In Aurelian embedded mode we
+		// emit the PNG only once. Subsequent renders reserve the same vertical cells without
+		// resending image escape payloads, preventing sidebar-resize duplicates while keeping
+		// the original PNG visible as the host-retained image plane.
 		if (this.image) {
-			const imageLines = this.image.render(width);
+			const imageLines = this.renderInlineImageLines(width);
 			const hasVisibleContent = imageLines.some((line) => line.trim().length > 0);
 
-			if (hasVisibleContent) {
+			if (hasVisibleContent || imageLines.length > 0) {
 				return this.centerImageLines(imageLines, width);
 			}
 		}
 
-		// Fallback to Typography Mascot if image is missing or renders empty
+		const rasterLines = this.renderRasterLines(width);
+		if (rasterLines.length > 0) {
+			return this.centerTextBlock(rasterLines, width);
+		}
+
 		return this.centerTextBlock(this.typographyLines, width);
 	}
 
 	invalidate(): void {
 		this.image?.invalidate();
+		this.rasterLineCache.clear();
+		if (!isAurelianEmbeddedTerminal()) {
+			this.emittedManagedAurelianInlineImage = false;
+			this.managedAurelianInlineImageRows = 0;
+		}
+	}
+
+	prepareForTerminalResize(): void {
+		if (!isAurelianEmbeddedTerminal()) return;
+		this.image?.invalidate();
+		this.emittedManagedAurelianInlineImage = false;
+		this.managedAurelianInlineImageRows = 0;
+		this.managedAurelianInlineImageWidth = undefined;
+		this.managedAurelianInlineImageLines = undefined;
+	}
+
+	private renderInlineImageLines(width: number): string[] {
+		if (!this.image) return [];
+		if (isAurelianEmbeddedTerminal() && process.env.TWIN_SPARROW_FORCE_INLINE_STARTUP_IMAGE === "1") {
+			if (
+				this.emittedManagedAurelianInlineImage &&
+				this.managedAurelianInlineImageRows > 0 &&
+				this.managedAurelianInlineImageWidth === width &&
+				this.managedAurelianInlineImageLines
+			) {
+				return this.managedAurelianInlineImageLines;
+			}
+			const lines = this.image.render(width);
+			this.managedAurelianInlineImageRows = Math.max(1, lines.length);
+			this.managedAurelianInlineImageWidth = width;
+			this.managedAurelianInlineImageLines = lines;
+			this.emittedManagedAurelianInlineImage = lines.some((line) => line.trim().length > 0);
+			return lines;
+		}
+		return this.image.render(width);
+	}
+
+	private renderRasterLines(width: number): string[] {
+		const source = this.rasterSource;
+		if (!source) return [];
+		const targetWidth = Math.max(
+			SovereignMascotComponent.RASTER_MIN_WIDTH_CELLS,
+			Math.min(width, SovereignMascotComponent.RASTER_MAX_WIDTH_CELLS),
+		);
+		const cached = this.rasterLineCache.get(targetWidth);
+		if (cached) return cached;
+
+		const dotColumns = targetWidth * 2;
+		const targetRows = Math.max(1, Math.ceil((source.height * dotColumns) / (source.width * 4)));
+		const rawLines: string[] = [];
+		for (let row = 0; row < targetRows; row++) {
+			let line = "";
+			for (let col = 0; col < targetWidth; col++) {
+				let mask = 0;
+				for (let dotY = 0; dotY < 4; dotY++) {
+					for (let dotX = 0; dotX < 2; dotX++) {
+						const sourceX = Math.min(
+							source.width - 1,
+							Math.floor(((col * 2 + dotX + 0.5) / dotColumns) * source.width),
+						);
+						const sourceY = Math.min(
+							source.height - 1,
+							Math.floor(((row * 4 + dotY + 0.5) / (targetRows * 4)) * source.height),
+						);
+						if (this.isInk(source, sourceX, sourceY)) {
+							mask |= SovereignMascotComponent.brailleBit(dotX, dotY);
+						}
+					}
+				}
+				line += mask === 0 ? " " : String.fromCharCode(0x2800 + mask);
+			}
+			rawLines.push(line);
+		}
+
+		const trimmed = this.trimBlankLines(rawLines);
+		const rendered = trimmed.map((line) => theme.fg("dim", line));
+		this.rasterLineCache.set(targetWidth, rendered);
+		return rendered;
+	}
+
+	private static brailleBit(dotX: number, dotY: number): number {
+		if (dotX === 0) {
+			return dotY === 3 ? 0x40 : 1 << dotY;
+		}
+		return dotY === 3 ? 0x80 : 1 << (dotY + 3);
+	}
+
+	private isInk(source: RasterSource, x: number, y: number): boolean {
+		const offset = (y * source.width + x) * 4;
+		const red = source.pixels[offset] ?? 255;
+		const green = source.pixels[offset + 1] ?? 255;
+		const blue = source.pixels[offset + 2] ?? 255;
+		const alpha = source.pixels[offset + 3] ?? 0;
+		const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+		const opacity = alpha / 255;
+		return opacity * (1 - luminance) >= SovereignMascotComponent.RASTER_INK_THRESHOLD;
+	}
+
+	private trimBlankLines(lines: string[]): string[] {
+		let start = 0;
+		let end = lines.length;
+		while (start < end && (lines[start]?.trim().length ?? 0) === 0) start++;
+		while (end > start && (lines[end - 1]?.trim().length ?? 0) === 0) end--;
+		return lines.slice(start, end);
 	}
 
 	private centerImageLines(lines: string[], width: number): string[] {

@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { isKeyRelease, matchesKey } from "./keys.js";
-import type { Terminal } from "./terminal.js";
+import { type Terminal, shouldUseAlternateScreen } from "./terminal.js";
 import {
 	getCapabilities,
 	isImageLine,
@@ -46,6 +46,13 @@ export interface Component {
 	 * Called when theme changes or when component needs to re-render from scratch.
 	 */
 	invalidate(): void;
+
+	/**
+	 * Optional lifecycle hook before a terminal resize redraw.
+	 * Components that manage external terminal-side resources, such as inline images,
+	 * can re-arm themselves before the TUI performs its clear full redraw.
+	 */
+	prepareForTerminalResize?(): void;
 }
 
 type InputListenerResult = { consume?: boolean; data?: string } | undefined;
@@ -97,6 +104,17 @@ function stripImagePayloadsForViewportCache(lines: string[]): string[] {
 		return lines;
 	}
 	return lines.map((line) => (isImageLine(line) ? "" : line));
+}
+
+function stripImagePayloadsAboveVisibleViewport(lines: string[], height: number): string[] {
+	if (!shouldStripImagePayloadsFromViewportCache()) {
+		return lines;
+	}
+	const visibleTop = Math.max(0, lines.length - Math.max(1, height));
+	if (visibleTop === 0) {
+		return lines;
+	}
+	return lines.map((line, index) => (index < visibleTop && isImageLine(line) ? "" : line));
 }
 
 /**
@@ -271,6 +289,12 @@ export class Container implements Component {
 	invalidate(): void {
 		for (const child of this.children) {
 			child.invalidate?.();
+		}
+	}
+
+	prepareForTerminalResize(): void {
+		for (const child of this.children) {
+			child.prepareForTerminalResize?.();
 		}
 	}
 
@@ -630,11 +654,19 @@ export class TUI extends Container {
 		// Terminal resizes are destructive for any line whose previous render was
 		// wider than the new grid. Force a clear+redraw so embedded hosts like
 		// Aurelian cannot leave stale input-bar/footer cells at the old width.
+		// Managed inline images also need to be re-armed here because host image
+		// planes may be cleared by sidebar/minimize relayout even when the text rows
+		// remain mounted in the TUI tree.
+		this.prepareForTerminalResize();
 		this.requestFullRedrawPreservingViewport();
 
 		if (process.env.AURELIAN_EMBEDDED_TERMINAL === "1") {
-			setTimeout(() => this.requestFullRedrawPreservingViewport(), 50);
-			setTimeout(() => this.requestFullRedrawPreservingViewport(), 180);
+			const delayedResizeRedraw = (): void => {
+				this.prepareForTerminalResize();
+				this.requestFullRedrawPreservingViewport();
+			};
+			setTimeout(delayedResizeRedraw, 50);
+			setTimeout(delayedResizeRedraw, 180);
 		}
 	}
 
@@ -703,6 +735,10 @@ export class TUI extends Container {
 			metrics: this.getViewportMetrics(),
 		});
 		if (force) {
+			// A force render clears/rebuilds the terminal surface. Re-arm components
+			// that manage terminal-side resources, such as inline image planes, before
+			// the next frame is produced so the visible frame can recreate them.
+			this.prepareForTerminalResize();
 			this.previousLines = [];
 			this.previousWidth = -1; // -1 triggers widthChanged, forcing a full clear
 			this.previousHeight = -1; // -1 triggers heightChanged, forcing a full clear
@@ -1456,45 +1492,60 @@ export class TUI extends Container {
 		clear: boolean,
 	): void {
 		this.fullRedrawCount += 1;
+		// If a full frame is taller than the viewport, top rows are not part of the
+		// final visible app screen. Strip image payloads from those offscreen rows so
+		// the mascot behaves like startup-banner content instead of a sticky overlay.
+		const outputLines = stripImagePayloadsAboveVisibleViewport(renderedLines, height);
 		let buffer = "\x1b[?2026h"; // Begin synchronized output
 		if (clear) {
 			// Aurelian/xterm keeps app-screen scrollback for full-screen TUI redraws.
 			// Clear it there so resize/sidebar/theme redraws don't leave duplicate
 			// historical frames above the active viewport.
-			buffer += shouldClearTerminalScrollbackOnFullRedraw()
-				? "\x1b[3J\x1b[2J\x1b[H"
-				: "\x1b[2J\x1b[H";
+			//
+			// Also purge scrollback whenever the frame carries inline images. The TUI
+			// paints full frames on the primary screen, so each clearing redraw pushes
+			// the previous frame — banner image included — into terminal scrollback,
+			// where \x1b[2J cannot reach it. Font-size zoom (cmd +/-) triggers a
+			// clearing redraw per keypress and would otherwise stack one image copy
+			// per zoom step. Text-only sessions keep their terminal scrollback.
+			const frameHasImages =
+				outputLines.some(isImageLine) ||
+				this.previousLines.some(isImageLine);
+			buffer +=
+				shouldClearTerminalScrollbackOnFullRedraw() || frameHasImages
+					? "\x1b[3J\x1b[2J\x1b[H"
+					: "\x1b[2J\x1b[H";
 		}
-		for (let i = 0; i < renderedLines.length; i++) {
+		for (let i = 0; i < outputLines.length; i++) {
 			if (i > 0) buffer += "\r\n";
-			buffer += renderedLines[i];
+			buffer += outputLines[i];
 		}
 		buffer += "\x1b[?2026l"; // End synchronized output
 		traceTwinScroll("terminalOutput.emitted", {
 			type: "full-render",
 			bytes: buffer.length,
 			clear,
-			lineCount: renderedLines.length,
+			lineCount: outputLines.length,
 			fullRedrawCount: this.fullRedrawCount,
 			width,
 			height,
 		});
 		this.terminal.write(buffer);
-		this.cursorRow = Math.max(0, renderedLines.length - 1);
+		this.cursorRow = Math.max(0, outputLines.length - 1);
 		this.hardwareCursorRow = this.cursorRow;
 		// Reset max lines when clearing, otherwise track growth
 		if (clear) {
-			this.maxLinesRendered = renderedLines.length;
+			this.maxLinesRendered = outputLines.length;
 		} else {
 			this.maxLinesRendered = Math.max(
 				this.maxLinesRendered,
-				renderedLines.length,
+				outputLines.length,
 			);
 		}
-		const bufferLength = Math.max(height, renderedLines.length);
+		const bufferLength = Math.max(height, outputLines.length);
 		this.previousViewportTop = Math.max(0, bufferLength - height);
-		this.positionHardwareCursor(effectiveCursorPos, renderedLines.length);
-		this.previousLines = renderedLines;
+		this.positionHardwareCursor(effectiveCursorPos, outputLines.length);
+		this.previousLines = outputLines;
 		this.previousWidth = width;
 		this.previousHeight = height;
 	}
@@ -1602,6 +1653,22 @@ export class TUI extends Container {
 			fs.appendFileSync(logPath, msg);
 		};
 
+		if (!manualViewportActive && newLines.length > height && this.previousLines.some(isImageLine)) {
+			logRedraw(`startup image moved above visible viewport (${newLines.length} > ${height})`);
+			traceTwinScroll("render.path.selected", {
+				path: "image-offscreen-full-clear",
+				lineCount: newLines.length,
+				height,
+			});
+			fullRender(true);
+			traceTwinScroll("render.completed", {
+				path: "image-offscreen-full-clear",
+				durationMs: Date.now() - renderStartedAt,
+				metrics: this.getViewportMetrics(),
+			});
+			return;
+		}
+
 		if (manualViewportActive || this.viewportNeedsFullRedraw) {
 			traceTwinScroll("render.path.selected", {
 				path: "manual-viewport-full",
@@ -1626,7 +1693,7 @@ export class TUI extends Container {
 			logRedraw("first render");
 			const firstRenderNeedsHome =
 				process.env.AURELIAN_EMBEDDED_TERMINAL === "1" ||
-				process.env.PI_TUI_ALT_SCREEN === "1";
+				shouldUseAlternateScreen();
 			traceTwinScroll("render.path.selected", {
 				path: "first-full-render",
 				clear: firstRenderNeedsHome,

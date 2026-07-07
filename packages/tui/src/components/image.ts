@@ -60,7 +60,8 @@ export class Image implements Component {
 			return this.cachedLines;
 		}
 
-		const maxWidth = Math.min(width - 2, this.options.maxWidthCells ?? 60);
+		const availableWidth = Math.max(1, width - 2);
+		const maxWidth = Math.max(1, Math.min(availableWidth, this.options.maxWidthCells ?? 60));
 
 		const caps = getCapabilities();
 		let lines: string[];
