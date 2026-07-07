@@ -210,7 +210,7 @@ Conventions worth keeping: `Central Note.md` as the entrypoint, `INDEX.md` and `
 
 ---
 
-## ◆&ensp;Skills
+## ❖&ensp;Skills
 
 A **skill** is not a prompt or a preset — it's an explicit contract: *when to activate, what evidence to load, what procedure to follow, what output to produce, and where the boundaries are.* Every skill in `skills/` has a `SKILL.md` with an activation gate that the agent writes into its output before doing the work, so you can always tell which skill is running and why.
 
@@ -353,7 +353,7 @@ npm run release:patch   # or :minor / :major
 
 ---
 
-## ●&ensp;Status
+## ◐&ensp;Status
 
 Pre-1.0. Public APIs across `@twin-sparrow/*` may shift between minor versions until the surface stabilizes. Package versions in this monorepo are kept in lockstep by `scripts/sync-versions.js`.
 
