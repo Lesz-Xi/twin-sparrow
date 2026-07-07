@@ -201,7 +201,6 @@ Grouped by intent. All live under [`skills/`](skills).
 | [`twin-sparrow-computer-use`](skills/twin-sparrow-computer-use) | Control a local macOS app UI when no API or connector fits. |
 | [`youtube-transcript`](skills/youtube-transcript) | Pull a YouTube transcript for summary or analysis. |
 | [`skill-creator`](skills/skill-creator) | Promote a repeated workflow into a reusable skill with its own contract. |
-| [`masa-dual-core-personas`](skills/masa-dual-core-personas) | Authorized offensive-tradecraft reasoning inside the MASA Causal Safety Gate. |
 
 ### Use-case walkthroughs
 

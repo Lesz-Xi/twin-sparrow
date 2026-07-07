@@ -35,7 +35,6 @@ These are internally useful but compositionally overlapping:
 ### Special-purpose
 These do not fit the same redundancy pattern:
 
-- `masa-dual-core-personas`
 - `youtube-transcript`
 - `swiftui-expert-skill`
 
