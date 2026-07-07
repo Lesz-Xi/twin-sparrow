@@ -147,4 +147,4 @@ Pre-1.0. Public APIs across `@twin-sparrow/*` may shift between minor versions u
 
 ## License
 
-See individual package `LICENSE` files. Repository is private during pre-1.0 development.
+[MIT](LICENSE) © Rhine Lesther Tague
