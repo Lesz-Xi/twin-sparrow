@@ -111,7 +111,7 @@ function assistantCompanionVoice(message: AssistantMessage): AssistantCompanionV
 }
 
 function shouldRenderCompanionDescriptor(): boolean {
-	return process.env.TWIN_TUI_SHOW_COMPANION_LABELS === "1";
+	return process.env.TWIN_TUI_SHOW_COMPANION_LABELS !== "0";
 }
 
 function formatCompanionDescriptor(companion: AssistantCompanionVoice): string | undefined {
