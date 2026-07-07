@@ -10,7 +10,7 @@ Twin Sparrow is opinionated about three things: **agents are processes, not chat
 
 ---
 
-## ▣&ensp;What's in the box
+## □&ensp;What's in the box
 
 | Package | Purpose |
 | --- | --- |
