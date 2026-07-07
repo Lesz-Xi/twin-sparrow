@@ -28,9 +28,9 @@ export interface CompanionRoutingOptions {
 const SOLARIS_OVERRIDE = /\bsolaris\s+mode\b|\bsola\s+mode\b/i;
 const ATOMAN_OVERRIDE = /\batoman\s+mode\b|\bato\s+mode\b/i;
 const SOLARIS_REQUEST =
-	/\b(?:talk|speak|connect|switch)\s+(?:me\s+)?to\s+(?:solaris|sola)\b|\b(?:let\s+me\s+talk|let\s+me\s+speak)\s+to\s+(?:solaris|sola)\b/i;
+	/\b(?:talk|speak|connect|switch)\s+(?:me\s+)?(?:to|with)\s+(?:solaris|sola)\b|\b(?:let\s+me\s+talk|let\s+me\s+speak)\s+(?:to|with)\s+(?:solaris|sola)\b/i;
 const ATOMAN_REQUEST =
-	/\b(?:talk|speak|connect|switch)\s+(?:me\s+)?to\s+(?:atoman|ato)\b|\b(?:let\s+me\s+talk|let\s+me\s+speak)\s+to\s+(?:atoman|ato)\b/i;
+	/\b(?:talk|speak|connect|switch)\s+(?:me\s+)?(?:to|with)\s+(?:atoman|ato)\b|\b(?:let\s+me\s+talk|let\s+me\s+speak)\s+(?:to|with)\s+(?:atoman|ato)\b/i;
 const COMPANION_TOGGLE_REQUEST = /^switch(?:\s+(?:him|her|them|it))?(?:\s*,?\s*chief)?[.!?]*$/i;
 
 const CONTINUITY_ACKNOWLEDGMENT_SIGNALS = new Set([

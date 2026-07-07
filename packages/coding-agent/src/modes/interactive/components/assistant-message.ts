@@ -61,9 +61,9 @@ const CONTINUITY_NOTE_SECTION_TITLES: Readonly<Record<string, ContinuityNoteSect
 };
 
 const SOLARIS_SELF_IDENTIFICATION =
-	/\b(?:you(?:['’]re| are)|i(?:['’]m| am)|this is)\s+(?:(?:here\s+as|speaking\s+to|as)\s+)?(?:sola|solaris)\b/i;
+	/\b(?:(?:you(?:['’]re| are)|i(?:['’]m| am)|this is)\s+(?:(?:here\s+as|speaking\s+to|as)\s+)?(?:sola|solaris)|(?:sola|solaris)\s+here)\b/i;
 const ATOMAN_SELF_IDENTIFICATION =
-	/\b(?:you(?:['’]re| are)|i(?:['’]m| am)|this is)\s+(?:(?:here\s+as|speaking\s+to|as)\s+)?(?:ato|atoman)\b/i;
+	/\b(?:(?:you(?:['’]re| are)|i(?:['’]m| am)|this is)\s+(?:(?:here\s+as|speaking\s+to|as)\s+)?(?:ato|atoman)|(?:ato|atoman)\s+here)\b/i;
 
 function extractAssistantMessageText(message: AssistantMessage): string {
 	return message.content
@@ -93,12 +93,12 @@ function inferAssistantCompanion(message: AssistantMessage): AssistantCompanionV
 	const assistantText = extractAssistantMessageText(message);
 	const selfIdentifiedCompanion = assistantText ? inferSelfIdentifiedCompanion(assistantText) : undefined;
 
-	if (message.companion && message.companion !== "blended") {
-		return message.companion;
-	}
-
 	if (selfIdentifiedCompanion) {
 		return selfIdentifiedCompanion;
+	}
+
+	if (message.companion && message.companion !== "blended") {
+		return message.companion;
 	}
 
 	if (assistantText) {
