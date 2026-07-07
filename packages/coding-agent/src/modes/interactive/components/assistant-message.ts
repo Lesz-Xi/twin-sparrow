@@ -101,6 +101,13 @@ function inferAssistantCompanion(message: AssistantMessage): AssistantCompanionV
 		return selfIdentifiedCompanion;
 	}
 
+	if (assistantText) {
+		const decision = routeAssistantCompanion(assistantText);
+		if (decision.orientation !== "blended") {
+			return decision.orientation;
+		}
+	}
+
 	if (message.companion) {
 		return message.companion;
 	}
