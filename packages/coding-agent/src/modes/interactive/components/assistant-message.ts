@@ -61,8 +61,9 @@ const CONTINUITY_NOTE_SECTION_TITLES: Readonly<Record<string, ContinuityNoteSect
 };
 
 const SOLARIS_SELF_IDENTIFICATION =
-	/\b(?:you(?:'re| are)|i(?:'m| am)|this is)\s+(?:speaking to\s+)?(?:sola|solaris)\b/i;
-const ATOMAN_SELF_IDENTIFICATION = /\b(?:you(?:'re| are)|i(?:'m| am)|this is)\s+(?:speaking to\s+)?(?:ato|atoman)\b/i;
+	/\b(?:you(?:['’]re| are)|i(?:['’]m| am)|this is)\s+(?:(?:here\s+as|speaking\s+to|as)\s+)?(?:sola|solaris)\b/i;
+const ATOMAN_SELF_IDENTIFICATION =
+	/\b(?:you(?:['’]re| are)|i(?:['’]m| am)|this is)\s+(?:(?:here\s+as|speaking\s+to|as)\s+)?(?:ato|atoman)\b/i;
 
 function extractAssistantMessageText(message: AssistantMessage): string {
 	return message.content
@@ -80,22 +81,32 @@ function extractAssistantMessageText(message: AssistantMessage): string {
 		.trim();
 }
 
+function inferSelfIdentifiedCompanion(text: string): AssistantCompanionVoice | undefined {
+	const identifiesSolaris = SOLARIS_SELF_IDENTIFICATION.test(text);
+	const identifiesAtoman = ATOMAN_SELF_IDENTIFICATION.test(text);
+	if (identifiesSolaris && !identifiesAtoman) return "solaris";
+	if (identifiesAtoman && !identifiesSolaris) return "atoman";
+	return undefined;
+}
+
 function inferAssistantCompanion(message: AssistantMessage): AssistantCompanionVoice {
+	const assistantText = extractAssistantMessageText(message);
+	const selfIdentifiedCompanion = assistantText ? inferSelfIdentifiedCompanion(assistantText) : undefined;
+
+	if (message.companion && message.companion !== "blended") {
+		return message.companion;
+	}
+
+	if (selfIdentifiedCompanion) {
+		return selfIdentifiedCompanion;
+	}
+
 	if (message.companion) {
 		return message.companion;
 	}
 
-	const assistantText = extractAssistantMessageText(message);
 	if (!assistantText) {
 		return "blended";
-	}
-
-	if (SOLARIS_SELF_IDENTIFICATION.test(assistantText)) {
-		return "solaris";
-	}
-
-	if (ATOMAN_SELF_IDENTIFICATION.test(assistantText)) {
-		return "atoman";
 	}
 
 	const decision = routeAssistantCompanion(assistantText);
