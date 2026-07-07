@@ -160,6 +160,91 @@ Conventions worth keeping: `Central Note.md` as the entrypoint, `INDEX.md` and `
 
 ---
 
+## Skills
+
+A **skill** is not a prompt or a preset — it's an explicit contract: *when to activate, what evidence to load, what procedure to follow, what output to produce, and where the boundaries are.* Every skill in `skills/` has a `SKILL.md` with an activation gate that the agent writes into its output before doing the work, so you can always tell which skill is running and why.
+
+### Invoking a skill
+
+From inside the TUI, invoke by name:
+
+```
+/pearl-representation
+/expert-review
+/skill-creator
+```
+
+A skill can also compose. Composite skills (e.g. `architect-review`, `deep-audit`) load two or three source skills concurrently and apply them together.
+
+### Shipped skills
+
+Grouped by intent. All live under [`skills/`](skills).
+
+| Skill | Use when |
+| --- | --- |
+| [`oppus-reasoning-contract`](skills/oppus-reasoning-contract) | You want disciplined reasoning with explicit assumptions and claim boundaries before conclusions. |
+| [`sequential-thinking`](skills/sequential-thinking) | Complex, multi-step problems where thoughts need to be revised, branched, and verified. |
+| [`first-principles-thinking`](skills/first-principles-thinking) | You need to decompose to fundamentals and rebuild from constraints — not analogy. |
+| [`pearl-representation`](skills/pearl-representation) | The problem feels harder than it should. Re-encode it so operations become natural. |
+| [`expert-engineer`](skills/expert-engineer) | Backend, frontend, TypeScript, debugging, performance, architecture — production-quality implementation. |
+| [`code-quality-skill`](skills/code-quality-skill) | Reviewing, refactoring, or hardening code for correctness, testability, and safety. |
+| [`expert-review`](skills/expert-review) | Combined engineering + quality review for PRs and refactors. |
+| [`architect-review`](skills/architect-review) | System-design and API review with reasoning discipline enforced. |
+| [`deep-audit`](skills/deep-audit) | Strict audit combining engineering, quality, and reasoning contracts. |
+| [`rigorous-audit`](skills/rigorous-audit) | Strict-mode reasoning audit for overclaims, gaps, and unverified assumptions. |
+| [`japanese-design`](skills/japanese-design) | Design critique and UI restraint grounded in a shibui editorial doctrine. |
+| [`lesz-design`](skills/lesz-design) | Design work grounded in Lesz's own reference corpus. |
+| [`design-engineer`](skills/design-engineer) | Design-system frontend work where visual doctrine and engineering meet. |
+| [`twin-sparrow-taste`](skills/twin-sparrow-taste) | Apply Twin-Sparrow taste to product, visual, or interaction decisions. |
+| [`literature-arxiv`](skills/literature-arxiv) | Source-grounded literature review across arXiv, journals, and DOI pages. |
+| [`twin-sparrow-apps`](skills/twin-sparrow-apps) | Reach for an installed Codex app connector instead of raw shell. |
+| [`twin-sparrow-computer-use`](skills/twin-sparrow-computer-use) | Control a local macOS app UI when no API or connector fits. |
+| [`youtube-transcript`](skills/youtube-transcript) | Pull a YouTube transcript for summary or analysis. |
+| [`skill-creator`](skills/skill-creator) | Promote a repeated workflow into a reusable skill with its own contract. |
+| [`masa-dual-core-personas`](skills/masa-dual-core-personas) | Authorized offensive-tradecraft reasoning inside the MASA Causal Safety Gate. |
+
+### Use-case walkthroughs
+
+**1. Re-representing a stuck problem →** [`pearl-representation`](skills/pearl-representation)
+
+You've been debugging a state machine that keeps producing off-by-one races. Every fix creates a new one. `/pearl-representation` forces you to name the current encoding, list its invariants and cheap operations, then propose a re-encoding (event-sourced log? phase-indexed transitions?) where the race becomes structurally impossible instead of merely patched. Output is a representation diff, not a code diff.
+
+**2. Reviewing a PR without losing rigor →** [`expert-review`](skills/expert-review)
+
+A teammate opens a PR touching auth, retries, and a data model. `/expert-review` runs `expert-engineer` (backend + TypeScript + debug roles) and `code-quality-skill` (correctness → maintainability → operational safety) concurrently, producing a prioritized findings list with each concern anchored to file:line. Use `architect-review` instead when the PR raises system-shape questions rather than local ones.
+
+**3. Auditing a claim before you build on it →** [`rigorous-audit`](skills/rigorous-audit)
+
+You've been handed a design doc that says "this migration is safe under concurrent writes." Before you implement, `/rigorous-audit` applies `oppus-reasoning-contract` in Strict mode plus `code-quality-skill`, surfacing overclaims, unstated assumptions, and verification gaps. Output includes a prioritized fix list — often "this one line has to be proven before anything else moves."
+
+**4. Reasoning from constraints, not habit →** [`first-principles-thinking`](skills/first-principles-thinking)
+
+The team keeps proposing "let's use a queue" for every problem. `/first-principles-thinking` decomposes to physical, causal, economic, and institutional constraints, separates what must be true from what is conventional, and rebuilds. Sometimes the answer is still a queue. Sometimes it isn't. You'll know which.
+
+**5. Design decisions with visual doctrine →** [`japanese-design`](skills/japanese-design) or [`design-engineer`](skills/design-engineer)
+
+You're redesigning a dense settings screen. `/japanese-design` grounds the critique in ma, quiet materiality, and restraint — with a reference-selection gate before any recommendation. When the work crosses into components and tokens, `/design-engineer` composes `japanese-design` with `expert-engineer` so the visual direction and the implementation stay in the same document.
+
+**6. Turning a literature question into a source-grounded pass →** [`literature-arxiv`](skills/literature-arxiv)
+
+You need to know the state of the art in a subfield before writing a paper or a design doc. `/literature-arxiv` restates the question, generates search variants, prefers primary sources (arXiv, DOI, publisher pages), separates evidence from interpretation, and produces a synthesis that only claims what the sources support — with a bibliography.
+
+**7. Promoting a workflow into a skill →** [`skill-creator`](skills/skill-creator)
+
+You've noticed you keep running the same three-step check on every incident: read the logs, reconstruct the timeline, name the invariant that was violated. `/skill-creator` turns that into an activation contract, an enforcement gate, a workflow, and an output shape — so the next incident triggers it automatically instead of relying on memory.
+
+### Composition and authoring
+
+Skills compose. The composite skills (`architect-review`, `deep-audit`, `expert-review`, `design-engineer`, `rigorous-audit`) each declare their source skills in the `SKILL.md` and enforce concurrent application — you can build your own by following the same shape.
+
+To author a new skill, use `/skill-creator`. It refuses to create a skill for one-off prompts or preferences; the pattern has to be repeated, portable, and benefit from an explicit contract.
+
+### Extending beyond the repo
+
+The runtime is designed for skill composition, not a fixed set. The `twin-sparrow:*` plugin (see the `twin-sparrow-claude-adapter/` sibling repo) adds skills like `think-different`, `product-design`, `crucible-doctrine`, `deep-structure-learning`, `theory-creation`, and mode-switch commands (`solaris`, `atoman`). Once installed, they appear in `/` autocomplete alongside the in-repo skills.
+
+---
+
 ## Development
 
 Scripts (from the repo root):
