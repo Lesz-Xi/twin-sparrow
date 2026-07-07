@@ -97,7 +97,7 @@ function traceTwinScroll(
 }
 
 function shouldStripImagePayloadsFromViewportCache(): boolean {
-	return process.env.AURELIAN_TERMINAL_IMAGES?.toLowerCase() === "iterm2";
+	return process.env.PI_TUI_STRIP_IMAGE_PAYLOADS_FROM_VIEWPORT_CACHE === "1";
 }
 
 function stripImagePayloadsForViewportCache(lines: string[]): string[] {
@@ -1646,10 +1646,11 @@ export class TUI extends Container {
 		this.cachedViewportContent = {
 			width,
 			height,
-			// Aurelian's image host stores rendered image tiles as terminal-side state. Keeping
-			// the base64 OSC payload inside cached scroll frames makes every top-edge viewport
-			// redraw heavier and disables cheap viewport diffs. Preserve line geometry, but do
-			// not carry image payloads through scroll-only rendering.
+			// Keep inline image payloads in the viewport cache by default. Aurelian can clear
+			// host-side image planes during sidecar resize/scroll redraws; if the cache only
+			// retains blank geometry, returning to the startup banner cannot repaint the real
+			// mascot PNG. The renderer already strips image payloads that are above the visible
+			// viewport, so retaining them here does not make the mascot a sticky overlay.
 			lines: stripImagePayloadsForViewportCache(newLines),
 			scrollbarReserved: viewportContent.scrollbarReserved,
 		};

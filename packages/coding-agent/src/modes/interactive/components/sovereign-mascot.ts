@@ -57,19 +57,15 @@ function isAurelianEmbeddedTerminal(): boolean {
 }
 
 function shouldUseInlineStartupImage(): boolean {
-	// Aurelian's embedded terminal can retain terminal image planes across host/sidebar
-	// relayout. Text clears and alternate-screen redraws do not reliably delete those
-	// planes, so the robust default is: no inline PNG mascot in embedded mode. Keep a
-	// separate force escape hatch for local debugging, but do not let the normal launcher
-	// opt back into the unstable path with TWIN_SPARROW_STARTUP_IMAGE=1.
-	if (isAurelianEmbeddedTerminal() && process.env.TWIN_SPARROW_FORCE_INLINE_STARTUP_IMAGE !== "1") {
+	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "0") {
 		return false;
+	}
+	if (isAurelianEmbeddedTerminal()) {
+		const protocol = process.env.AURELIAN_TERMINAL_IMAGES?.toLowerCase();
+		return protocol === "kitty" || protocol === "iterm2";
 	}
 	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "1") {
 		return true;
-	}
-	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "0") {
-		return false;
 	}
 	return true;
 }
@@ -155,13 +151,13 @@ export class SovereignMascotComponent implements Component {
 		// Initialize Typography lines first to ensure we always have content.
 		this.typographyLines = SovereignMascotComponent.TYPOGRAPHY_MASCOT.map((line) => theme.fg("accent", line));
 
-		if (imagePath && isAurelianEmbeddedTerminal() && process.env.TWIN_SPARROW_FORCE_INLINE_STARTUP_IMAGE !== "1") {
+		if (imagePath && (!this.allowImage || !shouldUseInlineStartupImage() || !caps.images)) {
 			this.rasterSource = this.loadRasterSource(imagePath);
 		}
 
 		// Attempt to load PNG as a real terminal image. In Aurelian embedded mode this is
-		// only enabled by the launcher/debug force flag and is rendered through the managed
-		// one-shot path below to avoid resize duplication.
+		// the primary path: the TUI emits the PNG and keeps the image payload available
+		// for viewport redraws while still reserving stable rows for the banner.
 		if (this.allowImage && shouldUseInlineStartupImage() && caps.images && imagePath) {
 			try {
 				const data = fs.readFileSync(imagePath).toString("base64");
@@ -223,7 +219,7 @@ export class SovereignMascotComponent implements Component {
 
 	private renderInlineImageLines(width: number): string[] {
 		if (!this.image) return [];
-		if (isAurelianEmbeddedTerminal() && process.env.TWIN_SPARROW_FORCE_INLINE_STARTUP_IMAGE === "1") {
+		if (isAurelianEmbeddedTerminal()) {
 			if (
 				this.emittedManagedAurelianInlineImage &&
 				this.managedAurelianInlineImageRows > 0 &&
