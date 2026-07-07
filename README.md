@@ -10,7 +10,7 @@ Twin Sparrow is opinionated about three things: **agents are processes, not chat
 
 ---
 
-## What's in the box
+## ▣&ensp;What's in the box
 
 | Package | Purpose |
 | --- | --- |
@@ -29,7 +29,7 @@ The `@twin-sparrow/coding-agent` package publishes the `twin-sparrow` binary.
 
 ---
 
-## Requirements
+## ✓&ensp;Requirements
 
 - Node.js **≥ 20**
 - npm workspaces (bundled with Node 20)
@@ -38,7 +38,7 @@ The `@twin-sparrow/coding-agent` package publishes the `twin-sparrow` binary.
 
 ---
 
-## Quick start
+## ▷&ensp;Quick start
 
 ```bash
 git clone <this repo>
@@ -65,7 +65,7 @@ This spawns `ai`, `agent`, `coding-agent`, `mom`, `web-ui`, and `tui` under `con
 
 ---
 
-## Configuration
+## ⚙&ensp;Configuration
 
 Config lives under `.twin-sparrow/` in the working directory (project scope) and `~/.twin-sparrow/` (user scope). Project settings win.
 
@@ -80,7 +80,7 @@ Extension examples (installable providers, tool packs) live under `packages/codi
 
 ---
 
-## Continuity
+## ∞&ensp;Continuity
 
 Continuity is the point. A Twin Sparrow session is not a chat that ends — it's a process that leaves an on-disk trail every future session reads before it acts. The trail is a plain-Markdown Obsidian vault. You can open it, edit it, link inside it, or throw the whole folder at Obsidian and browse it like any other vault.
 
@@ -210,7 +210,7 @@ Conventions worth keeping: `Central Note.md` as the entrypoint, `INDEX.md` and `
 
 ---
 
-## Skills
+## ◆&ensp;Skills
 
 A **skill** is not a prompt or a preset — it's an explicit contract: *when to activate, what evidence to load, what procedure to follow, what output to produce, and where the boundaries are.* Every skill in `skills/` has a `SKILL.md` with an activation gate that the agent writes into its output before doing the work, so you can always tell which skill is running and why.
 
@@ -294,7 +294,7 @@ The runtime is designed for skill composition, not a fixed set. The `twin-sparro
 
 ---
 
-## Development
+## ⌘&ensp;Development
 
 Scripts (from the repo root):
 
@@ -315,7 +315,7 @@ Tooling: **Biome** for lint/format, **tsgo** (TypeScript native preview) for typ
 
 ---
 
-## Architecture
+## ⧉&ensp;Architecture
 
 ```
                                 ┌───────────────────────┐
@@ -343,7 +343,7 @@ The token-efficient runtime design is documented in [`Twin-Sparrow-Claude-Token-
 
 ---
 
-## Release
+## ↑&ensp;Release
 
 ```bash
 npm run release:patch   # or :minor / :major
@@ -353,12 +353,12 @@ npm run release:patch   # or :minor / :major
 
 ---
 
-## Status
+## ●&ensp;Status
 
 Pre-1.0. Public APIs across `@twin-sparrow/*` may shift between minor versions until the surface stabilizes. Package versions in this monorepo are kept in lockstep by `scripts/sync-versions.js`.
 
 ---
 
-## License
+## §&ensp;License
 
 [MIT](LICENSE) © Rhine Lesther Tague
