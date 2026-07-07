@@ -75,6 +75,7 @@ export interface ViewportMetrics {
 
 const VIEWPORT_SCROLL_IDLE_MS = 120;
 const VIEWPORT_TOP_SNAP_LINES = 0;
+const DEFAULT_MOUSE_WHEEL_SCROLL_LINES = 3;
 
 type TwinScrollTracePayload = Record<string, unknown>;
 
@@ -115,6 +116,35 @@ function stripImagePayloadsAboveVisibleViewport(lines: string[], height: number)
 		return lines;
 	}
 	return lines.map((line, index) => (index < visibleTop && isImageLine(line) ? "" : line));
+}
+
+function getMouseWheelScrollLines(): number {
+	const parsed = Number.parseInt(process.env.PI_TUI_MOUSE_SCROLL_LINES ?? "", 10);
+	if (!Number.isFinite(parsed) || parsed <= 0) {
+		return DEFAULT_MOUSE_WHEEL_SCROLL_LINES;
+	}
+	return Math.min(20, parsed);
+}
+
+function parseSgrMouseWheelScroll(data: string): number | undefined {
+	const match = data.match(/^\x1b\[<(\d+);\d+;\d+([Mm])$/);
+	if (!match || match[2] !== "M") {
+		return undefined;
+	}
+
+	const buttonCode = Number.parseInt(match[1], 10);
+	if (!Number.isFinite(buttonCode)) {
+		return undefined;
+	}
+
+	// Xterm SGR mouse encodes wheel buttons as 64/65/66/67, with modifier
+	// bits 4/8/16 mixed into the same byte. Strip modifiers so Shift/Ctrl/Alt
+	// wheel still scrolls the transcript instead of leaking into the editor.
+	const baseButton = buttonCode & ~0b11100;
+	const lines = getMouseWheelScrollLines();
+	if (baseButton === 64) return -lines;
+	if (baseButton === 65) return lines;
+	return undefined;
 }
 
 /**
@@ -796,6 +826,12 @@ export class TUI extends Container {
 		// Global debug key handler (Shift+Ctrl+D)
 		if (matchesKey(data, "shift+ctrl+d") && this.onDebug) {
 			this.onDebug();
+			return;
+		}
+
+		const mouseWheelScrollLines = parseSgrMouseWheelScroll(data);
+		if (mouseWheelScrollLines !== undefined) {
+			this.queueViewportScroll(mouseWheelScrollLines);
 			return;
 		}
 

@@ -53,6 +53,15 @@ export interface Terminal {
 /**
  * Real terminal using process.stdin/stdout
  */
+function shouldEnableMouseScrollReporting(): boolean {
+	if (process.env.PI_TUI_MOUSE_SCROLL === "0") return false;
+	return (
+		process.env.PI_TUI_MOUSE_SCROLL === "1" ||
+		process.env.AURELIAN_EMBEDDED_TERMINAL === "1" ||
+		process.env.AURELIAN_EVENT_BRIDGE === "1"
+	);
+}
+
 export class ProcessTerminal implements Terminal {
 	private wasRaw = false;
 	private inputHandler?: (data: string) => void;
@@ -61,6 +70,7 @@ export class ProcessTerminal implements Terminal {
 	private _modifyOtherKeysActive = false;
 	private stdinBuffer?: StdinBuffer;
 	private stdinDataHandler?: (data: string) => void;
+	private mouseScrollReportingActive = false;
 	private writeLogPath = (() => {
 		const env = process.env.PI_TUI_WRITE_LOG || "";
 		if (!env) return "";
@@ -94,6 +104,13 @@ export class ProcessTerminal implements Terminal {
 
 		// Enable bracketed paste mode - terminal will wrap pastes in \x1b[200~ ... \x1b[201~
 		process.stdout.write("\x1b[?2004h");
+
+		if (shouldEnableMouseScrollReporting()) {
+			// Enable xterm button-event mouse reporting plus SGR encoding so wheel
+			// events arrive as CSI < 64/65 ; col ; row M and can drive the TUI viewport.
+			process.stdout.write("\x1b[?1000h\x1b[?1006h");
+			this.mouseScrollReportingActive = true;
+		}
 
 		// Set up resize handler immediately
 		process.stdout.on("resize", this.resizeHandler);
@@ -263,6 +280,11 @@ export class ProcessTerminal implements Terminal {
 	stop(): void {
 		// Disable bracketed paste mode
 		process.stdout.write("\x1b[?2004l");
+
+		if (this.mouseScrollReportingActive) {
+			process.stdout.write("\x1b[?1006l\x1b[?1000l");
+			this.mouseScrollReportingActive = false;
+		}
 
 		// Disable Kitty keyboard protocol if not already done by drainInput()
 		if (this._kittyProtocolActive) {

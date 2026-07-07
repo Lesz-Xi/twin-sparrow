@@ -110,7 +110,15 @@ function assistantCompanionVoice(message: AssistantMessage): AssistantCompanionV
 	return inferAssistantCompanion(message);
 }
 
+function shouldRenderCompanionDescriptor(): boolean {
+	return process.env.TWIN_TUI_SHOW_COMPANION_LABELS === "1";
+}
+
 function formatCompanionDescriptor(companion: AssistantCompanionVoice): string | undefined {
+	if (!shouldRenderCompanionDescriptor()) {
+		return undefined;
+	}
+
 	switch (companion) {
 		case "solaris":
 			return `${TANGERINE_CHEVRON}${theme.fg("userMessageText", "Solaris")}`;
@@ -657,20 +665,20 @@ export class AssistantMessageComponent extends Container {
 			this.hideThinkingBlock &&
 			!this.hiddenThinkingLabel.trim() &&
 			this.preservedCompactHiddenThinkingStatus !== undefined;
-			const hasVisibleContent = hasTextContent || hasRenderableThinkingContent || shouldRenderPreservedCompactStatus;
-			const companionDescriptor = formatCompanionDescriptor(companion);
-			const hasMessageChrome = hasVisibleContent || companionDescriptor !== undefined;
-			this.leadingSpacer.setLines(assistantLeadingRows(hasMessageChrome));
+		const hasVisibleContent = hasTextContent || hasRenderableThinkingContent || shouldRenderPreservedCompactStatus;
+		const companionDescriptor = formatCompanionDescriptor(companion);
+		const hasMessageChrome = hasVisibleContent;
+		this.leadingSpacer.setLines(assistantLeadingRows(hasMessageChrome));
 
-			if (hasMessageChrome) {
-				if (companionDescriptor) {
-					this.contentContainer.addChild(new Text(companionDescriptor, 0, 0));
-					if (hasVisibleContent) {
-						this.contentContainer.addChild(new Spacer(MESSAGE_RHYTHM.assistant.headerToContentRows));
-					}
+		if (hasMessageChrome) {
+			if (companionDescriptor) {
+				this.contentContainer.addChild(new Text(companionDescriptor, 0, 0));
+				if (hasVisibleContent) {
+					this.contentContainer.addChild(new Spacer(MESSAGE_RHYTHM.assistant.headerToContentRows));
 				}
-				if (shouldRenderPreservedCompactStatus) {
-					this.contentContainer.addChild(
+			}
+			if (shouldRenderPreservedCompactStatus) {
+				this.contentContainer.addChild(
 					new Text(
 						theme.italic(theme.fg("thinkingText", this.preservedCompactHiddenThinkingStatus!.status)),
 						1,

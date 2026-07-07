@@ -5573,36 +5573,6 @@ export class InteractiveMode {
 			}
 
 			const marker = formatComposerImageChip(fileIndex);
-			if (isAurelianEmbeddedTerminal()) {
-				try {
-					const persistedAttachments = await persistSubmittedComposerImages(
-						[attachment],
-						{
-							agentDir: getAgentDir(),
-							sessionId: this.sessionManager.getSessionId(),
-							chipIndexes: [fileIndex],
-						},
-					);
-					const persistedAttachment = persistedAttachments[0];
-					if (!persistedAttachment) {
-						throw new Error(
-							"Clipboard image persistence returned no attachment.",
-						);
-					}
-					this.editor.insertTextAtCursor?.(
-						`${appendSubmittedComposerImageSuffix(marker, [persistedAttachment])}\n`,
-					);
-					this.showStatus(
-						`Attached ${marker} from clipboard (${persistedAttachment.displayName})`,
-					);
-					this.ui.requestRender();
-					return;
-				} catch {
-					this.showWarning(
-						"Could not persist clipboard image for readable_path metadata. Falling back to in-memory image attachment.",
-					);
-				}
-			}
 
 			this.pendingComposerImages.push(attachment);
 			this.pendingComposerImageChipIndexes.push(fileIndex);
