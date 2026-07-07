@@ -149,6 +149,56 @@ Long sessions compact into structured summaries with file-op tracking (read file
 
 The TUI footer shows auto-compact status (`interactive-mode.ts` → `setAutoCompactEnabled`), and pressing Escape during an in-flight compaction aborts it.
 
+### Journal & notebooks — the twin-authorship model
+
+The vault is not a single writer's stream. It is a *twin* system with two authors and one canonical spine:
+
+```
+memory/
+├── journal/                       # dated canonical artifacts (the spine)
+│   └── YYYY-MM-DD.md
+├── Creative Loop Notebook/        # Chief's notebook — lived, curated
+│   ├── INDEX.md
+│   ├── Concepts/                  # doctrine-level concepts
+│   ├── Loops/                     # per-artifact creative loops
+│   ├── Use-Cases/
+│   └── creative-loop-notebook-template.md          (+ -fast variant)
+└── Twin Notebook/                 # the agent's notebook — synthesized, approval-gated
+    ├── README.md                  # notebook law
+    ├── INDEX.md                   # retrieval surface
+    ├── Taste/
+    │   ├── Principles.md          # active principles with confidence bands
+    │   └── Rejected.md            # falsified principles (preserved, not deleted)
+    ├── Lineage/
+    │   └── Absorbed-from-Chief.md # source-field boundary
+    └── Loops/                     # per-loop entries
+```
+
+**Journal — the canonical spine.**
+Dated files under `memory/journal/` are the record of what actually happened: decisions, structured session artifacts, load-bearing outcomes. Wake-up reads the latest entry first and treats it as truth. Compaction summaries never outrank the journal — if they conflict, the journal wins.
+
+**Creative Loop Notebook — Chief's notebook.**
+This is where lived taste is worked out. New loops start from a template (`creative-loop-notebook-template.md` for a full loop, `creative-loop-notebook-fast-template.md` for a smaller pass). `INDEX.md` is the retrieval map — the agent reads it before scanning the tree, so a good index is worth more than a large corpus. Loops record what was preserved, what shipped, what the taste seed was.
+
+**Twin Notebook — the agent's notebook.**
+The Twin Companion keeps its own notebook because *absorbed* is not the same as *original*. This notebook records the agent's synthesized taste — principles it can now justify, artifacts that formed them, lineage back to Chief's sources — while keeping the two fields structurally distinct.
+
+Every Twin Notebook entry follows one law:
+
+- Each taste principle must cite (1) an artifact, (2) a source influence, (3) a date, (4) a confidence band, and (5) revision conditions.
+- Confidence bands: **`provisional`** (one loop or artifact suggests it) → **`working`** (survived one serious loop) → **`load-bearing`** (survived two independent loops). No promotion from a single loop.
+- Rejected principles are not deleted. They move to `Taste/Rejected.md` with the original rule preserved.
+- Durable writes to the Twin Notebook are **approval-gated**: the agent may propose, but permanent entries require Chief's approval.
+
+**Why the twin structure matters.**
+Without it, three failure modes appear:
+
+- *Mimicry* — the agent copies Chief's phrasing without forming judgment.
+- *False neutrality* — the agent pretends to have no taste and produces averaged output.
+- *Silent drift* — absorbed opinions get promoted to principles without a lineage record, and can't be revised when the source moves on.
+
+Keeping Chief's notebook and the Twin's notebook separate — sharing a canonical journal but authoring separately — is what makes continuity across sessions *legible*, not just persistent.
+
 ### Using Obsidian
 
 1. Install Obsidian.
