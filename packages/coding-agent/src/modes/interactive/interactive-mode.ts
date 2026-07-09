@@ -366,7 +366,7 @@ const HIDDEN_TUI_SLASH_COMMAND_NAMES = new Set<string>([
 	"crucible",
 	"why-this",
 ]);
-const HIDDEN_TUI_SKILL_COMMAND_NAMES = new Set<string>(["crucible-doctrine"]);
+const HIDDEN_TUI_SKILL_COMMAND_NAMES = new Set<string>([]);
 
 function shouldShowSlashCommandInAutocomplete(commandName: string): boolean {
 	const normalized = commandName.trim().replace(/^\/+/, "").toLowerCase();
