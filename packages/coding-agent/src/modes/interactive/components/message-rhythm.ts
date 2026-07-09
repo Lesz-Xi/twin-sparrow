@@ -28,6 +28,8 @@ export type MessageRhythm = Readonly<{
 		toolOnlyLeadingRows: number;
 		headerToContentRows: number;
 		blockGapRows: number;
+		/** Blank rows after visible assistant content before the next transcript/status/input surface */
+		trailingRows: number;
 	}>;
 	section: Readonly<{
 		betweenRows: number;
@@ -61,19 +63,22 @@ const SHIP_MESSAGE_RHYTHM: MessageRhythm = {
 		leadingRows: 1,
 	},
 	assistant: {
+		// Tight instrument rhythm — one breath, not stacked voids
 		visibleLeadingRows: 1,
 		toolOnlyLeadingRows: 0,
 		headerToContentRows: 0,
-		blockGapRows: 1,
+		blockGapRows: 0,
+		// Single blank after assistant content before tools / Working / prompt
+		trailingRows: 1,
 	},
 	section: {
-		betweenRows: 1,
+		betweenRows: 0,
 	},
 	toolTrace: {
 		cardPaddingX: 0,
 		summaryPaddingX: 0,
 		sectionLabelPaddingX: 2,
-		summaryToToolsRows: 1,
+		summaryToToolsRows: 0,
 		expandedToolPaddingX: 1,
 		compactToolPaddingX: 2,
 		outputPaddingX: 2,
@@ -98,15 +103,16 @@ export const TRANSCRIPT_SURFACE_RHYTHMS: Readonly<Record<TranscriptFocusMode, Me
 		...SHIP_MESSAGE_RHYTHM,
 		assistant: {
 			...SHIP_MESSAGE_RHYTHM.assistant,
-			headerToContentRows: 1,
-			blockGapRows: 1,
+			headerToContentRows: 0,
+			blockGapRows: 0,
+			trailingRows: 1,
 		},
 		section: {
-			betweenRows: 1,
+			betweenRows: 0,
 		},
 		toolTrace: {
 			...SHIP_MESSAGE_RHYTHM.toolTrace,
-			summaryToToolsRows: 1,
+			summaryToToolsRows: 0,
 			imageGapRows: 1,
 		},
 	},
@@ -117,6 +123,7 @@ export const TRANSCRIPT_SURFACE_RHYTHMS: Readonly<Record<TranscriptFocusMode, Me
 			...SHIP_MESSAGE_RHYTHM.assistant,
 			headerToContentRows: 0,
 			blockGapRows: 0,
+			trailingRows: 1,
 		},
 		section: {
 			betweenRows: 0,
@@ -137,15 +144,16 @@ export const TRANSCRIPT_SURFACE_RHYTHMS: Readonly<Record<TranscriptFocusMode, Me
 		...SHIP_MESSAGE_RHYTHM,
 		assistant: {
 			...SHIP_MESSAGE_RHYTHM.assistant,
-			headerToContentRows: 1,
-			blockGapRows: 1,
+			headerToContentRows: 0,
+			blockGapRows: 0,
+			trailingRows: 1,
 		},
 		section: {
-			betweenRows: 1,
+			betweenRows: 0,
 		},
 		toolTrace: {
 			...SHIP_MESSAGE_RHYTHM.toolTrace,
-			summaryToToolsRows: 1,
+			summaryToToolsRows: 0,
 			outputPaddingX: 3,
 		},
 		checkpoint: {
@@ -158,15 +166,16 @@ export const TRANSCRIPT_SURFACE_RHYTHMS: Readonly<Record<TranscriptFocusMode, Me
 		...SHIP_MESSAGE_RHYTHM,
 		assistant: {
 			...SHIP_MESSAGE_RHYTHM.assistant,
-			headerToContentRows: 1,
-			blockGapRows: 2,
+			headerToContentRows: 0,
+			blockGapRows: 1,
+			trailingRows: 1,
 		},
 		section: {
-			betweenRows: 1,
+			betweenRows: 0,
 		},
 		toolTrace: {
 			...SHIP_MESSAGE_RHYTHM.toolTrace,
-			summaryToToolsRows: 1,
+			summaryToToolsRows: 0,
 			outputPaddingX: 3,
 			imageGapRows: 2,
 		},

@@ -51,8 +51,18 @@ export interface Terminal {
 }
 
 /**
- * Real terminal using process.stdin/stdout
+ * Whether the TUI should run on the terminal's alternate screen buffer.
+ *
+ * Opt-in via PI_TUI_ALT_SCREEN=1. The alternate screen has no scrollback, which avoids
+ * host re-compositing of primary-screen frames on relayout — but it also drops the
+ * native transcript scrollback, so it is not the default. Banner duplication in the
+ * Aurelian embedded terminal is instead solved at the source: the inline image is
+ * disabled there (TWIN_SPARROW_STARTUP_IMAGE=0) and the banner is rendered natively.
  */
+export function shouldUseAlternateScreen(): boolean {
+	return process.env.PI_TUI_ALT_SCREEN === "1";
+}
+
 function shouldEnableMouseScrollReporting(): boolean {
 	if (process.env.PI_TUI_MOUSE_SCROLL === "0") return false;
 	return (
@@ -62,6 +72,9 @@ function shouldEnableMouseScrollReporting(): boolean {
 	);
 }
 
+/**
+ * Real terminal using process.stdin/stdout
+ */
 export class ProcessTerminal implements Terminal {
 	private wasRaw = false;
 	private inputHandler?: (data: string) => void;
@@ -71,6 +84,8 @@ export class ProcessTerminal implements Terminal {
 	private stdinBuffer?: StdinBuffer;
 	private stdinDataHandler?: (data: string) => void;
 	private mouseScrollReportingActive = false;
+	private altScreenActive = false;
+	private altScreenExitHandler?: () => void;
 	private writeLogPath = (() => {
 		const env = process.env.PI_TUI_WRITE_LOG || "";
 		if (!env) return "";
@@ -101,6 +116,33 @@ export class ProcessTerminal implements Terminal {
 		}
 		process.stdin.setEncoding("utf8");
 		process.stdin.resume();
+
+		// Enter the alternate screen buffer. A full-screen TUI must not paint on the
+		// primary screen: every clearing repaint pushes the prior frame into scrollback,
+		// and hosts that re-composite scrollback on relayout (Aurelian's embedded xterm
+		// on sidebar resize / theme change / zoom) re-blit those historical frames —
+		// inline banner image included — producing duplicates. The alternate screen has
+		// no scrollback, so nothing accumulates. Restored on stop() and on abrupt exit.
+		if (shouldUseAlternateScreen() && !this.altScreenActive) {
+			// Clear explicitly right after the switch rather than relying on the
+			// terminal to hand back a blank buffer. Some hosts don't guarantee that,
+			// and a suspend/resume cycle (or a previous session that never restored
+			// cleanly) can leave stale content sitting in the alternate buffer.
+			process.stdout.write("\x1b[?1049h\x1b[2J\x1b[H");
+			this.altScreenActive = true;
+			this.altScreenExitHandler = () => {
+				if (!this.altScreenActive) return;
+				this.altScreenActive = false;
+				try {
+					// Restore cursor + primary screen so an abrupt exit never strands the
+					// user on a blank alternate buffer.
+					process.stdout.write("\x1b[?25h\x1b[?1049l");
+				} catch {
+					// Nothing we can do during teardown.
+				}
+			};
+			process.once("exit", this.altScreenExitHandler);
+		}
 
 		// Enable bracketed paste mode - terminal will wrap pastes in \x1b[200~ ... \x1b[201~
 		process.stdout.write("\x1b[?2004h");
@@ -322,6 +364,17 @@ export class ProcessTerminal implements Terminal {
 		// Restore raw mode state
 		if (process.stdin.setRawMode) {
 			process.stdin.setRawMode(this.wasRaw);
+		}
+
+		// Leave the alternate screen buffer last, restoring the primary screen the user
+		// launched from. Runs after cursor is shown by the caller.
+		if (this.altScreenActive) {
+			process.stdout.write("\x1b[?1049l");
+			this.altScreenActive = false;
+		}
+		if (this.altScreenExitHandler) {
+			process.removeListener("exit", this.altScreenExitHandler);
+			this.altScreenExitHandler = undefined;
 		}
 	}
 

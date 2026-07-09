@@ -4,9 +4,8 @@ import type {
 	OperationDockItem,
 	OperationDockLensPayload,
 	OperationDockStatus,
-	ToolTraceSection,
 } from "./tool-execution.js";
-import { TOOL_TRACE_SECTIONS, type ToolOutputViewMode, type ToolTraceCardComponent } from "./tool-trace-card.js";
+import { type ToolOutputViewMode, type ToolTraceCardComponent } from "./tool-trace-card.js";
 
 export type OperationInspectorMode = Exclude<ToolOutputViewMode, "compact">;
 
@@ -17,15 +16,24 @@ export interface OperationInspectorOptions {
 }
 
 const MAX_DOCK_ROWS = 6;
-const LENS_LABEL_WIDTH = 10;
 const MAX_OUTLINE_PANEL_WIDTH = 112;
 const MAX_DETAIL_PANEL_WIDTH = 180;
-const MAX_DETAIL_READOUT_ROWS = 10;
-const MAX_LENS_PAYLOAD_ROWS = 5;
-const MAX_COMMAND_TAIL_ROWS = 3;
+const MAX_DETAIL_READOUT_ROWS = 12;
+const MAX_LENS_PAYLOAD_ROWS = 6;
+const MAX_COMMAND_TAIL_ROWS = 4;
 const MAX_WRAPPED_ROWS_PER_PAYLOAD_LINE = 2;
 const PAYLOAD_TAB_WIDTH = 4;
 const PULSE_FRAMES: readonly string[] = ["◐", "◓", "◑", "◒"];
+const GLYPH_PAD = 3; // "✓  " visual pad for path alignment
+
+/** Aperture HUD micro-labels — modern instrument, not form chrome */
+const RAIL_LABEL = "RAIL";
+const LENS_LABEL = "LENS";
+/** Minimal glyphs: stack (rail density) · optical ring (lens focus) */
+const RAIL_GLYPH = "☰";
+const LENS_GLYPH = "◎";
+const RAIL_HELP = "ctrl+o  lens";
+const LENS_HELP = "ctrl+o  stream";
 
 function expandTerminalTabs(text: string): string {
 	return text.replace(/\t/g, " ".repeat(PAYLOAD_TAB_WIDTH));
@@ -69,8 +77,8 @@ export class OperationInspectorComponent implements Component {
 
 	render(width: number): string[] {
 		const snapshot = this.traceCard.getOperationDockSnapshot();
-		const panelWidth = this.estimatePanelWidth(width, snapshot.items, snapshot.counts, snapshot.totalOperations);
-		const innerWidth = Math.max(24, panelWidth - 2);
+		const panelWidth = this.estimatePanelWidth(width, snapshot.items, snapshot.totalOperations);
+		const contentWidth = Math.max(24, panelWidth);
 		const shouldPulse = snapshot.items.some((item) => item.status === "running");
 		if (shouldPulse) {
 			this.startPulse();
@@ -78,120 +86,104 @@ export class OperationInspectorComponent implements Component {
 			this.stopPulse();
 		}
 
-		const statusSummary = this.formatStatusSummary(snapshot.items);
 		if (this.mode === "detail") {
-			return this.renderEvidenceLensReadout(width, snapshot.items, statusSummary);
+			return this.renderLensViewport(width, contentWidth, snapshot.items);
 		}
 
-		const title = "Proof Rail";
-		const bodyLines = this.renderDock(
-			innerWidth,
-			snapshot.items,
-			snapshot.counts,
-			snapshot.totalOperations,
-			statusSummary,
-		);
-		const lines = [this.border("┌", "─", "┐", innerWidth, `${title} · ${statusSummary || "empty"}`), ...bodyLines];
-
-		lines.push(this.row(theme.fg("dim", "ctrl+o inspect · proof aperture"), innerWidth));
-		lines.push(this.border("└", "─", "┘", innerWidth));
+		const lines = [
+			this.hairline(contentWidth),
+			this.hudHeader(RAIL_GLYPH, RAIL_LABEL, snapshot.totalOperations, contentWidth),
+			...this.renderRailBody(contentWidth, snapshot.items),
+			this.plainRow(theme.fg("dim", RAIL_HELP), contentWidth),
+		];
 		return lines.map((line) => this.padRenderLine(line, width));
 	}
 
 	private estimatePanelWidth(
 		availableWidth: number,
 		items: readonly OperationDockItem[],
-		counts: Readonly<Record<ToolTraceSection, number>>,
 		totalOperations: number,
 	): number {
-		const countSummary = TOOL_TRACE_SECTIONS.filter((section) => counts[section] > 0)
-			.map((section) => `${section} ${counts[section]}`)
-			.join(" · ");
-		const statusSummary = this.formatStatusSummary(items);
-		const title = `${this.mode === "detail" ? "Evidence Lens" : "Proof Rail"} · ${statusSummary || "empty"}`;
-		const summary = `${totalOperations} operation${totalOperations === 1 ? "" : "s"}${countSummary ? ` · ${countSummary}` : ""}${statusSummary ? ` · ${statusSummary}` : ""}`;
-		const rowWidths = items.map((item) => `${item.section} ${item.toolName} · ${item.summary}`.length + 8);
+		const headerSample = `${RAIL_GLYPH}  ${RAIL_LABEL}  ·  ${totalOperations}`;
+		const rowWidths = items.map((item) => GLYPH_PAD + visibleWidth(item.summary) + 2 + visibleWidth(item.toolName));
 		const focusItem = this.mode === "detail" && items.length > 0 ? this.getFocusOperation(items) : undefined;
-		const payloadWidths = focusItem?.lensPayload?.lines.map((line) => visibleWidth(line) + 6) ?? [];
-		const desiredInnerWidth = Math.max(54, title.length + 8, summary.length + 4, ...rowWidths, ...payloadWidths);
+		const payloadWidths = focusItem?.lensPayload?.lines.map((line) => visibleWidth(line) + 2) ?? [];
+		const desired = Math.max(48, visibleWidth(headerSample) + 4, ...rowWidths, ...payloadWidths);
 		const maxPanelWidth = this.mode === "detail" ? MAX_DETAIL_PANEL_WIDTH : MAX_OUTLINE_PANEL_WIDTH;
-		return Math.min(Math.max(40, availableWidth), Math.min(maxPanelWidth, desiredInnerWidth + 2));
+		return Math.min(Math.max(40, availableWidth), Math.min(maxPanelWidth, desired));
 	}
 
-	private renderDock(
-		width: number,
-		items: readonly OperationDockItem[],
-		counts: Readonly<Record<ToolTraceSection, number>>,
-		totalOperations: number,
-		statusSummary: string,
-	): string[] {
+	private renderRailBody(width: number, items: readonly OperationDockItem[]): string[] {
 		const activeItem =
 			items.find((item) => item.status === "running") ?? items.find((item) => item.status === "queued");
-		const countSummary = this.formatSectionCounts(counts);
-		const lines = [
-			this.row(
-				`${theme.fg("accent", "▤")} ${theme.fg("text", theme.bold(`${totalOperations} operation${totalOperations === 1 ? "" : "s"}`))}${countSummary ? theme.fg("muted", ` · ${countSummary}`) : ""}${statusSummary ? theme.fg("muted", ` · ${statusSummary}`) : ""}`,
-				width,
-			),
-		];
+		const lines: string[] = [];
 
 		if (activeItem) {
-			lines.push(this.row(theme.fg("muted", "active"), width));
-			lines.push(this.row(this.formatOperationRow(activeItem, { active: true }), width));
+			lines.push(this.plainRow(theme.fg("muted", "live"), width));
+			lines.push(this.plainRow(this.formatPathFirstRow(activeItem, { active: true }, width), width));
 		}
 
 		const recentItems = items
 			.filter((item) => item.id !== activeItem?.id)
 			.slice(-MAX_DOCK_ROWS)
 			.reverse();
-		if (recentItems.length > 0) {
-			lines.push(this.row(theme.fg("muted", activeItem ? "recent proof" : "proof"), width));
-			for (const item of recentItems) {
-				lines.push(this.row(this.formatOperationRow(item, { active: false }), width));
-			}
+		for (const item of recentItems) {
+			lines.push(this.plainRow(this.formatPathFirstRow(item, { active: false }, width), width));
 		}
 
 		if (items.length === 0) {
-			lines.push(this.row(theme.fg("muted", "No visible operations in this trace."), width));
+			lines.push(this.plainRow(theme.fg("muted", "no operations in aperture"), width));
 		}
 
 		return lines;
 	}
 
-	private renderEvidenceLensReadout(
-		width: number,
+	private renderLensViewport(
+		renderWidth: number,
+		contentWidth: number,
 		items: readonly OperationDockItem[],
-		statusSummary: string,
 	): string[] {
-		const contentWidth = Math.max(24, Math.min(width, MAX_DETAIL_PANEL_WIDTH));
 		const lines = [
-			this.plainRow(
-				`${theme.fg("accent", "Evidence Lens")}${theme.fg("muted", ` · ${statusSummary || "empty"}`)}`,
-				width,
-			),
+			this.hairline(contentWidth),
+			this.hudHeader(LENS_GLYPH, LENS_LABEL, undefined, contentWidth),
 		];
+
 		if (items.length === 0) {
-			lines.push(this.plainRow(theme.fg("muted", "No visible source is available for evidence inspection."), width));
-			lines.push(this.plainRow(theme.fg("dim", "ctrl+o compact · evidence lens"), width));
-			return this.boundReadoutRows(lines, width);
+			lines.push(this.plainRow(theme.fg("muted", "no source in aperture"), contentWidth));
+			lines.push(this.plainRow(theme.fg("dim", LENS_HELP), contentWidth));
+			return this.boundReadoutRows(lines, renderWidth);
 		}
 
 		const focusItem = this.getFocusOperation(items);
+		// Path / primary object — not a form field
+		lines.push(
+			this.plainRow(
+				theme.fg(
+					focusItem.status === "error" ? "error" : "text",
+					truncateToWidth(focusItem.summary, contentWidth, "…", true),
+				),
+				contentWidth,
+			),
+		);
+
 		if (this.isTransientLensOnly(focusItem)) {
-			lines.push(this.formatPlainLensField("status", this.formatTransientStatus(focusItem), contentWidth, width));
-			lines.push(this.formatPlainLensField("source", focusItem.summary, contentWidth, width));
-			lines.push(this.plainRow(theme.fg("dim", "ctrl+o compact · evidence lens"), width));
-			return this.boundReadoutRows(lines, width);
+			lines.push(
+				this.plainRow(
+					theme.fg("muted", this.formatTransientStatus(focusItem)),
+					contentWidth,
+				),
+			);
+			lines.push(this.plainRow(theme.fg("dim", LENS_HELP), contentWidth));
+			return this.boundReadoutRows(lines, renderWidth);
 		}
 
-		lines.push(this.formatPlainLensField("source", focusItem.summary, contentWidth, width));
 		if (focusItem.lensPayload) {
-			lines.push(this.plainRow("", width));
-			lines.push(...this.renderPlainLensPayload(focusItem.lensPayload, contentWidth, width));
+			lines.push(this.plainRow("", contentWidth));
+			lines.push(...this.renderViewportPayload(focusItem.lensPayload, contentWidth));
 		}
-		lines.push(this.plainRow("", width));
-		lines.push(this.plainRow(theme.fg("dim", "ctrl+o compact · evidence lens"), width));
-		return this.boundReadoutRows(lines, width);
+
+		lines.push(this.plainRow(theme.fg("dim", LENS_HELP), contentWidth));
+		return this.boundReadoutRows(lines, renderWidth);
 	}
 
 	private isTransientLensOnly(item: OperationDockItem): boolean {
@@ -206,12 +198,11 @@ export class OperationInspectorComponent implements Component {
 		if (lines.length <= MAX_DETAIL_READOUT_ROWS) {
 			return lines.map((line) => this.padRenderLine(line, width));
 		}
-		const footer = lines.at(-1) ?? this.plainRow(theme.fg("dim", "ctrl+o compact · evidence lens"), width);
+		const footer = lines.at(-1) ?? this.plainRow(theme.fg("dim", LENS_HELP), width);
 		const bodyLimit = Math.max(1, MAX_DETAIL_READOUT_ROWS - 2);
+		const clippedCount = lines.length - bodyLimit - 1;
 		const visibleLines = lines.slice(0, bodyLimit);
-		visibleLines.push(
-			this.plainRow(theme.fg("dim", `… ${lines.length - bodyLimit - 1} more lens rows clipped`), width),
-		);
+		visibleLines.push(this.plainRow(theme.fg("dim", `… +${Math.max(0, clippedCount)}`), width));
 		visibleLines.push(footer);
 		return visibleLines.map((line) => this.padRenderLine(line, width));
 	}
@@ -241,143 +232,89 @@ export class OperationInspectorComponent implements Component {
 		return undefined;
 	}
 
-	private formatPlainLensField(label: string, value: string, contentWidth: number, renderWidth: number): string {
-		return this.plainRow(
-			`${theme.fg("muted", label.padEnd(LENS_LABEL_WIDTH))}${theme.fg("text", truncateToWidth(value, Math.max(1, contentWidth - LENS_LABEL_WIDTH), "…", true))}`,
-			renderWidth,
-		);
-	}
-
-	private renderPlainLensPayload(
-		payload: OperationDockLensPayload,
-		contentWidth: number,
-		renderWidth: number,
-	): string[] {
+	/** Unlabeled viewport body — path already shown above */
+	private renderViewportPayload(payload: OperationDockLensPayload, contentWidth: number): string[] {
 		if (payload.kind === "commandOutput") {
-			return this.renderCommandLensPayload(payload, contentWidth, renderWidth);
+			return this.renderCommandViewport(payload, contentWidth);
 		}
-		const lines = [
-			this.formatPlainLensField(
-				this.formatLensPayloadLabel(payload),
-				this.formatLensPayloadState(payload),
-				contentWidth,
-				renderWidth,
-			),
-		];
+
 		if (payload.lines.length === 0) {
-			lines.push(this.plainRow(theme.fg("dim", "  no text available yet"), renderWidth));
-			return lines;
+			return [this.plainRow(theme.fg("dim", "no text available yet"), contentWidth)];
 		}
+
+		const lines: string[] = [];
 		let renderedRows = 0;
 		for (const line of payload.lines) {
-			const wrappedLines = this.formatPlainLensPayloadLine(line, contentWidth, renderWidth);
+			const wrappedLines = this.formatViewportPayloadLine(line, contentWidth);
 			for (const wrappedLine of wrappedLines) {
 				if (renderedRows >= MAX_LENS_PAYLOAD_ROWS) {
-					lines.push(this.plainRow(theme.fg("dim", "  … payload clipped"), renderWidth));
+					lines.push(this.plainRow(theme.fg("dim", "… +"), contentWidth));
 					return lines;
 				}
 				lines.push(wrappedLine);
 				renderedRows += 1;
 			}
 		}
+		if (payload.truncated) {
+			lines.push(this.plainRow(theme.fg("dim", "… clipped"), contentWidth));
+		}
 		return lines;
 	}
 
-	private renderCommandLensPayload(
-		payload: OperationDockLensPayload,
-		contentWidth: number,
-		renderWidth: number,
-	): string[] {
+	private renderCommandViewport(payload: OperationDockLensPayload, contentWidth: number): string[] {
 		const [commandLine, ...outputLines] = payload.lines;
 		const lines: string[] = [];
 		if (commandLine) {
-			lines.push(this.formatPlainLensField("command", commandLine.replace(/^\$\s*/, ""), contentWidth, renderWidth));
+			lines.push(
+				this.plainRow(
+					theme.fg("accent", truncateToWidth(commandLine.replace(/^\$\s*/, ""), contentWidth, "…", true)),
+					contentWidth,
+				),
+			);
 		}
 		const meaningfulOutputLines = outputLines.filter((line) => {
 			const normalized = line.trim().toLowerCase();
 			return normalized.length > 0 && normalized !== "(no output)";
 		});
 		if (meaningfulOutputLines.length === 0) {
-			lines.push(this.formatPlainLensField("result", "no output", contentWidth, renderWidth));
+			lines.push(this.plainRow(theme.fg("dim", "no output"), contentWidth));
 			return lines;
 		}
 		const tailLines = meaningfulOutputLines.slice(-MAX_COMMAND_TAIL_ROWS);
-		lines.push(
-			this.formatPlainLensField(
-				"tail",
-				`${tailLines.length} line${tailLines.length === 1 ? "" : "s"}`,
-				contentWidth,
-				renderWidth,
-			),
-		);
 		for (const line of tailLines) {
-			lines.push(...this.formatPlainLensPayloadLine(line, contentWidth, renderWidth));
+			lines.push(...this.formatViewportPayloadLine(line, contentWidth));
 		}
 		if (meaningfulOutputLines.length > tailLines.length || payload.truncated) {
-			lines.push(this.plainRow(theme.fg("dim", "  … command output clipped"), renderWidth));
+			lines.push(this.plainRow(theme.fg("dim", "… +"), contentWidth));
 		}
 		return lines;
 	}
 
-	private formatLensPayloadLabel(payload: OperationDockLensPayload): string {
-		switch (payload.kind) {
-			case "readExcerpt":
-				return "excerpt";
-			case "writePreview":
-				return "written";
-			case "editDiff":
-				return "diff";
-			case "commandOutput":
-				return "output";
-			case "researchSearch":
-				return "research";
-		}
-	}
-
-	private formatLensPayloadState(payload: OperationDockLensPayload): string {
-		switch (payload.kind) {
-			case "readExcerpt":
-				return payload.truncated ? "source text · clipped" : "source text";
-			case "writePreview":
-				return payload.truncated ? "write text · clipped" : "write text";
-			case "editDiff":
-				return payload.truncated ? "compact diff · clipped" : "compact diff";
-			case "commandOutput":
-				return payload.truncated ? "command tail · clipped" : "command tail";
-			case "researchSearch":
-				return payload.truncated ? "source queue · clipped" : "source queue";
-		}
-	}
-
-	private formatPlainLensPayloadLine(line: string, contentWidth: number, renderWidth: number): string[] {
+	private formatViewportPayloadLine(line: string, contentWidth: number): string[] {
 		if (line.startsWith("+ ")) {
-			return this.formatPlainWrappedPayloadLine(line, contentWidth, renderWidth, "toolDiffAdded");
+			return this.formatWrappedPayloadLine(line, contentWidth, "toolDiffAdded");
 		}
 		if (line.startsWith("- ")) {
-			return this.formatPlainWrappedPayloadLine(line, contentWidth, renderWidth, "toolDiffRemoved");
+			return this.formatWrappedPayloadLine(line, contentWidth, "toolDiffRemoved");
 		}
 		if (line.startsWith("$ ")) {
-			return this.formatPlainWrappedPayloadLine(line, contentWidth, renderWidth, "accent");
+			return this.formatWrappedPayloadLine(line, contentWidth, "accent");
 		}
-		return this.formatPlainWrappedPayloadLine(line, contentWidth, renderWidth, "toolOutput");
+		return this.formatWrappedPayloadLine(line, contentWidth, "toolOutput");
 	}
 
-	private formatPlainWrappedPayloadLine(
+	private formatWrappedPayloadLine(
 		line: string,
 		contentWidth: number,
-		renderWidth: number,
 		color: "accent" | "toolDiffAdded" | "toolDiffRemoved" | "toolOutput",
 	): string[] {
-		const firstPrefix = "  ";
-		const continuationPrefix = "    ";
-		const segments = this.wrapPayloadText(line, Math.max(12, contentWidth - continuationPrefix.length));
+		const segments = this.wrapPayloadText(line, Math.max(12, contentWidth));
 		if (segments.length === 0) {
-			return [this.plainRow(theme.fg("dim", firstPrefix), renderWidth)];
+			return [this.plainRow("", contentWidth)];
 		}
-		return segments.map((segment, index) => {
-			const prefix = index === 0 ? firstPrefix : continuationPrefix;
-			return this.plainRow(`${theme.fg("dim", prefix)}${theme.fg(color, segment)}`, renderWidth);
-		});
+		return segments.map((segment) =>
+			this.plainRow(theme.fg(color, truncateToWidth(segment, contentWidth, "…", true)), contentWidth),
+		);
 	}
 
 	private wrapPayloadText(text: string, maxWidth: number): readonly string[] {
@@ -407,37 +344,22 @@ export class OperationInspectorComponent implements Component {
 		return segments;
 	}
 
-	private formatStatusSummary(items: readonly OperationDockItem[]): string {
-		const running = items.filter((item) => item.status === "running").length;
-		const queued = items.filter((item) => item.status === "queued").length;
-		const errors = items.filter((item) => item.status === "error").length;
-		if (errors > 0) {
-			return `${errors} attention`;
-		}
-		if (running > 0) {
-			return `${running} live`;
-		}
-		if (queued > 0) {
-			return `${queued} queued`;
-		}
-		if (items.length > 0) {
-			return "settled · no blockers";
-		}
-		return "";
-	}
-
-	private formatSectionCounts(counts: Readonly<Record<ToolTraceSection, number>>): string {
-		return TOOL_TRACE_SECTIONS.filter((section) => counts[section] > 0)
-			.map((section) => `${theme.fg("muted", section)} ${theme.fg("text", String(counts[section]))}`)
-			.join(theme.fg("dim", " · "));
-	}
-
-	private formatOperationRow(item: OperationDockItem, options: { active: boolean }): string {
-		const statusIcon = this.formatStatusIcon(item.status, options.active);
-		const section = theme.fg("muted", item.section.padEnd(7));
-		const toolName = theme.fg("toolTitle", item.toolName.padEnd(6));
-		const summary = theme.fg(item.status === "error" ? "error" : "text", item.summary);
-		return `${statusIcon} ${section} ${toolName} ${theme.fg("dim", "·")} ${summary}`;
+	/** Path-first row: glyph + path/summary, tool trailing dim */
+	private formatPathFirstRow(
+		item: OperationDockItem,
+		options: { active: boolean },
+		width: number,
+	): string {
+		const glyph = this.formatStatusIcon(item.status, options.active);
+		const tool = item.toolName;
+		const toolWidth = visibleWidth(tool);
+		const pathBudget = Math.max(8, width - GLYPH_PAD - 2 - toolWidth);
+		const pathColor = item.status === "error" ? "error" : "text";
+		const path = truncateToWidth(item.summary, pathBudget, "…", true);
+		const pathStyled = theme.fg(pathColor, path);
+		const used = GLYPH_PAD + visibleWidth(path);
+		const gap = Math.max(2, width - used - toolWidth);
+		return `${glyph}  ${pathStyled}${" ".repeat(gap)}${theme.fg("dim", tool)}`;
 	}
 
 	private formatStatusIcon(status: OperationDockStatus, active: boolean): string {
@@ -471,22 +393,23 @@ export class OperationInspectorComponent implements Component {
 		this.pulseTimer = undefined;
 	}
 
-	private border(left: string, fill: string, right: string, width: number, title?: string): string {
-		if (!title) {
-			return `${theme.fg("borderAccent", left)}${theme.fg("borderAccent", fill.repeat(width))}${theme.fg("borderAccent", right)}`;
-		}
-		const titleText = ` ${title} `;
-		const titleWidth = Math.min(width, visibleWidth(titleText));
-		const leading = Math.max(0, Math.floor((width - titleWidth) / 2));
-		const trailing = Math.max(0, width - titleWidth - leading);
-		return `${theme.fg("borderAccent", left)}${theme.fg("borderAccent", fill.repeat(leading))}${theme.fg("accent", truncateToWidth(titleText, width))}${theme.fg("borderAccent", fill.repeat(trailing))}${theme.fg("borderAccent", right)}`;
+	/** Top hairline rule — aperture edge, not a box */
+	private hairline(width: number): string {
+		return theme.fg("borderMuted", "─".repeat(Math.max(1, width)));
 	}
 
-	private row(content: string, width: number): string {
-		const tabSafeContent = expandTerminalTabs(content);
-		const visibleContent = truncateToWidth(tabSafeContent, width);
-		const padding = " ".repeat(Math.max(0, width - visibleWidth(visibleContent)));
-		return `${theme.fg("borderAccent", "│")}${visibleContent}${padding}${theme.fg("borderAccent", "│")}`;
+	/** Micro-header: ☰ RAIL · 3  (no idle status costume like “clear”) */
+	private hudHeader(
+		glyph: string,
+		label: string,
+		opsCount: number | undefined,
+		width: number,
+	): string {
+		const parts = [theme.fg("muted", glyph), theme.fg("muted", label)];
+		if (opsCount !== undefined && opsCount > 0) {
+			parts.push(theme.fg("dim", "·"), theme.fg("text", String(opsCount)));
+		}
+		return this.plainRow(parts.join(" "), width);
 	}
 
 	private plainRow(content: string, width: number): string {

@@ -1,4 +1,5 @@
 import {
+	allocateImageId,
 	getCapabilities,
 	getImageDimensions,
 	type ImageDimensions,
@@ -42,7 +43,8 @@ export class Image implements Component {
 		this.theme = theme;
 		this.options = options;
 		this.dimensions = dimensions || getImageDimensions(base64Data, mimeType) || { widthPx: 800, heightPx: 600 };
-		this.imageId = options.imageId;
+		// Stable Kitty id so re-emits replace the same plane instead of stacking duplicates
+		this.imageId = options.imageId ?? allocateImageId();
 	}
 
 	/** Get the Kitty image ID used by this image (if any). */

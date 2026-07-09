@@ -309,6 +309,9 @@ describe("InteractiveMode skill command handling", () => {
 			expect(prompt).toContain("## /plan phase ledger requirement");
 			expect(prompt).toContain("## Phase TODO Ledger");
 			expect(prompt).toContain("- `[x]` means the phase is done.");
+			expect(prompt).toContain(
+				"Place `## Phase TODO Ledger` near the top of the plan",
+			);
 			expect(prompt).toContain("Build the bridge");
 		} finally {
 			rmSync(tempDir, { recursive: true, force: true });

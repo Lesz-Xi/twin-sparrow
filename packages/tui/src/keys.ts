@@ -1177,6 +1177,10 @@ export function matchesKey(data: string, keyId: KeyId): boolean {
 		if (shift && !ctrl && !alt && !meta) {
 			// Legacy: shift+letter produces uppercase
 			if (isLetter && data === key.toUpperCase()) return true;
+			// Legacy: shift producing a shifted symbol glyph (e.g. US Shift+` → "~").
+			// When the keyId already names the *result* character (shift+~), terminals
+			// without Kitty/modifyOtherKeys only send that character with no modifiers.
+			if (!isLetter && !isDigit && data === key) return true;
 			return (
 				matchesKittySequence(data, codepoint, MODIFIERS.shift) ||
 				matchesPrintableModifyOtherKeys(data, codepoint, MODIFIERS.shift)

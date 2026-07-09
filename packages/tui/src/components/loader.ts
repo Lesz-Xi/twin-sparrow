@@ -1,11 +1,23 @@
 import type { TUI } from "../tui.js";
 import { Text } from "./text.js";
 
+const DEFAULT_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+const DEFAULT_INTERVAL_MS = 80;
+
+export type LoaderOptions = {
+	/** Spinner / morph frames. Defaults to braille spinner. */
+	frames?: readonly string[];
+	/** Frame cadence in ms. Defaults to 80. */
+	intervalMs?: number;
+};
+
 /**
- * Loader component that updates every 80ms with spinning animation
+ * Loader component that cycles frames on an interval.
+ * Default: braille spinner @ 80ms. Pass frames/intervalMs for custom morphs.
  */
 export class Loader extends Text {
-	private frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+	private frames: readonly string[];
+	private intervalMs: number;
 	private currentFrame = 0;
 	private intervalId: NodeJS.Timeout | null = null;
 	private ui: TUI | null = null;
@@ -15,9 +27,16 @@ export class Loader extends Text {
 		private spinnerColorFn: (str: string) => string,
 		private messageColorFn: (str: string) => string,
 		private message: string = "Loading...",
+		options?: LoaderOptions,
 	) {
 		super("", 1, 0);
 		this.ui = ui;
+		this.frames =
+			options?.frames && options.frames.length > 0 ? options.frames : DEFAULT_FRAMES;
+		this.intervalMs =
+			options?.intervalMs !== undefined && options.intervalMs > 0
+				? options.intervalMs
+				: DEFAULT_INTERVAL_MS;
 		this.start();
 	}
 
@@ -30,7 +49,7 @@ export class Loader extends Text {
 		this.intervalId = setInterval(() => {
 			this.currentFrame = (this.currentFrame + 1) % this.frames.length;
 			this.updateDisplay();
-		}, 80);
+		}, this.intervalMs);
 	}
 
 	stop() {
@@ -46,7 +65,7 @@ export class Loader extends Text {
 	}
 
 	private updateDisplay() {
-		const frame = this.frames[this.currentFrame];
+		const frame = this.frames[this.currentFrame] ?? this.frames[0] ?? "";
 		this.setText(`${this.spinnerColorFn(frame)} ${this.messageColorFn(this.message)}`);
 		if (this.ui) {
 			this.ui.requestRender();

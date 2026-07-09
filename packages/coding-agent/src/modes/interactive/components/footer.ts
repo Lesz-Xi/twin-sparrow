@@ -1,5 +1,9 @@
 import { type Component, truncateToWidth } from "@twin-sparrow/tui";
 import type { AgentSession } from "../../../core/agent-session.js";
+import {
+	formatAutonomyPostureSignal,
+	normalizeAutonomyPosture,
+} from "../../../core/autonomy-posture.js";
 import type { FocusMode } from "../../../core/focus-mode-context.js";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.js";
 import { theme } from "../theme/theme.js";
@@ -94,6 +98,8 @@ function formatExtensionStatusSignal(status: string): string {
  * Computes token/context stats from session, gets git branch and extension statuses from provider.
  */
 export class FooterComponent implements Component {
+	private autonomyPosture = "auto";
+
 	constructor(
 		private session: AgentSession,
 		private footerData: ReadonlyFooterDataProvider,
@@ -101,6 +107,10 @@ export class FooterComponent implements Component {
 
 	setSession(session: AgentSession): void {
 		this.session = session;
+	}
+
+	setAutonomyPosture(posture: string): void {
+		this.autonomyPosture = posture;
 	}
 
 	setAutoCompactEnabled(enabled: boolean): void {
@@ -170,6 +180,13 @@ export class FooterComponent implements Component {
 		const focusMode = getTranscriptFocusMode();
 		if (focusMode !== DEFAULT_TRANSCRIPT_FOCUS_MODE) {
 			signalParts.push(theme.fg("muted", formatFocusSignal(focusMode)));
+		}
+
+		const autonomySignal = formatAutonomyPostureSignal(
+			normalizeAutonomyPosture(this.autonomyPosture),
+		);
+		if (autonomySignal) {
+			signalParts.push(theme.fg("muted", autonomySignal));
 		}
 
 		const sidecarContext = this.footerData.getSidecarContextDisplay();

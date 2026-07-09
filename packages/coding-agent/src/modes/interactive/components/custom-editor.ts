@@ -14,6 +14,11 @@ export class CustomEditor extends Editor {
 	public onPasteImage?: () => void;
 	/** Handler for extension-registered shortcuts. Returns true if handled. */
 	public onExtensionShortcut?: (data: string) => boolean;
+	/**
+	 * Optional handler for single-key actions when the editor is empty.
+	 * Return true if the key was consumed (e.g. reopen plan aperture).
+	 */
+	public onEmptyEditorKey?: (data: string) => boolean;
 
 	constructor(tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager, options?: EditorOptions) {
 		// Keep the primary prompt compact and use the Codex-like input bar surface.
@@ -71,10 +76,22 @@ export class CustomEditor extends Editor {
 
 		// Check all other app actions
 		for (const [action, handler] of this.actionHandlers) {
-			if (action !== "app.interrupt" && action !== "app.exit" && this.keybindings.matches(data, action)) {
-				handler();
-				return;
+			if (action === "app.interrupt" || action === "app.exit") {
+				continue;
 			}
+			if (!this.keybindings.matches(data, action)) {
+				continue;
+			}
+			// Shift+~ / legacy "~" always cycles autonomy posture, even with text in
+			// the input. (US keyboards emit "~" for Shift+` without Kitty/modifyOtherKeys.)
+			// Paste still inserts a literal tilde when needed for paths.
+			handler();
+			return;
+		}
+
+		// Empty-editor instrument keys (e.g. reopen plan aperture)
+		if (this.getText().length === 0 && this.onEmptyEditorKey?.(data)) {
+			return;
 		}
 
 		// Pass to parent for editor handling

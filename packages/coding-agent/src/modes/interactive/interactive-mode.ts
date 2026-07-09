@@ -38,6 +38,8 @@ import {
 	Spacer,
 	setKeybindings,
 	Text,
+	THINKING_MORPH_FRAMES,
+	THINKING_MORPH_INTERVAL_MS,
 	TruncatedText,
 	TUI,
 	TWIN_LAYOUT,
@@ -212,6 +214,18 @@ import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.js";
 import type { SourceInfo } from "../../core/source-info.js";
 import { getBrowserHarnessConfiguration } from "../../core/tools/browser-harness-run.js";
 import type { TruncationResult } from "../../core/tools/truncate.js";
+import {
+	getNextAutonomyPosture,
+	normalizeAutonomyPosture,
+	type AutonomyPosture,
+} from "../../core/autonomy-posture.js";
+import {
+	formatPlanApertureChatMarker,
+	isPlanSkillResolution,
+	PlanApertureComponent,
+	shouldCaptureAsPlan,
+	type PlanApertureAction,
+} from "./components/plan-aperture.js";
 import { buildWakeUpPayload } from "../../core/wake-up.js";
 import {
 	getChangelogPath,
@@ -694,10 +708,21 @@ function formatSidecarContextDisplay(
 	return `Sidecar: ${title}`;
 }
 
+/**
+ * Blank rows between the transcript/status surface and the prompt editor.
+ * Prefer ma over a tight clamp so the last response sentence can breathe
+ * before the input command.
+ */
 export function getPromptInputGapLines(terminalRows: number): number {
-	return terminalRows < 18
-		? TWIN_LAYOUT.spacing.groupGap
-		: TWIN_LAYOUT.spacing.sectionGap;
+	// One clear breath before the command line — avoid stacking section+group voids.
+	if (terminalRows < 18) {
+		return Math.max(1, TWIN_LAYOUT.spacing.sectionGap);
+	}
+	if (terminalRows < 32) {
+		return Math.max(1, TWIN_LAYOUT.spacing.sectionGap);
+	}
+	// Tall terminals: still only a single extra row of silence.
+	return Math.max(2, TWIN_LAYOUT.spacing.sectionGap);
 }
 
 class PromptInputSpacer implements Component {
@@ -753,6 +778,7 @@ class ViewportBottomSpacer implements Component {
 class WakeUpWorkingMarkerComponent extends Container {
 	constructor(_companion: AssistantCompanion | undefined) {
 		super();
+		// No lead spacer — assistant trailingRows already breaths before this marker
 		this.addChild(
 			new Text(
 				`${materialAccent("◫")} ${theme.fg("text", theme.bold("Restoring wake-up context"))}${theme.fg("muted", " · roots + continuity")}`,
@@ -2004,6 +2030,26 @@ export class InteractiveMode {
 		| undefined = undefined;
 	private aurelianControlInputBuffer = "";
 
+	// Plan aperture (plan posture card — isolates plan body from main transcript)
+	private planAperture: PlanApertureComponent | undefined = undefined;
+	private planApertureHandle: OverlayHandle | undefined = undefined;
+	private lastPlanBody: string | undefined = undefined;
+	private planApertureAwaitingRevision = false;
+	/** When true, assistant text streams into the aperture instead of the main chat. */
+	private planApertureStreaming = false;
+	private planApertureMarkerAdded = false;
+	private planApertureMarkerComponents: Component[] = [];
+	/**
+	 * True when the current turn was launched via /plan (or plan-fused skill route).
+	 * Plan aperture must own that output even if autonomy posture is not "plan".
+	 */
+	private planSkillTurnActive = false;
+	/**
+	 * Chief dismissed the aperture this turn (q/Esc). Do not re-open or dump the
+	 * full plan body into the main transcript on subsequent stream/end events.
+	 */
+	private planApertureDismissedThisTurn = false;
+
 	// Tool execution tracking: toolCallId -> component
 	private pendingTools = new Map<string, ToolExecutionComponent>();
 	private activeToolTraceTail: ToolExecutionComponent | undefined = undefined;
@@ -2234,6 +2280,7 @@ export class InteractiveMode {
 		);
 		this.footer = new FooterComponent(this.session, this.footerDataProvider);
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
+		this.footer.setAutonomyPosture(this.settingsManager.getAutonomyPosture());
 
 		// Load runtime display settings. In Aurelian's embedded terminal, hidden reasoning stays
 		// out of the transcript, but visible tool execution cards remain part of the work surface.
@@ -4296,6 +4343,334 @@ export class InteractiveMode {
 		this.applyFocusMode(getNextFocusMode(this.settingsManager.getFocusMode()));
 	}
 
+	private applyAutonomyPosture(posture: AutonomyPosture): void {
+		this.settingsManager.setAutonomyPosture(posture);
+		this.footer.setAutonomyPosture(posture);
+		this.footer.invalidate();
+		// Leaving plan posture closes the aperture card
+		if (posture !== "plan") {
+			this.closePlanAperture({ keepBody: true });
+			this.planApertureAwaitingRevision = false;
+		}
+		// Quiet cycle: posture shows only in the footer instrument (no main-view status toast)
+		this.ui.requestRender();
+	}
+
+	private cycleAutonomyPosture(): void {
+		const current = normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture());
+		this.applyAutonomyPosture(getNextAutonomyPosture(current));
+	}
+
+	private isPlanPostureActive(): boolean {
+		return normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()) === "plan";
+	}
+
+	/** Autonomy plan posture OR an active /plan skill turn. */
+	private shouldRouteTurnToPlanAperture(): boolean {
+		return this.isPlanPostureActive() || this.planSkillTurnActive;
+	}
+
+	private openPlanAperture(body: string, options?: { streaming?: boolean }): void {
+		this.lastPlanBody = body;
+		if (!options?.streaming) {
+			this.planApertureAwaitingRevision = false;
+		}
+		if (!this.planAperture) {
+			// Empty seed so constructor does not finalize as "waiting"; stream or set below.
+			this.planAperture = new PlanApertureComponent({
+				ui: this.ui,
+				body: "",
+				onAction: (action) => this.handlePlanApertureAction(action),
+				onBodyChange: (edited) => {
+					this.lastPlanBody = edited;
+				},
+				onComment: (text) => {
+					// Keep on card; exclusive overlay cannot host external input.
+					const preview = text.length > 72 ? `${text.slice(0, 72)}…` : text;
+					this.showStatus(`plan comment · ${preview}`);
+				},
+			});
+			if (options?.streaming) {
+				this.planAperture.updateStreamingBody(body);
+			} else {
+				this.planAperture.setBody(body);
+			}
+		} else if (options?.streaming) {
+			this.planAperture.updateStreamingBody(body);
+		} else {
+			this.planAperture.setBody(body);
+		}
+		// Exclusive frame fills terminal; inset card is painted inside PlanApertureComponent
+		const frameRows = Math.max(16, this.ui.terminal.rows);
+		this.planAperture.setFrameRows(frameRows);
+
+		if (this.planApertureHandle) {
+			// Live handle: update body already applied; focus + redraw (never stack a second overlay)
+			this.planApertureHandle.focus();
+			if (this.planApertureHandle.isFocused()) {
+				this.ui.requestRender(true);
+				return;
+			}
+			// Stale handle (removed from stack) — clear and re-open singleton below
+			this.planApertureHandle.hide();
+			this.planApertureHandle = undefined;
+		}
+
+		// Singleton exclusive overlay — one Plan card only
+		this.planApertureHandle = this.ui.showOverlay(this.planAperture, {
+			width: "100%",
+			maxHeight: "100%",
+			anchor: "top-left",
+			row: 0,
+			col: 0,
+			margin: 0,
+			exclusive: true,
+		});
+		this.ui.requestRender(true);
+	}
+
+	private ensurePlanApertureChatMarker(): void {
+		if (this.planApertureMarkerAdded) {
+			return;
+		}
+		const top = new Spacer(1);
+		const marker = new Text(formatPlanApertureChatMarker(), 0, 0);
+		const bottom = new Spacer(1);
+		this.chatContainer.addChild(top);
+		this.chatContainer.addChild(marker);
+		this.chatContainer.addChild(bottom);
+		this.planApertureMarkerComponents = [top, marker, bottom];
+		this.planApertureMarkerAdded = true;
+	}
+
+	/** Replace plan marker with a one-line status (e.g. after approve). */
+	private replacePlanApertureChatMarker(line: string): void {
+		this.clearPlanApertureChatMarker();
+		const top = new Spacer(1);
+		const marker = new Text(line, 0, 0);
+		const bottom = new Spacer(1);
+		this.chatContainer.addChild(top);
+		this.chatContainer.addChild(marker);
+		this.chatContainer.addChild(bottom);
+		this.planApertureMarkerComponents = [top, marker, bottom];
+		this.planApertureMarkerAdded = true;
+	}
+
+	private clearPlanApertureChatMarker(): void {
+		for (const component of this.planApertureMarkerComponents) {
+			this.chatContainer.removeChild(component);
+		}
+		this.planApertureMarkerComponents = [];
+		this.planApertureMarkerAdded = false;
+	}
+
+	/**
+	 * After Chief approves the Plan Aperture, kick execution with the approved body.
+	 * lastPlanBody is retained so empty-editor `o` can reopen the card after abort.
+	 */
+	private async executeApprovedPlan(planBody: string): Promise<void> {
+		const trimmed = planBody.trim();
+		if (!trimmed) {
+			this.showWarning("empty plan · nothing to execute");
+			return;
+		}
+		if (this.session.isStreaming) {
+			this.session.abort();
+		}
+		const prompt = [
+			"Chief approved the following plan. Execute it now.",
+			"Implement the work described. Prefer action over re-planning.",
+			"Only re-plan if blocked by missing evidence, safety, or a contradiction with the repo.",
+			"Do not ask for re-approval of this same plan unless Chief changes scope.",
+			"",
+			"## Approved plan",
+			trimmed,
+		].join("\n");
+		try {
+			await this.session.prompt(prompt);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			this.showWarning(`plan execute failed · ${message}`);
+			if (this.lastPlanBody) {
+				this.showStatus("execution stopped · o reopen plan");
+			}
+		}
+	}
+
+	private closePlanAperture(options?: {
+		keepBody?: boolean;
+		/** Chief cancelled — do not re-open or dump plan into chat this turn */
+		dismissed?: boolean;
+		/** Abort the agent if still streaming */
+		abortIfStreaming?: boolean;
+	}): void {
+		if (options?.dismissed) {
+			this.planApertureDismissedThisTurn = true;
+		}
+		if (options?.abortIfStreaming && this.session.isStreaming) {
+			this.session.abort();
+		}
+		if (this.planApertureHandle) {
+			this.planApertureHandle.hide();
+			this.planApertureHandle = undefined;
+		}
+		if (!options?.keepBody) {
+			this.lastPlanBody = undefined;
+		}
+		this.planAperture = undefined;
+		this.planApertureStreaming = false;
+		this.ui.setFocus(this.editor);
+		this.ui.requestRender(true);
+	}
+
+	private handlePlanApertureAction(action: PlanApertureAction): void {
+		switch (action) {
+			case "approve": {
+				// Prefer on-card body (includes Chief edits)
+				const planBody =
+					this.planAperture?.getBody() ?? this.lastPlanBody ?? "";
+				this.lastPlanBody = planBody;
+				this.closePlanAperture({ keepBody: true, dismissed: true });
+				this.planSkillTurnActive = false;
+				// Leave plan posture so the execute turn is free to act
+				this.applyAutonomyPosture("auto");
+				this.replacePlanApertureChatMarker(
+					`${theme.fg("muted", "▤")}  ${theme.fg("muted", "plan approved")} ${theme.fg("dim", "· o reopen")}`,
+				);
+				this.showStatus("plan approved · executing");
+				void this.executeApprovedPlan(planBody);
+				break;
+			}
+			case "revise":
+				// Keep lastPlanBody so Chief can reopen with `o` if they change their mind
+				if (this.planAperture) {
+					this.lastPlanBody = this.planAperture.getBody();
+				}
+				this.closePlanAperture({ keepBody: true, dismissed: true });
+				this.planApertureAwaitingRevision = true;
+				this.planApertureDismissedThisTurn = false; // allow next reply to reopen as a revision
+				this.showStatus("revise plan · type changes · o reopen card · Esc reopen");
+				break;
+			case "comment":
+				// Legacy: comment mode is entered in-card; no-op if fired bare.
+				break;
+			case "comment_submit":
+				// Draft already applied via onComment + card status.
+				this.ui.requestRender();
+				break;
+			case "comment_cancel":
+				this.showStatus("comment cancelled");
+				break;
+			case "edit_save":
+				if (this.planAperture) {
+					this.lastPlanBody = this.planAperture.getBody();
+				}
+				this.showStatus("plan edited · still waiting approval");
+				break;
+			case "edit_cancel":
+				this.showStatus("edit cancelled");
+				break;
+			case "close":
+				// Cancel: close card + abort in-flight turn so plan cannot re-dump into chat
+				this.closePlanAperture({
+					keepBody: true,
+					dismissed: true,
+					abortIfStreaming: true,
+				});
+				this.planSkillTurnActive = false;
+				this.clearPlanApertureChatMarker();
+				this.chatContainer.addChild(new Spacer(1));
+				this.chatContainer.addChild(
+					new Text(theme.fg("muted", "▤  plan cancelled"), 0, 0),
+				);
+				this.chatContainer.addChild(new Spacer(1));
+				this.ui.requestRender(true);
+				break;
+		}
+	}
+
+	private maybeCapturePlanAperture(message: AssistantMessage): boolean {
+		if (this.planApertureDismissedThisTurn) {
+			return false;
+		}
+		if (!this.shouldRouteTurnToPlanAperture() && !this.planApertureStreaming) {
+			return false;
+		}
+		if (message.stopReason === "aborted" || message.stopReason === "error") {
+			return false;
+		}
+		const text = assistantMessageToPlainText(message);
+		if (!shouldCaptureAsPlan(text) && !this.planApertureAwaitingRevision && !this.planApertureStreaming) {
+			return false;
+		}
+		if (text.trim().length < 40) {
+			return false;
+		}
+		this.openPlanAperture(text);
+		return true;
+	}
+
+	/**
+	 * Route this turn's assistant text into the plan card.
+	 * Do not open the overlay until the first substantive text arrives —
+	 * avoids fighting /plan skill tool phases and empty flashes.
+	 */
+	private beginPlanApertureStreaming(): void {
+		this.planApertureStreaming = true;
+		this.planApertureDismissedThisTurn = false;
+		this.planApertureMarkerAdded = false;
+	}
+
+	private feedPlanApertureStreamingText(text: string): void {
+		if (this.planApertureDismissedThisTurn) {
+			return;
+		}
+		if (!text.trim()) {
+			return;
+		}
+		if (!this.planApertureHandle) {
+			// Open only once we have real text so tool-only prefixes of /plan don't corrupt the view
+			if (text.trim().length < 40 && !this.planApertureAwaitingRevision) {
+				return;
+			}
+			this.openPlanAperture(text, { streaming: true });
+			this.ensurePlanApertureChatMarker();
+			return;
+		}
+		this.openPlanAperture(text, { streaming: true });
+	}
+
+	/** True when a closed plan body can be brought back without a new agent turn. */
+	private canReopenPlanAperture(): boolean {
+		return Boolean(this.lastPlanBody) && !this.planApertureHandle && !this.session.isStreaming;
+	}
+
+	/**
+	 * Reopen the last plan card (after revise/close). Returns true if reopened.
+	 * Empty editor: press `o`. While awaiting revision: Esc also reopens.
+	 */
+	private reopenPlanAperture(): boolean {
+		if (!this.lastPlanBody || this.planApertureHandle) {
+			return false;
+		}
+		this.planApertureAwaitingRevision = false;
+		this.planApertureDismissedThisTurn = false;
+		this.openPlanAperture(this.lastPlanBody);
+		this.ensurePlanApertureChatMarker();
+		this.showStatus("plan aperture restored");
+		return true;
+	}
+
+	private tryReopenPlanApertureFromEditorKey(data: string): boolean {
+		if (!this.canReopenPlanAperture()) {
+			return false;
+		}
+		if (data === "o" || data === "O") {
+			return this.reopenPlanAperture();
+		}
+		return false;
+	}
+
 	private handleFocusModeCommand(text: string): void {
 		const rawArg = text.slice("/focus-mode".length).trim().toLowerCase();
 		if (!rawArg || rawArg === "status") {
@@ -5406,6 +5781,15 @@ export class InteractiveMode {
 		// Set up handlers on defaultEditor - they use this.editor for text access
 		// so they work correctly regardless of which editor is active
 		this.defaultEditor.onEscape = () => {
+			// After `s` revise: Esc on empty prompt brings the plan card back (change of mind)
+			if (
+				this.planApertureAwaitingRevision &&
+				!this.editor.getText().trim() &&
+				this.canReopenPlanAperture()
+			) {
+				this.reopenPlanAperture();
+				return;
+			}
 			if (this.loadingAnimation) {
 				this.restoreQueuedMessagesToEditor({ abort: true });
 			} else if (this.session.isBashRunning) {
@@ -5428,6 +5812,9 @@ export class InteractiveMode {
 				}
 			}
 		};
+
+		this.defaultEditor.onEmptyEditorKey = (data) =>
+			this.tryReopenPlanApertureFromEditorKey(data);
 
 		this.ui.addInputListener((data) => this.consumeAurelianControlInput(data));
 
@@ -5463,6 +5850,9 @@ export class InteractiveMode {
 		);
 		this.defaultEditor.onAction("app.focusMode.cycle", () =>
 			this.cycleFocusMode(),
+		);
+		this.defaultEditor.onAction("app.autonomy.cycle", () =>
+			this.cycleAutonomyPosture(),
 		);
 		this.defaultEditor.onAction("app.editor.external", () =>
 			this.openExternalEditor(),
@@ -6339,11 +6729,16 @@ export class InteractiveMode {
 					this.loadingAnimation.stop();
 				}
 				this.statusContainer.clear();
+				// No extra blank here — assistant trailingRows already breaths before Working
 				this.loadingAnimation = new Loader(
 					this.ui,
 					(spinner) => theme.fg("accent", spinner),
 					(text) => theme.fg("muted", text),
 					this.defaultWorkingMessage,
+					{
+						frames: THINKING_MORPH_FRAMES,
+						intervalMs: THINKING_MORPH_INTERVAL_MS,
+					},
 				);
 				this.statusContainer.addChild(this.loadingAnimation);
 				this.updateBuiltInHeader({
@@ -6402,14 +6797,41 @@ export class InteractiveMode {
 						!this.hideThinkingBlock,
 					);
 					this.streamingMessage = event.message;
-					this.chatContainer.addChild(this.streamingComponent);
-					this.streamingComponent.updateContent(this.streamingMessage);
+					// Plan posture or /plan skill: never stream plan prose into the main transcript.
+					if (this.shouldRouteTurnToPlanAperture()) {
+						this.beginPlanApertureStreaming();
+						this.streamingComponent.updateContent(this.streamingMessage);
+						const initialText = assistantMessageToPlainText(this.streamingMessage);
+						if (initialText) {
+							this.feedPlanApertureStreamingText(initialText);
+						}
+						// Keep component off-chat until we know the reply is too short for a plan.
+					} else {
+						this.planApertureStreaming = false;
+						this.chatContainer.addChild(this.streamingComponent);
+						this.streamingComponent.updateContent(this.streamingMessage);
+					}
 					this.addAssistantThinkingTraceToLedger(this.streamingMessage);
-					this.ui.requestRender();
+					this.ui.requestRender(true);
 				}
 				break;
 
 			case "message_update":
+				if (
+					event.message.role === "assistant" &&
+					(this.planApertureStreaming || this.planApertureDismissedThisTurn)
+				) {
+					this.streamingMessage = event.message;
+					if (this.planApertureStreaming && !this.planApertureDismissedThisTurn) {
+						const text = assistantMessageToPlainText(event.message);
+						if (text) {
+							this.feedPlanApertureStreamingText(text);
+						}
+					}
+					// Never push plan body into the main transcript while this turn is aperture-owned.
+					this.ui.requestRender();
+					break;
+				}
 				if (this.streamingComponent && event.message.role === "assistant") {
 					if (this.shouldBufferViewportLiveUpdates()) {
 						this.streamingMessage = event.message;
@@ -6472,6 +6894,58 @@ export class InteractiveMode {
 						);
 					}
 					this.reconcilePendingAdmissionCommandArtifacts(this.streamingMessage);
+
+					// Plan posture / /plan skill: isolate plan body into Plan Aperture (not main transcript)
+					let capturedPlan = false;
+					const wasPlanTurn =
+						this.planApertureStreaming ||
+						this.planApertureDismissedThisTurn ||
+						this.shouldRouteTurnToPlanAperture();
+					if (this.planApertureDismissedThisTurn) {
+						// Chief cancelled — never dump full plan into chat
+						this.planApertureStreaming = false;
+						this.planApertureDismissedThisTurn = false;
+						this.planSkillTurnActive = false;
+						// streamingComponent stays off-chat
+					} else if (this.planApertureStreaming) {
+						this.planApertureStreaming = false;
+						const text = assistantMessageToPlainText(this.streamingMessage);
+						const qualifies =
+							this.streamingMessage.stopReason !== "aborted" &&
+							this.streamingMessage.stopReason !== "error" &&
+							(shouldCaptureAsPlan(text) || this.planApertureAwaitingRevision);
+						if (qualifies) {
+							capturedPlan = true;
+							this.openPlanAperture(text);
+							this.ensurePlanApertureChatMarker();
+							// streamingComponent never joined chat — discard
+						} else {
+							// Short/non-plan reply: close aperture and show normal assistant message
+							this.clearPlanApertureChatMarker();
+							this.closePlanAperture({ keepBody: false });
+							if (this.streamingComponent) {
+								this.streamingComponent.updateContent(this.streamingMessage);
+								this.chatContainer.addChild(this.streamingComponent);
+							}
+						}
+					} else if (wasPlanTurn) {
+						// Fallback capture if streaming flag was cleared early
+						capturedPlan = this.maybeCapturePlanAperture(this.streamingMessage);
+						if (capturedPlan && this.streamingComponent) {
+							this.chatContainer.removeChild(this.streamingComponent);
+							this.ensurePlanApertureChatMarker();
+						} else if (this.streamingComponent && !capturedPlan) {
+							// Only mount if it never joined chat and is not a plan dump
+							const alreadyMounted = this.chatContainer.children.includes(
+								this.streamingComponent,
+							);
+							if (!alreadyMounted) {
+								this.streamingComponent.updateContent(this.streamingMessage);
+								this.chatContainer.addChild(this.streamingComponent);
+							}
+						}
+					}
+
 					this.streamingComponent = undefined;
 					this.streamingMessage = undefined;
 					this.footer.invalidate();
@@ -6481,17 +6955,27 @@ export class InteractiveMode {
 							event.message.stopReason === "error"
 								? "failed"
 								: "done",
-						latestStateText:
-							event.message.stopReason === "aborted"
-								? "Operation aborted"
+						latestStateText: capturedPlan
+							? "plan aperture open · waiting for approval"
+							: event.message.stopReason === "aborted"
+								? this.lastPlanBody && !this.planApertureHandle
+									? "execution stopped · o reopen plan"
+									: "Operation aborted"
 								: event.message.stopReason === "error"
 									? event.message.errorMessage || "Assistant response failed"
 									: this.session.getWorkingState().nextStep ||
 										"Assistant response completed",
 						stale: false,
 					});
+					if (
+						event.message.stopReason === "aborted" &&
+						this.lastPlanBody &&
+						!this.planApertureHandle
+					) {
+						this.showStatus("execution stopped · o reopen plan");
+					}
 				}
-				this.ui.requestRender();
+				this.ui.requestRender(true);
 				break;
 
 			case "tool_execution_start": {
@@ -6567,15 +7051,21 @@ export class InteractiveMode {
 					this.statusContainer.clear();
 				}
 				if (this.streamingComponent) {
-					this.chatContainer.removeChild(this.streamingComponent);
+					// Only remove if it was mounted (non-plan path)
+					if (!this.planApertureStreaming && !this.planApertureHandle) {
+						this.chatContainer.removeChild(this.streamingComponent);
+					}
 					this.streamingComponent = undefined;
 					this.streamingMessage = undefined;
 				}
 				this.pendingTools.clear();
+				this.planApertureStreaming = false;
+				this.planSkillTurnActive = false;
 				this.updateBuiltInHeader({
 					lifecycle: "done",
-					latestStateText:
-						this.session.getWorkingState().nextStep || "Agent turn finished",
+					latestStateText: this.planApertureHandle
+						? "plan aperture open · waiting for approval"
+						: this.session.getWorkingState().nextStep || "Agent turn finished",
 					stale: false,
 				});
 				try {
@@ -6589,7 +7079,7 @@ export class InteractiveMode {
 				await this.handleStandingGoalObserveOnly(event.messages);
 				await this.checkShutdownRequested();
 
-				this.ui.requestRender();
+				this.ui.requestRender(true);
 				break;
 
 			case "compaction_start": {
@@ -7573,11 +8063,11 @@ export class InteractiveMode {
 	private formatToolOutputViewStatus(mode: ToolOutputViewMode): string {
 		switch (mode) {
 			case "compact":
-				return "proof: compact";
+				return "stream";
 			case "outline":
-				return "proof: rail";
+				return "rail";
 			case "detail":
-				return "proof: lens";
+				return "lens";
 		}
 	}
 
@@ -9574,6 +10064,7 @@ export class InteractiveMode {
 		return [
 			"## /plan phase ledger requirement",
 			"When producing an implementation plan, include a `Phase TODO Ledger` section unless the user explicitly asks for a tiny one-step answer.",
+			"Place `## Phase TODO Ledger` near the top of the plan (after title/summary) so the Plan Aperture phase strip can surface progress.",
 			"Use checkbox progress markers with normal TODO semantics:",
 			"- `[x]` means the phase is done.",
 			"- `[ ]` means the phase is not done yet.",
@@ -9822,6 +10313,8 @@ export class InteractiveMode {
 				resolution.outputStyle === "audit"
 					? { mode: "answer", title: "Rigorous Audit Report" }
 					: undefined;
+			// /plan skill family owns Plan Aperture for this turn (even if posture ≠ plan)
+			this.planSkillTurnActive = isPlanSkillResolution(resolution);
 			this.editor.addToHistory?.(text);
 			await this.session.prompt(prompt, {
 				images: preparedSubject.images,
@@ -9829,6 +10322,7 @@ export class InteractiveMode {
 			});
 		} catch (error) {
 			this.pendingAurelianExplanatoryOutput = undefined;
+			this.planSkillTurnActive = false;
 			this.showError(error instanceof Error ? error.message : String(error));
 		}
 		return true;

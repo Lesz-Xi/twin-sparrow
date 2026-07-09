@@ -102,6 +102,7 @@ import {
 	type TurnStartEvent,
 	wrapRegisteredTools,
 } from "./extensions/index.js";
+import { formatAutonomyPosturePromptSection, normalizeAutonomyPosture } from "./autonomy-posture.js";
 import { formatFocusModePromptSection } from "./focus-mode-context.js";
 import type { BashExecutionMessage, CustomMessage } from "./messages.js";
 import type { ModelRegistry } from "./model-registry.js";
@@ -600,6 +601,12 @@ export class AgentSession {
 		const sections = [
 			formatFocusModePromptSection(this.settingsManager.getFocusMode()),
 		];
+		const autonomySection = formatAutonomyPosturePromptSection(
+			normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()),
+		);
+		if (autonomySection) {
+			sections.push(autonomySection);
+		}
 		const workingStateSection = formatWorkingStateForSystemPrompt(
 			this._workingState,
 			undefined,

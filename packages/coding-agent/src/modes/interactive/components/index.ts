@@ -28,6 +28,18 @@ export { keyHint, keyText, rawKeyHint } from "./keybinding-hints.js";
 export { LoginDialogComponent } from "./login-dialog.js";
 export { ModelSelectorComponent } from "./model-selector.js";
 export { OAuthSelectorComponent } from "./oauth-selector.js";
+export {
+	formatPhaseStrip,
+	formatPhaseTodoLines,
+	formatPlanApertureChatMarker,
+	isPlanSkillResolution,
+	parsePlanPhaseLedger,
+	parsePlanPhases,
+	PlanApertureComponent,
+	shouldCaptureAsPlan,
+	type PlanApertureAction,
+	type PlanPhaseItem,
+} from "./plan-aperture.js";
 export { type ModelsCallbacks, type ModelsConfig, ScopedModelsSelectorComponent } from "./scoped-models-selector.js";
 export { SessionSelectorComponent } from "./session-selector.js";
 export { type SettingsCallbacks, type SettingsConfig, SettingsSelectorComponent } from "./settings-selector.js";

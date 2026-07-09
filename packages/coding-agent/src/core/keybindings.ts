@@ -22,6 +22,7 @@ export interface AppKeybindings {
 	"app.tools.expand": true;
 	"app.thinking.toggle": true;
 	"app.focusMode.cycle": true;
+	"app.autonomy.cycle": true;
 	"app.session.toggleNamedFilter": true;
 	"app.editor.external": true;
 	"app.message.followUp": true;
@@ -80,6 +81,13 @@ export const KEYBINDINGS = {
 	"app.focusMode.cycle": {
 		defaultKeys: "shift+ctrl+m",
 		description: "Cycle focus mode",
+	},
+	"app.autonomy.cycle": {
+		// Shift+~ on US keyboards: Kitty/modifyOtherKeys emit shift+~/shift+`;
+		// legacy terminals only send "~" (also bound — always cycles, even with input text).
+		// ctrl+shift+a is a disambiguated fallback that never types a character.
+		defaultKeys: ["shift+~", "shift+`", "~", "ctrl+shift+a"],
+		description: "Cycle autonomy posture (default / plan / auto / always-approve)",
 	},
 	"app.session.toggleNamedFilter": {
 		defaultKeys: "ctrl+n",

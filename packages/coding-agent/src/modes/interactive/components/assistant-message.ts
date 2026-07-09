@@ -3,10 +3,10 @@ import { Container, Markdown, type MarkdownTheme, Spacer, Text } from "@twin-spa
 import { routeAssistantCompanion } from "../../../core/companion/companion-routing.js";
 import { getMarkdownTheme, tangerine, theme } from "../theme/theme.js";
 import { appendRhythmSectionBreak, assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
+import { formatThoughtAperture } from "./thought-aperture.js";
 
 type AssistantCompanionVoice = NonNullable<AssistantMessage["companion"]>;
 const EMBEDDED_HIDDEN_THINKING_STATUS = "Working...";
-const TANGERINE_CHEVRON = `${tangerine("›")} `;
 const ASSISTANT_CONTENT_PADDING_X = 1;
 
 type DeliveryNoteSectionKind = "result" | "changed" | "verified" | "next" | "note" | "why" | "debt";
@@ -137,11 +137,12 @@ function formatCompanionDescriptor(companion: AssistantCompanionVoice): string |
 		return undefined;
 	}
 
+	// Quiet instrument: dim mark + muted name — no tangerine chevron costume
 	switch (companion) {
 		case "solaris":
-			return `${TANGERINE_CHEVRON}${theme.fg("userMessageText", "Solaris")}`;
+			return `${theme.fg("dim", "·")} ${theme.fg("muted", "Solaris")}`;
 		case "atoman":
-			return `${TANGERINE_CHEVRON}${theme.fg("userMessageText", "Atoman")}`;
+			return `${theme.fg("dim", "·")} ${theme.fg("muted", "Atoman")}`;
 		case "blended":
 			return undefined;
 	}
@@ -180,7 +181,15 @@ function normalizeBlendedVoice(text: string): string {
 		.replace(/\bmyself\b/gi, "ourselves");
 }
 
+function isSyntheticThinkingSeparator(line: string): boolean {
+	return /^<!--\s*-->$/.test(line.trim());
+}
+
 function sanitizeThinkingSentence(sentence: string, companion: AssistantCompanionVoice = "blended"): string {
+	if (isSyntheticThinkingSeparator(sentence)) {
+		return "";
+	}
+
 	const normalized = replaceChiefReferences(sentence)
 		.trim()
 		.replace(/^#+\s+/, "")
@@ -242,12 +251,13 @@ function formatStructuredThinkingLine(line: string, companion: AssistantCompanio
 }
 
 function extractThinkingRationaleItems(paragraph: string, companion: AssistantCompanionVoice): string[] {
+	const hadLineBreak = paragraph.includes("\n");
 	const lines = paragraph
 		.split("\n")
 		.map((line) => line.trim())
-		.filter(Boolean);
+		.filter((line) => line.length > 0 && !isSyntheticThinkingSeparator(line));
 
-	if (lines.length > 1) {
+	if (lines.length > 1 || (hadLineBreak && lines.length > 0)) {
 		const structuredItems: string[] = [];
 		for (let index = 0; index < lines.length; index += 1) {
 			const currentLine = lines[index] ?? "";
@@ -285,27 +295,16 @@ function isExplicitThinkingTitle(paragraph: string): boolean {
 	return /^#+\s+/.test(trimmed) || /^\*\*.+\*\*:?$/.test(trimmed) || /:$/.test(trimmed);
 }
 
-function stripThinkingBullet(line: string): string {
-	return line.replace(/^[-›]\s+/, "").trim();
-}
-
 function formatThinkingTrace(summary: string): string {
 	const lines = summary
 		.split("\n")
 		.map((line) => line.trim())
-		.filter(Boolean);
+		.filter((line) => line.length > 0 && !isSyntheticThinkingSeparator(line));
 	if (lines.length === 0) {
 		return "";
 	}
-
-	const parent = stripThinkingBullet(lines[0] ?? "");
-	const children = lines.slice(1).map(stripThinkingBullet).filter(Boolean);
-	const output = [`${theme.fg("text", "⌬")} ${theme.fg("text", theme.bold(parent))}`];
-	for (let index = 0; index < children.length; index += 1) {
-		const branch = index === children.length - 1 ? "└─" : "├─";
-		output.push(`${theme.fg("text", `  ${branch}`)} ${theme.fg("text", children[index] ?? "")}`);
-	}
-	return output.join("\n");
+	// Thought aperture: hex lead + · branch concepts (shared stream grammar)
+	return formatThoughtAperture(lines.join("\n"));
 }
 
 export function formatThinkingForDisplay(thinking: string, companion: AssistantCompanionVoice = "blended"): string {
@@ -318,7 +317,7 @@ export function formatThinkingForDisplay(thinking: string, companion: AssistantC
 	const paragraphs = normalized
 		.split(/\n\s*\n/)
 		.map((paragraph) => paragraph.trim())
-		.filter(Boolean);
+		.filter((paragraph) => paragraph.length > 0 && !isSyntheticThinkingSeparator(paragraph));
 
 	if (paragraphs.length === 0) {
 		return "";
@@ -592,6 +591,7 @@ export function formatDeliveryNoteForDisplay(text: string): string | undefined {
 export class AssistantMessageComponent extends Container {
 	private leadingSpacer: Spacer;
 	private contentContainer: Container;
+	private trailingSpacer: Spacer;
 	private hideThinkingBlock: boolean;
 	private markdownTheme: MarkdownTheme;
 	private hiddenThinkingLabel: string;
@@ -626,6 +626,9 @@ export class AssistantMessageComponent extends Container {
 		this.addChild(this.leadingSpacer);
 		this.contentContainer = new Container();
 		this.addChild(this.contentContainer);
+		// Ma after the last response sentence before wake-up / tools / status / prompt
+		this.trailingSpacer = new Spacer(0);
+		this.addChild(this.trailingSpacer);
 
 		if (message) {
 			this.updateContent(message);
@@ -774,5 +777,12 @@ export class AssistantMessageComponent extends Container {
 				this.contentContainer.addChild(new Text(theme.fg("error", `Error: ${errorMsg}`), 0, 0));
 			}
 		}
+
+		// Breath after the last response sentence before the next surface (wake-up, tools, Working, prompt)
+		const hasAbortOrErrorChrome =
+			!hasToolCalls && (message.stopReason === "aborted" || message.stopReason === "error");
+		const shouldTrail =
+			hasVisibleContent || hasAbortOrErrorChrome || Boolean(this.preservedCompactHiddenThinkingStatus);
+		this.trailingSpacer.setLines(shouldTrail ? MESSAGE_RHYTHM.assistant.trailingRows : 0);
 	}
 }

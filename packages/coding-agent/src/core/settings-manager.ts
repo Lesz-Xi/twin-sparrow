@@ -92,6 +92,8 @@ export interface Settings {
 	thinkingBudgets?: ThinkingBudgetsSettings; // Custom token budgets for thinking levels
 	thinkingBudgetPolicy?: unknown;
 	focusMode?: string;
+	/** Autonomy posture ladder: default | plan | auto | always-approve */
+	autonomyPosture?: string;
 	editorPaddingX?: number; // Horizontal padding for input editor (default: 0)
 	autocompleteMaxVisible?: number; // Max visible items in autocomplete dropdown (default: 5)
 	showHardwareCursor?: boolean; // Show terminal cursor while still positioning it for IME
@@ -848,6 +850,16 @@ export class SettingsManager {
 	setFocusMode(mode: string): void {
 		this.globalSettings.focusMode = mode;
 		this.markModified("focusMode");
+		this.save();
+	}
+
+	getAutonomyPosture(): string {
+		return this.settings.autonomyPosture ?? "auto";
+	}
+
+	setAutonomyPosture(posture: string): void {
+		this.globalSettings.autonomyPosture = posture;
+		this.markModified("autonomyPosture");
 		this.save();
 	}
 

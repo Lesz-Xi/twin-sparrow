@@ -200,16 +200,14 @@ export class SovereignMascotComponent implements Component {
 	}
 
 	invalidate(): void {
+		// Keep Image component identity/id; only drop line cache so geometry can recompute.
+		// Full reset of managed-emit flags only on true host resize (prepareForTerminalResize).
 		this.image?.invalidate();
 		this.rasterLineCache.clear();
-		if (!isAurelianEmbeddedTerminal()) {
-			this.emittedManagedAurelianInlineImage = false;
-			this.managedAurelianInlineImageRows = 0;
-		}
 	}
 
 	prepareForTerminalResize(): void {
-		if (!isAurelianEmbeddedTerminal()) return;
+		// True geometry change — re-arm emit so the host image plane matches new cell size.
 		this.image?.invalidate();
 		this.emittedManagedAurelianInlineImage = false;
 		this.managedAurelianInlineImageRows = 0;
@@ -219,23 +217,22 @@ export class SovereignMascotComponent implements Component {
 
 	private renderInlineImageLines(width: number): string[] {
 		if (!this.image) return [];
-		if (isAurelianEmbeddedTerminal()) {
-			if (
-				this.emittedManagedAurelianInlineImage &&
-				this.managedAurelianInlineImageRows > 0 &&
-				this.managedAurelianInlineImageWidth === width &&
-				this.managedAurelianInlineImageLines
-			) {
-				return this.managedAurelianInlineImageLines;
-			}
-			const lines = this.image.render(width);
-			this.managedAurelianInlineImageRows = Math.max(1, lines.length);
-			this.managedAurelianInlineImageWidth = width;
-			this.managedAurelianInlineImageLines = lines;
-			this.emittedManagedAurelianInlineImage = lines.some((line) => line.trim().length > 0);
-			return lines;
+		// Emit-once / stable geometry for both Aurelian and standalone image hosts.
+		// Re-sending Kitty/iTerm payloads on every agent-start redraw is the main flicker.
+		if (
+			this.emittedManagedAurelianInlineImage &&
+			this.managedAurelianInlineImageRows > 0 &&
+			this.managedAurelianInlineImageWidth === width &&
+			this.managedAurelianInlineImageLines
+		) {
+			return this.managedAurelianInlineImageLines;
 		}
-		return this.image.render(width);
+		const lines = this.image.render(width);
+		this.managedAurelianInlineImageRows = Math.max(1, lines.length);
+		this.managedAurelianInlineImageWidth = width;
+		this.managedAurelianInlineImageLines = lines;
+		this.emittedManagedAurelianInlineImage = lines.some((line) => line.trim().length > 0);
+		return lines;
 	}
 
 	private renderRasterLines(width: number): string[] {

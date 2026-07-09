@@ -36,6 +36,18 @@ export interface Component {
 	handleInput?(data: string): void;
 
 	/**
+	 * Optional scroll handler. When focused, mouse wheel routes here before
+	 * the main transcript viewport (e.g. Plan Aperture document scroll).
+	 */
+	scrollBy?(delta: number): void;
+
+	/**
+	 * Optional horizontal scroll (trackpad left/right wheel, Shift+wheel).
+	 * Used by exclusive instruments with wide truncated content.
+	 */
+	scrollByHorizontal?(delta: number): void;
+
+	/**
 	 * If true, component receives key release events (Kitty protocol).
 	 * Default is false - release events are filtered out.
 	 */
@@ -126,7 +138,21 @@ function getMouseWheelScrollLines(): number {
 	return Math.min(20, parsed);
 }
 
-function parseSgrMouseWheelScroll(data: string): number | undefined {
+/** Vertical and/or horizontal wheel deltas from an SGR mouse event. */
+type MouseWheelDeltas = { vertical?: number; horizontal?: number };
+
+/** Indexes of lines that carry Kitty/iTerm2 inline image payloads. */
+function imageLineIndexes(lines: readonly string[]): number[] {
+	const indexes: number[] = [];
+	for (let i = 0; i < lines.length; i++) {
+		if (isImageLine(lines[i] ?? "")) {
+			indexes.push(i);
+		}
+	}
+	return indexes;
+}
+
+function parseSgrMouseWheelScroll(data: string): MouseWheelDeltas | undefined {
 	const match = data.match(/^\x1b\[<(\d+);\d+;\d+([Mm])$/);
 	if (!match || match[2] !== "M") {
 		return undefined;
@@ -137,13 +163,23 @@ function parseSgrMouseWheelScroll(data: string): number | undefined {
 		return undefined;
 	}
 
-	// Xterm SGR mouse encodes wheel buttons as 64/65/66/67, with modifier
-	// bits 4/8/16 mixed into the same byte. Strip modifiers so Shift/Ctrl/Alt
-	// wheel still scrolls the transcript instead of leaking into the editor.
+	// Xterm SGR: 64/65 vertical, 66/67 horizontal; bits 4/8/16 = shift/meta/ctrl.
+	const modifiers = buttonCode & 0b11100;
 	const baseButton = buttonCode & ~0b11100;
 	const lines = getMouseWheelScrollLines();
-	if (baseButton === 64) return -lines;
-	if (baseButton === 65) return lines;
+	const shiftHeld = (modifiers & 0b00100) !== 0;
+
+	// Explicit horizontal wheel (trackpad side scroll)
+	if (baseButton === 66) return { horizontal: -lines };
+	if (baseButton === 67) return { horizontal: lines };
+
+	// Vertical wheel; Shift+wheel pans horizontally (common trackpad mapping)
+	if (baseButton === 64) {
+		return shiftHeld ? { horizontal: -lines } : { vertical: -lines };
+	}
+	if (baseButton === 65) {
+		return shiftHeld ? { horizontal: lines } : { vertical: lines };
+	}
 	return undefined;
 }
 
@@ -275,6 +311,11 @@ export interface OverlayOptions {
 	visible?: (termWidth: number, termHeight: number) => boolean;
 	/** If true, don't capture keyboard focus when shown */
 	nonCapturing?: boolean;
+	/**
+	 * If true, this overlay replaces the base frame instead of compositing over it.
+	 * Use for exclusive instruments (e.g. plan aperture) that must not bleed transcript chrome.
+	 */
+	exclusive?: boolean;
 }
 
 /**
@@ -829,9 +870,29 @@ export class TUI extends Container {
 			return;
 		}
 
-		const mouseWheelScrollLines = parseSgrMouseWheelScroll(data);
-		if (mouseWheelScrollLines !== undefined) {
-			this.queueViewportScroll(mouseWheelScrollLines);
+		const mouseWheel = parseSgrMouseWheelScroll(data);
+		if (mouseWheel !== undefined) {
+			// Prefer focused component scroll (exclusive instruments like Plan Aperture)
+			// before falling back to the main transcript viewport.
+			const focused = this.focusedComponent;
+			let handled = false;
+			if (mouseWheel.horizontal !== undefined && focused?.scrollByHorizontal) {
+				focused.scrollByHorizontal(mouseWheel.horizontal);
+				handled = true;
+			}
+			if (mouseWheel.vertical !== undefined) {
+				if (focused?.scrollBy) {
+					focused.scrollBy(mouseWheel.vertical);
+					handled = true;
+				} else {
+					this.queueViewportScroll(mouseWheel.vertical);
+					handled = true;
+				}
+			}
+			// Horizontal-only wheel with no consumer: ignore (don't scroll transcript sideways)
+			if (handled) {
+				this.requestRender();
+			}
 			return;
 		}
 
@@ -1071,6 +1132,40 @@ export class TUI extends Container {
 		termHeight: number,
 	): string[] {
 		if (this.overlayStack.length === 0) return lines;
+
+		const visibleEntries = this.overlayStack.filter((e) =>
+			this.isOverlayVisible(e),
+		);
+		if (visibleEntries.length === 0) return lines;
+		visibleEntries.sort((a, b) => a.focusOrder - b.focusOrder);
+
+		// Exclusive overlay: replace the entire frame (no transcript composite bleed)
+		const exclusiveEntry = [...visibleEntries].reverse().find((e) => e.options?.exclusive);
+		if (exclusiveEntry) {
+			const { width, maxHeight } = this.resolveOverlayLayout(
+				exclusiveEntry.options,
+				0,
+				termWidth,
+				termHeight,
+			);
+			let overlayLines = exclusiveEntry.component.render(width);
+			const targetHeight = maxHeight ?? termHeight;
+			if (overlayLines.length > targetHeight) {
+				overlayLines = overlayLines.slice(0, targetHeight);
+			}
+			while (overlayLines.length < targetHeight) {
+				overlayLines.push(" ".repeat(Math.max(1, width)));
+			}
+			// Ensure every line fills terminal width so nothing ghosts beside the card
+			return overlayLines.map((line) => {
+				const w = visibleWidth(line);
+				if (w >= termWidth) {
+					return w > termWidth ? sliceByColumn(line, 0, termWidth, true) : line;
+				}
+				return `${line}${" ".repeat(termWidth - w)}`;
+			});
+		}
+
 		const result = [...lines];
 
 		// Pre-render all visible overlays and calculate positions
@@ -1082,10 +1177,6 @@ export class TUI extends Container {
 		}[] = [];
 		let minLinesNeeded = result.length;
 
-		const visibleEntries = this.overlayStack.filter((e) =>
-			this.isOverlayVisible(e),
-		);
-		visibleEntries.sort((a, b) => a.focusOrder - b.focusOrder);
 		for (const entry of visibleEntries) {
 			const { component, options } = entry;
 
@@ -1471,18 +1562,11 @@ export class TUI extends Container {
 			});
 			return false;
 		}
-		if (renderedLines.some(isImageLine) || previousLines.some(isImageLine)) {
-			traceTwinScroll("writeViewportDiff.bailed", {
-				reason: "image-line",
-				width,
-				height,
-			});
-			return false;
-		}
 
-		let buffer = "\x1b[?2026h";
-		let changed = false;
-		let finalCursorRow = this.hardwareCursorRow;
+		// Stable inline images (mascot banner) must not force a full clear redraw.
+		// If any image row moved or changed payload, fall back to full render.
+		// If image rows are identical at the same indices, skip rewriting them
+		// (rewriting Kitty/iTerm sequences causes flicker / plane restack).
 		const rowCount = Math.max(
 			height,
 			renderedLines.length,
@@ -1491,8 +1575,33 @@ export class TUI extends Container {
 		for (let row = 0; row < rowCount; row++) {
 			const nextLine = row < renderedLines.length ? renderedLines[row] : "";
 			const previousLine = row < previousLines.length ? previousLines[row] : "";
+			const nextIsImage = isImageLine(nextLine);
+			const prevIsImage = isImageLine(previousLine);
+			if (nextIsImage || prevIsImage) {
+				if (nextLine !== previousLine) {
+					traceTwinScroll("writeViewportDiff.bailed", {
+						reason: "image-line-changed",
+						row,
+						width,
+						height,
+					});
+					return false;
+				}
+			}
+		}
+
+		let buffer = "\x1b[?2026h";
+		let changed = false;
+		let finalCursorRow = this.hardwareCursorRow;
+		for (let row = 0; row < rowCount; row++) {
+			const nextLine = row < renderedLines.length ? renderedLines[row] : "";
+			const previousLine = row < previousLines.length ? previousLines[row] : "";
 			if (nextLine === previousLine) continue;
-			if (!isImageLine(nextLine) && visibleWidth(nextLine) > width) {
+			// Never clear/rewrite a stable image row (handled above as match-only)
+			if (isImageLine(nextLine) || isImageLine(previousLine)) {
+				continue;
+			}
+			if (visibleWidth(nextLine) > width) {
 				traceTwinScroll("writeViewportDiff.bailed", {
 					reason: "wide-line",
 					row,
@@ -1690,20 +1799,45 @@ export class TUI extends Container {
 			fs.appendFileSync(logPath, msg);
 		};
 
-		if (!manualViewportActive && newLines.length > height && this.previousLines.some(isImageLine)) {
-			logRedraw(`startup image moved above visible viewport (${newLines.length} > ${height})`);
+		// Content taller than the viewport while a startup/mascot image is present.
+		// Only full-clear when image *rows moved* (true offscreen transition). If the
+		// image payload is still on the same line indices (agent started working, bottom
+		// grew), fall through to differential updates to avoid banner flicker.
+		if (
+			!manualViewportActive &&
+			newLines.length > height &&
+			this.previousLines.some(isImageLine)
+		) {
+			const prevImageRows = imageLineIndexes(this.previousLines);
+			const nextImageRows = imageLineIndexes(newLines);
+			const imagesMoved =
+				prevImageRows.length !== nextImageRows.length ||
+				prevImageRows.some((row, i) => row !== nextImageRows[i]);
+			if (imagesMoved) {
+				logRedraw(
+					`startup image moved above visible viewport (${newLines.length} > ${height})`,
+				);
+				traceTwinScroll("render.path.selected", {
+					path: "image-offscreen-full-clear",
+					lineCount: newLines.length,
+					height,
+					prevImageRows,
+					nextImageRows,
+				});
+				fullRender(true);
+				traceTwinScroll("render.completed", {
+					path: "image-offscreen-full-clear",
+					durationMs: Date.now() - renderStartedAt,
+					metrics: this.getViewportMetrics(),
+				});
+				return;
+			}
 			traceTwinScroll("render.path.selected", {
-				path: "image-offscreen-full-clear",
+				path: "image-stable-fallthrough-diff",
 				lineCount: newLines.length,
 				height,
 			});
-			fullRender(true);
-			traceTwinScroll("render.completed", {
-				path: "image-offscreen-full-clear",
-				durationMs: Date.now() - renderStartedAt,
-				metrics: this.getViewportMetrics(),
-			});
-			return;
+			// Fall through to differential render — bottom grew, mascot rows unchanged.
 		}
 
 		if (manualViewportActive || this.viewportNeedsFullRedraw) {
@@ -1938,9 +2072,16 @@ export class TUI extends Container {
 		const renderEnd = Math.min(lastChanged, newLines.length - 1);
 		for (let i = firstChanged; i <= renderEnd; i++) {
 			if (i > firstChanged) buffer += "\r\n";
-			buffer += "\x1b[2K"; // Clear current line
-			const line = newLines[i];
+			const line = newLines[i] ?? "";
+			const prevLine =
+				i < this.previousLines.length ? this.previousLines[i] : "";
 			const isImage = isImageLine(line);
+			// Skip rewrite of unchanged image rows — clearing + re-emitting Kitty/iTerm
+			// sequences is the main mascot banner flicker when the agent starts working.
+			if (isImage && line === prevLine) {
+				continue;
+			}
+			buffer += "\x1b[2K"; // Clear current line
 			if (!isImage && visibleWidth(line) > width) {
 				// Log all lines to crash file for debugging
 				const crashLogPath = path.join(

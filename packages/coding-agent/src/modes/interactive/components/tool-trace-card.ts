@@ -2,6 +2,7 @@ import { Box, type Component, Container, Spacer, Text } from "@twin-sparrow/tui"
 import { theme } from "../theme/theme.js";
 import { MESSAGE_RHYTHM, toolTraceSummaryToToolsRows } from "./message-rhythm.js";
 import type { OperationDockItem, ToolTraceSection } from "./tool-execution.js";
+import { formatThoughtAperture } from "./thought-aperture.js";
 
 const PLAIN_BG = (text: string): string => text;
 
@@ -46,10 +47,6 @@ function isOperationDockTraceChild(component: Component): component is Component
 	return "getOperationDockItem" in component && typeof component.getOperationDockItem === "function";
 }
 
-function formatActionCount(count: number): string {
-	return `${count} operation${count === 1 ? "" : "s"}`;
-}
-
 export const TOOL_TRACE_SECTIONS: readonly ToolTraceSection[] = ["inspect", "modify", "verify", "execute"];
 const OUTLINE_RECENT_LIMIT = 5;
 
@@ -75,33 +72,12 @@ function formatSectionLabel(section: ToolTraceSection): string {
 	}
 }
 
-function stripTraceBullet(line: string): string {
-	return line.replace(/^[-›]\s+/, "").trim();
-}
-
 function stripOperationBranch(line: string): string {
-	return line.replace(/^[├└]─\s+/, "").trim();
+	return line.replace(/^[├└]─\s+/, "").trim().replace(/^·\s+/, "").trim();
 }
 
 function formatTraceSummary(summary: string): string {
-	const lines = summary
-		.split("\n")
-		.map((line) => line.trim())
-		.filter(Boolean);
-	if (lines.length === 0) {
-		return "";
-	}
-
-	const firstLine = lines[0] ?? "";
-	const firstLineIsBullet = /^[-›]\s+/.test(firstLine);
-	const title = firstLineIsBullet ? "Reasoning" : stripTraceBullet(firstLine);
-	const children = (firstLineIsBullet ? lines : lines.slice(1)).map(stripTraceBullet).filter(Boolean).slice(0, 4);
-	const output = [`${theme.fg("text", "◌")} ${theme.fg("text", theme.bold(title))}`];
-	for (let index = 0; index < children.length; index += 1) {
-		const branch = index === children.length - 1 ? "└─" : "├─";
-		output.push(`${theme.fg("text", `  ${branch}`)} ${theme.fg("text", children[index] ?? "")}`);
-	}
-	return output.join("\n");
+	return formatThoughtAperture(summary);
 }
 
 export class ToolTraceCardComponent extends Container {
@@ -305,14 +281,7 @@ export class ToolTraceCardComponent extends Container {
 	}
 
 	private updateHeader(): void {
-		const details = [];
-		if (this.traceSummary) {
-			details.push("1 trace");
-		}
-		if (this.toolCount > 0) {
-			details.push(formatActionCount(this.toolCount));
-		}
-		const suffix = details.length > 0 ? theme.fg("muted", ` · ${details.join(" · ")}`) : "";
-		this.header.setText(`${theme.fg("success", "▤")} ${theme.fg("text", theme.bold("Proof"))}${suffix}`);
+		// Main transcript stays quiet — no "1 note · N ops" chrome
+		this.header.setText("");
 	}
 }
