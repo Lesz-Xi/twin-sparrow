@@ -721,9 +721,9 @@ export class AgentSession {
 			return;
 		}
 
-		if (this._activeCompanion) {
-			message.companion = this._activeCompanion;
-		}
+		// Always stamp the turn pole so the TUI never re-scores streaming prose for chrome.
+		// Prefer sticky active companion; fall back to solaris only when the session has none.
+		message.companion = this._activeCompanion ?? "solaris";
 	}
 
 	private _updateWorkingStateFromToolExecution(event: AgentEvent): void {
@@ -868,7 +868,11 @@ export class AgentSession {
 			event.type === "message_update" ||
 			event.type === "message_end"
 		) {
-			this._refreshActiveCompanionFromUserMessage(event.message as Message);
+			// Route companion only from user turns. Assistant stream updates must not
+			// re-score (and must not clear) the turn pole mid-reply.
+			if (event.message.role === "user") {
+				this._refreshActiveCompanionFromUserMessage(event.message as Message);
+			}
 			this._applyActiveCompanion(event.message as Message);
 		}
 

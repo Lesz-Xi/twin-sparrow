@@ -1,6 +1,5 @@
 import type { AssistantMessage } from "@twin-sparrow/ai";
 import { Container, Markdown, type MarkdownTheme, Spacer, Text } from "@twin-sparrow/tui";
-import { routeAssistantCompanion } from "../../../core/companion/companion-routing.js";
 import { getMarkdownTheme, tangerine, theme } from "../theme/theme.js";
 import { appendRhythmSectionBreak, assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
 import { formatThoughtAperture } from "./thought-aperture.js";
@@ -89,43 +88,46 @@ function inferSelfIdentifiedCompanion(text: string): AssistantCompanionVoice | u
 	return undefined;
 }
 
-function inferAssistantCompanion(message: AssistantMessage): AssistantCompanionVoice {
-	const assistantText = extractAssistantMessageText(message);
-	const selfIdentifiedCompanion = assistantText ? inferSelfIdentifiedCompanion(assistantText) : undefined;
-
-	if (selfIdentifiedCompanion) {
-		return selfIdentifiedCompanion;
-	}
-
+/**
+ * Resolve the companion chrome for one assistant message turn.
+ *
+ * Turn identity is stamped by session routing from the *user* prompt (`message.companion`).
+ * Never re-score the assistant body for the label — streaming prose often gains execution
+ * vocabulary mid-reply and would flip Solaris → Atoman (or the reverse) on the chrome.
+ */
+function resolveTurnCompanion(
+	message: AssistantMessage,
+	locked?: AssistantCompanionVoice,
+): AssistantCompanionVoice {
+	// Session-stamped pole for this turn is authoritative.
 	if (message.companion && message.companion !== "blended") {
 		return message.companion;
 	}
-
-	if (assistantText) {
-		const decision = routeAssistantCompanion(assistantText);
-		if (decision.orientation !== "blended") {
-			return decision.orientation;
-		}
-	}
-
-	if (message.companion) {
-		return message.companion;
-	}
-
-	if (!assistantText) {
+	if (message.companion === "blended") {
 		return "blended";
 	}
 
-	const decision = routeAssistantCompanion(assistantText);
-	if (decision.signal === "default" || decision.signal === "weak_continuity") {
-		return "blended";
+	// Streaming stability: once this component resolved a pole, keep it.
+	if (locked && locked !== "blended") {
+		return locked;
 	}
 
-	return decision.orientation;
+	// Rare explicit self-id in the reply ("I am Solaris") — only when no stamp yet.
+	const assistantText = extractAssistantMessageText(message);
+	const selfIdentified = assistantText ? inferSelfIdentifiedCompanion(assistantText) : undefined;
+	if (selfIdentified) {
+		return selfIdentified;
+	}
+
+	// No stamp, no lock, no self-id — omit pole chrome rather than re-routing body text.
+	return "blended";
 }
 
-function assistantCompanionVoice(message: AssistantMessage): AssistantCompanionVoice {
-	return inferAssistantCompanion(message);
+function assistantCompanionVoice(
+	message: AssistantMessage,
+	locked?: AssistantCompanionVoice,
+): AssistantCompanionVoice {
+	return resolveTurnCompanion(message, locked);
 }
 
 function shouldRenderCompanionDescriptor(): boolean {
@@ -600,6 +602,8 @@ export class AssistantMessageComponent extends Container {
 	private suppressCompactHiddenThinkingStatus: boolean;
 	private renderToolCallThinking: boolean;
 	private lastMessage?: AssistantMessage;
+	/** Locked pole for this component instance so streaming updates never flip the chrome. */
+	private lockedCompanion?: AssistantCompanionVoice;
 	private preservedCompactHiddenThinkingStatus?: {
 		companion: AssistantCompanionVoice;
 		status: string;
@@ -677,7 +681,10 @@ export class AssistantMessageComponent extends Container {
 			!this.hiddenThinkingLabel.trim()
 				? EMBEDDED_HIDDEN_THINKING_STATUS
 				: "";
-		const companion = assistantCompanionVoice(message);
+		const companion = assistantCompanionVoice(message, this.lockedCompanion);
+		if (companion && companion !== "blended") {
+			this.lockedCompanion = companion;
+		}
 		if (compactHiddenThinkingStatus) {
 			this.preservedCompactHiddenThinkingStatus = { companion, status: compactHiddenThinkingStatus };
 		}
