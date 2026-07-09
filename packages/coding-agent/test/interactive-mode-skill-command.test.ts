@@ -72,11 +72,21 @@ describe("InteractiveMode skill command handling", () => {
 			showError: vi.fn(),
 			renderSkillCommandExplanation: vi.fn(),
 			buildResolvedSkillPrompt: vi.fn(() => "<expanded-plan-prompt>"),
-			takeComposerImages: vi.fn(() => pendingImages),
-			prepareSubmittedInput: vi.fn(async (text: string, images) => ({
-				text,
-				images,
+			takeComposerImageSubmission: vi.fn(() => ({
+				images: pendingImages,
+				chipIndexes: [1],
 			})),
+			prepareSubmittedInput: vi.fn(
+				async (
+					text: string,
+					images: typeof pendingImages | undefined,
+					chipIndexes: readonly number[] | undefined,
+				) => ({
+					text,
+					images,
+					chipIndexes,
+				}),
+			),
 		};
 
 		const tryHandleSkillCommandInput = Reflect.get(
@@ -90,10 +100,11 @@ describe("InteractiveMode skill command handling", () => {
 		);
 
 		expect(handled).toBe(true);
-		expect(fakeThis.takeComposerImages).toHaveBeenCalled();
+		expect(fakeThis.takeComposerImageSubmission).toHaveBeenCalled();
 		expect(fakeThis.prepareSubmittedInput).toHaveBeenCalledWith(
 			"[Image #1] inspect this",
 			pendingImages,
+			[1],
 		);
 		expect(fakeThis.session.prompt).toHaveBeenCalledWith(
 			"<expanded-plan-prompt>",

@@ -347,6 +347,11 @@ type SubmittedInput = {
 	contextMessages?: AgentMessage[];
 };
 
+type ComposerImageSubmission = {
+	images: ImageContent[];
+	chipIndexes: number[];
+};
+
 type ParsedEvaluateClaimCommand = {
 	claimText: string;
 	kind: ClaimKind;
@@ -639,6 +644,12 @@ function parseComposerImageChipIndexes(text: string): number[] {
 	}
 
 	return indexes;
+}
+
+function singleBareComposerImageChipIndex(text: string): number | undefined {
+	if (/^\s*readable_path:\s*.+$/im.test(text)) return undefined;
+	const indexes = parseComposerImageChipIndexes(text);
+	return indexes.length === 1 ? indexes[0] : undefined;
 }
 
 type TwinScrollTracePayload = Record<string, unknown>;
@@ -5636,38 +5647,105 @@ export class InteractiveMode {
 		];
 	}
 
+	private async prepareSubmittedImagesInput(
+		text: string,
+		images: ImageContent[],
+		chipIndexes: readonly number[] | undefined,
+		contextMessages: AgentMessage[] | undefined,
+	): Promise<SubmittedInput> {
+		try {
+			const persistedImages = await persistSubmittedComposerImages(images, {
+				agentDir: getAgentDir(),
+				sessionId: this.sessionManager.getSessionId(),
+				chipIndexes,
+			});
+			return {
+				text: appendSubmittedComposerImageSuffix(text, persistedImages),
+				images,
+				...(contextMessages ? { contextMessages } : {}),
+			};
+		} catch {
+			this.showWarning(
+				"Could not persist clipboard image attachments for tool-readable paths. Sending raw image bytes only.",
+			);
+			return {
+				text,
+				images,
+				...(contextMessages ? { contextMessages } : {}),
+			};
+		}
+	}
+
+	private async tryHydrateBareImageChipFromClipboard(
+		text: string,
+	): Promise<ComposerImageSubmission | undefined> {
+		const chipIndex = singleBareComposerImageChipIndex(text);
+		if (chipIndex === undefined) return undefined;
+
+		try {
+			const image = await readClipboardImage();
+			if (!image) return undefined;
+
+			const originalAttachment: ImageContent = {
+				type: "image",
+				mimeType: image.mimeType,
+				data: Buffer.from(image.bytes).toString("base64"),
+			};
+			let attachment = originalAttachment;
+			if (this.settingsManager.getImageAutoResize()) {
+				const resizedAttachment = await resizeImage(originalAttachment);
+				if (!resizedAttachment) {
+					this.showWarning(
+						"Clipboard image omitted: could not be resized below the inline image size limit.",
+					);
+					return undefined;
+				}
+				attachment = {
+					type: "image",
+					mimeType: resizedAttachment.mimeType,
+					data: resizedAttachment.data,
+				};
+			}
+
+			return { images: [attachment], chipIndexes: [chipIndex] };
+		} catch {
+			return undefined;
+		}
+	}
+
 	private async prepareSubmittedInput(
 		text: string,
 		images?: ImageContent[],
+		chipIndexes?: readonly number[],
 	): Promise<SubmittedInput> {
 		const contextMessages = this.takeAdmissionContextMessagesForModelInput();
 		if (images && images.length > 0) {
-			try {
-				const persistedImages = await persistSubmittedComposerImages(images, {
-					agentDir: getAgentDir(),
-					sessionId: this.sessionManager.getSessionId(),
-				});
-				return {
-					text: appendSubmittedComposerImageSuffix(text, persistedImages),
-					images,
-					...(contextMessages ? { contextMessages } : {}),
-				};
-			} catch {
-				this.showWarning(
-					"Could not persist clipboard image attachments for tool-readable paths. Sending raw image bytes only.",
-				);
-				return {
-					text,
-					images,
-					...(contextMessages ? { contextMessages } : {}),
-				};
-			}
+			return this.prepareSubmittedImagesInput(
+				text,
+				images,
+				chipIndexes,
+				contextMessages,
+			);
+		}
+
+		const clipboardSubmission = await this.tryHydrateBareImageChipFromClipboard(text);
+		if (clipboardSubmission) {
+			this.showStatus(
+				`Attached ${formatComposerImageChip(clipboardSubmission.chipIndexes[0] ?? 1)} from clipboard image payload`,
+			);
+			return this.prepareSubmittedImagesInput(
+				text,
+				clipboardSubmission.images,
+				clipboardSubmission.chipIndexes,
+				contextMessages,
+			);
 		}
 
 		const resolution = await resolveInteractiveImageReferences(text, {
 			cwd: this.sessionManager.getCwd(),
 			autoResizeImages: this.settingsManager.getImageAutoResize(),
 			maxImages: InteractiveMode.MAX_COMPOSER_IMAGES,
+			sessionId: this.sessionManager.getSessionId(),
 		});
 
 		for (const warning of resolution.warnings) {
@@ -6026,11 +6104,15 @@ export class InteractiveMode {
 			// If streaming, use prompt() with steer behavior
 			// This handles extension commands (execute immediately), prompt template expansion, and queueing
 			if (this.session.isStreaming) {
-				const composerImages = this.takeComposerImages(text);
+				const composerSubmission = this.takeComposerImageSubmission(text);
 				const preparedInput =
 					typeof this.prepareSubmittedInput === "function"
-						? await this.prepareSubmittedInput(text, composerImages)
-						: { text, images: composerImages };
+						? await this.prepareSubmittedInput(
+								text,
+								composerSubmission?.images,
+								composerSubmission?.chipIndexes,
+							)
+						: { text, images: composerSubmission?.images };
 				this.editor.addToHistory?.(text);
 				this.editor.setText("");
 				await this.session.prompt(preparedInput.text, {
@@ -6058,11 +6140,15 @@ export class InteractiveMode {
 			this.flushPendingBashComponents();
 
 			if (this.onInputCallback) {
-				const composerImages = this.takeComposerImages(text);
+				const composerSubmission = this.takeComposerImageSubmission(text);
 				this.onInputCallback(
 					typeof this.prepareSubmittedInput === "function"
-						? await this.prepareSubmittedInput(text, composerImages)
-						: { text, images: composerImages },
+						? await this.prepareSubmittedInput(
+								text,
+								composerSubmission?.images,
+								composerSubmission?.chipIndexes,
+							)
+						: { text, images: composerSubmission?.images },
 				);
 			}
 			this.editor.addToHistory?.(text);
@@ -7132,11 +7218,15 @@ export class InteractiveMode {
 			) {
 				this.maybeShowAutoSkillRoute(text);
 			}
-			const composerImages = this.takeComposerImages(text);
+			const composerSubmission = this.takeComposerImageSubmission(text);
 			const preparedInput =
 				typeof this.prepareSubmittedInput === "function"
-					? await this.prepareSubmittedInput(text, composerImages)
-					: { text, images: composerImages };
+					? await this.prepareSubmittedInput(
+							text,
+							composerSubmission?.images,
+							composerSubmission?.chipIndexes,
+						)
+					: { text, images: composerSubmission?.images };
 			this.editor.addToHistory?.(text);
 			this.editor.setText("");
 			await this.session.prompt(preparedInput.text, {
@@ -7259,9 +7349,9 @@ export class InteractiveMode {
 		this.pendingComposerImageChipIndexes = [];
 	}
 
-	private takeComposerImages(
+	private takeComposerImageSubmission(
 		submittedText?: string,
-	): ImageContent[] | undefined {
+	): ComposerImageSubmission | undefined {
 		if (submittedText !== undefined) {
 			this.reconcileComposerImagesWithText(submittedText);
 		} else {
@@ -7271,9 +7361,11 @@ export class InteractiveMode {
 			return undefined;
 		}
 
+		this.ensureComposerImageChipIndexes();
 		const images = [...this.pendingComposerImages];
+		const chipIndexes = [...this.pendingComposerImageChipIndexes];
 		this.clearComposerImages();
-		return images;
+		return { images, chipIndexes };
 	}
 
 	private applyExternalThinkingLevel(level: ThinkingLevel): void {
@@ -9682,14 +9774,18 @@ export class InteractiveMode {
 		}
 
 		if (resolution.primaryCommand === "crucible" && !resolution.fusedAliases) {
-			const composerImages =
-				typeof this.takeComposerImages === "function"
-					? this.takeComposerImages(text)
+			const composerSubmission =
+				typeof this.takeComposerImageSubmission === "function"
+					? this.takeComposerImageSubmission(text)
 					: undefined;
 			const preparedInput =
 				typeof this.prepareSubmittedInput === "function"
-					? await this.prepareSubmittedInput(text, composerImages)
-					: { text, images: composerImages };
+					? await this.prepareSubmittedInput(
+							text,
+							composerSubmission?.images,
+							composerSubmission?.chipIndexes,
+						)
+					: { text, images: composerSubmission?.images };
 			this.editor.addToHistory?.(text);
 			await this.session.prompt(preparedInput.text, {
 				images: preparedInput.images,
@@ -9704,14 +9800,18 @@ export class InteractiveMode {
 		}
 
 		try {
-			const composerImages =
-				typeof this.takeComposerImages === "function"
-					? this.takeComposerImages(parsed.subjectText)
+			const composerSubmission =
+				typeof this.takeComposerImageSubmission === "function"
+					? this.takeComposerImageSubmission(parsed.subjectText)
 					: undefined;
 			const preparedSubject =
 				typeof this.prepareSubmittedInput === "function"
-					? await this.prepareSubmittedInput(parsed.subjectText, composerImages)
-					: { text: parsed.subjectText, images: composerImages };
+					? await this.prepareSubmittedInput(
+							parsed.subjectText,
+							composerSubmission?.images,
+							composerSubmission?.chipIndexes,
+						)
+					: { text: parsed.subjectText, images: composerSubmission?.images };
 			const usesCrucibleWrapper = resolution.executionSteps.some(
 				(step) => step.kind === "crucible-wrapper",
 			);
