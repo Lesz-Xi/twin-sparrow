@@ -829,6 +829,11 @@ class StartupBannerComponent implements Component {
 		this.mascot.invalidate();
 	}
 
+	/** True host resize only — re-arm managed mascot image plane for new cell geometry. */
+	prepareForTerminalResize(): void {
+		this.mascot.prepareForTerminalResize();
+	}
+
 	private formatPath(p: string): string {
 		const home = os.homedir();
 		return p.startsWith(home) ? `~${p.slice(home.length)}` : p;
@@ -4347,10 +4352,15 @@ export class InteractiveMode {
 		this.settingsManager.setAutonomyPosture(posture);
 		this.footer.setAutonomyPosture(posture);
 		this.footer.invalidate();
-		// Leaving plan posture closes the aperture card
+		// Leaving plan posture closes an *open* aperture only. Never force-clear the
+		// whole TUI for a footer glyph cycle — that re-arms the mascot image plane and
+		// causes Shift+~ banner flicker.
 		if (posture !== "plan") {
-			this.closePlanAperture({ keepBody: true });
 			this.planApertureAwaitingRevision = false;
+			if (this.planAperture || this.planApertureHandle) {
+				this.closePlanAperture({ keepBody: true });
+				return; // closePlanAperture already schedules render
+			}
 		}
 		// Quiet cycle: posture shows only in the footer instrument (no main-view status toast)
 		this.ui.requestRender();
@@ -4510,6 +4520,8 @@ export class InteractiveMode {
 		if (options?.abortIfStreaming && this.session.isStreaming) {
 			this.session.abort();
 		}
+		const hadExclusive = Boolean(this.planApertureHandle);
+		const hadComponent = Boolean(this.planAperture);
 		if (this.planApertureHandle) {
 			this.planApertureHandle.hide();
 			this.planApertureHandle = undefined;
@@ -4520,7 +4532,13 @@ export class InteractiveMode {
 		this.planAperture = undefined;
 		this.planApertureStreaming = false;
 		this.ui.setFocus(this.editor);
-		this.ui.requestRender(true);
+		// Exclusive Plan Aperture owns the full frame — restore main surface with force.
+		// Soft differential is enough when nothing was open (posture cycle / no-op close).
+		if (hadExclusive) {
+			this.ui.requestRender(true);
+		} else if (hadComponent) {
+			this.ui.requestRender();
+		}
 	}
 
 	private handlePlanApertureAction(action: PlanApertureAction): void {

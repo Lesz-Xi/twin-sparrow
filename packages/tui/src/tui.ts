@@ -806,10 +806,10 @@ export class TUI extends Container {
 			metrics: this.getViewportMetrics(),
 		});
 		if (force) {
-			// A force render clears/rebuilds the terminal surface. Re-arm components
-			// that manage terminal-side resources, such as inline image planes, before
-			// the next frame is produced so the visible frame can recreate them.
-			this.prepareForTerminalResize();
+			// Full clear rebuilds the terminal surface. Do NOT call prepareForTerminalResize
+			// here — that re-arms managed inline images (mascot) and is only correct on a
+			// true host resize. Force frames re-emit the existing emit-once image lines
+			// after clear; re-arming on every force was the Shift+~ / soft-update flicker.
 			this.previousLines = [];
 			this.previousWidth = -1; // -1 triggers widthChanged, forcing a full clear
 			this.previousHeight = -1; // -1 triggers heightChanged, forcing a full clear
