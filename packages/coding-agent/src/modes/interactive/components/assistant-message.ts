@@ -137,12 +137,14 @@ function formatCompanionDescriptor(companion: AssistantCompanionVoice): string |
 		return undefined;
 	}
 
-	// Quiet instrument: dim mark + muted name — no tangerine chevron costume
+	// Quiet companion instrument — breath / edge (no tangerine costume).
+	// ◌ Solaris (open ring — hold) · › Atoman (thin edge — move)
+	// Name uses body text so it reads; mark stays softer so chrome stays thin.
 	switch (companion) {
 		case "solaris":
-			return `${theme.fg("dim", "·")} ${theme.fg("muted", "Solaris")}`;
+			return `${theme.fg("dim", "◌")}  ${theme.fg("text", "Solaris")}`;
 		case "atoman":
-			return `${theme.fg("dim", "·")} ${theme.fg("muted", "Atoman")}`;
+			return `${theme.fg("dim", "›")}  ${theme.fg("text", "Atoman")}`;
 		case "blended":
 			return undefined;
 	}

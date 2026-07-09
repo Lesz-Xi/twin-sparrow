@@ -28,9 +28,19 @@ export interface CompanionRoutingOptions {
 const SOLARIS_OVERRIDE = /\bsolaris\s+mode\b|\bsola\s+mode\b/i;
 const ATOMAN_OVERRIDE = /\batoman\s+mode\b|\bato\s+mode\b/i;
 const SOLARIS_REQUEST =
-	/\b(?:talk|speak|connect|switch)\s+(?:me\s+)?(?:to|with)\s+(?:solaris|sola)\b|\b(?:let\s+me\s+talk|let\s+me\s+speak)\s+(?:to|with)\s+(?:solaris|sola)\b/i;
+	/\b(?:talk|speak|connect|switch|swap)\s+(?:me\s+)?(?:to|with|over\s+to)\s+(?:solaris|sola)\b|\b(?:let\s+me\s+talk|let\s+me\s+speak)\s+(?:to|with)\s+(?:solaris|sola)\b|\b(?:want|need|bring)\s+(?:me\s+)?(?:to\s+)?(?:talk\s+(?:to|with)\s+)?(?:solaris|sola)\b/i;
 const ATOMAN_REQUEST =
-	/\b(?:talk|speak|connect|switch)\s+(?:me\s+)?(?:to|with)\s+(?:atoman|ato)\b|\b(?:let\s+me\s+talk|let\s+me\s+speak)\s+(?:to|with)\s+(?:atoman|ato)\b/i;
+	/\b(?:talk|speak|connect|switch|swap)\s+(?:me\s+)?(?:to|with|over\s+to)\s+(?:atoman|ato)\b|\b(?:let\s+me\s+talk|let\s+me\s+speak)\s+(?:to|with)\s+(?:atoman|ato)\b|\b(?:want|need|bring)\s+(?:me\s+)?(?:to\s+)?(?:talk\s+(?:to|with)\s+)?(?:atoman|ato)\b/i;
+/** Bare / soft call: "Solaris", "Actually, Solaris", "rather Atoman", "Atoman please" */
+const SOLARIS_SOFT_CALL =
+	/^(?:(?:actually|rather|instead|now|ok|okay|alright|please)\s*[,:]?\s*)*(?:solaris|sola)(?:\s+please)?[.!?]*$/i;
+const ATOMAN_SOFT_CALL =
+	/^(?:(?:actually|rather|instead|now|ok|okay|alright|please)\s*[,:]?\s*)*(?:atoman|ato)(?:\s+please)?[.!?]*$/i;
+/** Mid-sentence soft handoff: "actually solaris", "give me atoman" */
+const SOLARIS_SOFT_HANDOFF =
+	/\b(?:actually|rather|instead)\s*[,:]?\s*(?:solaris|sola)\b|\b(?:give|get)\s+me\s+(?:solaris|sola)\b|\bback\s+to\s+(?:solaris|sola)\b/i;
+const ATOMAN_SOFT_HANDOFF =
+	/\b(?:actually|rather|instead)\s*[,:]?\s*(?:atoman|ato)\b|\b(?:give|get)\s+me\s+(?:atoman|ato)\b|\bback\s+to\s+(?:atoman|ato)\b/i;
 const COMPANION_TOGGLE_REQUEST = /^switch(?:\s+(?:him|her|them|it))?(?:\s*,?\s*chief)?[.!?]*$/i;
 
 const CONTINUITY_ACKNOWLEDGMENT_SIGNALS = new Set([
@@ -174,13 +184,24 @@ function wordCount(text: string): number {
 }
 
 function hasExplicitOverride(text: string, current?: AssistantCompanion): AssistantCompanion | null {
-	if (SOLARIS_OVERRIDE.test(text) || SOLARIS_REQUEST.test(text)) {
+	const trimmed = text.trim();
+	if (
+		SOLARIS_OVERRIDE.test(trimmed) ||
+		SOLARIS_REQUEST.test(trimmed) ||
+		SOLARIS_SOFT_CALL.test(trimmed) ||
+		SOLARIS_SOFT_HANDOFF.test(trimmed)
+	) {
 		return "solaris";
 	}
-	if (ATOMAN_OVERRIDE.test(text) || ATOMAN_REQUEST.test(text)) {
+	if (
+		ATOMAN_OVERRIDE.test(trimmed) ||
+		ATOMAN_REQUEST.test(trimmed) ||
+		ATOMAN_SOFT_CALL.test(trimmed) ||
+		ATOMAN_SOFT_HANDOFF.test(trimmed)
+	) {
 		return "atoman";
 	}
-	if (current && current !== "blended" && COMPANION_TOGGLE_REQUEST.test(text)) {
+	if (current && current !== "blended" && COMPANION_TOGGLE_REQUEST.test(trimmed)) {
 		return current === "solaris" ? "atoman" : "solaris";
 	}
 	return null;

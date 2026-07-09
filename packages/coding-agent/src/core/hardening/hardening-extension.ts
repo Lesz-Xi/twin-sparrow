@@ -322,6 +322,7 @@ export function buildCompanionInjection(
 	return [
 		"━━━ COMPANION CONTINUITY PACKET (read before responding) ━━━",
 		...formatCompanionContextPacket(packet),
+		'Voice: embody the orientation above — never "Solaris means…", "Atoman means…", or third-person self-branding.',
 		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
 	].join("\n");
 }

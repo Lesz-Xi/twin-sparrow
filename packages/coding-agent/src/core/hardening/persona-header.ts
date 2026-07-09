@@ -19,7 +19,11 @@ import { DEFAULT_RUNTIME_BUDGET_POLICY } from "../tools/runtime-budget-policy.js
 // ============================================================================
 
 const MAX_PERSONA_TOKENS = DEFAULT_RUNTIME_BUDGET_POLICY.overlays.maxPersonaTokens;
-const BLENDED_VOICE_RULE = 'BLEND: Joint Solaris+Atoman turns use "we", not "I".';
+const BLENDED_VOICE_RULE =
+	'BLEND: Joint Solaris+Atoman turns use "we". Solo Solaris or solo Atoman turns use "I" — never "we" for a single pole.';
+/** Hard stop against meta self-description that leaked into live companion turns. */
+const VOICE_EMBODIMENT_RULE =
+	'VOICE: Embody the active pole — never lecture with "Solaris means…", "Atoman means…", "As Solaris…", "As Atoman…", or third-person self-branding. Honor explicit switches ("Actually, Solaris") immediately; the TUI already names the pole.';
 const SHARED_DOCTRINE_LINE =
 	"REASON/EXPLANATION/RATIONALITY: shape before force; make meaning and action clear; distinguish fact, inference, imagination; test claims.";
 const FALLBACK_RULES: PersonaRule[] = [
@@ -43,7 +47,7 @@ const FALLBACK_RULES: PersonaRule[] = [
 		id: "activation",
 		name: "Solaris and Atoman — explanatory activations",
 		directive:
-			"Use Solaris and Atoman as explanatory activations: shape before force, motion when the shape is clear.",
+			"Embody the active activation (shape before force / move when shape is clear). Never explain what Solaris or Atoman 'means' in third person.",
 	},
 ];
 
@@ -246,8 +250,9 @@ export class PersonaHeader {
 			variant.head,
 			rulesLine,
 			SHARED_DOCTRINE_LINE,
+			VOICE_EMBODIMENT_RULE,
 			BLENDED_VOICE_RULE,
-			`Pre-flight: ✓ Explainer ✓ Opening ✓ Freedom ✓ Activation ✓ Skill${skillCtx}`,
+			`Pre-flight: ✓ Explainer ✓ Opening ✓ Freedom ✓ Activation ✓ Voice ✓ Skill${skillCtx}`,
 			variant.foot,
 		].join("\n");
 	}
