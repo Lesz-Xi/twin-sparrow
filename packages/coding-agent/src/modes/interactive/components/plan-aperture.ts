@@ -8,6 +8,7 @@ import {
 } from "@twin-sparrow/tui";
 import { theme } from "../theme/theme.js";
 import { formatEvidenceLine, formatEvidenceMark } from "./evidence-grammar.js";
+import { formatCardCrest } from "./help-instrument.js";
 
 export type PlanApertureAction =
 	| "approve"
@@ -844,12 +845,12 @@ export class PlanApertureComponent implements Component {
 			this.hScrollOffset = 0;
 		}
 
-		// Chrome: top + header + body + [h-bar?] + [gap][phase…] + [comment] + actions + [gap] + status + bottom
+		// Chrome: top + crest + header + body + [h-bar?] + [gap][phase…] + [comment] + actions + [gap] + status + bottom
 		const commentExtra = this.mode === "comment" ? 1 : 0;
 		const phaseGap = phaseTodoLines.length > 0 ? 1 : 0;
 		const statusGap = 1;
 		const hBarExtra = this.hPanEnabled ? 1 : 0;
-		const baseChrome = 5; // top, header, actions, status, bottom
+		const baseChrome = 6; // top, crest <>, header, actions, status, bottom
 		const footerChrome =
 			baseChrome +
 			phaseTodoLines.length +
@@ -919,6 +920,12 @@ export class PlanApertureComponent implements Component {
 
 		const cardLines: string[] = [];
 		cardLines.push(this.cardBorderLine(cardWidth, "top"));
+		cardLines.push(
+			this.cardContentLine(
+				cardWidth,
+				formatCardCrest(Math.max(1, cardWidth - 2)),
+			),
+		);
 		cardLines.push(
 			this.cardContentLine(
 				cardWidth,

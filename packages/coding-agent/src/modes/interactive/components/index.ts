@@ -38,6 +38,24 @@ export {
 	formatOpsEvidenceSummary,
 } from "./evidence-grammar.js";
 export { FooterComponent } from "./footer.js";
+export { HelpCardComponent, type HelpCardOptions } from "./help-card.js";
+export {
+	CARD_CREST,
+	formatCardCrest,
+	formatHelpInstrument,
+	formatHelpTitle,
+	formatSkillsBodyLines,
+	formatSkillsTitle,
+	type HelpPane,
+	type HelpRow,
+	type HelpSection,
+	type HelpSkillItem,
+	GLYPH_ACTION,
+	GLYPH_CLOSE,
+	GLYPH_HELP,
+	GLYPH_KEY,
+	GLYPH_SKILLS,
+} from "./help-instrument.js";
 export { keyHint, keyText, rawKeyHint } from "./keybinding-hints.js";
 export { LoginDialogComponent } from "./login-dialog.js";
 export { ModelSelectorComponent } from "./model-selector.js";

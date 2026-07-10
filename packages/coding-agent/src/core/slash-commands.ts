@@ -118,12 +118,10 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 			"Control interactive ElevenLabs voice playback (on/off/stop/replay/set/status)",
 	},
 	{ name: "changelog", description: "Show changelog entries" },
-	{ name: "hotkeys", description: "Show all keyboard shortcuts" },
 	{ name: "tree", description: "Navigate session tree (switch branches)" },
 	{
 		name: "help",
-		description: "Show all keyboard shortcuts",
-		aliases: ["hotkeys"],
+		description: "Show keyboard shortcuts and command use cases",
 	},
 	{ name: "login", description: "Login with OAuth provider" },
 	{ name: "logout", description: "Logout from OAuth provider" },

@@ -270,6 +270,10 @@ import {
 	emptyContinuitySnapshot,
 } from "./components/continuity-ribbon.js";
 import { FooterComponent } from "./components/footer.js";
+import { HelpCardComponent } from "./components/help-card.js";
+import {
+	type HelpSection,
+} from "./components/help-instrument.js";
 import { keyText } from "./components/keybinding-hints.js";
 import { LoginDialogComponent } from "./components/login-dialog.js";
 import {
@@ -2050,6 +2054,9 @@ export class InteractiveMode {
 	// Plan aperture (plan posture card — isolates plan body from main transcript)
 	private planAperture: PlanApertureComponent | undefined = undefined;
 	private planApertureHandle: OverlayHandle | undefined = undefined;
+	/** Exclusive /help card */
+	private helpCard: HelpCardComponent | undefined = undefined;
+	private helpCardHandle: OverlayHandle | undefined = undefined;
 	private lastPlanBody: string | undefined = undefined;
 	private planApertureAwaitingRevision = false;
 	/** When true, assistant text streams into the aperture instead of the main chat. */
@@ -6408,7 +6415,7 @@ export class InteractiveMode {
 				this.editor.setText("");
 				return;
 			}
-			if (text === "/hotkeys" || text === "/help") {
+			if (text === "/help") {
 				this.handleHotkeysCommand();
 				this.editor.setText("");
 				return;
@@ -11231,96 +11238,272 @@ export class InteractiveMode {
 			"app.admission.artifact.blockNextSection",
 		);
 
-		let hotkeys = `
-**Navigation**
-| Key | Action |
-|-----|--------|
-| \`${cursorUp}\` / \`${cursorDown}\` / \`${cursorLeft}\` / \`${cursorRight}\` | Move cursor / browse history (Up when empty) |
-| \`${cursorWordLeft}\` / \`${cursorWordRight}\` | Move by word |
-| \`${cursorLineStart}\` | Start of line |
-| \`${cursorLineEnd}\` | End of line |
-| \`${jumpForward}\` | Jump forward to character |
-| \`${jumpBackward}\` | Jump backward to character |
-| \`${pageUp}\` / \`${pageDown}\` | Scroll by page |
+		const newLineNote =
+			process.platform === "darwin"
+				? " (⇧+Enter, ^+Enter, or ⌘+⇧+Enter)"
+				: process.platform === "win32"
+					? " (Shift+Enter or Win+Shift+Enter)"
+					: " (Shift+Enter or Super+Shift+Enter)";
 
-**Editing**
-| Key | Action |
-|-----|--------|
-| \`${submit}\` | Send message |
-| \`${newLine}\` | New line${process.platform === "darwin" ? " (⇧+Enter, ^+Enter, or ⌘+⇧+Enter)" : process.platform === "win32" ? " (Shift+Enter or Win+Shift+Enter)" : " (Shift+Enter or Super+Shift+Enter)"} |
-| \`${deleteWordBackward}\` | Delete word backwards |
-| \`${deleteWordForward}\` | Delete word forwards |
-| \`${deleteToLineStart}\` | Delete to start of line |
-| \`${deleteToLineEnd}\` | Delete to end of line |
-| \`${yank}\` | Paste the most-recently-deleted text |
-| \`${yankPop}\` | Cycle through the deleted text after pasting |
-| \`${undo}\` | Undo |
+		const sections: HelpSection[] = [
+			{
+				title: "Navigation",
+				rows: [
+					{
+						key: `${cursorUp} / ${cursorDown} / ${cursorLeft} / ${cursorRight}`,
+						action: "Move cursor / browse history (Up when empty)",
+					},
+					{
+						key: `${cursorWordLeft} / ${cursorWordRight}`,
+						action: "Move by word",
+					},
+					{ key: cursorLineStart, action: "Start of line" },
+					{ key: cursorLineEnd, action: "End of line" },
+					{ key: jumpForward, action: "Jump forward to character" },
+					{ key: jumpBackward, action: "Jump backward to character" },
+					{ key: `${pageUp} / ${pageDown}`, action: "Scroll by page" },
+				],
+			},
+			{
+				title: "Editing",
+				rows: [
+					{ key: submit, action: "Send message" },
+					{ key: newLine, action: `New line${newLineNote}` },
+					{ key: deleteWordBackward, action: "Delete word backwards" },
+					{ key: deleteWordForward, action: "Delete word forwards" },
+					{ key: deleteToLineStart, action: "Delete to start of line" },
+					{ key: deleteToLineEnd, action: "Delete to end of line" },
+					{ key: yank, action: "Paste the most-recently-deleted text" },
+					{
+						key: yankPop,
+						action: "Cycle through the deleted text after pasting",
+					},
+					{ key: undo, action: "Undo" },
+				],
+			},
+			{
+				title: "Other",
+				rows: [
+					{ key: tab, action: "Path completion / accept autocomplete" },
+					{ key: interrupt, action: "Cancel autocomplete / abort streaming" },
+					{ key: clear, action: "Clear editor (first) / exit (second)" },
+					{ key: exit, action: "Exit (when editor is empty)" },
+					{ key: suspend, action: "Suspend to background" },
+					{ key: cycleThinkingLevel, action: "Cycle thinking level" },
+					{
+						key: `${cycleModelForward} / ${cycleModelBackward}`,
+						action: "Cycle models",
+					},
+					{ key: selectModel, action: "Open model selector" },
+					{
+						key: expandTools,
+						action: "Cycle proof visibility: compact → rail → inspect",
+					},
+					{ key: toggleThinking, action: "Toggle thinking block visibility" },
+					{ key: externalEditor, action: "Edit message in external editor" },
+					{ key: followUp, action: "Queue follow-up message" },
+					{ key: dequeue, action: "Restore queued messages" },
+					{
+						key: `${transcriptScrollUp} / ${transcriptScrollDown}`,
+						action: "Scroll transcript without snapping to live output",
+					},
+					{
+						key: transcriptBottom,
+						action: "Return transcript to latest output",
+					},
+					{ key: pasteImage, action: "Paste image from clipboard" },
+					{ key: "/", action: "Slash commands" },
+					{ key: "!", action: "Run bash command" },
+					{ key: "!!", action: "Run bash command (excluded from context)" },
+				],
+			},
+		];
 
-**Other**
-| Key | Action |
-|-----|--------|
-| \`${tab}\` | Path completion / accept autocomplete |
-| \`${interrupt}\` | Cancel autocomplete / abort streaming |
-| \`${clear}\` | Clear editor (first) / exit (second) |
-| \`${exit}\` | Exit (when editor is empty) |
-| \`${suspend}\` | Suspend to background |
-| \`${cycleThinkingLevel}\` | Cycle thinking level |
-| \`${cycleModelForward}\` / \`${cycleModelBackward}\` | Cycle models |
-| \`${selectModel}\` | Open model selector |
-| \`${expandTools}\` | Cycle proof visibility: compact → rail → inspect |
-| \`${toggleThinking}\` | Toggle thinking block visibility |
-| \`${externalEditor}\` | Edit message in external editor |
-| \`${followUp}\` | Queue follow-up message |
-| \`${dequeue}\` | Restore queued messages |
-| \`${transcriptScrollUp}\` / \`${transcriptScrollDown}\` | Scroll transcript without snapping to live output |
-| \`${transcriptBottom}\` | Return transcript to latest output |
-| \`${pasteImage}\` | Paste image from clipboard |
-| \`/\` | Slash commands |
-| \`!\` | Run bash command |
-| \`!!\` | Run bash command (excluded from context) |
+		sections.push(
+			{
+				title: "Admission",
+				rows: [
+					{
+						key: "/artifact-section → /artifact-action",
+						action:
+							"Approve produced artifact sections before execution can run from that artifact.",
+					},
+					{
+						key: `${approveNextArtifactSection} / ${reviseNextArtifactSection} / ${blockNextArtifactSection}`,
+						action:
+							"Prepare approve / needs-revision / block commands for the next artifact section.",
+					},
+					{
+						key: "/context-admit / /context-remove / /context-reject / /context-use",
+						action:
+							"Mutate the explicit interactive Context Bundle and ledger instead of treating visible files as admitted.",
+					},
+					{
+						key: "/creative-loop → /creative-loop-approval → /creative-loop-write",
+						action:
+							"Candidate → approval/rejection → explicit Notebook append under Loops/ or Concepts/.",
+					},
+					{
+						key: "/delegation-run",
+						action:
+							"Record a visible bounded twin-sparrow-subagents lifecycle row.",
+					},
+					{
+						key: "/verification-result",
+						action:
+							"Persist a verification/operation result into the Admission Instrument Verification Strip.",
+					},
+				],
+			},
+		);
 
-**Admission Flows**
-| Command / Key | Authority path |
-|---------------|----------------|
-| \`/artifact-section\` → \`/artifact-action\` | Approve produced artifact sections before execution can run from that artifact. |
-| \`${approveNextArtifactSection}\` / \`${reviseNextArtifactSection}\` / \`${blockNextArtifactSection}\` | Prepare approve / needs-revision / block commands for the next artifact section. |
-| \`/context-admit\` / \`/context-remove\` / \`/context-reject\` / \`/context-use\` | Mutate the explicit interactive Context Bundle and ledger instead of treating visible files as admitted. |
-| \`/creative-loop\` → \`/creative-loop-approval\` → \`/creative-loop-write\` | Candidate → approval/rejection → explicit Notebook append under \`Loops/\` or \`Concepts/\`. |
-| \`/delegation-run\` | Record a visible bounded \`twin-sparrow-subagents\` lifecycle row. |
-| \`/verification-result\` | Persist a verification/operation result into the Admission Instrument Verification Strip. |
-`;
-
-		// Add extension-registered shortcuts
+		// Extension-registered shortcuts
 		const extensionRunner = this.session.extensionRunner;
 		if (extensionRunner) {
 			const shortcuts = extensionRunner.getShortcuts(
 				this.keybindings.getEffectiveConfig(),
 			);
 			if (shortcuts.size > 0) {
-				hotkeys += `
-**Extensions**
-| Key | Action |
-|-----|--------|
-`;
-				for (const [key, shortcut] of shortcuts) {
-					const description = shortcut.description ?? shortcut.extensionPath;
-					const keyDisplay = key.replace(/\b\w/g, (c) => c.toUpperCase());
-					hotkeys += `| \`${keyDisplay}\` | ${description} |\n`;
-				}
+				const rows = [...shortcuts.entries()].map(([key, shortcut]) => ({
+					key: key.replace(/\b\w/g, (c) => c.toUpperCase()),
+					action: shortcut.description ?? shortcut.extensionPath,
+				}));
+				sections.push({ title: "Extensions", rows });
 			}
 		}
 
-		this.chatContainer.addChild(new Spacer(1));
-		this.chatContainer.addChild(new DynamicBorder());
-		this.chatContainer.addChild(
-			new Text(theme.bold(theme.fg("accent", "Keyboard Shortcuts")), 1, 0),
-		);
-		this.chatContainer.addChild(new Spacer(1));
-		this.chatContainer.addChild(
-			new Markdown(hotkeys.trim(), 1, 1, this.getMarkdownThemeWithSettings()),
-		);
-		this.chatContainer.addChild(new DynamicBorder());
-		this.ui.requestRender();
+		// `>` pane: full command catalog (builtins, skills, prompts) — use cases not on Shortcuts
+		const catalog = this.buildHelpCommandCatalog();
+		this.openHelpCard(sections, catalog);
+	}
+
+	/**
+	 * Everything slash-related that the Shortcuts table does not cover:
+	 * built-in commands (/wake-up, …), agent skills, prompt templates.
+	 */
+	private buildHelpCommandCatalog(): Array<{
+		name: string;
+		slash: string;
+		useCase: string;
+		group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+	}> {
+		const seen = new Set<string>();
+		const items: Array<{
+			name: string;
+			slash: string;
+			useCase: string;
+			group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+		}> = [];
+
+		const add = (
+			name: string,
+			useCase: string,
+			group: "Commands" | "Skills" | "Prompts" | "Extensions",
+		) => {
+			const normalized = name.trim().replace(/^\/+/, "").toLowerCase();
+			if (!normalized || seen.has(normalized) || normalized === "help") {
+				return;
+			}
+			// Skip keyboard-only noise already covered under Other
+			if (normalized === "hotkeys") {
+				return;
+			}
+			seen.add(normalized);
+			items.push({
+				name: normalized,
+				slash: `/${normalized}`,
+				useCase: useCase.trim() || normalized,
+				group,
+			});
+		};
+
+		for (const command of getEffectiveBuiltInSlashCommands()) {
+			add(command.name, command.description, "Commands");
+			for (const alias of command.aliases ?? []) {
+				add(alias, command.description, "Commands");
+			}
+		}
+
+		for (const skill of this.session.resourceLoader.getSkills().skills) {
+			if (!shouldShowSkillCommandInAutocomplete(skill.name)) {
+				continue;
+			}
+			add(skill.name, skill.description, "Skills");
+		}
+
+		for (const template of this.session.promptTemplates) {
+			add(
+				template.name,
+				template.description?.trim() || "Prompt template",
+				"Prompts",
+			);
+		}
+
+		const extensionCommands =
+			this.session.extensionRunner?.getRegisteredCommands() ?? [];
+		for (const cmd of extensionCommands) {
+			if (!shouldShowSlashCommandInAutocomplete(cmd.invocationName)) {
+				continue;
+			}
+			add(
+				cmd.invocationName,
+				cmd.description?.trim() || "Extension command",
+				"Extensions",
+			);
+		}
+
+		// Stable within group (group order handled by formatter)
+		items.sort((a, b) => {
+			const g =
+				(a.group ?? "").localeCompare(b.group ?? "") ||
+				a.name.localeCompare(b.name);
+			return g;
+		});
+		return items;
+	}
+
+	private openHelpCard(
+		sections: HelpSection[],
+		skills: {
+			name: string;
+			slash: string;
+			useCase: string;
+			group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+		}[] = [],
+	): void {
+		// Singleton: close any existing help card first
+		this.closeHelpCard();
+		this.helpCard = new HelpCardComponent({
+			ui: this.ui,
+			sections,
+			skills,
+			onClose: () => this.closeHelpCard(),
+		});
+		const frameRows = Math.max(16, this.ui.terminal.rows);
+		this.helpCard.setFrameRows(frameRows);
+		this.helpCardHandle = this.ui.showOverlay(this.helpCard, {
+			width: "100%",
+			maxHeight: "100%",
+			anchor: "top-left",
+			row: 0,
+			col: 0,
+			margin: 0,
+			exclusive: true,
+		});
+		requestHardUiRender(this.ui, "exclusive-overlay-close");
+	}
+
+	private closeHelpCard(): void {
+		const had = Boolean(this.helpCardHandle);
+		if (this.helpCardHandle) {
+			this.helpCardHandle.hide();
+			this.helpCardHandle = undefined;
+		}
+		this.helpCard = undefined;
+		this.ui.setFocus(this.editor);
+		if (had) {
+			requestHardUiRender(this.ui, "exclusive-overlay-close");
+		}
 	}
 
 	private async handleClearCommand(): Promise<void> {

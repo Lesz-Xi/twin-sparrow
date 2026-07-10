@@ -135,8 +135,8 @@ export class ProcessTerminal implements Terminal {
 				this.altScreenActive = false;
 				try {
 					// Restore cursor + primary screen so an abrupt exit never strands the
-					// user on a blank alternate buffer.
-					process.stdout.write("\x1b[?25h\x1b[?1049l");
+					// user on a blank alternate buffer. Also reset mouse pointer shape.
+					process.stdout.write("\x1b]22;\x07\x1b[?25h\x1b[?1049l");
 				} catch {
 					// Nothing we can do during teardown.
 				}
@@ -153,6 +153,11 @@ export class ProcessTerminal implements Terminal {
 			process.stdout.write("\x1b[?1000h\x1b[?1006h");
 			this.mouseScrollReportingActive = true;
 		}
+
+		// Mouse pointer: CSS "pointer" (pointing hand). OSC 22 — kitty, foot, xterm-ish hosts.
+		// Matches Twin's interactive instrument surface (not an I-beam text caret).
+		// Reset on stop(); ignored by hosts that don't implement OSC 22.
+		this.setMousePointerShape("pointer");
 
 		// Set up resize handler immediately
 		process.stdout.on("resize", this.resizeHandler);
@@ -323,6 +328,9 @@ export class ProcessTerminal implements Terminal {
 		// Disable bracketed paste mode
 		process.stdout.write("\x1b[?2004l");
 
+		// Restore default mouse pointer shape
+		this.setMousePointerShape("");
+
 		if (this.mouseScrollReportingActive) {
 			process.stdout.write("\x1b[?1006l\x1b[?1000l");
 			this.mouseScrollReportingActive = false;
@@ -431,5 +439,22 @@ export class ProcessTerminal implements Terminal {
 	setTitle(title: string): void {
 		// OSC 0;title BEL - set terminal window title
 		process.stdout.write(`\x1b]0;${title}\x07`);
+	}
+
+	/**
+	 * OSC 22 mouse pointer shape.
+	 * Prefer CSS names (`pointer` = pointing hand) — Kitty/foot + Aurelian (after CSS alias map).
+	 * Also emit legacy X11 `hand2` as a second write for hosts that only know cursorfont names
+	 * (older iTerm maps). Empty string resets to default.
+	 * @see https://sw.kovidgoyal.net/kitty/pointer-shapes/
+	 */
+	setMousePointerShape(shape: string): void {
+		const payload = shape.trim();
+		// BEL-terminated OSC is widely accepted; ST also works on kitty.
+		process.stdout.write(`\x1b]22;${payload}\x07`);
+		// Dual-write for X11-only hosts when requesting the hand
+		if (payload === "pointer") {
+			process.stdout.write("\x1b]22;hand2\x07");
+		}
 	}
 }
