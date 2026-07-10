@@ -4488,22 +4488,29 @@ export class InteractiveMode {
 		requestHardUiRender(this.ui, "exclusive-overlay-close");
 	}
 
-	private ensurePlanApertureChatMarker(): void {
-		if (this.planApertureMarkerAdded) {
-			return;
-		}
-		const top = new Spacer(1);
-		const marker = new Text(formatPlanApertureChatMarker(), 0, 0);
-		const bottom = new Spacer(1);
-		this.chatContainer.addChild(top);
-		this.chatContainer.addChild(marker);
-		this.chatContainer.addChild(bottom);
-		this.planApertureMarkerComponents = [top, marker, bottom];
-		this.planApertureMarkerAdded = true;
+	/** One lifecycle line in chat — never stack close/reopen copies. */
+	private formatPlanApertureClosedMarker(): string {
+		return `${theme.fg("muted", "▤  plan closed")} ${theme.fg("dim", "· o reopen")}`;
 	}
 
-	/** Replace plan marker with a one-line status (e.g. after approve). */
+	private ensurePlanApertureChatMarker(): void {
+		// Prefer mutating the single marker (open or closed) over stacking new lines
+		this.replacePlanApertureChatMarker(formatPlanApertureChatMarker());
+	}
+
+	/** Replace plan marker with a one-line status (open / closed / approved). */
 	private replacePlanApertureChatMarker(line: string): void {
+		// In-place update when the marker already lives in chat
+		if (
+			this.planApertureMarkerAdded &&
+			this.planApertureMarkerComponents.length >= 2
+		) {
+			const marker = this.planApertureMarkerComponents[1];
+			if (marker instanceof Text) {
+				marker.setText(line);
+				return;
+			}
+		}
 		this.clearPlanApertureChatMarker();
 		const top = new Spacer(1);
 		const marker = new Text(line, 0, 0);
@@ -4669,16 +4676,8 @@ export class InteractiveMode {
 					abortIfStreaming: true,
 				});
 				this.planSkillTurnActive = false;
-				this.clearPlanApertureChatMarker();
-				this.chatContainer.addChild(new Spacer(1));
-				this.chatContainer.addChild(
-					new Text(
-						`${theme.fg("muted", "▤  plan closed")} ${theme.fg("dim", "· o reopen")}`,
-						0,
-						0,
-					),
-				);
-				this.chatContainer.addChild(new Spacer(1));
+				// Single mutable lifecycle line — do not append a new closed marker each time
+				this.replacePlanApertureChatMarker(this.formatPlanApertureClosedMarker());
 				requestHardUiRender(this.ui, "exclusive-overlay-close");
 				break;
 		}
@@ -4751,8 +4750,9 @@ export class InteractiveMode {
 		this.planApertureAwaitingRevision = false;
 		this.planApertureDismissedThisTurn = false;
 		this.openPlanAperture(this.lastPlanBody);
-		this.ensurePlanApertureChatMarker();
-		this.showStatus("plan restored");
+		// Flip the same lifecycle line back to open — no "plan restored" chat spam
+		this.replacePlanApertureChatMarker(formatPlanApertureChatMarker());
+		this.refreshContinuityRibbon("plan restored");
 		return true;
 	}
 
