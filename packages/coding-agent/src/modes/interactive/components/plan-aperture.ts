@@ -7,6 +7,7 @@ import {
 	visibleWidth,
 } from "@twin-sparrow/tui";
 import { theme } from "../theme/theme.js";
+import { formatEvidenceLine, formatEvidenceMark } from "./evidence-grammar.js";
 
 export type PlanApertureAction =
 	| "approve"
@@ -39,10 +40,15 @@ const ACTIONS_LINE_V =
 	"a approve · e edit · s revise · c comment · q close · ↑↓ scroll";
 const ACTIONS_LINE_VH =
 	"a approve · e edit · s revise · c comment · q close · ↑↓←→ scroll";
+/** While streaming: approve/edit/revise are armed only after write finishes */
+const ACTIONS_LINE_WRITING_V = "q close · ↑↓ scroll · (approve after write)";
+const ACTIONS_LINE_WRITING_VH = "q close · ↑↓←→ scroll · (approve after write)";
 const ACTIONS_EDIT_LINE = "enter save · esc cancel · shift+enter newline";
 const ACTIONS_COMMENT_LINE = "enter submit · esc cancel";
 const DEFAULT_STATUS = `${GLYPH_WAITING}  waiting · ${GLYPH_APPROVAL} plan approval`;
 const EDITED_STATUS = `${GLYPH_WAITING}  edited · waiting · ${GLYPH_APPROVAL} plan approval`;
+const STILL_WRITING_APPROVE = `${GLYPH_WAITING}  still writing · approve when plan finishes`;
+const STILL_WRITING_REVISE = `${GLYPH_WAITING}  still writing · revise when plan finishes`;
 const MIN_BODY_ROWS = 6;
 const ANSI_RESET = "\x1b[0m";
 const CARD_WIDTH_RATIO = 0.84;
@@ -170,8 +176,10 @@ export class PlanApertureComponent implements Component {
 	}
 
 	setStatus(status: string): void {
+		// Status-only update. Do NOT clear `writing` — mid-stream hints
+		// ("still writing · approve…") must not re-arm approve/revise.
+		// Stream completion goes through setBody(), which ends writing.
 		this.statusLine = status;
-		this.writing = false;
 	}
 
 	getBody(): string {
@@ -326,6 +334,12 @@ export class PlanApertureComponent implements Component {
 			return;
 		}
 		if (data === "a" || data === "A") {
+			// Accidental approve mid-stream must not abort generation or execute a truncated plan
+			if (this.writing) {
+				this.setStatus(STILL_WRITING_APPROVE);
+				this.ui.requestRender();
+				return;
+			}
 			this.onAction("approve");
 			return;
 		}
@@ -334,6 +348,11 @@ export class PlanApertureComponent implements Component {
 			return;
 		}
 		if (data === "s" || data === "S") {
+			if (this.writing) {
+				this.setStatus(STILL_WRITING_REVISE);
+				this.ui.requestRender();
+				return;
+			}
 			this.onAction("revise");
 			return;
 		}
@@ -910,9 +929,13 @@ export class PlanApertureComponent implements Component {
 				? ACTIONS_EDIT_LINE
 				: this.mode === "comment"
 					? ACTIONS_COMMENT_LINE
-					: showHBar
-						? ACTIONS_LINE_VH
-						: ACTIONS_LINE_V;
+					: this.writing
+						? showHBar
+							? ACTIONS_LINE_WRITING_VH
+							: ACTIONS_LINE_WRITING_V
+						: showHBar
+							? ACTIONS_LINE_VH
+							: ACTIONS_LINE_V;
 		cardLines.push(this.cardContentLine(cardWidth, theme.fg("dim", actionsPlain)));
 
 		// Blank before status (air between approve actions and waiting line)
@@ -1333,16 +1356,19 @@ export function formatPhaseTodoLines(phases: PlanPhaseItem[]): string[] {
 	for (let i = 0; i < shown.length; i++) {
 		const p = shown[i]!;
 		const absIdx = start + i;
-		const mark = p.done ? "[x]" : "[ ]";
 		const n =
 			p.index !== undefined ? String(p.index) : String(absIdx + 1);
 		const label = truncatePlain(p.label.replace(/^phase\s*\d+\s*[—–-]?\s*/i, ""), 36);
 		const isCurrent = absIdx === currentIdx && !p.done;
-		const row = `${mark} ${n}  ${label || "—"}`;
+		// Shared evidence grammar: open / done (not a third checkbox dialect)
+		const kind = p.done ? "done" : "open";
+		const row = formatEvidenceLine(kind, n, label || "—");
+		// formatEvidenceLine already styles; re-tint current slightly brighter
 		if (isCurrent) {
-			lines.push(theme.fg("muted", row));
+			const plain = `${formatEvidenceMark("open")} ${n}  ${label || "—"}`;
+			lines.push(theme.fg("muted", plain));
 		} else {
-			lines.push(theme.fg("dim", row));
+			lines.push(row);
 		}
 	}
 

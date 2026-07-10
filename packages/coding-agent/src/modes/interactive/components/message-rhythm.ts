@@ -58,6 +58,9 @@ export type MessageRhythm = Readonly<{
 	}>;
 }>;
 
+// Absence Law A5: one breath after delivery (see absence-law.ts ABSENCE.assistantTrailingRows)
+const ASSISTANT_TRAILING_ROWS = 1;
+
 const SHIP_MESSAGE_RHYTHM: MessageRhythm = {
 	userPrompt: {
 		leadingRows: 1,
@@ -69,7 +72,7 @@ const SHIP_MESSAGE_RHYTHM: MessageRhythm = {
 		headerToContentRows: 0,
 		blockGapRows: 0,
 		// Single blank after assistant content before tools / Working / prompt
-		trailingRows: 1,
+		trailingRows: ASSISTANT_TRAILING_ROWS,
 	},
 	section: {
 		betweenRows: 0,

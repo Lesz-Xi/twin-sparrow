@@ -1,16 +1,18 @@
 import { type Component, truncateToWidth } from "@twin-sparrow/tui";
 import type { AgentSession } from "../../../core/agent-session.js";
 import {
-	formatAutonomyPostureSignal,
 	normalizeAutonomyPosture,
 } from "../../../core/autonomy-posture.js";
 import type { FocusMode } from "../../../core/focus-mode-context.js";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.js";
 import { theme } from "../theme/theme.js";
 import {
-	DEFAULT_TRANSCRIPT_FOCUS_MODE,
+	type ContinuitySnapshot,
+	emptyContinuitySnapshot,
+	formatContinuityRibbon,
+} from "./continuity-ribbon.js";
+import {
 	footerSignalSeparator,
-	getTranscriptFocusMode,
 	MESSAGE_RHYTHM,
 } from "./message-rhythm.js";
 
@@ -52,14 +54,6 @@ const FOOTER_SIGNAL_ICONS = {
 	mcp: "⧉",
 } as const;
 
-const FOCUS_MODE_ICONS: Readonly<Record<FocusMode, string>> = {
-	ship: "▸",
-	reading: "◫",
-	curious: "✧",
-	review: "◈",
-	craft: "✦",
-};
-
 function formatContextSignal(value: string): string {
 	return `${FOOTER_SIGNAL_ICONS.context} ${value}`;
 }
@@ -80,10 +74,6 @@ function formatThinkingSignal(level: string): string {
 	return `${icon} ${level}`;
 }
 
-function formatFocusSignal(mode: FocusMode): string {
-	return `${FOCUS_MODE_ICONS[mode]} ${mode}`;
-}
-
 function formatExtensionStatusSignal(status: string): string {
 	const sanitized = sanitizeStatusText(status);
 	const mcpMatch = /^MCP:\s*(.+)$/i.exec(sanitized);
@@ -94,11 +84,12 @@ function formatExtensionStatusSignal(status: string): string {
 }
 
 /**
- * Footer component that shows pwd, token stats, and context usage.
- * Computes token/context stats from session, gets git branch and extension statuses from provider.
+ * Footer: continuity ribbon (orientation) + secondary instruments (path/ctx/model/mcp).
+ * Focus + autonomy are owned by the ribbon — not duplicated as separate tokens.
  */
 export class FooterComponent implements Component {
 	private autonomyPosture = "auto";
+	private continuity: ContinuitySnapshot = emptyContinuitySnapshot();
 
 	constructor(
 		private session: AgentSession,
@@ -111,6 +102,19 @@ export class FooterComponent implements Component {
 
 	setAutonomyPosture(posture: string): void {
 		this.autonomyPosture = posture;
+		this.continuity = {
+			...this.continuity,
+			posture: normalizeAutonomyPosture(posture),
+		};
+	}
+
+	/** Full orientation snapshot for the continuity ribbon (left cluster). */
+	setContinuity(snapshot: ContinuitySnapshot): void {
+		this.continuity = {
+			...snapshot,
+			posture: normalizeAutonomyPosture(snapshot.posture ?? this.autonomyPosture),
+		};
+		this.autonomyPosture = this.continuity.posture;
 	}
 
 	setAutoCompactEnabled(enabled: boolean): void {
@@ -135,23 +139,27 @@ export class FooterComponent implements Component {
 
 	render(width: number): string[] {
 		const state = this.session.state;
+		const separator = theme.fg("dim", footerSignalSeparator());
 
-		// Calculate context usage from session (handles compaction correctly).
-		// After compaction, tokens are unknown until the next LLM response.
+		// ── Left cluster: continuity ribbon (orientation) ──
+		const ribbonBudget = Math.max(12, Math.floor(width * 0.42));
+		const ribbon = formatContinuityRibbon(this.continuity, ribbonBudget);
+
+		// ── Right / secondary instruments ──
 		const contextUsage = this.session.getContextUsage();
 		const contextPercentValue = contextUsage?.percent ?? 0;
 		const contextPercent = contextUsage?.percent !== null ? contextPercentValue.toFixed(1) : "?";
 
-		const signalParts = [theme.fg("muted", formatCockpitPath(this.session.sessionManager.getCwd()))];
+		const secondary: string[] = [theme.fg("muted", formatCockpitPath(this.session.sessionManager.getCwd()))];
 
 		const branch = this.footerData.getGitBranch();
 		if (branch) {
-			signalParts.push(theme.fg("muted", branch));
+			secondary.push(theme.fg("muted", branch));
 		}
 
 		const sessionName = this.session.sessionManager.getSessionName();
 		if (sessionName) {
-			signalParts.push(theme.fg("muted", sessionName));
+			secondary.push(theme.fg("muted", sessionName));
 		}
 
 		let contextSignal: string;
@@ -161,37 +169,27 @@ export class FooterComponent implements Component {
 			contextSignal = formatContextSignal(`${Math.round(contextPercentValue)}% ctx`);
 		}
 		if (contextPercentValue > 90) {
-			signalParts.push(theme.fg("error", contextSignal));
+			secondary.push(theme.fg("error", contextSignal));
 		} else if (contextPercentValue > 70) {
-			signalParts.push(theme.fg("warning", contextSignal));
+			secondary.push(theme.fg("warning", contextSignal));
 		} else {
-			signalParts.push(theme.fg("muted", contextSignal));
+			secondary.push(theme.fg("muted", contextSignal));
 		}
 
 		const modelName = state.model?.id || "no-model";
-		signalParts.push(theme.fg("muted", formatModelSignal(modelName)));
+		secondary.push(theme.fg("muted", formatModelSignal(modelName)));
 		if (state.model?.reasoning) {
 			const thinkingLevel = state.thinkingLevel || "off";
 			if (thinkingLevel !== "off") {
-				signalParts.push(theme.fg("muted", formatThinkingSignal(thinkingLevel)));
+				secondary.push(theme.fg("muted", formatThinkingSignal(thinkingLevel)));
 			}
 		}
 
-		const focusMode = getTranscriptFocusMode();
-		if (focusMode !== DEFAULT_TRANSCRIPT_FOCUS_MODE) {
-			signalParts.push(theme.fg("muted", formatFocusSignal(focusMode)));
-		}
-
-		const autonomySignal = formatAutonomyPostureSignal(
-			normalizeAutonomyPosture(this.autonomyPosture),
-		);
-		if (autonomySignal) {
-			signalParts.push(theme.fg("muted", autonomySignal));
-		}
+		// Focus + autonomy collapsed into continuity ribbon (Absence A1 / Workstream 1)
 
 		const sidecarContext = this.footerData.getSidecarContextDisplay();
 		if (sidecarContext && shouldShowSidecarContext(sidecarContext)) {
-			signalParts.push(theme.fg("muted", sidecarContext.replace(/^Sidecar:\s*/i, "sidecar: ")));
+			secondary.push(theme.fg("muted", sidecarContext.replace(/^Sidecar:\s*/i, "sidecar: ")));
 		}
 
 		const extensionStatuses = this.footerData.getExtensionStatuses();
@@ -199,11 +197,15 @@ export class FooterComponent implements Component {
 			const sortedStatuses = Array.from(extensionStatuses.entries())
 				.sort(([a], [b]) => a.localeCompare(b))
 				.map(([, text]) => formatExtensionStatusSignal(text));
-			signalParts.push(theme.fg("muted", sortedStatuses.join(MESSAGE_RHYTHM.footer.extensionStatusSeparator)));
+			secondary.push(theme.fg("muted", sortedStatuses.join(MESSAGE_RHYTHM.footer.extensionStatusSeparator)));
 		}
 
-		const separator = theme.fg("dim", footerSignalSeparator());
-		const signalLine = signalParts.filter(Boolean).join(separator);
+		const secondaryLine = secondary.filter(Boolean).join(separator);
+		const parts = [ribbon, secondaryLine].filter((p) => p && p.length > 0);
+		const signalLine = parts.join(separator);
 		return [truncateToWidth(signalLine, width, theme.fg("muted", MESSAGE_RHYTHM.footer.truncationMarker))];
 	}
 }
+
+// Keep FocusMode import used if needed by callers via setContinuity focus field
+export type { FocusMode };

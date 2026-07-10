@@ -2,6 +2,7 @@ import { Box, type Component, Container, Spacer, Text } from "@twin-sparrow/tui"
 import { theme } from "../theme/theme.js";
 import { MESSAGE_RHYTHM, toolTraceSummaryToToolsRows } from "./message-rhythm.js";
 import type { OperationDockItem, ToolTraceSection } from "./tool-execution.js";
+import { formatOpsEvidenceSummary } from "./evidence-grammar.js";
 import { formatThoughtAperture } from "./thought-aperture.js";
 
 const PLAIN_BG = (text: string): string => text;
@@ -212,13 +213,17 @@ export class ToolTraceCardComponent extends Container {
 
 	private renderOutline(width: number): string[] {
 		const lines = this.header.render(width);
+		// Shared evidence grammar — quiet section summary (no "N ops" header)
+		const countMap: Partial<Record<"inspect" | "modify" | "verify" | "execute", number>> = {};
 		for (const section of TOOL_TRACE_SECTIONS) {
 			const count = this.sectionCounts.get(section) ?? 0;
 			if (count > 0) {
-				lines.push(
-					`${theme.fg("muted", "  ")}${theme.fg("muted", formatSectionLabel(section).padEnd(7))}${theme.fg("text", String(count).padStart(3))}`,
-				);
+				countMap[section] = count;
 			}
+		}
+		const evidenceSummary = formatOpsEvidenceSummary(countMap);
+		if (evidenceSummary) {
+			lines.push(`  ${evidenceSummary}`);
 		}
 
 		const recentOperations = this.tools.slice(-OUTLINE_RECENT_LIMIT).map((tool) => {

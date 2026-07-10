@@ -206,30 +206,61 @@ export class SovereignMascotComponent implements Component {
 		this.rasterLineCache.clear();
 	}
 
+	/**
+	 * Sidebar open/close changes terminal columns often without changing the mascot's
+	 * fixed image cell budget (16×6). Hard re-arming on every resize re-encodes the PNG
+	 * and restacks the Kitty/iTerm plane — the brown-flash flicker Chief sees.
+	 * Soft path: keep emit-once payload; full redraw re-places the same sequence.
+	 * Hard path: only when the image cell budget actually changes (very narrow terminals).
+	 */
 	prepareForTerminalResize(): void {
-		// True geometry change — re-arm emit so the host image plane matches new cell size.
+		const cols =
+			typeof process !== "undefined" && typeof process.stdout?.columns === "number"
+				? process.stdout.columns
+				: 80;
+		const imageBudget = this.imageCellBudget(cols);
+		if (
+			this.emittedManagedAurelianInlineImage &&
+			this.managedAurelianInlineImageWidth === imageBudget &&
+			this.managedAurelianInlineImageLines &&
+			this.managedAurelianInlineImageRows > 0
+		) {
+			// Width-only relayout (sidebar) — keep Kitty/iTerm payload stable.
+			this.rasterLineCache.clear();
+			return;
+		}
+		// Geometry actually changed — re-arm emit for new cell budget.
 		this.image?.invalidate();
 		this.emittedManagedAurelianInlineImage = false;
 		this.managedAurelianInlineImageRows = 0;
 		this.managedAurelianInlineImageWidth = undefined;
 		this.managedAurelianInlineImageLines = undefined;
+		this.rasterLineCache.clear();
+	}
+
+	private imageCellBudget(terminalWidth: number): number {
+		return Math.min(
+			SovereignMascotComponent.IMAGE_WIDTH_CELLS,
+			Math.max(1, terminalWidth - 2),
+		);
 	}
 
 	private renderInlineImageLines(width: number): string[] {
 		if (!this.image) return [];
-		// Emit-once / stable geometry for both Aurelian and standalone image hosts.
-		// Re-sending Kitty/iTerm payloads on every agent-start redraw is the main flicker.
+		// Cache by image cell budget, not full terminal width — sidebar toggles change
+		// columns but keep the same 16-cell mascot geometry (and the same payload).
+		const imageBudget = this.imageCellBudget(width);
 		if (
 			this.emittedManagedAurelianInlineImage &&
 			this.managedAurelianInlineImageRows > 0 &&
-			this.managedAurelianInlineImageWidth === width &&
+			this.managedAurelianInlineImageWidth === imageBudget &&
 			this.managedAurelianInlineImageLines
 		) {
 			return this.managedAurelianInlineImageLines;
 		}
 		const lines = this.image.render(width);
 		this.managedAurelianInlineImageRows = Math.max(1, lines.length);
-		this.managedAurelianInlineImageWidth = width;
+		this.managedAurelianInlineImageWidth = imageBudget;
 		this.managedAurelianInlineImageLines = lines;
 		this.emittedManagedAurelianInlineImage = lines.some((line) => line.trim().length > 0);
 		return lines;

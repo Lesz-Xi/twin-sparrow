@@ -1,6 +1,6 @@
 import type { AssistantMessage } from "@twin-sparrow/ai";
 import { Container, Markdown, type MarkdownTheme, Spacer, Text } from "@twin-sparrow/tui";
-import { getMarkdownTheme, tangerine, theme } from "../theme/theme.js";
+import { getMarkdownTheme, theme } from "../theme/theme.js";
 import { appendRhythmSectionBreak, assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
 import { formatThoughtAperture } from "./thought-aperture.js";
 
@@ -484,7 +484,14 @@ function isDeliveryNoteCandidate(text: string): boolean {
 }
 
 function deliverySectionGlyph(kind: DeliveryNoteSectionKind): string {
-	return kind === "result" ? theme.fg("success", "✓") : tangerine("›_");
+	// Align with evidence grammar (verify / action) — not a fourth dialect
+	if (kind === "result" || kind === "verified") {
+		return theme.fg("success", "✓");
+	}
+	if (kind === "next") {
+		return theme.fg("dim", "›");
+	}
+	return theme.fg("dim", "·");
 }
 
 function formatDeliverySectionHeader(title: string): string[] {

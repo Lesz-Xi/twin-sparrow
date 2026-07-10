@@ -23,6 +23,20 @@ export { DynamicBorder } from "./dynamic-border.js";
 export { ExtensionEditorComponent } from "./extension-editor.js";
 export { ExtensionInputComponent } from "./extension-input.js";
 export { ExtensionSelectorComponent } from "./extension-selector.js";
+export { ABSENCE, isOrientationStatusMessage, requestHardUiRender, requestSoftUiRender } from "./absence-law.js";
+export {
+	type ContinuityLiveness,
+	type ContinuityPole,
+	type ContinuitySnapshot,
+	emptyContinuitySnapshot,
+	formatContinuityRibbon,
+} from "./continuity-ribbon.js";
+export {
+	type EvidenceKind,
+	formatEvidenceLine,
+	formatEvidenceMark,
+	formatOpsEvidenceSummary,
+} from "./evidence-grammar.js";
 export { FooterComponent } from "./footer.js";
 export { keyHint, keyText, rawKeyHint } from "./keybinding-hints.js";
 export { LoginDialogComponent } from "./login-dialog.js";

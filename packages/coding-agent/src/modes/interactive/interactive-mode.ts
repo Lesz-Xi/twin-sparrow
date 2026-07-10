@@ -257,6 +257,18 @@ import { DynamicBorder } from "./components/dynamic-border.js";
 import { ExtensionEditorComponent } from "./components/extension-editor.js";
 import { ExtensionInputComponent } from "./components/extension-input.js";
 import { ExtensionSelectorComponent } from "./components/extension-selector.js";
+import {
+	ABSENCE,
+	isOrientationStatusMessage,
+	requestHardUiRender,
+	requestSoftUiRender,
+} from "./components/absence-law.js";
+import {
+	type ContinuityLiveness,
+	type ContinuityPole,
+	type ContinuitySnapshot,
+	emptyContinuitySnapshot,
+} from "./components/continuity-ribbon.js";
 import { FooterComponent } from "./components/footer.js";
 import { keyText } from "./components/keybinding-hints.js";
 import { LoginDialogComponent } from "./components/login-dialog.js";
@@ -2286,6 +2298,7 @@ export class InteractiveMode {
 		this.footer = new FooterComponent(this.session, this.footerDataProvider);
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
 		this.footer.setAutonomyPosture(this.settingsManager.getAutonomyPosture());
+		this.refreshContinuityRibbon();
 
 		// Load runtime display settings. In Aurelian's embedded terminal, hidden reasoning stays
 		// out of the transcript, but visible tool execution cards remain part of the work surface.
@@ -4341,7 +4354,12 @@ export class InteractiveMode {
 		this.settingsManager.setFocusMode(mode);
 		setTranscriptFocusMode(mode);
 		this.rebuildChatFromMessages();
-		this.showStatus(formatTranscriptFocusModeStatus(mode));
+		// A1: orientation lives on the continuity ribbon — no chat toast
+		if (ABSENCE.allowOrientationToast) {
+			this.showStatus(formatTranscriptFocusModeStatus(mode));
+		}
+		this.refreshContinuityRibbon();
+		requestSoftUiRender(this.ui);
 	}
 
 	private cycleFocusMode(): void {
@@ -4359,11 +4377,40 @@ export class InteractiveMode {
 			this.planApertureAwaitingRevision = false;
 			if (this.planAperture || this.planApertureHandle) {
 				this.closePlanAperture({ keepBody: true });
+				this.refreshContinuityRibbon();
 				return; // closePlanAperture already schedules render
 			}
 		}
-		// Quiet cycle: posture shows only in the footer instrument (no main-view status toast)
-		this.ui.requestRender();
+		// Quiet cycle: posture shows only in the continuity ribbon (no main-view toast)
+		this.refreshContinuityRibbon();
+		requestSoftUiRender(this.ui);
+	}
+
+	/** Build + push orientation snapshot into the footer continuity ribbon. */
+	private refreshContinuityRibbon(nextHint?: string): void {
+		const companion = this.session.activeCompanion;
+		let pole: ContinuityPole = "none";
+		if (companion === "solaris" || companion === "atoman") {
+			pole = companion;
+		} else if (companion === "blended") {
+			pole = "blended";
+		}
+
+		let liveness: ContinuityLiveness = "idle";
+		if (this.planAperture || this.planApertureHandle || this.planApertureStreaming) {
+			liveness = "plan";
+		} else if (this.session.isStreaming || this.loadingAnimation) {
+			liveness = "working";
+		}
+
+		const snapshot: ContinuitySnapshot = emptyContinuitySnapshot({
+			pole,
+			posture: normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()),
+			focus: this.settingsManager.getFocusMode(),
+			liveness,
+			nextHint: nextHint?.trim() || undefined,
+		});
+		this.footer.setContinuity(snapshot);
 	}
 
 	private cycleAutonomyPosture(): void {
@@ -4418,7 +4465,8 @@ export class InteractiveMode {
 			// Live handle: update body already applied; focus + redraw (never stack a second overlay)
 			this.planApertureHandle.focus();
 			if (this.planApertureHandle.isFocused()) {
-				this.ui.requestRender(true);
+				this.refreshContinuityRibbon("approve in card");
+				requestHardUiRender(this.ui, "exclusive-overlay-close");
 				return;
 			}
 			// Stale handle (removed from stack) — clear and re-open singleton below
@@ -4436,7 +4484,8 @@ export class InteractiveMode {
 			margin: 0,
 			exclusive: true,
 		});
-		this.ui.requestRender(true);
+		this.refreshContinuityRibbon("approve in card");
+		requestHardUiRender(this.ui, "exclusive-overlay-close");
 	}
 
 	private ensurePlanApertureChatMarker(): void {
@@ -4484,8 +4533,11 @@ export class InteractiveMode {
 			this.showWarning("empty plan · nothing to execute");
 			return;
 		}
-		if (this.session.isStreaming) {
-			this.session.abort();
+		// Never abort an in-flight plan write to "approve" a truncated body.
+		// Approve is only valid after the plan stream has finished.
+		if (this.session.isStreaming || this.planApertureStreaming) {
+			this.showWarning("still writing · approve when plan finishes");
+			return;
 		}
 		const prompt = [
 			"Chief approved the following plan. Execute it now.",
@@ -4532,18 +4584,27 @@ export class InteractiveMode {
 		this.planAperture = undefined;
 		this.planApertureStreaming = false;
 		this.ui.setFocus(this.editor);
+		this.refreshContinuityRibbon();
 		// Exclusive Plan Aperture owns the full frame — restore main surface with force.
 		// Soft differential is enough when nothing was open (posture cycle / no-op close).
 		if (hadExclusive) {
-			this.ui.requestRender(true);
+			requestHardUiRender(this.ui, "exclusive-overlay-close");
 		} else if (hadComponent) {
-			this.ui.requestRender();
+			requestSoftUiRender(this.ui);
 		}
 	}
 
 	private handlePlanApertureAction(action: PlanApertureAction): void {
 		switch (action) {
 			case "approve": {
+				// Defense in depth: never close/abort while plan stream is still writing
+				if (this.planApertureStreaming || this.session.isStreaming) {
+					this.planAperture?.setStatus(
+						"◌  still writing · approve when plan finishes",
+					);
+					this.ui.requestRender();
+					return;
+				}
 				// Prefer on-card body (includes Chief edits)
 				const planBody =
 					this.planAperture?.getBody() ?? this.lastPlanBody ?? "";
@@ -4560,6 +4621,13 @@ export class InteractiveMode {
 				break;
 			}
 			case "revise":
+				if (this.planApertureStreaming || this.session.isStreaming) {
+					this.planAperture?.setStatus(
+						"◌  still writing · revise when plan finishes",
+					);
+					this.ui.requestRender();
+					return;
+				}
 				// Keep lastPlanBody so Chief can reopen with `o` if they change their mind
 				if (this.planAperture) {
 					this.lastPlanBody = this.planAperture.getBody();
@@ -6772,7 +6840,8 @@ export class InteractiveMode {
 					}
 					this.pendingWorkingMessage = undefined;
 				}
-				this.ui.requestRender();
+				this.refreshContinuityRibbon();
+				requestSoftUiRender(this.ui);
 				break;
 
 			case "queue_update":
@@ -7097,7 +7166,11 @@ export class InteractiveMode {
 				await this.handleStandingGoalObserveOnly(event.messages);
 				await this.checkShutdownRequested();
 
-				this.ui.requestRender(true);
+				this.refreshContinuityRibbon(
+					this.planApertureHandle ? "waiting approval" : undefined,
+				);
+				// Soft: turn end must not full-clear (mascot / absence A8)
+				requestSoftUiRender(this.ui);
 				break;
 
 			case "compaction_start": {
@@ -7243,6 +7316,13 @@ export class InteractiveMode {
 	 * we update the previous status line instead of appending new ones to avoid log spam.
 	 */
 	private showStatus(message: string): void {
+		// A1: pure orientation theater belongs on the continuity ribbon, not chat
+		if (!ABSENCE.allowOrientationToast && isOrientationStatusMessage(message)) {
+			this.refreshContinuityRibbon();
+			requestSoftUiRender(this.ui);
+			return;
+		}
+
 		const children = this.chatContainer.children;
 		const last =
 			children.length > 0 ? children[children.length - 1] : undefined;
@@ -7257,7 +7337,8 @@ export class InteractiveMode {
 		) {
 			this.lastStatusText.setText(theme.fg("dim", message));
 			this.updateBuiltInHeader({ latestStateText: message, stale: false });
-			this.ui.requestRender();
+			this.refreshContinuityRibbon(message);
+			requestSoftUiRender(this.ui);
 			return;
 		}
 
@@ -7268,7 +7349,8 @@ export class InteractiveMode {
 		this.lastStatusSpacer = spacer;
 		this.lastStatusText = text;
 		this.updateBuiltInHeader({ latestStateText: message, stale: false });
-		this.ui.requestRender();
+		this.refreshContinuityRibbon(message);
+		requestSoftUiRender(this.ui);
 	}
 
 	private addUserPromptToChat(text: string): void {

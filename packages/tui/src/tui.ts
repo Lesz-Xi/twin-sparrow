@@ -416,6 +416,11 @@ export class TUI extends Container {
 	private lastContentLineCount = 0;
 	private fullRedrawCount = 0;
 	private stopped = false;
+	/** Coalesce rapid sidebar open/close resize storms into one redraw. */
+	private resizeDebounceTimer: NodeJS.Timeout | undefined;
+	private aurelianResizeSettleTimer: NodeJS.Timeout | undefined;
+	private static readonly RESIZE_DEBOUNCE_MS = 100;
+	private static readonly AURELIAN_RESIZE_SETTLE_MS = 140;
 
 	// Overlay stack for modal components rendered on top of base content
 	private focusOrderCounter = 0;
@@ -722,22 +727,50 @@ export class TUI extends Container {
 			return;
 		}
 
-		// Terminal resizes are destructive for any line whose previous render was
-		// wider than the new grid. Force a clear+redraw so embedded hosts like
-		// Aurelian cannot leave stale input-bar/footer cells at the old width.
-		// Managed inline images also need to be re-armed here because host image
-		// planes may be cleared by sidebar/minimize relayout even when the text rows
-		// remain mounted in the TUI tree.
+		// Sidebar open/close fires many resize events in a short burst. Debounce so
+		// we do one clear+repaint instead of thrashing the mascot image plane.
+		if (this.resizeDebounceTimer) {
+			clearTimeout(this.resizeDebounceTimer);
+		}
+		this.resizeDebounceTimer = setTimeout(() => {
+			this.resizeDebounceTimer = undefined;
+			this.performTerminalResizeRedraw();
+		}, TUI.RESIZE_DEBOUNCE_MS);
+	}
+
+	/**
+	 * One settled resize frame after column/row change (sidebar, font zoom, etc.).
+	 * Mascot prepare is soft when image cell budget is unchanged — avoids PNG re-encode.
+	 */
+	private performTerminalResizeRedraw(): void {
+		if (this.stopped) return;
+
+		// Soft prepare: text components reflow; mascot keeps emit-once when geometry fits.
 		this.prepareForTerminalResize();
 		this.requestFullRedrawPreservingViewport();
 
+		// Aurelian/xterm may clear host image tiles after layout settles. One delayed
+		// re-place of the *cached* sequence (no hard re-arm) is enough — the old
+		// 50ms+180ms double re-arm was the repeated sidebar flicker.
 		if (process.env.AURELIAN_EMBEDDED_TERMINAL === "1") {
-			const delayedResizeRedraw = (): void => {
-				this.prepareForTerminalResize();
+			if (this.aurelianResizeSettleTimer) {
+				clearTimeout(this.aurelianResizeSettleTimer);
+			}
+			const settledCols = this.terminal.columns;
+			const settledRows = this.terminal.rows;
+			this.aurelianResizeSettleTimer = setTimeout(() => {
+				this.aurelianResizeSettleTimer = undefined;
+				if (this.stopped) return;
+				// Size still changing — another debounced resize will handle it.
+				if (
+					this.terminal.columns !== settledCols ||
+					this.terminal.rows !== settledRows
+				) {
+					return;
+				}
+				// Re-place without prepareForTerminalResize (keep mascot emit-once).
 				this.requestFullRedrawPreservingViewport();
-			};
-			setTimeout(delayedResizeRedraw, 50);
-			setTimeout(delayedResizeRedraw, 180);
+			}, TUI.AURELIAN_RESIZE_SETTLE_MS);
 		}
 	}
 
@@ -771,6 +804,14 @@ export class TUI extends Container {
 		if (this.deferredContentRenderTimer) {
 			clearTimeout(this.deferredContentRenderTimer);
 			this.deferredContentRenderTimer = undefined;
+		}
+		if (this.resizeDebounceTimer) {
+			clearTimeout(this.resizeDebounceTimer);
+			this.resizeDebounceTimer = undefined;
+		}
+		if (this.aurelianResizeSettleTimer) {
+			clearTimeout(this.aurelianResizeSettleTimer);
+			this.aurelianResizeSettleTimer = undefined;
 		}
 		this.viewportScrollActiveUntil = 0;
 		// Move cursor to the end of the content to prevent overwriting/artifacts on exit
