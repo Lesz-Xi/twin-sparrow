@@ -154,10 +154,9 @@ export class ProcessTerminal implements Terminal {
 			this.mouseScrollReportingActive = true;
 		}
 
-		// Mouse pointer: CSS "pointer" (pointing hand). OSC 22 — kitty, foot, xterm-ish hosts.
-		// Matches Twin's interactive instrument surface (not an I-beam text caret).
-		// Reset on stop(); ignored by hosts that don't implement OSC 22.
-		this.setMousePointerShape("pointer");
+		// Mouse pointer: classic arrow (CSS default / X11 left_ptr) — not I-beam, not hand.
+		// OSC 22; reset on stop(). Ignored by hosts that don't implement OSC 22.
+		this.setMousePointerShape("default");
 
 		// Set up resize handler immediately
 		process.stdout.on("resize", this.resizeHandler);
@@ -442,19 +441,19 @@ export class ProcessTerminal implements Terminal {
 	}
 
 	/**
-	 * OSC 22 mouse pointer shape.
-	 * Prefer CSS names (`pointer` = pointing hand) — Kitty/foot + Aurelian (after CSS alias map).
-	 * Also emit legacy X11 `hand2` as a second write for hosts that only know cursorfont names
-	 * (older iTerm maps). Empty string resets to default.
+	 * OSC 22 mouse pointer shape (CSS / X11 names).
+	 * Twin default is the classic arrow (`default` + legacy `arrow`/`left_ptr`).
+	 * Empty string resets to host default.
 	 * @see https://sw.kovidgoyal.net/kitty/pointer-shapes/
 	 */
 	setMousePointerShape(shape: string): void {
 		const payload = shape.trim();
 		// BEL-terminated OSC is widely accepted; ST also works on kitty.
 		process.stdout.write(`\x1b]22;${payload}\x07`);
-		// Dual-write for X11-only hosts when requesting the hand
-		if (payload === "pointer") {
-			process.stdout.write("\x1b]22;hand2\x07");
+		// Dual-write for X11-only hosts when requesting the classic arrow
+		if (payload === "default" || payload === "arrow") {
+			process.stdout.write("\x1b]22;left_ptr\x07");
+			process.stdout.write("\x1b]22;arrow\x07");
 		}
 	}
 }
