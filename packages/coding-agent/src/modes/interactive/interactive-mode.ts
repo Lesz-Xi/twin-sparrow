@@ -226,6 +226,7 @@ import {
 	shouldCaptureAsPlan,
 	type PlanApertureAction,
 } from "./components/plan-aperture.js";
+import { shouldRouteTurnToPlanAperture as planIntentShouldRoute } from "./plan-intent.js";
 import { buildWakeUpPayload } from "../../core/wake-up.js";
 import {
 	getChangelogPath,
@@ -2069,6 +2070,11 @@ export class InteractiveMode {
 	 */
 	private planSkillTurnActive = false;
 	/**
+	 * Latest Chief-authored turn text (for plan-intent gating under plan posture).
+	 * Updated on normal submit and skill-command turns; not used for /plan hard force.
+	 */
+	private lastUserTurnText = "";
+	/**
 	 * Chief dismissed the aperture this turn (q/Esc). Do not re-open or dump the
 	 * full plan body into the main transcript on subsequent stream/end events.
 	 */
@@ -2878,6 +2884,7 @@ export class InteractiveMode {
 		// Process initial messages
 		if (initialMessage) {
 			try {
+				this.noteUserTurnText(initialMessage);
 				await this.session.prompt(initialMessage, { images: initialImages });
 			} catch (error: unknown) {
 				const errorMessage =
@@ -2889,6 +2896,7 @@ export class InteractiveMode {
 		if (initialMessages) {
 			for (const message of initialMessages) {
 				try {
+					this.noteUserTurnText(message);
 					await this.session.prompt(message);
 				} catch (error: unknown) {
 					const errorMessage =
@@ -2902,6 +2910,7 @@ export class InteractiveMode {
 		while (true) {
 			const userInput = await this.getUserInput();
 			try {
+				this.noteUserTurnText(userInput.text);
 				await this.session.prompt(userInput.text, {
 					images: userInput.images,
 					contextMessages: userInput.contextMessages,
@@ -4429,9 +4438,25 @@ export class InteractiveMode {
 		return normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()) === "plan";
 	}
 
-	/** Autonomy plan posture OR an active /plan skill turn. */
+	/**
+	 * Route assistant output into Plan Aperture only when the turn is plan-shaped.
+	 * Plan posture alone is not enough — greetings/chat stay in the transcript.
+	 * Hard force: /plan skill turn, or awaiting plan revision.
+	 */
 	private shouldRouteTurnToPlanAperture(): boolean {
-		return this.isPlanPostureActive() || this.planSkillTurnActive;
+		return planIntentShouldRoute(
+			{
+				planPostureActive: this.isPlanPostureActive(),
+				planSkillTurnActive: this.planSkillTurnActive,
+				awaitingRevision: this.planApertureAwaitingRevision,
+			},
+			this.lastUserTurnText,
+		);
+	}
+
+	/** Remember Chief's turn text for plan-intent routing on the following agent reply. */
+	private noteUserTurnText(text: string): void {
+		this.lastUserTurnText = text.trim();
 	}
 
 	private openPlanAperture(body: string, options?: { streaming?: boolean }): void {
@@ -6607,6 +6632,7 @@ export class InteractiveMode {
 						: { text, images: composerSubmission?.images };
 				this.editor.addToHistory?.(text);
 				this.editor.setText("");
+				this.noteUserTurnText(preparedInput.text);
 				await this.session.prompt(preparedInput.text, {
 					streamingBehavior: "steer",
 					images: preparedInput.images,
@@ -7835,6 +7861,7 @@ export class InteractiveMode {
 					: { text, images: composerSubmission?.images };
 			this.editor.addToHistory?.(text);
 			this.editor.setText("");
+			this.noteUserTurnText(preparedInput.text);
 			await this.session.prompt(preparedInput.text, {
 				streamingBehavior: "followUp",
 				images: preparedInput.images,
@@ -10394,6 +10421,7 @@ export class InteractiveMode {
 						)
 					: { text, images: composerSubmission?.images };
 			this.editor.addToHistory?.(text);
+			this.noteUserTurnText(preparedInput.text);
 			await this.session.prompt(preparedInput.text, {
 				images: preparedInput.images,
 				contextMessages: preparedInput.contextMessages,
@@ -10431,6 +10459,8 @@ export class InteractiveMode {
 					: undefined;
 			// /plan skill family owns Plan Aperture for this turn (even if posture ≠ plan)
 			this.planSkillTurnActive = isPlanSkillResolution(resolution);
+			// Intent gate uses subject text; planSkillTurnActive hard-forces aperture for /plan
+			this.noteUserTurnText(preparedSubject.text);
 			this.editor.addToHistory?.(text);
 			await this.session.prompt(prompt, {
 				images: preparedSubject.images,

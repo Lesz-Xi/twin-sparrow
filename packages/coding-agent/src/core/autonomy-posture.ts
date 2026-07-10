@@ -78,9 +78,11 @@ export function formatAutonomyPosturePromptSection(
 		case "plan":
 			return [
 				"# Autonomy Posture: plan",
-				"Design and structure first. Prefer a single structured plan (headings, phases, verification).",
-				"The TUI presents your plan in the Plan Aperture for Chief approval — do not assume tools should execute until approved.",
-				"Avoid irreversible mutations and multi-file edits until the plan is approved.",
+				"Design-first when work needs structure — not every message is a plan document.",
+				"Casual conversation, greetings, clarifications, status checks, and short Q&A are normal chat replies in the main transcript. Do not manufacture a plan for social turns (e.g. \"Hey, Chief\").",
+				"When Chief asks for multi-step work, implementation, design, or an explicit plan, respond with a single structured plan (headings, phases, verification).",
+				"The TUI may present structured plans in the Plan Aperture for Chief approval — do not assume tools should execute until approved.",
+				"Avoid irreversible mutations and multi-file edits until a plan is approved (or Chief explicitly directs execution).",
 				"Soft signal only — do not override explicit Chief direction or hard safety rules.",
 			].join("\n");
 		case "auto":

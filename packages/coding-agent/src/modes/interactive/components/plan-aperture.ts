@@ -1471,13 +1471,7 @@ function truncatePlain(s: string, max: number): string {
 	return `${t.slice(0, Math.max(1, max - 1))}…`;
 }
 
-export function shouldCaptureAsPlan(text: string): boolean {
-	const trimmed = text.trim();
-	if (trimmed.length < 40) {
-		return false;
-	}
-	return true;
-}
+export { shouldCaptureAsPlan } from "../plan-intent.js";
 
 export function formatPlanApertureChatMarker(): string {
 	return `${theme.fg("muted", HEADER_GLYPH)}  ${theme.fg("muted", "plan")} ${theme.fg("dim", "· a approve · e edit · c comment · q close · o reopen")}`;
