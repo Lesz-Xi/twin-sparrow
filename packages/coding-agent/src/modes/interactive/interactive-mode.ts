@@ -4581,6 +4581,7 @@ export class InteractiveMode {
 		if (!options?.keepBody) {
 			this.lastPlanBody = undefined;
 		}
+		this.planAperture?.dispose();
 		this.planAperture = undefined;
 		this.planApertureStreaming = false;
 		this.ui.setFocus(this.editor);
@@ -4600,7 +4601,7 @@ export class InteractiveMode {
 				// Defense in depth: never close/abort while plan stream is still writing
 				if (this.planApertureStreaming || this.session.isStreaming) {
 					this.planAperture?.setStatus(
-						"◌  still writing · approve when plan finishes",
+						"✎  still writing · approve when plan finishes",
 					);
 					this.ui.requestRender();
 					return;
@@ -4623,7 +4624,7 @@ export class InteractiveMode {
 			case "revise":
 				if (this.planApertureStreaming || this.session.isStreaming) {
 					this.planAperture?.setStatus(
-						"◌  still writing · revise when plan finishes",
+						"✎  still writing · revise when plan finishes",
 					);
 					this.ui.requestRender();
 					return;
@@ -4658,6 +4659,10 @@ export class InteractiveMode {
 				break;
 			case "close":
 				// Cancel: close card + abort in-flight turn so plan cannot re-dump into chat
+				// Keep body so empty-editor `o` can reopen
+				if (this.planAperture) {
+					this.lastPlanBody = this.planAperture.getBody();
+				}
 				this.closePlanAperture({
 					keepBody: true,
 					dismissed: true,
@@ -4667,10 +4672,14 @@ export class InteractiveMode {
 				this.clearPlanApertureChatMarker();
 				this.chatContainer.addChild(new Spacer(1));
 				this.chatContainer.addChild(
-					new Text(theme.fg("muted", "▤  plan cancelled"), 0, 0),
+					new Text(
+						`${theme.fg("muted", "▤  plan closed")} ${theme.fg("dim", "· o reopen")}`,
+						0,
+						0,
+					),
 				);
 				this.chatContainer.addChild(new Spacer(1));
-				this.ui.requestRender(true);
+				requestHardUiRender(this.ui, "exclusive-overlay-close");
 				break;
 		}
 	}
@@ -4743,7 +4752,7 @@ export class InteractiveMode {
 		this.planApertureDismissedThisTurn = false;
 		this.openPlanAperture(this.lastPlanBody);
 		this.ensurePlanApertureChatMarker();
-		this.showStatus("plan aperture restored");
+		this.showStatus("plan restored");
 		return true;
 	}
 
@@ -7043,7 +7052,7 @@ export class InteractiveMode {
 								? "failed"
 								: "done",
 						latestStateText: capturedPlan
-							? "plan aperture open · waiting for approval"
+							? "plan · waiting for approval"
 							: event.message.stopReason === "aborted"
 								? this.lastPlanBody && !this.planApertureHandle
 									? "execution stopped · o reopen plan"
@@ -7151,7 +7160,7 @@ export class InteractiveMode {
 				this.updateBuiltInHeader({
 					lifecycle: "done",
 					latestStateText: this.planApertureHandle
-						? "plan aperture open · waiting for approval"
+						? "plan · waiting for approval"
 						: this.session.getWorkingState().nextStep || "Agent turn finished",
 					stale: false,
 				});

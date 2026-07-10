@@ -36,6 +36,32 @@ const HEADER_GLYPH = "▤";
 const GLYPH_PHASE = "☰"; // Phase TODO list
 const GLYPH_WAITING = "◌"; // idle / waiting
 const GLYPH_APPROVAL = "◉"; // approval posture
+/** Pencil — static writing mark for mid-write hints / edit / comment */
+const GLYPH_WRITE = "✎";
+/**
+ * Writing icon orbit (fixed visual width):
+ * top → top-right → bottom-right → bottom-left → loop
+ * Corner marks read as a pen tracing the card of the page.
+ */
+const WRITE_ORBIT_RAW = ["⌜", "⌝", "⌟", "⌞"] as const;
+/** Orbit cadence — readable loop, not thrash */
+const WRITE_ORBIT_INTERVAL_MS = 200;
+
+function padWriteOrbitFrame(frame: string, width: number): string {
+	const w = visibleWidth(frame);
+	if (w >= width) {
+		return frame;
+	}
+	return frame + " ".repeat(width - w);
+}
+
+const WRITE_ORBIT_FRAMES: readonly string[] = (() => {
+	const maxW = WRITE_ORBIT_RAW.reduce(
+		(max, frame) => Math.max(max, visibleWidth(frame)),
+		0,
+	);
+	return WRITE_ORBIT_RAW.map((frame) => padWriteOrbitFrame(frame, maxW));
+})();
 const ACTIONS_LINE_V =
 	"a approve · e edit · s revise · c comment · q close · ↑↓ scroll";
 const ACTIONS_LINE_VH =
@@ -47,8 +73,8 @@ const ACTIONS_EDIT_LINE = "enter save · esc cancel · shift+enter newline";
 const ACTIONS_COMMENT_LINE = "enter submit · esc cancel";
 const DEFAULT_STATUS = `${GLYPH_WAITING}  waiting · ${GLYPH_APPROVAL} plan approval`;
 const EDITED_STATUS = `${GLYPH_WAITING}  edited · waiting · ${GLYPH_APPROVAL} plan approval`;
-const STILL_WRITING_APPROVE = `${GLYPH_WAITING}  still writing · approve when plan finishes`;
-const STILL_WRITING_REVISE = `${GLYPH_WAITING}  still writing · revise when plan finishes`;
+const STILL_WRITING_APPROVE = `${GLYPH_WRITE}  still writing · approve when plan finishes`;
+const STILL_WRITING_REVISE = `${GLYPH_WRITE}  still writing · revise when plan finishes`;
 const MIN_BODY_ROWS = 6;
 const ANSI_RESET = "\x1b[0m";
 const CARD_WIDTH_RATIO = 0.84;
@@ -92,6 +118,9 @@ export class PlanApertureComponent implements Component {
 	private readonly onAction: (action: PlanApertureAction) => void;
 	private readonly onBodyChange?: (body: string) => void;
 	private readonly onComment?: (text: string) => void;
+	/** Writing-icon orbit frame index (top → TR → BR → BL) */
+	private writeOrbitFrame = 0;
+	private writeTimer: ReturnType<typeof setInterval> | null = null;
 	private frameRows = 24;
 	private lastBodyBudget = MIN_BODY_ROWS;
 	/** Viewport text width of body column (last render) */
@@ -143,6 +172,7 @@ export class PlanApertureComponent implements Component {
 		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
 		this.lastBody = normalized;
 		this.writing = false;
+		this.stopWriteAnim();
 		this.statusLine = options?.status ?? DEFAULT_STATUS;
 
 		const wasFollowing = this.followTail;
@@ -167,7 +197,9 @@ export class PlanApertureComponent implements Component {
 		this.lastBody = normalized;
 		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : ["…"];
 		this.writing = true;
-		this.statusLine = `${GLYPH_WAITING}  writing · plan aperture`;
+		// Live writing status is composed at render time (animated glyph).
+		this.statusLine = `${GLYPH_WRITE}  writing`;
+		this.startWriteAnim();
 		if (this.followTail) {
 			this.scrollOffset = this.maxScrollOffset();
 		} else {
@@ -180,6 +212,53 @@ export class PlanApertureComponent implements Component {
 		// ("still writing · approve…") must not re-arm approve/revise.
 		// Stream completion goes through setBody(), which ends writing.
 		this.statusLine = status;
+	}
+
+	/** Stop write animation when the exclusive card is closed. */
+	dispose(): void {
+		this.stopWriteAnim();
+		this.writing = false;
+	}
+
+	private startWriteAnim(): void {
+		if (this.writeTimer !== null) {
+			return;
+		}
+		this.writeOrbitFrame = 0;
+		this.writeTimer = setInterval(() => {
+			if (!this.writing) {
+				this.stopWriteAnim();
+				return;
+			}
+			this.writeOrbitFrame =
+				(this.writeOrbitFrame + 1) % WRITE_ORBIT_FRAMES.length;
+			// Soft redraw only — exclusive card is already the full surface.
+			this.ui.requestRender();
+		}, WRITE_ORBIT_INTERVAL_MS);
+	}
+
+	private stopWriteAnim(): void {
+		if (this.writeTimer !== null) {
+			clearInterval(this.writeTimer);
+			this.writeTimer = null;
+		}
+		this.writeOrbitFrame = 0;
+	}
+
+	/** True when statusLine is a temporary mid-write instructional hint. */
+	private isStillWritingHint(): boolean {
+		return this.statusLine.includes("still writing");
+	}
+
+	/**
+	 * Status text for the footer.
+	 * Live writing orbit: `⌜  writing` → `⌝` → `⌟` → `⌞` (loop).
+	 */
+	private footerStatusText(): string {
+		if (this.writing && this.mode === "read" && !this.isStillWritingHint()) {
+			return `${WRITE_ORBIT_FRAMES[this.writeOrbitFrame]}  writing`;
+		}
+		return this.statusLine;
 	}
 
 	getBody(): string {
@@ -410,7 +489,7 @@ export class PlanApertureComponent implements Component {
 
 	private beginEdit(): void {
 		if (this.writing) {
-			this.setStatus("still writing · edit after plan finishes");
+			this.setStatus(`${GLYPH_WRITE}  still writing · edit after plan finishes`);
 			this.ui.requestRender();
 			return;
 		}
@@ -421,7 +500,7 @@ export class PlanApertureComponent implements Component {
 		this.editCursorCol = 0;
 		this.editScroll = 0;
 		this.mode = "edit";
-		this.statusLine = `${GLYPH_WAITING}  editing · plan aperture`;
+		this.statusLine = `${GLYPH_WRITE}  editing`;
 		this.ui.requestRender();
 	}
 
@@ -681,13 +760,13 @@ export class PlanApertureComponent implements Component {
 
 	private beginComment(): void {
 		if (this.writing) {
-			this.setStatus("still writing · comment after plan finishes");
+			this.setStatus(`${GLYPH_WRITE}  still writing · comment after plan finishes`);
 			this.ui.requestRender();
 			return;
 		}
 		this.commentDraft = "";
 		this.mode = "comment";
-		this.statusLine = `${GLYPH_WAITING}  commenting · plan aperture`;
+		this.statusLine = `${GLYPH_WRITE}  commenting`;
 		this.ui.requestRender();
 	}
 
@@ -962,7 +1041,7 @@ export class PlanApertureComponent implements Component {
 		cardLines.push(
 			this.cardContentLine(
 				cardWidth,
-				`${theme.fg("muted", this.statusLine)}${liveHint}${scrollHint}`,
+				`${theme.fg("muted", this.footerStatusText())}${liveHint}${scrollHint}`,
 			),
 		);
 		cardLines.push(this.cardBorderLine(cardWidth, "bottom"));
@@ -1394,7 +1473,7 @@ export function shouldCaptureAsPlan(text: string): boolean {
 }
 
 export function formatPlanApertureChatMarker(): string {
-	return `${theme.fg("muted", HEADER_GLYPH)}  ${theme.fg("muted", "plan aperture open")} ${theme.fg("dim", "· a approve · e edit · c comment · q close · o reopen")}`;
+	return `${theme.fg("muted", HEADER_GLYPH)}  ${theme.fg("muted", "plan")} ${theme.fg("dim", "· a approve · e edit · c comment · q close · o reopen")}`;
 }
 
 export function isPlanSkillResolution(resolution: {
