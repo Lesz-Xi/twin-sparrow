@@ -110,6 +110,11 @@ import {
 } from "../../core/agent-session.js";
 import type { AgentSessionRuntime } from "../../core/agent-session-runtime.js";
 import {
+	type AutonomyPosture,
+	getNextAutonomyPosture,
+	normalizeAutonomyPosture,
+} from "../../core/autonomy-posture.js";
+import {
 	type CodeStateAtNode,
 	resolveCodeStateAtNode,
 } from "../../core/code-state-resolver.js";
@@ -214,19 +219,6 @@ import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.js";
 import type { SourceInfo } from "../../core/source-info.js";
 import { getBrowserHarnessConfiguration } from "../../core/tools/browser-harness-run.js";
 import type { TruncationResult } from "../../core/tools/truncate.js";
-import {
-	getNextAutonomyPosture,
-	normalizeAutonomyPosture,
-	type AutonomyPosture,
-} from "../../core/autonomy-posture.js";
-import {
-	formatPlanApertureChatMarker,
-	isPlanSkillResolution,
-	PlanApertureComponent,
-	shouldCaptureAsPlan,
-	type PlanApertureAction,
-} from "./components/plan-aperture.js";
-import { shouldRouteTurnToPlanAperture as planIntentShouldRoute } from "./plan-intent.js";
 import { buildWakeUpPayload } from "../../core/wake-up.js";
 import {
 	getChangelogPath,
@@ -241,6 +233,12 @@ import {
 import { parseGitUrl } from "../../utils/git.js";
 import { resizeImage } from "../../utils/image-resize.js";
 import { ensureTool } from "../../utils/tools-manager.js";
+import {
+	ABSENCE,
+	isOrientationStatusMessage,
+	requestHardUiRender,
+	requestSoftUiRender,
+} from "./components/absence-law.js";
 import { AdmissionInstrumentComponent } from "./components/admission-instrument.js";
 import { ArminComponent } from "./components/armin.js";
 import {
@@ -251,6 +249,12 @@ import { BashExecutionComponent } from "./components/bash-execution.js";
 import { BorderedLoader } from "./components/bordered-loader.js";
 import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
 import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
+import {
+	type ContinuityLiveness,
+	type ContinuityPole,
+	type ContinuitySnapshot,
+	emptyContinuitySnapshot,
+} from "./components/continuity-ribbon.js";
 import { CustomEditor } from "./components/custom-editor.js";
 import { CustomMessageComponent } from "./components/custom-message.js";
 import { DaxnutsComponent } from "./components/daxnuts.js";
@@ -258,23 +262,9 @@ import { DynamicBorder } from "./components/dynamic-border.js";
 import { ExtensionEditorComponent } from "./components/extension-editor.js";
 import { ExtensionInputComponent } from "./components/extension-input.js";
 import { ExtensionSelectorComponent } from "./components/extension-selector.js";
-import {
-	ABSENCE,
-	isOrientationStatusMessage,
-	requestHardUiRender,
-	requestSoftUiRender,
-} from "./components/absence-law.js";
-import {
-	type ContinuityLiveness,
-	type ContinuityPole,
-	type ContinuitySnapshot,
-	emptyContinuitySnapshot,
-} from "./components/continuity-ribbon.js";
 import { FooterComponent } from "./components/footer.js";
 import { HelpCardComponent } from "./components/help-card.js";
-import {
-	type HelpSection,
-} from "./components/help-instrument.js";
+import type { HelpSection } from "./components/help-instrument.js";
 import { keyText } from "./components/keybinding-hints.js";
 import { LoginDialogComponent } from "./components/login-dialog.js";
 import {
@@ -286,13 +276,26 @@ import {
 } from "./components/message-rhythm.js";
 import { ModelSelectorComponent } from "./components/model-selector.js";
 import { OAuthSelectorComponent } from "./components/oauth-selector.js";
-import { OperationInspectorComponent } from "./components/operation-inspector.js";
+import { OperationRailComponent } from "./components/operation-rail.js";
+import {
+	formatPlanApertureChatMarker,
+	isPlanSkillResolution,
+	type PlanApertureAction,
+	PlanApertureComponent,
+	shouldCaptureAsPlan,
+} from "./components/plan-aperture.js";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.js";
 import { SessionSelectorComponent } from "./components/session-selector.js";
 import { SettingsSelectorComponent } from "./components/settings-selector.js";
+import { parseSgrMouseClick } from "./components/sgr-mouse.js";
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.js";
 import { SovereignMascotComponent } from "./components/sovereign-mascot.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
+import {
+	collapseAllExpandableToolsExcept,
+	type ExpandableToolRow,
+	resolveToolRowClick,
+} from "./components/tool-row-hit-test.js";
 import {
 	type ToolOutputViewMode,
 	ToolTraceCardComponent,
@@ -304,6 +307,11 @@ import {
 	persistSubmittedComposerImages,
 } from "./composer-image-attachments.js";
 import { resolveInteractiveImageReferences } from "./image-reference-resolver.js";
+import {
+	PLAN_APERTURE_SUBSTANTIVE_MIN,
+	shouldRouteTurnToPlanAperture as planIntentShouldRoute,
+	shouldKeepPlanApertureSticky,
+} from "./plan-intent.js";
 import {
 	getAvailableThemes,
 	getAvailableThemesWithPaths,
@@ -426,6 +434,9 @@ function builtinSlashCommandIcon(name: string): string {
 		case "skill-creator":
 		case "learn-skill-from-session":
 		case "learn-skill":
+			return "◇";
+		case "japanese-design":
+		case "apple-design":
 			return "◇";
 		case "model":
 		case "scoped-models":
@@ -589,16 +600,6 @@ function isAurelianEventBridgeEnabled(): boolean {
 
 function isAurelianEmbeddedTerminal(): boolean {
 	return process.env.AURELIAN_EMBEDDED_TERMINAL === "1";
-}
-
-function shouldRenderStartupMascotInBanner(): boolean {
-	// In Aurelian's embedded terminal this no longer means "emit terminal image".
-	// The mascot component renders a PNG-derived text raster there, which is owned by
-	// the normal TUI buffer and is safe across sidebar relayout.
-	if (isAurelianEmbeddedTerminal()) return true;
-	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "1") return true;
-	if (process.env.TWIN_SPARROW_STARTUP_IMAGE === "0") return false;
-	return true;
 }
 
 function shouldPersistStartupMascotImageInEmbeddedTerminal(): boolean {
@@ -1030,17 +1031,9 @@ class StartupBannerComponent implements Component {
 			? StartupBannerComponent.AURELIAN_MAX_CONTENT_WIDTH
 			: StartupBannerComponent.MAX_CONTENT_WIDTH;
 		const contentWidth = Math.min(availableContentWidth, maxContentWidth);
-		const mascotWidth = Math.min(
-			StartupBannerComponent.MASCOT_COLUMN_WIDTH,
-			Math.max(22, Math.floor(contentWidth * 0.25)),
-		);
-		const density = this.startupDensity(contentWidth);
-		const shouldRenderInlineMascot =
-			this.allowMascotImage && shouldRenderStartupMascotInBanner();
-		const mascotLines =
-			shouldRenderInlineMascot && density === "wide"
-				? this.mascot.render(mascotWidth)
-				: [];
+		// Mascot banner removed per Chief — the startup card keeps only the
+		// functional GET STARTED / SESSION panels, no sparrow ASCII/PNG.
+		const mascotLines: string[] = [];
 		const cardLines = this.buildTipsSnapshotCard(contentWidth);
 		const displayLines =
 			mascotLines.length > 0
@@ -1086,7 +1079,10 @@ function emitAurelianNativeStartupImage(): void {
 	// OSC 1337 Custom control sequence — consumed natively by Aurelian's PTYSession
 	// (screenDidReceiveCustomEscapeSequenceWithParameters:payload:). id=aurelian selects
 	// the Twin-Sparrow handler; everything after the first ':' is the JSON payload.
-	const payload = JSON.stringify({ type: "nativeStartupImage", action: "show" });
+	const payload = JSON.stringify({
+		type: "nativeStartupImage",
+		action: "show",
+	});
 	process.stdout.write(`\u001b]1337;Custom=id=aurelian:${payload}\u0007`);
 }
 
@@ -1991,9 +1987,7 @@ type DeferredToolResult = Parameters<ToolExecutionComponent["updateResult"]>[0];
 
 function assistantMessageHasVisibleContent(
 	message: AssistantMessage | undefined,
-	options: { renderToolCallThinking: boolean } = {
-		renderToolCallThinking: true,
-	},
+	_options: { renderToolCallThinking?: boolean } = {},
 ): boolean {
 	if (!message) {
 		return false;
@@ -2001,12 +1995,13 @@ function assistantMessageHasVisibleContent(
 	const hasToolCalls = message.content.some(
 		(content) => content.type === "toolCall",
 	);
+	// Thinking on tool turns is shown on the tool-trace aperture, not as message chrome.
 	return message.content.some(
 		(content) =>
 			(content.type === "text" && content.text.trim().length > 0) ||
 			(content.type === "thinking" &&
 				content.thinking.trim().length > 0 &&
-				(!hasToolCalls || options.renderToolCallThinking)),
+				!hasToolCalls),
 	);
 }
 
@@ -2079,6 +2074,13 @@ export class InteractiveMode {
 	 * full plan body into the main transcript on subsequent stream/end events.
 	 */
 	private planApertureDismissedThisTurn = false;
+	/**
+	 * Sticky plan-aperture session for the current agent turn.
+	 * Once routing begins (or the card opens), stay exclusive until Chief acts,
+	 * agent_end settles without a plan, or posture leaves plan — never flicker
+	 * card → Working → card across multi-message tool turns.
+	 */
+	private planApertureSessionActive = false;
 
 	// Tool execution tracking: toolCallId -> component
 	private pendingTools = new Map<string, ToolExecutionComponent>();
@@ -2100,11 +2102,21 @@ export class InteractiveMode {
 
 	// Tool output view state
 	private toolOutputViewMode: ToolOutputViewMode = "compact";
-	private operationInspectorComponent: OperationInspectorComponent | undefined =
-		undefined;
+	/** Operations trail (ctrl+o): automatic live line or explicitly pinned ledger. */
+	private operationRail: OperationRailComponent | undefined = undefined;
+	/** Explicit open state; when true the trail stays mounted after work settles. */
+	private operationRailExpanded = false;
 
 	// Thinking block visibility state
 	private hideThinkingBlock = false;
+	/**
+	 * Phase ledger budget for this agent turn:
+	 * - first tool-trace card may take a full ⬡ aperture
+	 * - later cards only get a one-line · phase mark
+	 * Streaming updates to the *same* card keep the mode from first write.
+	 */
+	private turnThinkingSurfaceUsed = false;
+	private turnHadToolTraceCard = false;
 	private readonly suppressEmbeddedTerminalInternals =
 		isAurelianEmbeddedTerminal();
 	private suppressNextCompactHiddenThinkingStatus = false;
@@ -2303,7 +2315,9 @@ export class InteractiveMode {
 				this.widgetContainerBelow,
 				this.customFooter ?? this.footer,
 			],
-			() => (this.startupBannerRendered ? 2 : undefined),
+			// No filler cap: the prompt input is a terminal control and stays at
+			// one stable bottom edge always — including the startup screen, where
+			// the gap above it reads as active ma, not dead space.
 		);
 		this.footerDataProvider = new FooterDataProvider(
 			this.sessionManager.getCwd(),
@@ -2393,18 +2407,56 @@ export class InteractiveMode {
 			}));
 	}
 
+	/** Debounce overlapping startup refreshes (fd ready + extensions bind). */
+	private autocompleteRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/**
+	 * Coalesced autocomplete rebuild — startup can fire fd + extensions nearly together.
+	 * Multiple immediate rebuilds mid-`/` ghost dual SelectLists on the primary buffer.
+	 */
+	private refreshAutocomplete(
+		fdPath?: string | undefined,
+		immediate = false,
+	): void {
+		if (this.autocompleteRefreshTimer) {
+			clearTimeout(this.autocompleteRefreshTimer);
+			this.autocompleteRefreshTimer = undefined;
+		}
+		const path = fdPath !== undefined ? fdPath : this.fdPath;
+		if (immediate) {
+			this.setupAutocomplete(path);
+			return;
+		}
+		this.autocompleteRefreshTimer = setTimeout(() => {
+			this.autocompleteRefreshTimer = undefined;
+			this.setupAutocomplete(path);
+		}, 50);
+	}
+
 	private setupAutocomplete(fdPath: string | undefined): void {
-		// Define commands for autocomplete
+		// Define commands for autocomplete — first-wins dedupe by name.
+		// Order: builtins (+aliases) > extension commands > templates > skill: commands.
+		const seenNames = new Set<string>();
 		const slashCommands: SlashCommand[] = [];
+
+		const pushCommand = (command: SlashCommand): void => {
+			const key = command.name.trim().toLowerCase();
+			if (!key || seenNames.has(key)) {
+				return;
+			}
+			seenNames.add(key);
+			slashCommands.push(command);
+		};
+
 		for (const command of getEffectiveBuiltInSlashCommands()) {
-			slashCommands.push({
+			pushCommand({
 				name: command.name,
 				label: builtinSlashCommandLabel(command.name),
 				description: command.description,
 			});
 			if (command.aliases) {
 				for (const alias of command.aliases) {
-					slashCommands.push({
+					pushCommand({
 						name: alias,
 						label: builtinSlashCommandLabel(alias),
 						description: command.description,
@@ -2452,26 +2504,14 @@ export class InteractiveMode {
 			};
 		}
 
-		// Convert prompt templates to SlashCommand format for autocomplete
-		const templateCommands: SlashCommand[] = this.session.promptTemplates.map(
-			(cmd) => ({
-				name: cmd.name,
-				label: cmd.name,
-				description: this.prefixAutocompleteDescription(
-					cmd.description,
-					cmd.sourceInfo,
-				),
-			}),
-		);
-
-		// Convert extension commands to SlashCommand format
-		const builtinCommandNames = new Set(slashCommands.map((c) => c.name));
+		// Extension commands (after builtins — skip name collisions)
 		const extensionCommands: SlashCommand[] = (
 			this.session.extensionRunner
 				?.getRegisteredCommands()
 				.filter(
 					(cmd) =>
-						!builtinCommandNames.has(cmd.name) &&
+						!seenNames.has(cmd.name.toLowerCase()) &&
+						!seenNames.has(cmd.invocationName.toLowerCase()) &&
 						shouldShowSlashCommandInAutocomplete(cmd.invocationName),
 				) ?? []
 		).map((cmd) => ({
@@ -2483,6 +2523,21 @@ export class InteractiveMode {
 			),
 			getArgumentCompletions: cmd.getArgumentCompletions,
 		}));
+		for (const cmd of extensionCommands) {
+			pushCommand(cmd);
+		}
+
+		// Prompt templates
+		for (const cmd of this.session.promptTemplates) {
+			pushCommand({
+				name: cmd.name,
+				label: cmd.name,
+				description: this.prefixAutocompleteDescription(
+					cmd.description,
+					cmd.sourceInfo,
+				),
+			});
+		}
 
 		// Build skill commands from session.skills (if enabled)
 		this.skillCommands.clear();
@@ -2494,6 +2549,10 @@ export class InteractiveMode {
 				if (!shouldShowSkillCommandInAutocomplete(skill.name)) {
 					continue;
 				}
+				if (seenNames.has(commandName.toLowerCase())) {
+					continue;
+				}
+				seenNames.add(commandName.toLowerCase());
 				skillCommandList.push({
 					value: commandName,
 					label: commandName,
@@ -2505,14 +2564,9 @@ export class InteractiveMode {
 			}
 		}
 
-		// Setup autocomplete
+		// Setup autocomplete (setAutocompleteProvider handles ghost-list clear + re-open)
 		this.autocompleteProvider = new CombinedAutocompleteProvider(
-			[
-				...slashCommands,
-				...templateCommands,
-				...extensionCommands,
-				...skillCommandList,
-			],
+			[...slashCommands, ...skillCommandList],
 			this.sessionManager.getCwd(),
 			fdPath,
 		);
@@ -2528,16 +2582,9 @@ export class InteractiveMode {
 		// Load changelog (only show new entries, skip for resumed sessions)
 		this.getChangelogForDisplay();
 
-		// Ensure fd and rg are available (downloads if missing, adds to PATH via getBinDir)
-		// Both are needed: fd for autocomplete, rg for grep tool and bash commands
-		const [fdPath] = await Promise.all([ensureTool("fd"), ensureTool("rg")]);
-		this.fdPath = fdPath;
-
-		// Fetch recent sessions for history.
-		await SessionManager.list(
-			this.sessionManager.getCwd(),
-			this.sessionManager.getSessionDir(),
-		);
+		// --- Critical path: UI + slash autocomplete first ---
+		// fd/rg downloads, session listing, MCP discovery, and provider probes must not
+		// gate `/` autocomplete or the interactive input loop (5–6s stalls observed).
 
 		this.updateBuiltInHeader({
 			lifecycle: "idle",
@@ -2561,23 +2608,50 @@ export class InteractiveMode {
 
 		this.setupKeyHandlers();
 		this.setupEditorSubmitHandler();
+		this.setupToolRowClickHandler();
 
-		// Start the UI before initializing extensions so session_start handlers can use interactive dialogs.
-		this.ui.start();
+		const hasExistingMessages =
+			this.sessionManager.buildSessionContext().messages.length > 0;
+
+		// Start the UI before heavy I/O. Resume/continue: defer first paint until history
+		// is mounted (avoids empty chrome + tall history double-dump).
+		this.ui.start({ deferFirstRender: hasExistingMessages });
 		this.isInitialized = true;
 
-		// Render the one-shot startup banner before extension status updates can draw a footer-only frame.
-		// renderInitialMessages() calls the same method later; it is idempotent, so resource ordering is preserved.
-		this.renderMinimalStartupBanner();
-		this.ui.requestRender();
-		this.scheduleStartupMascotImageDemotionForEmbeddedTerminal();
+		// Built-in slash commands immediately — do not wait for MCP or binary tools.
+		this.refreshAutocomplete(this.fdPath, true);
 
-		// Initialize extensions first so resources are shown before messages
+		// Empty/new sessions: paint the one-shot startup banner before extensions so
+		// resource listings do not land on a blank frame.
+		if (!hasExistingMessages) {
+			this.renderMinimalStartupBanner();
+			this.ui.requestRender();
+			this.scheduleStartupMascotImageDemotionForEmbeddedTerminal();
+		}
+
+		// Background: fd/rg for path autocomplete + session list for history pickers.
+		// silent=true avoids console noise over the live TUI.
+		void Promise.all([ensureTool("fd", true), ensureTool("rg", true)]).then(
+			([fdPath]) => {
+				this.fdPath = fdPath;
+				// Coalesced refresh — may land near extension bind; avoid dual-list thrash.
+				this.refreshAutocomplete(this.fdPath);
+			},
+		);
+		void SessionManager.list(
+			this.sessionManager.getCwd(),
+			this.sessionManager.getSessionDir(),
+		);
+
+		// Extensions (MCP session_start is non-blocking; see mcp-extension.ts).
+		// Re-runs setupAutocomplete with extension commands after bind.
 		await this.bindCurrentSessionExtensions();
 
-		// Render initial messages AFTER showing loaded resources.
-		// The startup banner was already inserted before extensions; this pass is idempotent and should not re-emit the mascot image.
-		this.renderInitialMessages();
+		// Single authoritative transcript paint after extensions/resources.
+		this.renderInitialMessages({ skipRender: hasExistingMessages });
+		if (hasExistingMessages) {
+			this.ui.requestRender(true);
+		}
 
 		// Set terminal title
 		this.updateTerminalTitle();
@@ -2585,11 +2659,12 @@ export class InteractiveMode {
 		// Subscribe to agent events
 		this.subscribeToAgent();
 
-		// Set up theme file watcher
+		// Set up theme file watcher. Theme recolors every themed line — must force a
+		// full clear paint, never soft differential (stacks duplicate transcripts).
 		onThemeChange(() => {
 			this.ui.invalidate();
 			this.updateEditorBorderColor();
-			this.ui.requestRender();
+			this.ui.requestRender(true);
 		});
 
 		// Set up git branch watcher (uses provider instead of footer)
@@ -2611,8 +2686,8 @@ export class InteractiveMode {
 			formatSidecarContextDisplay(sidecarWatcher.getCurrentContext()),
 		);
 
-		// Initialize available provider count for footer display
-		await this.updateAvailableProviderCount();
+		// Provider count is footer-only — do not block interactive readiness.
+		void this.updateAvailableProviderCount();
 	}
 
 	/**
@@ -2694,7 +2769,7 @@ export class InteractiveMode {
 					this.ui,
 					this.sessionManager.getCwd(),
 				);
-				component.setExpanded(this.toolOutputViewMode === "detail");
+				component.setExpanded(false);
 				this.addToolExecutionComponentToChat(component);
 				this.pendingTools.set(content.id, component);
 				continue;
@@ -3637,7 +3712,8 @@ export class InteractiveMode {
 		});
 
 		setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
-		this.setupAutocomplete(this.fdPath);
+		// Coalesced with possible concurrent fd refresh to avoid mid-`/` dual lists.
+		this.refreshAutocomplete(this.fdPath);
 
 		const extensionRunner = this.session.extensionRunner;
 		if (!extensionRunner) {
@@ -3701,6 +3777,7 @@ export class InteractiveMode {
 		this.chatContainer.clear();
 		this.pendingMessagesContainer.clear();
 		this.compactionQueuedMessages = [];
+		this.streamingComponent?.setThinkingShimmerActive(false);
 		this.streamingComponent = undefined;
 		this.streamingMessage = undefined;
 		this.pendingTools.clear();
@@ -3739,9 +3816,15 @@ export class InteractiveMode {
 			? this.previousTurnToolTraceCard
 			: this.activeToolTraceCard;
 		if (!traceCard) {
+			// A second (or later) card this turn demotes thinking to phase marks.
+			if (this.turnHadToolTraceCard) {
+				this.turnThinkingSurfaceUsed = true;
+			}
 			traceCard = new ToolTraceCardComponent();
+			// Stream mode: inline collapsible rows (never RAIL dock).
 			traceCard.setToolOutputViewMode("compact");
 			this.chatContainer.addChild(traceCard);
+			this.turnHadToolTraceCard = true;
 		}
 		if (shouldExtendPreviousTurnTrace) {
 			this.activeToolTraceTail = this.previousTurnToolTraceTail;
@@ -3763,7 +3846,13 @@ export class InteractiveMode {
 		if (!summary) {
 			return;
 		}
-		this.ensureToolTraceCardForCurrentTrace().setTraceSummary(summary);
+		// Phase ledger: first card of the turn → full aperture; later cards → phase mark.
+		// Streaming updates reuse the same card and keep the mode of the first write
+		// via setTraceSummary's mode stickiness when summary text changes under same mode.
+		const mode = this.turnThinkingSurfaceUsed ? "phase" : "aperture";
+		this.ensureToolTraceCardForCurrentTrace().setTraceSummary(summary, {
+			mode,
+		});
 	}
 
 	private addToolExecutionComponentToChat(
@@ -3784,7 +3873,7 @@ export class InteractiveMode {
 		this.activeToolTraceCard = traceCard;
 		this.previousTurnToolTraceTail = undefined;
 		this.previousTurnToolTraceCard = undefined;
-		this.syncOperationInspectorSurface();
+		this.syncOperationRail();
 	}
 
 	/**
@@ -4352,8 +4441,8 @@ export class InteractiveMode {
 
 	private renderOperationDockContainer(): void {
 		this.operationDockContainer.clear();
-		if (this.operationInspectorComponent) {
-			this.operationDockContainer.addChild(this.operationInspectorComponent);
+		if (this.operationRail) {
+			this.operationDockContainer.addChild(this.operationRail);
 		}
 		if (this.ui.requestFullRedrawPreservingViewport) {
 			this.ui.requestFullRedrawPreservingViewport();
@@ -4413,7 +4502,12 @@ export class InteractiveMode {
 		}
 
 		let liveness: ContinuityLiveness = "idle";
-		if (this.planAperture || this.planApertureHandle || this.planApertureStreaming) {
+		if (
+			this.planAperture ||
+			this.planApertureHandle ||
+			this.planApertureStreaming ||
+			this.planApertureSessionActive
+		) {
 			liveness = "plan";
 		} else if (this.session.isStreaming || this.loadingAnimation) {
 			liveness = "working";
@@ -4421,7 +4515,9 @@ export class InteractiveMode {
 
 		const snapshot: ContinuitySnapshot = emptyContinuitySnapshot({
 			pole,
-			posture: normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()),
+			posture: normalizeAutonomyPosture(
+				this.settingsManager.getAutonomyPosture(),
+			),
 			focus: this.settingsManager.getFocusMode(),
 			liveness,
 			nextHint: nextHint?.trim() || undefined,
@@ -4430,12 +4526,17 @@ export class InteractiveMode {
 	}
 
 	private cycleAutonomyPosture(): void {
-		const current = normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture());
+		const current = normalizeAutonomyPosture(
+			this.settingsManager.getAutonomyPosture(),
+		);
 		this.applyAutonomyPosture(getNextAutonomyPosture(current));
 	}
 
 	private isPlanPostureActive(): boolean {
-		return normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()) === "plan";
+		return (
+			normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()) ===
+			"plan"
+		);
 	}
 
 	/**
@@ -4459,8 +4560,12 @@ export class InteractiveMode {
 		this.lastUserTurnText = text.trim();
 	}
 
-	private openPlanAperture(body: string, options?: { streaming?: boolean }): void {
+	private openPlanAperture(
+		body: string,
+		options?: { streaming?: boolean },
+	): void {
 		this.lastPlanBody = body;
+		this.planApertureSessionActive = true;
 		if (!options?.streaming) {
 			this.planApertureAwaitingRevision = false;
 		}
@@ -4494,16 +4599,13 @@ export class InteractiveMode {
 		this.planAperture.setFrameRows(frameRows);
 
 		if (this.planApertureHandle) {
-			// Live handle: update body already applied; focus + redraw (never stack a second overlay)
+			// Live singleton: never hide/recreate. Focus loss used to hide + hard-reopen
+			// which flashed main Working TUI under the card (card → Working → card).
+			// Soft exclusive rewrite owns the full surface; just reclaim focus.
 			this.planApertureHandle.focus();
-			if (this.planApertureHandle.isFocused()) {
-				this.refreshContinuityRibbon("approve in card");
-				requestHardUiRender(this.ui, "exclusive-overlay-close");
-				return;
-			}
-			// Stale handle (removed from stack) — clear and re-open singleton below
-			this.planApertureHandle.hide();
-			this.planApertureHandle = undefined;
+			this.refreshContinuityRibbon("approve in card");
+			requestSoftUiRender(this.ui);
+			return;
 		}
 
 		// Singleton exclusive overlay — one Plan card only
@@ -4517,6 +4619,7 @@ export class InteractiveMode {
 			exclusive: true,
 		});
 		this.refreshContinuityRibbon("approve in card");
+		// First open (or reopen after explicit close): hard-clear transcript residue once.
 		requestHardUiRender(this.ui, "exclusive-overlay-close");
 	}
 
@@ -4604,6 +4707,12 @@ export class InteractiveMode {
 		dismissed?: boolean;
 		/** Abort the agent if still streaming */
 		abortIfStreaming?: boolean;
+		/**
+		 * End the sticky plan session (default true). Pass false only when
+		 * temporarily tearing down paint state while session remains active —
+		 * prefer not to use; keep exclusive sticky instead.
+		 */
+		endSession?: boolean;
 	}): void {
 		if (options?.dismissed) {
 			this.planApertureDismissedThisTurn = true;
@@ -4623,6 +4732,9 @@ export class InteractiveMode {
 		this.planAperture?.dispose();
 		this.planAperture = undefined;
 		this.planApertureStreaming = false;
+		if (options?.endSession !== false) {
+			this.planApertureSessionActive = false;
+		}
 		this.ui.setFocus(this.editor);
 		this.refreshContinuityRibbon();
 		// Exclusive Plan Aperture owns the full frame — restore main surface with force.
@@ -4675,7 +4787,9 @@ export class InteractiveMode {
 				this.closePlanAperture({ keepBody: true, dismissed: true });
 				this.planApertureAwaitingRevision = true;
 				this.planApertureDismissedThisTurn = false; // allow next reply to reopen as a revision
-				this.showStatus("revise plan · type changes · o reopen card · Esc reopen");
+				this.showStatus(
+					"revise plan · type changes · o reopen card · Esc reopen",
+				);
 				break;
 			case "comment":
 				// Legacy: comment mode is entered in-card; no-op if fired bare.
@@ -4709,7 +4823,9 @@ export class InteractiveMode {
 				});
 				this.planSkillTurnActive = false;
 				// Single mutable lifecycle line — do not append a new closed marker each time
-				this.replacePlanApertureChatMarker(this.formatPlanApertureClosedMarker());
+				this.replacePlanApertureChatMarker(
+					this.formatPlanApertureClosedMarker(),
+				);
 				requestHardUiRender(this.ui, "exclusive-overlay-close");
 				break;
 		}
@@ -4719,17 +4835,26 @@ export class InteractiveMode {
 		if (this.planApertureDismissedThisTurn) {
 			return false;
 		}
-		if (!this.shouldRouteTurnToPlanAperture() && !this.planApertureStreaming) {
+		if (
+			!this.shouldRouteTurnToPlanAperture() &&
+			!this.planApertureStreaming &&
+			!this.planApertureSessionActive
+		) {
 			return false;
 		}
 		if (message.stopReason === "aborted" || message.stopReason === "error") {
 			return false;
 		}
 		const text = assistantMessageToPlainText(message);
-		if (!shouldCaptureAsPlan(text) && !this.planApertureAwaitingRevision && !this.planApertureStreaming) {
+		if (
+			!shouldCaptureAsPlan(text) &&
+			!this.planApertureAwaitingRevision &&
+			!this.planApertureStreaming &&
+			!this.planApertureSessionActive
+		) {
 			return false;
 		}
-		if (text.trim().length < 40) {
+		if (text.trim().length < PLAN_APERTURE_SUBSTANTIVE_MIN) {
 			return false;
 		}
 		this.openPlanAperture(text);
@@ -4743,8 +4868,28 @@ export class InteractiveMode {
 	 */
 	private beginPlanApertureStreaming(): void {
 		this.planApertureStreaming = true;
+		this.planApertureSessionActive = true;
 		this.planApertureDismissedThisTurn = false;
 		this.planApertureMarkerAdded = false;
+	}
+
+	/** Agent turn still live (stream or in-flight tools) — used for sticky card. */
+	private isPlanApertureAgentTurnLive(): boolean {
+		return (
+			this.session.isStreaming ||
+			this.pendingTools.size > 0 ||
+			Boolean(this.loadingAnimation)
+		);
+	}
+
+	private hasSubstantivePlanBody(text?: string): boolean {
+		const body = (
+			text ??
+			this.lastPlanBody ??
+			this.planAperture?.getBody() ??
+			""
+		).trim();
+		return body.length >= PLAN_APERTURE_SUBSTANTIVE_MIN;
 	}
 
 	private feedPlanApertureStreamingText(text: string): void {
@@ -4756,7 +4901,10 @@ export class InteractiveMode {
 		}
 		if (!this.planApertureHandle) {
 			// Open only once we have real text so tool-only prefixes of /plan don't corrupt the view
-			if (text.trim().length < 40 && !this.planApertureAwaitingRevision) {
+			if (
+				text.trim().length < PLAN_APERTURE_SUBSTANTIVE_MIN &&
+				!this.planApertureAwaitingRevision
+			) {
 				return;
 			}
 			this.openPlanAperture(text, { streaming: true });
@@ -4766,9 +4914,29 @@ export class InteractiveMode {
 		this.openPlanAperture(text, { streaming: true });
 	}
 
+	/**
+	 * Soft-only paint while exclusive plan owns the surface. Hard-clear mid-session
+	 * flashes Working/transcript under the card on primary-screen hosts.
+	 */
+	private requestPlanAperturePaint(forceIfNoExclusive = false): void {
+		if (this.planApertureHandle) {
+			requestSoftUiRender(this.ui);
+			return;
+		}
+		if (forceIfNoExclusive) {
+			requestHardUiRender(this.ui, "exclusive-overlay-close");
+		} else {
+			requestSoftUiRender(this.ui);
+		}
+	}
+
 	/** True when a closed plan body can be brought back without a new agent turn. */
 	private canReopenPlanAperture(): boolean {
-		return Boolean(this.lastPlanBody) && !this.planApertureHandle && !this.session.isStreaming;
+		return (
+			Boolean(this.lastPlanBody) &&
+			!this.planApertureHandle &&
+			!this.session.isStreaming
+		);
 	}
 
 	/**
@@ -4904,7 +5072,8 @@ export class InteractiveMode {
 					inputPath: parsed.path,
 					...(parsed.maxBytes ? { maxBytes: parsed.maxBytes } : {}),
 				});
-		if (!snapshot.ok) {
+		// `in` discriminant narrows the reject branch under strict:false.
+		if ("reason" in snapshot) {
 			this.admissionContextBundle = rejectContextBundlePath(
 				this.admissionContextBundle,
 				{
@@ -5523,7 +5692,20 @@ export class InteractiveMode {
 				}
 				return result;
 			},
-			getToolsExpanded: () => this.toolOutputViewMode === "detail",
+			getToolsExpanded: () => {
+				const card =
+					this.activeToolTraceCard ??
+					this.previousTurnToolTraceCard ??
+					this.getLatestToolTraceCard();
+				const latest = card?.getLatestTool();
+				return Boolean(
+					latest &&
+						"isExpanded" in latest &&
+						typeof (latest as { isExpanded?: () => boolean }).isExpanded ===
+							"function" &&
+						(latest as { isExpanded: () => boolean }).isExpanded(),
+				);
+			},
 			setToolsExpanded: (expanded) => this.setToolsExpanded(expanded),
 		};
 	}
@@ -5970,7 +6152,7 @@ export class InteractiveMode {
 			this.showModelSelector(),
 		);
 		this.defaultEditor.onAction("app.tools.expand", () =>
-			this.toggleToolOutputExpansion(),
+			this.toggleOperationRail(),
 		);
 		this.defaultEditor.onAction("app.thinking.toggle", () =>
 			this.toggleThinkingBlockVisibility(),
@@ -6245,7 +6427,8 @@ export class InteractiveMode {
 			);
 		}
 
-		const clipboardSubmission = await this.tryHydrateBareImageChipFromClipboard(text);
+		const clipboardSubmission =
+			await this.tryHydrateBareImageChipFromClipboard(text);
 		if (clipboardSubmission) {
 			this.showStatus(
 				`Attached ${formatComposerImageChip(clipboardSubmission.chipIndexes[0] ?? 1)} from clipboard image payload`,
@@ -6843,6 +7026,9 @@ export class InteractiveMode {
 		switch (event.type) {
 			case "agent_start":
 				this.invalidateLatestAudioState();
+				// New agent turn — reset phase-ledger thinking budget.
+				this.turnThinkingSurfaceUsed = false;
+				this.turnHadToolTraceCard = false;
 				// Restore main escape handler if retry handler is still active
 				// (retry success event fires later, but we need main handler now)
 				if (this.retryEscapeHandler) {
@@ -6925,40 +7111,59 @@ export class InteractiveMode {
 						suppressCompactHiddenThinkingStatus,
 						!this.hideThinkingBlock,
 					);
+					// Shimmer sweeps "Thinking..." only while this turn streams.
+					this.streamingComponent.setThinkingShimmerActive(true);
 					this.streamingMessage = event.message;
-					// Plan posture or /plan skill: never stream plan prose into the main transcript.
-					if (this.shouldRouteTurnToPlanAperture()) {
+					// Plan posture / /plan skill / sticky session: never stream plan prose
+					// into the main transcript mid-turn (prevents card→Working→card).
+					const routeToPlan =
+						this.shouldRouteTurnToPlanAperture() ||
+						(this.planApertureSessionActive &&
+							!this.planApertureDismissedThisTurn) ||
+						Boolean(this.planApertureHandle);
+					if (routeToPlan) {
 						this.beginPlanApertureStreaming();
 						this.streamingComponent.updateContent(this.streamingMessage);
-						const initialText = assistantMessageToPlainText(this.streamingMessage);
+						const initialText = assistantMessageToPlainText(
+							this.streamingMessage,
+						);
 						if (initialText) {
 							this.feedPlanApertureStreamingText(initialText);
 						}
 						// Keep component off-chat until we know the reply is too short for a plan.
+						this.requestPlanAperturePaint();
 					} else {
 						this.planApertureStreaming = false;
 						this.chatContainer.addChild(this.streamingComponent);
 						this.streamingComponent.updateContent(this.streamingMessage);
+						// Soft: force-clear re-emits the mascot image plane on Aurelian
+						// (Working blink). Streaming append is bottom growth — soft-diff.
+						requestSoftUiRender(this.ui);
 					}
 					this.addAssistantThinkingTraceToLedger(this.streamingMessage);
-					this.ui.requestRender(true);
 				}
 				break;
 
 			case "message_update":
 				if (
 					event.message.role === "assistant" &&
-					(this.planApertureStreaming || this.planApertureDismissedThisTurn)
+					(this.planApertureStreaming ||
+						this.planApertureDismissedThisTurn ||
+						this.planApertureSessionActive ||
+						this.planApertureHandle)
 				) {
 					this.streamingMessage = event.message;
-					if (this.planApertureStreaming && !this.planApertureDismissedThisTurn) {
+					if (
+						(this.planApertureStreaming || this.planApertureHandle) &&
+						!this.planApertureDismissedThisTurn
+					) {
 						const text = assistantMessageToPlainText(event.message);
 						if (text) {
 							this.feedPlanApertureStreamingText(text);
 						}
 					}
 					// Never push plan body into the main transcript while this turn is aperture-owned.
-					this.ui.requestRender();
+					this.requestPlanAperturePaint();
 					break;
 				}
 				if (this.streamingComponent && event.message.role === "assistant") {
@@ -7028,28 +7233,65 @@ export class InteractiveMode {
 					let capturedPlan = false;
 					const wasPlanTurn =
 						this.planApertureStreaming ||
+						this.planApertureSessionActive ||
 						this.planApertureDismissedThisTurn ||
+						Boolean(this.planApertureHandle) ||
 						this.shouldRouteTurnToPlanAperture();
 					if (this.planApertureDismissedThisTurn) {
 						// Chief cancelled — never dump full plan into chat
 						this.planApertureStreaming = false;
+						this.planApertureSessionActive = false;
 						this.planApertureDismissedThisTurn = false;
 						this.planSkillTurnActive = false;
 						// streamingComponent stays off-chat
-					} else if (this.planApertureStreaming) {
-						this.planApertureStreaming = false;
+					} else if (
+						this.planApertureStreaming ||
+						this.planApertureSessionActive ||
+						this.planApertureHandle
+					) {
 						const text = assistantMessageToPlainText(this.streamingMessage);
 						const qualifies =
 							this.streamingMessage.stopReason !== "aborted" &&
 							this.streamingMessage.stopReason !== "error" &&
 							(shouldCaptureAsPlan(text) || this.planApertureAwaitingRevision);
+						const agentTurnLive = this.isPlanApertureAgentTurnLive();
+						const stick = shouldKeepPlanApertureSticky({
+							handleOpen: Boolean(this.planApertureHandle),
+							streamingActive: this.planApertureStreaming,
+							agentTurnLive,
+							bodyQualifiesAsPlan: qualifies,
+							dismissedThisTurn: false,
+							hasSubstantiveBody: this.hasSubstantivePlanBody(text),
+						});
+
 						if (qualifies) {
 							capturedPlan = true;
+							this.planApertureStreaming = false;
+							// Finalize on live card; hard-clear only on first open.
 							this.openPlanAperture(text);
 							this.ensurePlanApertureChatMarker();
-							// streamingComponent never joined chat — discard
+						} else if (stick) {
+							// Keep exclusive through tools / follow-up assistant messages.
+							// Do NOT close back to Working — that is the card flicker.
+							this.planApertureSessionActive = true;
+							if (this.planApertureHandle) {
+								// Prefer longer body if stream ended with non-structure text
+								const current = this.lastPlanBody ?? "";
+								if (text.trim().length > current.trim().length) {
+									this.planAperture?.updateStreamingBody(text);
+									this.lastPlanBody = text;
+								}
+								this.planApertureStreaming = false;
+								this.requestPlanAperturePaint();
+							} else {
+								// Card not open yet (tool-only prefix) — keep streaming latch
+								this.planApertureStreaming = true;
+								this.requestPlanAperturePaint();
+							}
+							// streamingComponent stays off-chat
 						} else {
-							// Short/non-plan reply: close aperture and show normal assistant message
+							// True non-plan end of turn: restore main transcript
+							this.planApertureStreaming = false;
 							this.clearPlanApertureChatMarker();
 							this.closePlanAperture({ keepBody: false });
 							if (this.streamingComponent) {
@@ -7075,6 +7317,7 @@ export class InteractiveMode {
 						}
 					}
 
+					this.streamingComponent?.setThinkingShimmerActive(false);
 					this.streamingComponent = undefined;
 					this.streamingMessage = undefined;
 					this.footer.invalidate();
@@ -7084,16 +7327,17 @@ export class InteractiveMode {
 							event.message.stopReason === "error"
 								? "failed"
 								: "done",
-						latestStateText: capturedPlan
-							? "plan · waiting for approval"
-							: event.message.stopReason === "aborted"
-								? this.lastPlanBody && !this.planApertureHandle
-									? "execution stopped · o reopen plan"
-									: "Operation aborted"
-								: event.message.stopReason === "error"
-									? event.message.errorMessage || "Assistant response failed"
-									: this.session.getWorkingState().nextStep ||
-										"Assistant response completed",
+						latestStateText:
+							capturedPlan || this.planApertureHandle
+								? "plan · waiting for approval"
+								: event.message.stopReason === "aborted"
+									? this.lastPlanBody && !this.planApertureHandle
+										? "execution stopped · o reopen plan"
+										: "Operation aborted"
+									: event.message.stopReason === "error"
+										? event.message.errorMessage || "Assistant response failed"
+										: this.session.getWorkingState().nextStep ||
+											"Assistant response completed",
 						stale: false,
 					});
 					if (
@@ -7104,7 +7348,8 @@ export class InteractiveMode {
 						this.showStatus("execution stopped · o reopen plan");
 					}
 				}
-				this.ui.requestRender(true);
+				// Never hard-clear while exclusive plan owns the surface (Working flash).
+				this.requestPlanAperturePaint(true);
 				break;
 
 			case "tool_execution_start": {
@@ -7121,17 +7366,20 @@ export class InteractiveMode {
 						this.ui,
 						this.sessionManager.getCwd(),
 					);
-					component.setExpanded(this.toolOutputViewMode === "detail");
+					component.setExpanded(false);
 					this.addToolExecutionComponentToChat(component);
 					this.pendingTools.set(event.toolCallId, component);
 				}
 				component.markExecutionStarted();
 				this.updateBuiltInHeader({
 					lifecycle: "executing",
-					latestStateText: `Running ${event.toolName}`,
+					latestStateText: this.planApertureHandle
+						? `plan · ${event.toolName}`
+						: `Running ${event.toolName}`,
 					stale: false,
 				});
-				this.ui.requestRender();
+				// Keep exclusive plan card if sticky; never hard-clear under it.
+				this.requestPlanAperturePaint();
 				break;
 			}
 
@@ -7184,12 +7432,44 @@ export class InteractiveMode {
 					if (!this.planApertureStreaming && !this.planApertureHandle) {
 						this.chatContainer.removeChild(this.streamingComponent);
 					}
+					this.streamingComponent?.setThinkingShimmerActive(false);
 					this.streamingComponent = undefined;
 					this.streamingMessage = undefined;
 				}
 				this.pendingTools.clear();
+				// Streaming is over. The automatic live line retires; an explicitly
+				// opened operations trail remains available at rest.
+				this.syncOperationRail();
 				this.planApertureStreaming = false;
 				this.planSkillTurnActive = false;
+				// Settle sticky session: keep card if open with body; else release latch.
+				if (this.planApertureHandle) {
+					this.planApertureSessionActive = true;
+					// Ensure finalized (non-writing) status when stream fully ends
+					const settledBody =
+						this.planAperture?.getBody() ?? this.lastPlanBody ?? "";
+					if (settledBody.trim().length > 0) {
+						this.planAperture?.setBody(settledBody, { resetScroll: false });
+					}
+				} else if (
+					this.planApertureSessionActive &&
+					!this.planApertureDismissedThisTurn
+				) {
+					// Latched but never opened — try one last capture from lastPlanBody
+					const pending = this.lastPlanBody ?? "";
+					if (
+						shouldCaptureAsPlan(pending) ||
+						(this.planApertureAwaitingRevision &&
+							pending.trim().length >= PLAN_APERTURE_SUBSTANTIVE_MIN)
+					) {
+						this.openPlanAperture(pending);
+						this.ensurePlanApertureChatMarker();
+					} else {
+						this.planApertureSessionActive = false;
+					}
+				} else {
+					this.planApertureSessionActive = false;
+				}
 				this.updateBuiltInHeader({
 					lifecycle: "done",
 					latestStateText: this.planApertureHandle
@@ -7211,8 +7491,8 @@ export class InteractiveMode {
 				this.refreshContinuityRibbon(
 					this.planApertureHandle ? "waiting approval" : undefined,
 				);
-				// Soft: turn end must not full-clear (mascot / absence A8)
-				requestSoftUiRender(this.ui);
+				// Soft exclusive rewrite if card open; soft main otherwise (A8)
+				this.requestPlanAperturePaint();
 				break;
 
 			case "compaction_start": {
@@ -7551,7 +7831,11 @@ export class InteractiveMode {
 	 */
 	private renderSessionContext(
 		sessionContext: SessionContext,
-		options: { updateFooter?: boolean; populateHistory?: boolean } = {},
+		options: {
+			updateFooter?: boolean;
+			populateHistory?: boolean;
+			skipRender?: boolean;
+		} = {},
 	): void {
 		this.pendingTools.clear();
 		this.activeToolTraceTail = undefined;
@@ -7582,7 +7866,7 @@ export class InteractiveMode {
 							this.ui,
 							this.sessionManager.getCwd(),
 						);
-						component.setExpanded(this.toolOutputViewMode === "detail");
+						component.setExpanded(false);
 						this.addToolExecutionComponentToChat(component);
 
 						if (
@@ -7622,23 +7906,34 @@ export class InteractiveMode {
 		}
 
 		this.pendingTools.clear();
-		this.syncOperationInspectorSurface();
-		this.ui.requestRender();
+		this.syncOperationRail();
+		if (!options.skipRender) {
+			this.ui.requestRender();
+		}
 	}
 
-	renderInitialMessages(): void {
+	renderInitialMessages(options: { skipRender?: boolean } = {}): void {
+		// Rebuild from session source of truth. Always clear first so double-calls
+		// (init, tree nav, extension session switches) cannot mount the same history twice.
+		this.clearStartupBanner();
+		this.chatContainer.clear();
+		this.pendingMessagesContainer.clear();
+		this.compactionQueuedMessages = [];
+		this.streamingComponent?.setThinkingShimmerActive(false);
+		this.streamingComponent = undefined;
+		this.streamingMessage = undefined;
+
 		// Get aligned messages and entries from session context before deciding whether
 		// the idle startup surface belongs in the transcript. If the session already
 		// has visible context, the mascot/get-started banner would duplicate the main view.
 		const context = this.sessionManager.buildSessionContext();
 		if (context.messages.length === 0) {
 			this.renderMinimalStartupBanner();
-		} else {
-			this.clearStartupBanner();
 		}
 		this.renderSessionContext(context, {
 			updateFooter: true,
 			populateHistory: true,
+			skipRender: options.skipRender,
 		});
 
 		// Show compaction info if session was compacted
@@ -7713,7 +8008,25 @@ export class InteractiveMode {
 		await this.ui.terminal.drainInput(1000);
 
 		this.stop();
+		this.printResumeRecipe();
 		process.exit(0);
+	}
+
+	/**
+	 * Grok-style handoff: print a copy-pasteable resume command after the TUI has
+	 * restored the primary buffer. Used on graceful quit and on Ctrl+Z suspend so
+	 * either exit path leaves a recoverable session id in the shell.
+	 * Skipped for ephemeral / in-memory sessions (nothing durable to resume).
+	 */
+	private printResumeRecipe(): void {
+		const sessionId = this.sessionManager.getSessionId();
+		const sessionFile = this.sessionManager.getSessionFile();
+		if (!sessionFile || !sessionId) {
+			return;
+		}
+		console.log("");
+		console.log("Resume this session with:");
+		console.log(`  ${APP_NAME} --resume ${sessionId}`);
 	}
 
 	/**
@@ -7779,6 +8092,11 @@ export class InteractiveMode {
 			// render inside the TUI, but it must not remain on the shell/main screen.
 			this.ui.terminal.write("\x1b[3J\x1b[2J\x1b[H");
 		}
+
+		// Print after the clear so the recipe survives suspend-screen cleanup.
+		// Ctrl+Z only backgrounds the process; this gives the same Grok-style handoff
+		// as /quit for users who leave via suspend (or kill the stopped job later).
+		this.printResumeRecipe();
 	}
 
 	private handleCtrlZ(): void {
@@ -8197,94 +8515,285 @@ export class InteractiveMode {
 		}
 	}
 
-	private toggleToolOutputExpansion(): void {
-		const nextMode = this.getNextToolOutputViewMode();
-		this.setToolOutputViewMode(nextMode);
-		this.showStatus(this.formatToolOutputViewStatus(nextMode));
+	/** Debounce press+release so one physical click does not toggle twice. */
+	private lastToolRowClickAt = 0;
+	/** Last resolved tool id — suppress press/release double-toggle on same row. */
+	private lastToolRowClickId: string | undefined;
+	/**
+	 * Gesture snapshot captured on mouse-down while Working.
+	 * Live stream growth / loader ticks must not change which row we meant.
+	 */
+	private pendingToolClickGesture:
+		| {
+				readonly at: number;
+				readonly row: number;
+				readonly handled: boolean;
+		  }
+		| undefined;
+
+	private isLiveWorkingSurface(): boolean {
+		return Boolean(this.session.isStreaming || this.loadingAnimation);
 	}
 
-	private formatToolOutputViewStatus(mode: ToolOutputViewMode): string {
-		switch (mode) {
-			case "compact":
-				return "stream";
-			case "outline":
-				return "rail";
-			case "detail":
-				return "lens";
-		}
+	/**
+	 * Click › tool rows to open the same evidence peek as expand.
+	 * Global listener: tool rows are not focused (editor holds focus).
+	 *
+	 * Idle: painted-frame identity (stable, precise).
+	 * Working: freeze viewport so auto-follow stops sliding rows; soft re-paint
+	 * (no force clear) so expand does not shove the stream under the cursor.
+	 */
+	private setupToolRowClickHandler(): void {
+		this.ui.addInputListener((data) => {
+			const click = parseSgrMouseClick(data);
+			if (!click) {
+				return;
+			}
+			// Exclusive instruments (plan/help) own their own mouse handling.
+			if (this.ui.hasOverlay()) {
+				return;
+			}
+
+			// Swallow all left-click SGR so sequences never type into the editor.
+			const consume = { consume: true as const };
+			const live = this.isLiveWorkingSurface();
+
+			// While Working, pin the viewport immediately so growth / loader ticks
+			// stop turning the ledger into a moving target under the pointer.
+			if (live && typeof this.ui.freezeViewport === "function") {
+				this.ui.freezeViewport();
+			}
+
+			const painted =
+				typeof this.ui.getPaintedContentFrame === "function"
+					? this.ui.getPaintedContentFrame()
+					: null;
+			const metrics = this.ui.getViewportMetrics();
+			const contentWidth =
+				painted?.contentWidth ?? Math.max(1, this.ui.terminal.columns);
+			const lines = painted?.lines ?? [];
+			// After freeze, metrics.top is the pinned top (stable under growth).
+			const viewportTop = metrics.top;
+			const contentLine = viewportTop + (click.row - 1);
+
+			if (contentLine < 0) {
+				return consume;
+			}
+			const maxLine =
+				lines.length > 0 ? lines.length : Math.max(0, metrics.contentLines);
+			if (maxLine > 0 && contentLine >= maxLine) {
+				return consume;
+			}
+
+			// Working: press handles expand; release is ignored for the same gesture
+			// (avoids double-toggle). Release-only hosts still resolve on release.
+			if (live) {
+				if (click.press) {
+					this.pendingToolClickGesture = {
+						at: Date.now(),
+						row: click.row,
+						handled: false,
+					};
+				} else {
+					const gesture = this.pendingToolClickGesture;
+					this.pendingToolClickGesture = undefined;
+					if (gesture?.handled) {
+						return consume;
+					}
+					// Release without a recent press — fall through and resolve.
+				}
+			} else {
+				this.pendingToolClickGesture = undefined;
+			}
+
+			const paintedLine =
+				contentLine >= 0 && contentLine < lines.length
+					? lines[contentLine]
+					: undefined;
+			const hit = resolveToolRowClick({
+				// TUI is a Container/Component at runtime; its private `handleInput`
+				// makes it only nominally incompatible with the Component interface.
+				root: this.ui as unknown as Component,
+				contentWidth,
+				contentLine,
+				paintedLine,
+				paintedLines: lines.length > 0 ? lines : undefined,
+			});
+			if (!hit) {
+				return consume;
+			}
+
+			const currentlyOpen =
+				typeof hit.tool.isExpanded === "function"
+					? hit.tool.isExpanded()
+					: false;
+			// Expand only from the › header line. Body hits may only collapse the
+			// already-open tool. Soft accordion left ghost peek lines under rows 2–N;
+			// those indented ghosts scanned up to the open header and stole clicks.
+			if (hit.localRow > 0 && !currentlyOpen) {
+				return consume;
+			}
+
+			const toolId =
+				typeof hit.tool.getOperationDockItem === "function"
+					? hit.tool.getOperationDockItem()?.id
+					: undefined;
+			const now = Date.now();
+			if (
+				now - this.lastToolRowClickAt < 280 &&
+				toolId !== undefined &&
+				toolId === this.lastToolRowClickId
+			) {
+				return consume;
+			}
+			if (now - this.lastToolRowClickAt < 80) {
+				return consume;
+			}
+			this.lastToolRowClickAt = now;
+			this.lastToolRowClickId = toolId;
+			if (live && this.pendingToolClickGesture && click.press) {
+				this.pendingToolClickGesture = {
+					...this.pendingToolClickGesture,
+					handled: true,
+				};
+			}
+
+			// Accordion height changes mid-ledger always need a coherent full paint so
+			// hit-test frames and rows 2–N stay aligned (soft mid-diff was the regression).
+			this.applyToolRowExpandHit(hit);
+			return consume;
+		});
 	}
 
-	private getNextToolOutputViewMode(): ToolOutputViewMode {
-		switch (this.toolOutputViewMode) {
-			case "compact":
-				return "outline";
-			case "outline":
-				return "detail";
-			case "detail":
-				return "compact";
+	/** Apply expand/collapse for a resolved tool hit. */
+	private applyToolRowExpandHit(hit: {
+		tool: ExpandableToolRow & Component;
+		card?: { toggleToolExpanded(tool: unknown): boolean | undefined };
+	}): void {
+		const currentlyOpen =
+			typeof hit.tool.isExpanded === "function" ? hit.tool.isExpanded() : false;
+		const willExpand = !currentlyOpen;
+
+		// Global accordion before card-local toggle: one open proof at a time
+		// across every ToolTraceCard in the transcript.
+		if (willExpand) {
+			collapseAllExpandableToolsExcept(this.chatContainer, hit.tool);
 		}
+
+		if (hit.card) {
+			hit.card.toggleToolExpanded(hit.tool);
+		} else if (typeof hit.tool.toggleExpanded === "function") {
+			hit.tool.toggleExpanded();
+		} else if (typeof hit.tool.isExpanded === "function") {
+			hit.tool.setExpanded(!hit.tool.isExpanded());
+		} else {
+			hit.tool.setExpanded(true);
+		}
+
+		// In-place repaint: the mid-ledger accordion must clear collapsed peeks and
+		// refresh hit-test identity for rows below — a full coherent frame, not a
+		// bottom-window soft diff (which left ghosts that made 2nd–Nth › rows hard to
+		// click). `repaint` rewrites every visible row absolutely and clears vacated
+		// rows without the ED 2 screen-blank of a force clear, so the surface no longer
+		// flickers on each expand while Working. preserveViewport keeps the frozen top.
+		this.ui.requestRender({ repaint: true, preserveViewport: true });
+	}
+
+	/**
+	 * ctrl+o — toggle the operations trail. Opening pins the latest ledger even
+	 * after streaming ends; closing returns to the automatic live-only line.
+	 */
+	private toggleOperationRail(): void {
+		this.operationRailExpanded = !this.operationRailExpanded;
+		this.syncOperationRail();
+		this.operationRail?.setExpanded(this.operationRailExpanded);
+		// In-place repaint, not force: force wipes prev dims → widthChanged →
+		// guaranteed \x1b[2J black flash on every ctrl+o.
+		this.ui.requestRender({ repaint: true, preserveViewport: true });
 	}
 
 	private setToolsExpanded(expanded: boolean): void {
-		this.setToolOutputViewMode(expanded ? "detail" : "compact");
-	}
-
-	private setToolOutputViewMode(mode: ToolOutputViewMode): void {
-		this.toolOutputViewMode = mode;
-		for (const child of this.chatContainer.children) {
-			if (child instanceof ToolTraceCardComponent) {
-				child.setToolOutputViewMode("compact");
-				continue;
-			}
-			if (isToolOutputViewModeTarget(child)) {
-				child.setToolOutputViewMode(mode);
-				continue;
-			}
-			if (isExpandable(child)) {
-				child.setExpanded(mode === "detail");
-			}
-		}
-		this.syncOperationInspectorSurface();
-		this.ui.requestRender();
-	}
-
-	private syncOperationInspectorSurface(): void {
-		if (this.toolOutputViewMode === "compact") {
-			this.clearOperationInspectorSurface();
-			return;
-		}
-
 		const latestTraceCard =
 			this.activeToolTraceCard ??
 			this.previousTurnToolTraceCard ??
 			this.getLatestToolTraceCard();
 		if (!latestTraceCard) {
-			this.clearOperationInspectorSurface();
 			return;
 		}
-
-		const mode = this.toolOutputViewMode === "detail" ? "detail" : "outline";
-		if (!this.operationInspectorComponent) {
-			this.operationInspectorComponent = new OperationInspectorComponent({
-				traceCard: latestTraceCard,
-				mode,
-				ui: this.ui,
-			});
+		if (expanded) {
+			const latest = latestTraceCard.getLatestTool();
+			if (latest && isExpandable(latest)) {
+				latest.setExpanded(true);
+			}
 		} else {
-			this.operationInspectorComponent.setState({
-				traceCard: latestTraceCard,
-				mode,
-			});
+			latestTraceCard.setToolOutputViewMode("compact");
 		}
-		this.renderOperationDockContainer();
+		// Expanding a row is not RAIL mode.
+		this.toolOutputViewMode = "compact";
+		this.syncOperationRail();
+		// In-place repaint — same accordion height-change shape as click-expand.
+		this.ui.requestRender({ repaint: true, preserveViewport: true });
 	}
 
-	private clearOperationInspectorSurface(): void {
-		if (!this.operationInspectorComponent) {
+	private setToolOutputViewMode(mode: ToolOutputViewMode): void {
+		// Product surface: compact (stream) | outline (RAIL). Detail/LENS is retired.
+		const next: ToolOutputViewMode = mode === "detail" ? "outline" : mode;
+		this.toolOutputViewMode = next;
+		for (const child of this.chatContainer.children) {
+			if (child instanceof ToolTraceCardComponent) {
+				// Keep stream rows compact always; RAIL is a separate dock.
+				child.setToolOutputViewMode("compact");
+				continue;
+			}
+			if (isToolOutputViewModeTarget(child)) {
+				child.setToolOutputViewMode("compact");
+				continue;
+			}
+			if (isExpandable(child) && next === "compact") {
+				child.setExpanded(false);
+			}
+		}
+		this.syncOperationRail();
+		// In-place repaint — view-mode flips change row heights, not geometry.
+		this.ui.requestRender({ repaint: true, preserveViewport: true });
+	}
+
+	/**
+	 * Mount / update the operations trail while work is live or Chief has pinned
+	 * it open. At rest, the collapsed automatic line disappears; an explicitly
+	 * opened trail remains attached to the latest trace card until toggled closed.
+	 */
+	private syncOperationRail(): void {
+		const card =
+			this.activeToolTraceCard ??
+			this.previousTurnToolTraceCard ??
+			this.getLatestToolTraceCard();
+		const shouldMount = Boolean(
+			card && (this.session.isStreaming || this.operationRailExpanded),
+		);
+		if (!card || !shouldMount) {
+			this.clearOperationRail();
 			return;
 		}
-		this.operationInspectorComponent.dispose();
-		this.operationInspectorComponent = undefined;
+		if (this.operationRail) {
+			this.operationRail.setTraceCard(card);
+			this.operationRail.setExpanded(this.operationRailExpanded);
+		} else {
+			this.operationRail = new OperationRailComponent({
+				traceCard: card,
+				ui: this.ui,
+			});
+			this.operationRail.setExpanded(this.operationRailExpanded);
+			this.renderOperationDockContainer();
+		}
+	}
+
+	private clearOperationRail(): void {
+		if (!this.operationRail) {
+			return;
+		}
+		this.operationRail.dispose();
+		this.operationRail = undefined;
 		this.renderOperationDockContainer();
 	}
 
@@ -8688,12 +9197,17 @@ export class InteractiveMode {
 			this.editorContainer.clear();
 			this.editorContainer.addChild(this.editor);
 			this.ui.setFocus(this.editor);
+			// Closing settings/selectors shrinks the frame (and may follow a theme
+			// recolor). Force a clear full paint so soft differential cannot leave
+			// a second transcript dump under the restored editor/footer.
+			this.ui.requestRender(true);
 		};
 		const { component, focus } = create(done);
 		this.editorContainer.clear();
 		this.editorContainer.addChild(component);
 		this.ui.setFocus(focus);
-		this.ui.requestRender();
+		// Opening a tall selector over a long transcript: clear paint, not soft append.
+		this.ui.requestRender(true);
 	}
 
 	private showSettingsSelector(): void {
@@ -8770,7 +9284,10 @@ export class InteractiveMode {
 					onThemeChange: (themeName) => {
 						const result = setTheme(themeName, true);
 						this.settingsManager.setTheme(themeName);
+						// setTheme already fires onThemeChange → force paint; keep invalidate
+						// for component caches. Force again after selector teardown below.
 						this.ui.invalidate();
+						this.ui.requestRender(true);
 						if (!result.success) {
 							this.showError(
 								`Failed to load theme "${themeName}": ${result.error}\nFell back to dark theme.`,
@@ -8781,7 +9298,8 @@ export class InteractiveMode {
 						const result = setTheme(themeName, true);
 						if (result.success) {
 							this.ui.invalidate();
-							this.ui.requestRender();
+							// Preview recolors the whole transcript — force clear, not soft diff.
+							this.ui.requestRender(true);
 						}
 					},
 					onHideThinkingBlockChange: (hidden) => {
@@ -11327,7 +11845,7 @@ export class InteractiveMode {
 					{ key: selectModel, action: "Open model selector" },
 					{
 						key: expandTools,
-						action: "Cycle proof visibility: compact → rail → inspect",
+						action: "Zoom the ledger: outline the turn to its spine",
 					},
 					{ key: toggleThinking, action: "Toggle thinking block visibility" },
 					{ key: externalEditor, action: "Edit message in external editor" },
@@ -11349,43 +11867,41 @@ export class InteractiveMode {
 			},
 		];
 
-		sections.push(
-			{
-				title: "Admission",
-				rows: [
-					{
-						key: "/artifact-section → /artifact-action",
-						action:
-							"Approve produced artifact sections before execution can run from that artifact.",
-					},
-					{
-						key: `${approveNextArtifactSection} / ${reviseNextArtifactSection} / ${blockNextArtifactSection}`,
-						action:
-							"Prepare approve / needs-revision / block commands for the next artifact section.",
-					},
-					{
-						key: "/context-admit / /context-remove / /context-reject / /context-use",
-						action:
-							"Mutate the explicit interactive Context Bundle and ledger instead of treating visible files as admitted.",
-					},
-					{
-						key: "/creative-loop → /creative-loop-approval → /creative-loop-write",
-						action:
-							"Candidate → approval/rejection → explicit Notebook append under Loops/ or Concepts/.",
-					},
-					{
-						key: "/delegation-run",
-						action:
-							"Record a visible bounded twin-sparrow-subagents lifecycle row.",
-					},
-					{
-						key: "/verification-result",
-						action:
-							"Persist a verification/operation result into the Admission Instrument Verification Strip.",
-					},
-				],
-			},
-		);
+		sections.push({
+			title: "Admission",
+			rows: [
+				{
+					key: "/artifact-section → /artifact-action",
+					action:
+						"Approve produced artifact sections before execution can run from that artifact.",
+				},
+				{
+					key: `${approveNextArtifactSection} / ${reviseNextArtifactSection} / ${blockNextArtifactSection}`,
+					action:
+						"Prepare approve / needs-revision / block commands for the next artifact section.",
+				},
+				{
+					key: "/context-admit / /context-remove / /context-reject / /context-use",
+					action:
+						"Mutate the explicit interactive Context Bundle and ledger instead of treating visible files as admitted.",
+				},
+				{
+					key: "/creative-loop → /creative-loop-approval → /creative-loop-write",
+					action:
+						"Candidate → approval/rejection → explicit Notebook append under Loops/ or Concepts/.",
+				},
+				{
+					key: "/delegation-run",
+					action:
+						"Record a visible bounded twin-sparrow-subagents lifecycle row.",
+				},
+				{
+					key: "/verification-result",
+					action:
+						"Persist a verification/operation result into the Admission Instrument Verification Strip.",
+				},
+			],
+		});
 
 		// Extension-registered shortcuts
 		const extensionRunner = this.session.extensionRunner;

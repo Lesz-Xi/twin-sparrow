@@ -13,7 +13,10 @@ import {
 	DEFAULT_AUTONOMY_POSTURE,
 	normalizeAutonomyPosture,
 } from "../../../core/autonomy-posture.js";
-import { DEFAULT_FOCUS_MODE, type FocusMode } from "../../../core/focus-mode-context.js";
+import {
+	DEFAULT_FOCUS_MODE,
+	type FocusMode,
+} from "../../../core/focus-mode-context.js";
 import { theme } from "../theme/theme.js";
 import { footerSignalSeparator } from "./message-rhythm.js";
 
@@ -32,7 +35,9 @@ export type ContinuitySnapshot = {
 	nextHint?: string;
 };
 
-const POLE_GLYPH: Readonly<Record<Exclude<ContinuityPole, "none" | "blended">, string>> = {
+const POLE_GLYPH: Readonly<
+	Record<Exclude<ContinuityPole, "none" | "blended">, string>
+> = {
 	solaris: "◌",
 	atoman: "›",
 };
@@ -87,17 +92,15 @@ function formatFocusSlot(focus: FocusMode | undefined): string | undefined {
 }
 
 function formatLivenessSlot(liveness: ContinuityLiveness): string | undefined {
-	// Idle is absence — do not perform "alive"
-	if (liveness === "idle") {
+	// Idle and ordinary work are already expressed by the transcript/operation
+	// trail. Keep only exceptional liveness states in the footer.
+	if (liveness === "idle" || liveness === "working") {
 		return undefined;
 	}
 	if (liveness === "error") {
 		return theme.fg("error", "error");
 	}
-	if (liveness === "plan") {
-		return theme.fg("muted", "plan");
-	}
-	return theme.fg("muted", "working");
+	return theme.fg("muted", "plan");
 }
 
 function formatArcSlot(arc: string | undefined): string | undefined {
@@ -112,9 +115,12 @@ function formatNextSlot(nextHint: string | undefined): string | undefined {
 
 /**
  * Build the continuity ribbon string for a given terminal width.
- * Drops low-priority slots when narrow: next → arc → focus → posture (keep pole + liveness).
+ * Drops low-priority slots when narrow: next → arc → focus → posture.
  */
-export function formatContinuityRibbon(snapshot: ContinuitySnapshot, width: number): string {
+export function formatContinuityRibbon(
+	snapshot: ContinuitySnapshot,
+	width: number,
+): string {
 	const slots: Array<{ id: string; priority: number; text: string }> = [];
 
 	const pole = formatPoleSlot(snapshot.pole);
@@ -142,6 +148,7 @@ export function formatContinuityRibbon(snapshot: ContinuitySnapshot, width: numb
 	const sep = theme.fg("dim", footerSignalSeparator());
 	// Drop lowest-priority until it fits (or one slot left)
 	let active = [...slots].sort((a, b) => a.priority - b.priority);
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI strip
 	const visibleWidth = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").length;
 
 	while (active.length > 1) {
