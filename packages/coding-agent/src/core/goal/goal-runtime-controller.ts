@@ -1,10 +1,20 @@
 import type { AgentMessage } from "@twin-sparrow/agent";
 import type { AssistantMessage, Model } from "@twin-sparrow/ai";
-import { parseGoalCommand, parseSubgoalCommand } from "../commands/goal-command.js";
-import { collectGoalEvidenceFromMessages, summarizeGoalToolOutputs } from "./goal-evidence.js";
+import {
+	parseGoalCommand,
+	parseSubgoalCommand,
+} from "../commands/goal-command.js";
+import {
+	collectGoalEvidenceFromMessages,
+	summarizeGoalToolOutputs,
+} from "./goal-evidence.js";
 import { buildGoalJudgePrompt, parseGoalJudgeResponse } from "./goal-judge.js";
 import { GoalManager } from "./goal-manager.js";
-import type { GoalDecision, StandingGoalState } from "./goal-types.js";
+import type {
+	GoalDecision,
+	GoalJudgeResult,
+	StandingGoalState,
+} from "./goal-types.js";
 
 const STANDING_GOAL_CUSTOM_TYPE = "standing_goal";
 
@@ -23,30 +33,53 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 function isStringArray(value: unknown): value is readonly string[] {
-	return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isGoalAutonomyLevel(value: unknown): value is StandingGoalState["autonomyLevel"] {
-	return value === "manual" || value === "suggestive" || value === "bounded-auto";
-}
-
-function isGoalCompanionPolicy(value: unknown): value is StandingGoalState["companionPolicy"] {
 	return (
-		value === "preserve-active" || value === "solaris-biased" || value === "atoman-biased" || value === "balanced"
+		Array.isArray(value) && value.every((item) => typeof item === "string")
 	);
 }
 
-function isStandingGoalStatus(value: unknown): value is StandingGoalState["status"] {
-	return value === "active" || value === "paused" || value === "done" || value === "blocked" || value === "cleared";
+function isGoalAutonomyLevel(
+	value: unknown,
+): value is StandingGoalState["autonomyLevel"] {
+	return (
+		value === "manual" || value === "suggestive" || value === "bounded-auto"
+	);
 }
 
-function isGoalEvidenceArray(value: unknown): value is StandingGoalState["evidence"] {
+function isGoalCompanionPolicy(
+	value: unknown,
+): value is StandingGoalState["companionPolicy"] {
+	return (
+		value === "preserve-active" ||
+		value === "solaris-biased" ||
+		value === "atoman-biased" ||
+		value === "balanced"
+	);
+}
+
+function isStandingGoalStatus(
+	value: unknown,
+): value is StandingGoalState["status"] {
+	return (
+		value === "active" ||
+		value === "paused" ||
+		value === "done" ||
+		value === "blocked" ||
+		value === "cleared"
+	);
+}
+
+function isGoalEvidenceArray(
+	value: unknown,
+): value is StandingGoalState["evidence"] {
 	if (!Array.isArray(value)) return false;
 	return value.every((item) => {
 		if (!isRecord(item)) return false;
 		const kind = item.kind;
 		return (
-			(kind === "assistant-response" || kind === "tool-output" || kind === "manual") &&
+			(kind === "assistant-response" ||
+				kind === "tool-output" ||
+				kind === "manual") &&
 			typeof item.summary === "string" &&
 			(item.location === undefined || typeof item.location === "string") &&
 			typeof item.timestamp === "number"
@@ -54,7 +87,10 @@ function isGoalEvidenceArray(value: unknown): value is StandingGoalState["eviden
 	});
 }
 
-function isStandingGoalState(value: unknown, sessionId: string): value is StandingGoalState {
+function isStandingGoalState(
+	value: unknown,
+	sessionId: string,
+): value is StandingGoalState {
 	if (!isRecord(value)) return false;
 	if (value.sessionId !== sessionId) return false;
 	return (
@@ -77,12 +113,16 @@ function isStandingGoalState(value: unknown, sessionId: string): value is Standi
 			value.lastVerdict === "blocked" ||
 			value.lastVerdict === "skipped") &&
 		(value.lastReason === undefined || typeof value.lastReason === "string") &&
-		(value.pausedReason === undefined || typeof value.pausedReason === "string") &&
+		(value.pausedReason === undefined ||
+			typeof value.pausedReason === "string") &&
 		(value.nextMove === undefined || typeof value.nextMove === "string")
 	);
 }
 
-function parseStandingGoalSnapshot(data: unknown, sessionId: string): StandingGoalRestoreResult {
+function parseStandingGoalSnapshot(
+	data: unknown,
+	sessionId: string,
+): StandingGoalRestoreResult {
 	if (!isRecord(data) || data.version !== 1 || !("state" in data)) {
 		return { found: false };
 	}
@@ -92,24 +132,36 @@ function parseStandingGoalSnapshot(data: unknown, sessionId: string): StandingGo
 	if (!isStandingGoalState(data.state, sessionId)) {
 		return { found: false };
 	}
-	return { found: true, state: data.state.status === "cleared" ? undefined : data.state };
+	return {
+		found: true,
+		state: data.state.status === "cleared" ? undefined : data.state,
+	};
 }
 
-export function createStandingGoalSnapshot(state: StandingGoalState | undefined): StandingGoalSnapshot {
+export function createStandingGoalSnapshot(
+	state: StandingGoalState | undefined,
+): StandingGoalSnapshot {
 	return { version: 1, state: state ?? null };
 }
 
 function assistantMessageToPlainText(message: AssistantMessage): string {
 	return message.content
 		.filter(
-			(content): content is Extract<(typeof message.content)[number], { type: "text" }> => content.type === "text",
+			(
+				content,
+			): content is Extract<
+				(typeof message.content)[number],
+				{ type: "text" }
+			> => content.type === "text",
 		)
 		.map((content) => content.text)
 		.join("\n")
 		.trim();
 }
 
-function findLatestAssistantMessage(messages: readonly AgentMessage[]): AssistantMessage | undefined {
+function findLatestAssistantMessage(
+	messages: readonly AgentMessage[],
+): AssistantMessage | undefined {
 	for (let index = messages.length - 1; index >= 0; index--) {
 		const message = messages[index];
 		if (message.role === "assistant") {
@@ -119,16 +171,49 @@ function findLatestAssistantMessage(messages: readonly AgentMessage[]): Assistan
 	return undefined;
 }
 
+export interface GoalArtifactGateConstraint {
+	readonly label: string;
+	readonly state: "locked" | "ready" | "blocked" | "stale";
+	readonly reasons: readonly string[];
+}
+
+export function constrainGoalJudgeByArtifactGate(
+	result: GoalJudgeResult,
+	gate: GoalArtifactGateConstraint | undefined,
+): GoalJudgeResult {
+	if (!gate || gate.state === "ready" || result.verdict !== "done") {
+		return result;
+	}
+	return {
+		...result,
+		verdict: gate.state === "blocked" ? "blocked" : "continue",
+		reason: `${gate.label} acceptance gate is ${gate.state}: ${gate.reasons.join(" ")}`,
+		nextMove:
+			gate.state === "blocked"
+				? "Resolve the failed artifact evaluation before closing the goal."
+				: "Complete the unresolved artifact verification before closing the goal.",
+	};
+}
+
 export interface GoalRuntimeControllerDeps {
 	readonly sessionId: string;
-	getBranch(): readonly { readonly type: string; readonly customType?: string; readonly data?: unknown }[];
+	getBranch(): readonly {
+		readonly type: string;
+		readonly customType?: string;
+		readonly data?: unknown;
+	}[];
 	appendCustomEntry(customType: string, data?: unknown): string;
 	prompt(text: string, options?: Record<string, unknown>): Promise<void>;
-	streamFn: (model: Model<string>, input: Record<string, unknown>, options: Record<string, unknown>) => unknown;
+	streamFn: (
+		model: Model<string>,
+		input: Record<string, unknown>,
+		options: Record<string, unknown>,
+	) => unknown;
 	getModel(): Model<string> | undefined;
 	isStreaming(): boolean;
 	isCompacting(): boolean;
 	hasQueuedUserInput(): boolean;
+	getArtifactAcceptanceGate?(): GoalArtifactGateConstraint | undefined;
 	showStatus(message: string): void;
 	showWarning(message: string): void;
 }
@@ -137,7 +222,8 @@ export class GoalRuntimeController {
 	private readonly deps: GoalRuntimeControllerDeps;
 	private manager: GoalManager | undefined = undefined;
 	private managerSessionId: string | undefined = undefined;
-	private continuationTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+	private continuationTimer: ReturnType<typeof setTimeout> | undefined =
+		undefined;
 
 	constructor(deps: GoalRuntimeControllerDeps) {
 		this.deps = deps;
@@ -163,11 +249,17 @@ export class GoalRuntimeController {
 
 	// ----- persistence -----
 
-	private restoreLatestStandingGoalState(sessionId: string): StandingGoalState | undefined {
+	private restoreLatestStandingGoalState(
+		sessionId: string,
+	): StandingGoalState | undefined {
 		const branch = this.deps.getBranch();
 		for (let index = branch.length - 1; index >= 0; index--) {
 			const entry = branch[index];
-			if (!entry || entry.type !== "custom" || entry.customType !== STANDING_GOAL_CUSTOM_TYPE) {
+			if (
+				!entry ||
+				entry.type !== "custom" ||
+				entry.customType !== STANDING_GOAL_CUSTOM_TYPE
+			) {
 				continue;
 			}
 			const restored = parseStandingGoalSnapshot(entry.data, sessionId);
@@ -179,14 +271,19 @@ export class GoalRuntimeController {
 	}
 
 	private persistState(state: StandingGoalState | undefined): void {
-		this.deps.appendCustomEntry(STANDING_GOAL_CUSTOM_TYPE, createStandingGoalSnapshot(state));
+		this.deps.appendCustomEntry(
+			STANDING_GOAL_CUSTOM_TYPE,
+			createStandingGoalSnapshot(state),
+		);
 	}
 
 	// ----- command execution -----
 
 	async handleGoalCommand(text: string): Promise<void> {
 		if (this.deps.isCompacting()) {
-			this.deps.showWarning("Wait for compaction to finish before running /goal.");
+			this.deps.showWarning(
+				"Wait for compaction to finish before running /goal.",
+			);
 			return;
 		}
 
@@ -200,9 +297,13 @@ export class GoalRuntimeController {
 		const manager = this.getManager();
 		if (
 			this.deps.isStreaming() &&
-			(parsed.action === "set" || parsed.action === "resume" || parsed.action === "continue")
+			(parsed.action === "set" ||
+				parsed.action === "resume" ||
+				parsed.action === "continue")
 		) {
-			this.deps.showWarning("Agent is running — use /goal status, /goal pause, /goal auto, or /goal clear mid-run.");
+			this.deps.showWarning(
+				"Agent is running — use /goal status, /goal pause, /goal auto, or /goal clear mid-run.",
+			);
 			return;
 		}
 
@@ -213,13 +314,17 @@ export class GoalRuntimeController {
 			case "pause": {
 				const state = manager.pause("user-paused");
 				if (state) this.persistState(state);
-				this.deps.showStatus(state ? `Goal paused: ${state.goal}` : "No goal set.");
+				this.deps.showStatus(
+					state ? `Goal paused: ${state.goal}` : "No goal set.",
+				);
 				return;
 			}
 			case "resume": {
 				const state = manager.resume();
 				if (state) this.persistState(state);
-				this.deps.showStatus(state ? `Goal resumed: ${state.goal}` : "No goal to resume.");
+				this.deps.showStatus(
+					state ? `Goal resumed: ${state.goal}` : "No goal to resume.",
+				);
 				return;
 			}
 			case "clear": {
@@ -248,38 +353,56 @@ export class GoalRuntimeController {
 						: parsed.level === "manual"
 							? "manual"
 							: "suggestive";
-				this.deps.showStatus(state ? `Goal autonomy: ${label}.` : "No goal set.");
+				this.deps.showStatus(
+					state ? `Goal autonomy: ${label}.` : "No goal set.",
+				);
 				return;
 			}
 			case "add-constraint": {
 				try {
 					const constraint = manager.addConstraint(parsed.constraint);
 					this.persistState(manager.state);
-					this.deps.showStatus(`Added constraint ${manager.state?.constraints.length ?? 0}: ${constraint}`);
+					this.deps.showStatus(
+						`Added constraint ${manager.state?.constraints.length ?? 0}: ${constraint}`,
+					);
 				} catch (error) {
-					this.deps.showWarning(error instanceof Error ? error.message : String(error));
+					this.deps.showWarning(
+						error instanceof Error ? error.message : String(error),
+					);
 				}
 				return;
 			}
 			case "constraints":
-				this.deps.showStatus(`${manager.statusLine()}\n${this.formatConstraints()}`);
+				this.deps.showStatus(
+					`${manager.statusLine()}\n${this.formatConstraints()}`,
+				);
 				return;
 			case "evidence":
-				this.deps.showStatus(`${manager.statusLine()}\n${this.formatEvidence()}`);
+				this.deps.showStatus(
+					`${manager.statusLine()}\n${this.formatEvidence()}`,
+				);
 				return;
 			case "budget": {
 				const state = manager.setMaxTurns(parsed.maxTurns);
 				if (state) this.persistState(state);
-				this.deps.showStatus(state ? `Goal budget: ${state.turnsUsed}/${state.maxTurns} turns.` : "No goal set.");
+				this.deps.showStatus(
+					state
+						? `Goal budget: ${state.turnsUsed}/${state.maxTurns} turns.`
+						: "No goal set.",
+				);
 				return;
 			}
 			case "set": {
 				try {
 					const state = manager.set(parsed.goal);
 					this.persistState(state);
-					this.deps.showStatus(`Goal set (${state.maxTurns}-turn budget): ${state.goal}`);
+					this.deps.showStatus(
+						`Goal set (${state.maxTurns}-turn budget): ${state.goal}`,
+					);
 				} catch (error) {
-					this.deps.showWarning(error instanceof Error ? error.message : String(error));
+					this.deps.showWarning(
+						error instanceof Error ? error.message : String(error),
+					);
 				}
 				return;
 			}
@@ -288,7 +411,9 @@ export class GoalRuntimeController {
 
 	handleSubgoalCommand(text: string): void {
 		if (this.deps.isCompacting()) {
-			this.deps.showWarning("Wait for compaction to finish before running /subgoal.");
+			this.deps.showWarning(
+				"Wait for compaction to finish before running /subgoal.",
+			);
 			return;
 		}
 
@@ -303,12 +428,18 @@ export class GoalRuntimeController {
 		try {
 			switch (parsed.action) {
 				case "list":
-					this.deps.showStatus(`${manager.statusLine()}\n${this.formatCriteria()}`);
+					this.deps.showStatus(
+						`${manager.statusLine()}\n${this.formatCriteria()}`,
+					);
 					return;
 				case "clear": {
 					const count = manager.clearCriteria();
 					this.persistState(manager.state);
-					this.deps.showStatus(count > 0 ? `Cleared ${count} goal criteria.` : "No criteria to clear.");
+					this.deps.showStatus(
+						count > 0
+							? `Cleared ${count} goal criteria.`
+							: "No criteria to clear.",
+					);
 					return;
 				}
 				case "remove": {
@@ -320,12 +451,16 @@ export class GoalRuntimeController {
 				case "add": {
 					const criterion = manager.addCriterion(parsed.text);
 					this.persistState(manager.state);
-					this.deps.showStatus(`Added criterion ${manager.state?.criteria.length ?? 0}: ${criterion}`);
+					this.deps.showStatus(
+						`Added criterion ${manager.state?.criteria.length ?? 0}: ${criterion}`,
+					);
 					return;
 				}
 			}
 		} catch (error) {
-			this.deps.showWarning(error instanceof Error ? error.message : String(error));
+			this.deps.showWarning(
+				error instanceof Error ? error.message : String(error),
+			);
 		}
 	}
 
@@ -336,7 +471,9 @@ export class GoalRuntimeController {
 		if (criteria.length === 0) {
 			return "No criteria set. Use /subgoal <criterion> to add one.";
 		}
-		return criteria.map((criterion, index) => `${index + 1}. ${criterion}`).join("\n");
+		return criteria
+			.map((criterion, index) => `${index + 1}. ${criterion}`)
+			.join("\n");
 	}
 
 	formatConstraints(): string {
@@ -344,7 +481,9 @@ export class GoalRuntimeController {
 		if (constraints.length === 0) {
 			return "No constraints set. Use /goal constraint <constraint> to add one.";
 		}
-		return constraints.map((constraint, index) => `${index + 1}. ${constraint}`).join("\n");
+		return constraints
+			.map((constraint, index) => `${index + 1}. ${constraint}`)
+			.join("\n");
 	}
 
 	formatEvidence(): string {
@@ -375,7 +514,10 @@ export class GoalRuntimeController {
 			return;
 		}
 
-		if (assistantMessage.stopReason === "aborted" || assistantMessage.stopReason === "error") {
+		if (
+			assistantMessage.stopReason === "aborted" ||
+			assistantMessage.stopReason === "error"
+		) {
 			const decision = manager.evaluateAfterTurn({
 				verdict: "skipped",
 				reason: `assistant ${assistantMessage.stopReason}`,
@@ -388,10 +530,25 @@ export class GoalRuntimeController {
 		}
 
 		try {
-			const latestToolSummaries = summarizeGoalToolOutputs(messages);
+			const artifactGate = this.deps.getArtifactAcceptanceGate?.();
+			const latestToolSummaries = [
+				...summarizeGoalToolOutputs(messages),
+				...(artifactGate
+					? [
+							`Artifact acceptance gate for ${artifactGate.label}: ${artifactGate.state}. ${artifactGate.reasons.join(" ")}`,
+						]
+					: []),
+			];
 			const collectedEvidence = collectGoalEvidenceFromMessages(messages);
-			const judgeText = await this.invokeJudge(state, assistantMessage, latestToolSummaries);
-			const parsedJudgeResult = parseGoalJudgeResponse(judgeText);
+			const judgeText = await this.invokeJudge(
+				state,
+				assistantMessage,
+				latestToolSummaries,
+			);
+			const parsedJudgeResult = constrainGoalJudgeByArtifactGate(
+				parseGoalJudgeResponse(judgeText),
+				artifactGate,
+			);
 			const judgeResult = {
 				...parsedJudgeResult,
 				evidence: [...collectedEvidence, ...(parsedJudgeResult.evidence ?? [])],
@@ -406,7 +563,11 @@ export class GoalRuntimeController {
 			}
 		} catch (error) {
 			const reason = `judge failed: ${error instanceof Error ? error.message : String(error)}`;
-			const decision = manager.evaluateAfterTurn({ verdict: "continue", reason, parseFailed: true });
+			const decision = manager.evaluateAfterTurn({
+				verdict: "continue",
+				reason,
+				parseFailed: true,
+			});
 			this.persistState(manager.state);
 			this.deps.showWarning(this.formatObservation(decision));
 		}
@@ -414,19 +575,30 @@ export class GoalRuntimeController {
 
 	// ----- continuation eligibility -----
 
-	canSubmitContinuation(goalId: string): { ok: true } | { ok: false; reason: string } {
+	canSubmitContinuation(
+		goalId: string,
+	): { ok: true } | { ok: false; reason: string } {
 		const state = this.getManager().state;
 		if (!state || state.id !== goalId || state.status !== "active") {
 			return { ok: false, reason: "No active goal to continue." };
 		}
 		if (this.deps.isCompacting()) {
-			return { ok: false, reason: "Wait for compaction to finish before continuing the goal." };
+			return {
+				ok: false,
+				reason: "Wait for compaction to finish before continuing the goal.",
+			};
 		}
 		if (this.deps.isStreaming()) {
-			return { ok: false, reason: "Agent is already running; goal continuation held." };
+			return {
+				ok: false,
+				reason: "Agent is already running; goal continuation held.",
+			};
 		}
 		if (this.deps.hasQueuedUserInput()) {
-			return { ok: false, reason: "Goal continuation held because Chief input is queued." };
+			return {
+				ok: false,
+				reason: "Goal continuation held because Chief input is queued.",
+			};
 		}
 		return { ok: true };
 	}
@@ -434,7 +606,9 @@ export class GoalRuntimeController {
 	// ----- internal -----
 
 	private formatObservation(decision: GoalDecision): string {
-		const suffix = decision.shouldContinue ? " (observe-only; continuation held)" : "";
+		const suffix = decision.shouldContinue
+			? " (observe-only; continuation held)"
+			: "";
 		return `Goal judge: ${decision.verdict} — ${decision.reason}${suffix}`;
 	}
 
@@ -445,10 +619,17 @@ export class GoalRuntimeController {
 	): Promise<string> {
 		const model = this.deps.getModel();
 		if (!model) {
-			return JSON.stringify({ verdict: "skipped", reason: "no model available for judge" });
+			return JSON.stringify({
+				verdict: "skipped",
+				reason: "no model available for judge",
+			});
 		}
 		const latestAssistantText = assistantMessageToPlainText(assistantMessage);
-		const prompt = buildGoalJudgePrompt({ state, latestAssistantText, latestToolSummaries });
+		const prompt = buildGoalJudgePrompt({
+			state,
+			latestAssistantText,
+			latestToolSummaries,
+		});
 		const stream = (await this.deps.streamFn(
 			model,
 			{
@@ -502,9 +683,14 @@ export class GoalRuntimeController {
 		this.scheduleContinuation(updated.id, decision.continuationPrompt);
 	}
 
-	private async submitContinuation(goalId: string, prompt: string, source: "manual" | "auto"): Promise<void> {
+	private async submitContinuation(
+		goalId: string,
+		prompt: string,
+		source: "manual" | "auto",
+	): Promise<void> {
 		const eligibility = this.canSubmitContinuation(goalId);
-		if (!eligibility.ok) {
+		// `in` discriminant narrows the reject branch under strict:false.
+		if ("reason" in eligibility) {
 			if (source === "manual") {
 				this.deps.showWarning(eligibility.reason);
 			}

@@ -1,4 +1,8 @@
-import { type Component, truncateToWidth, visibleWidth } from "@twin-sparrow/tui";
+import {
+	type Component,
+	truncateToWidth,
+	visibleWidth,
+} from "@twin-sparrow/tui";
 import type {
 	AdmissionInstrumentState,
 	AdmissionStatus,
@@ -44,20 +48,56 @@ export class AdmissionInstrumentComponent implements Component {
 		);
 		const innerWidth = Math.max(30, cardWidth - 2);
 		const lines = [
-			this.border(innerWidth, "┌", "─", "┐", "Context Sidebar · Admission Instrument"),
+			this.border(
+				innerWidth,
+				"┌",
+				"─",
+				"┐",
+				"Context Sidebar · Admission Instrument",
+			),
 			this.renderTaskArc(innerWidth),
 			this.divider(innerWidth),
-			...this.renderSection("Context Shelf", this.contextRows(), innerWidth, "No admitted evidence."),
+			...this.renderSection(
+				"Context Shelf",
+				this.contextRows(),
+				innerWidth,
+				"No admitted evidence.",
+			),
 			this.divider(innerWidth),
-			...this.renderSection("Memory Ledger", this.memoryRows(), innerWidth, "No durable influences."),
+			...this.renderSection(
+				"Memory Ledger",
+				this.memoryRows(),
+				innerWidth,
+				"No durable influences.",
+			),
 			this.divider(innerWidth),
-			...this.renderSection("Delegation Dock", this.delegationRows(), innerWidth, "No active bounded runs."),
+			...this.renderSection(
+				"Delegation Dock",
+				this.delegationRows(),
+				innerWidth,
+				"No active bounded runs.",
+			),
 			this.divider(innerWidth),
-			...this.renderSection("Artifact Review", this.artifactRows(), innerWidth, "No reviewable artifacts."),
+			...this.renderSection(
+				"Artifact Review",
+				this.artifactRows(),
+				innerWidth,
+				"No reviewable artifacts.",
+			),
 			this.divider(innerWidth),
-			...this.renderSection("Creative Loop", this.creativeRows(), innerWidth, "No active taste candidates."),
+			...this.renderSection(
+				"Creative Loop",
+				this.creativeRows(),
+				innerWidth,
+				"No active taste candidates.",
+			),
 			this.divider(innerWidth),
-			...this.renderSection("Verification Strip", this.operationRows(), innerWidth, "No verification gates."),
+			...this.renderSection(
+				"Verification Strip",
+				this.operationRows(),
+				innerWidth,
+				"No verification gates.",
+			),
 			this.border(innerWidth, "└", "─", "┘"),
 		];
 		return lines;
@@ -80,7 +120,12 @@ export class AdmissionInstrumentComponent implements Component {
 		);
 	}
 
-	private renderSection(title: string, rows: readonly SurfaceRow[], width: number, emptyText: string): string[] {
+	private renderSection(
+		title: string,
+		rows: readonly SurfaceRow[],
+		width: number,
+		emptyText: string,
+	): string[] {
 		const lines = [this.row(theme.bold(theme.fg("accent", title)), width)];
 		if (rows.length === 0) {
 			lines.push(this.row(`  ${theme.fg("dim", emptyText)}`, width));
@@ -100,7 +145,9 @@ export class AdmissionInstrumentComponent implements Component {
 
 	private formatSurfaceRow(item: SurfaceRow): string {
 		const status = this.formatStatus(item.status);
-		const meta = item.meta ? ` ${theme.fg("dim", "·")} ${theme.fg("muted", item.meta)}` : "";
+		const meta = item.meta
+			? ` ${theme.fg("dim", "·")} ${theme.fg("muted", item.meta)}`
+			: "";
 		return `  ${status} ${theme.fg("text", item.label)}${meta}`;
 	}
 
@@ -141,12 +188,43 @@ export class AdmissionInstrumentComponent implements Component {
 				? `sections: ${item.sections.map((section) => `${section.heading}=${section.approvalState}`).join(", ")}`
 				: undefined;
 			const preview = item.preview ? `preview: ${item.preview}` : undefined;
-			const actionGate = item.actionGate ? `action gate: ${item.actionGate}` : undefined;
-			const gateReason = item.actionGateReason ? `gate reason: ${item.actionGateReason}` : undefined;
-			const details = [item.detail ?? item.source, actionGate, gateReason, preview, sections].filter(
-				(value): value is string => Boolean(value),
-			);
-			const gateMeta = item.actionGate ? ` · action ${item.actionGate}` : "";
+			const actionGate = item.actionGate
+				? `action gate: ${item.actionGate}`
+				: undefined;
+			const gateReason = item.actionGateReason
+				? `gate reason: ${item.actionGateReason}`
+				: undefined;
+			const artifactIdentity =
+				item.version !== undefined && item.digest
+					? `version ${item.version} · digest ${item.digest.slice(0, 8)}`
+					: undefined;
+			const evaluation = item.evaluationState
+				? `evaluation: ${item.evaluationState}`
+				: undefined;
+			const producer = item.producer ? `producer: ${item.producer}` : undefined;
+			const unresolved = item.unresolvedCriteria?.length
+				? `unresolved: ${item.unresolvedCriteria.join(", ")}`
+				: undefined;
+			const stale = item.staleJudgmentCount
+				? `stale judgments: ${item.staleJudgmentCount}`
+				: undefined;
+			const details = [
+				item.detail ?? item.source,
+				artifactIdentity,
+				producer,
+				evaluation,
+				unresolved,
+				stale,
+				actionGate,
+				gateReason,
+				preview,
+				sections,
+			].filter((value): value is string => Boolean(value));
+			const gateMeta = item.gateState
+				? ` · ${item.gateState}`
+				: item.actionGate
+					? ` · action ${item.actionGate}`
+					: "";
 			return {
 				id: item.id,
 				label: item.label,
@@ -159,10 +237,13 @@ export class AdmissionInstrumentComponent implements Component {
 
 	private creativeRows(): readonly SurfaceRow[] {
 		return this.state.creativeLoop.map((item: CreativeLoopSummary) => {
-			const approval = item.approvalState ? `approval ${item.approvalState} · ` : "";
-			const details = [`taste: ${item.tasteCandidate}`, item.note ? `note: ${item.note}` : undefined].filter(
-				(value): value is string => Boolean(value),
-			);
+			const approval = item.approvalState
+				? `approval ${item.approvalState} · `
+				: "";
+			const details = [
+				`taste: ${item.tasteCandidate}`,
+				item.note ? `note: ${item.note}` : undefined,
+			].filter((value): value is string => Boolean(value));
 			return {
 				id: item.id,
 				label: item.intention,
@@ -174,12 +255,24 @@ export class AdmissionInstrumentComponent implements Component {
 	}
 
 	private operationRows(): readonly SurfaceRow[] {
-		return this.state.operationDock.map((item: OperationVerificationSummary) => ({
-			id: item.id,
-			label: item.label,
-			status: item.status,
-			detail: item.detail,
-		}));
+		return this.state.operationDock.map(
+			(item: OperationVerificationSummary) => ({
+				id: item.id,
+				label: item.label,
+				status: item.status,
+				meta: item.evidenceState
+					? `evidence ${item.evidenceState.replace("_", " ")}`
+					: undefined,
+				detail: item.detail,
+				details: [
+					item.artifactDigest
+						? `artifact ${item.artifactId ?? "unknown"} · ${item.artifactDigest.slice(0, 8)}`
+						: undefined,
+					item.criterionId ? `criterion: ${item.criterionId}` : undefined,
+					item.evidenceRef ? `evidence: ${item.evidenceRef}` : undefined,
+				].filter((value): value is string => Boolean(value)),
+			}),
+		);
 	}
 
 	private formatStatus(status: AdmissionStatus): string {
@@ -201,7 +294,13 @@ export class AdmissionInstrumentComponent implements Component {
 		}
 	}
 
-	private border(width: number, left: string, fill: string, right: string, title?: string): string {
+	private border(
+		width: number,
+		left: string,
+		fill: string,
+		right: string,
+		title?: string,
+	): string {
 		if (!title) {
 			return `${theme.fg("borderAccent", left)}${theme.fg("borderAccent", fill.repeat(width))}${theme.fg("borderAccent", right)}`;
 		}
@@ -218,7 +317,9 @@ export class AdmissionInstrumentComponent implements Component {
 
 	private row(content: string, width: number): string {
 		const visibleContent = truncateToWidth(content, width);
-		const padding = " ".repeat(Math.max(0, width - visibleWidth(visibleContent)));
+		const padding = " ".repeat(
+			Math.max(0, width - visibleWidth(visibleContent)),
+		);
 		return `${theme.fg("borderAccent", "│")}${visibleContent}${padding}${theme.fg("borderAccent", "│")}`;
 	}
 }

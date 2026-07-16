@@ -63,12 +63,19 @@ export {
 	type VerificationState,
 } from "./admission/index.js";
 export {
+	reviewableArtifactsToAdmissionSummaries,
+	reviewableArtifactsToOperationRows,
+	reviewableArtifactToAdmissionSummary,
+} from "./admission/reviewable-artifact-adapter.js";
+export {
 	AgentSession,
 	type AgentSessionConfig,
 	type AgentSessionEvent,
 	type AgentSessionEventListener,
 	type ModelCycleResult,
 	type PromptOptions,
+	type RecordPlanArtifactApprovalInput,
+	type RecordPlanArtifactApprovalResult,
 	type SessionStats,
 } from "./agent-session.js";
 export {
@@ -85,7 +92,12 @@ export {
 	createAgentSessionFromServices,
 	createAgentSessionServices,
 } from "./agent-session-services.js";
-export { type BashExecutorOptions, type BashResult, executeBash, executeBashWithOperations } from "./bash-executor.js";
+export {
+	type BashExecutorOptions,
+	type BashResult,
+	executeBash,
+	executeBashWithOperations,
+} from "./bash-executor.js";
 export type { CompactionResult } from "./compaction/index.js";
 export {
 	type ActionTier,
@@ -194,7 +206,11 @@ export {
 	type SupportState,
 	type SupportStrength,
 } from "./crucible/render-state/index.js";
-export { createEventBus, type EventBus, type EventBusController } from "./event-bus.js";
+export {
+	createEventBus,
+	type EventBus,
+	type EventBusController,
+} from "./event-bus.js";
 export {
 	type CreateExtendParseRunRequest,
 	createExtendParseClient,
@@ -356,6 +372,7 @@ export {
 	VerifierRegistry,
 	type VerifierTarget,
 } from "./proof-obligations/index.js";
+export * from "./reviewable-artifacts/index.js";
 export { createSyntheticSourceInfo } from "./source-info.js";
 export {
 	createExtendParseTool,
@@ -367,4 +384,7 @@ export {
 	type ExtendParseToolOptions,
 	getExtendParsePresetConfig,
 } from "./tools/extend-parse.js";
-export { getDefaultActiveToolNames, isExtendParseConfigured } from "./tools/index.js";
+export {
+	getDefaultActiveToolNames,
+	isExtendParseConfigured,
+} from "./tools/index.js";

@@ -18,9 +18,18 @@ export type AdmissionStatus =
 	| "stale"
 	| "empty";
 
-export type EvidenceClaimStatus = "observed" | "inferred" | "hypothesis" | "ungrounded";
+export type EvidenceClaimStatus =
+	| "observed"
+	| "inferred"
+	| "hypothesis"
+	| "ungrounded";
 
-export type TaskArcPhase = "exploring" | "planning" | "implementing" | "verifying" | "closing";
+export type TaskArcPhase =
+	| "exploring"
+	| "planning"
+	| "implementing"
+	| "verifying"
+	| "closing";
 
 export type MemoryAtomKind =
 	| "fact"
@@ -35,15 +44,41 @@ export type MemoryAtomKind =
 	| "doctrine_anchor"
 	| "taste_rule";
 
-export type SubagentRole = "scout" | "researcher" | "planner" | "worker" | "reviewer" | "oracle" | "custom";
+export type SubagentRole =
+	| "scout"
+	| "researcher"
+	| "planner"
+	| "worker"
+	| "reviewer"
+	| "oracle"
+	| "custom";
 
-export type ApprovalState = "not_required" | "required" | "approved" | "approved_with_notes" | "rejected" | "blocked";
+export type ApprovalState =
+	| "not_required"
+	| "required"
+	| "approved"
+	| "approved_with_notes"
+	| "rejected"
+	| "blocked";
 
-export type VerificationState = "not_required" | "required" | "partial" | "passed" | "failed";
+export type VerificationState =
+	| "not_required"
+	| "required"
+	| "partial"
+	| "passed"
+	| "failed";
 
-export type ArtifactReviewLifecycle = "requested" | "produced" | "approved" | "blocked";
+export type ArtifactReviewLifecycle =
+	| "requested"
+	| "produced"
+	| "approved"
+	| "blocked";
 
-export type ArtifactReviewSectionApproval = "required" | "approved" | "needs_revision" | "blocked";
+export type ArtifactReviewSectionApproval =
+	| "required"
+	| "approved"
+	| "needs_revision"
+	| "blocked";
 
 export type ArtifactActionGateState = "locked" | "unlocked";
 
@@ -102,7 +137,13 @@ export interface ArtifactReviewSectionSummary {
 
 export interface ArtifactReviewSummary {
 	readonly id: string;
-	readonly artifactType: "plan" | "spec" | "diff" | "review" | "raw_output" | "unknown";
+	readonly artifactType:
+		| "plan"
+		| "spec"
+		| "diff"
+		| "review"
+		| "raw_output"
+		| "unknown";
 	readonly label: string;
 	readonly source: string;
 	readonly approvalState: ApprovalState;
@@ -113,6 +154,13 @@ export interface ArtifactReviewSummary {
 	readonly sections?: readonly ArtifactReviewSectionSummary[];
 	readonly actionGate?: ArtifactActionGateState;
 	readonly actionGateReason?: string;
+	readonly version?: number;
+	readonly digest?: string;
+	readonly producer?: string;
+	readonly evaluationState?: "not_evaluated" | "passed" | "failed" | "mixed";
+	readonly gateState?: "locked" | "ready" | "blocked" | "stale";
+	readonly unresolvedCriteria?: readonly string[];
+	readonly staleJudgmentCount?: number;
 }
 
 export interface CreativeLoopSummary {
@@ -130,6 +178,11 @@ export interface OperationVerificationSummary {
 	readonly label: string;
 	readonly status: AdmissionStatus;
 	readonly detail?: string;
+	readonly artifactId?: string;
+	readonly artifactDigest?: string;
+	readonly criterionId?: string;
+	readonly evidenceRef?: string;
+	readonly evidenceState?: "addressable" | "reported_only";
 }
 
 export interface AdmissionInstrumentState {

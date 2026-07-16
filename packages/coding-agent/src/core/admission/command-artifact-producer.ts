@@ -6,7 +6,10 @@ import type {
 	ArtifactReviewSummary,
 } from "./types.js";
 
-export type AdmissionArtifactCommandName = Extract<CommandFamilyName, "decide" | "spec" | "handoff" | "clone-site">;
+export type AdmissionArtifactCommandName = Extract<
+	CommandFamilyName,
+	"decide" | "spec" | "handoff" | "clone-site"
+>;
 
 export interface CommandArtifactReviewInput {
 	readonly commandName: AdmissionArtifactCommandName;
@@ -22,10 +25,14 @@ export interface ArtifactReviewSectionApprovalInput {
 
 function normalizeLine(text: string, maxLength = 180): string {
 	const normalized = text.replace(/\s+/g, " ").trim();
-	return normalized.length > maxLength ? `${normalized.slice(0, maxLength - 3)}...` : normalized;
+	return normalized.length > maxLength
+		? `${normalized.slice(0, maxLength - 3)}...`
+		: normalized;
 }
 
-function artifactTypeForCommand(commandName: AdmissionArtifactCommandName): ArtifactReviewSummary["artifactType"] {
+function artifactTypeForCommand(
+	commandName: AdmissionArtifactCommandName,
+): ArtifactReviewSummary["artifactType"] {
 	switch (commandName) {
 		case "spec":
 			return "spec";
@@ -37,7 +44,10 @@ function artifactTypeForCommand(commandName: AdmissionArtifactCommandName): Arti
 	}
 }
 
-function formatLifecycleDetail(lifecycle: ArtifactReviewLifecycle, detail: string): string {
+function formatLifecycleDetail(
+	lifecycle: ArtifactReviewLifecycle,
+	detail: string,
+): string {
 	return `${lifecycle}; ${detail}`;
 }
 
@@ -45,7 +55,10 @@ function isCommandTagLine(line: string): boolean {
 	return /^<\/?command\b/i.test(line);
 }
 
-function extractArtifactPreview(text: string | undefined, maxLength = 260): string | undefined {
+function extractArtifactPreview(
+	text: string | undefined,
+	maxLength = 260,
+): string | undefined {
 	const lines = text
 		?.split(/\r?\n/)
 		.map((line) => line.trim())
@@ -57,7 +70,9 @@ function extractArtifactPreview(text: string | undefined, maxLength = 260): stri
 	return normalizeLine(preview, maxLength);
 }
 
-function extractArtifactSections(text: string | undefined): readonly ArtifactReviewSectionSummary[] | undefined {
+function extractArtifactSections(
+	text: string | undefined,
+): readonly ArtifactReviewSectionSummary[] | undefined {
 	const lines = text?.split(/\r?\n/);
 	if (!lines) {
 		return undefined;
@@ -99,7 +114,9 @@ function extractArtifactSections(text: string | undefined): readonly ArtifactRev
 	return sections.length > 0 ? sections.slice(0, 4) : undefined;
 }
 
-function approvalDetailForCommand(commandName: AdmissionArtifactCommandName): string {
+function approvalDetailForCommand(
+	commandName: AdmissionArtifactCommandName,
+): string {
 	switch (commandName) {
 		case "spec":
 			return "formal spec artifact; approval required before execution";
@@ -112,7 +129,9 @@ function approvalDetailForCommand(commandName: AdmissionArtifactCommandName): st
 	}
 }
 
-export function createCommandArtifactReviewSummary(input: CommandArtifactReviewInput): ArtifactReviewSummary {
+export function createCommandArtifactReviewSummary(
+	input: CommandArtifactReviewInput,
+): ArtifactReviewSummary {
 	const subject = normalizeLine(input.subject, 180);
 	const detail = approvalDetailForCommand(input.commandName);
 	return {
@@ -124,7 +143,8 @@ export function createCommandArtifactReviewSummary(input: CommandArtifactReviewI
 		status: "requires_approval",
 		lifecycle: "requested",
 		actionGate: "locked",
-		actionGateReason: "artifact requested; approval cannot unlock action until content is produced and approved",
+		actionGateReason:
+			"artifact requested; approval cannot unlock action until content is produced and approved",
 		detail: formatLifecycleDetail("requested", detail),
 	};
 }
@@ -144,21 +164,30 @@ export function markCommandArtifactProduced(
 		actionGateReason: sections
 			? "produced artifact has sections still requiring approval"
 			: "produced artifact requires explicit approval before action",
-		detail: formatLifecycleDetail("produced", "artifact generated; awaiting approval before execution"),
+		detail: formatLifecycleDetail(
+			"produced",
+			"artifact generated; awaiting approval before execution",
+		),
 		...(preview ? { preview } : {}),
 		...(sections ? { sections } : {}),
 	};
 }
 
-export function markCommandArtifactBlocked(artifact: ArtifactReviewSummary): ArtifactReviewSummary {
+export function markCommandArtifactBlocked(
+	artifact: ArtifactReviewSummary,
+): ArtifactReviewSummary {
 	return {
 		...artifact,
 		approvalState: "blocked",
 		status: "blocked",
 		lifecycle: "blocked",
 		actionGate: "locked",
-		actionGateReason: "artifact production failed before approval could be granted",
-		detail: formatLifecycleDetail("blocked", "assistant response failed before producing the artifact"),
+		actionGateReason:
+			"artifact production failed before approval could be granted",
+		detail: formatLifecycleDetail(
+			"blocked",
+			"assistant response failed before producing the artifact",
+		),
 	};
 }
 
@@ -184,9 +213,15 @@ export function markArtifactReviewSectionApproval(
 	if (!matched) {
 		return artifact;
 	}
-	const blocked = sections.some((section) => section.approvalState === "blocked");
-	const needsRevision = sections.some((section) => section.approvalState === "needs_revision");
-	const allApproved = sections.every((section) => section.approvalState === "approved");
+	const blocked = sections.some(
+		(section) => section.approvalState === "blocked",
+	);
+	const needsRevision = sections.some(
+		(section) => section.approvalState === "needs_revision",
+	);
+	const allApproved = sections.every(
+		(section) => section.approvalState === "approved",
+	);
 	if (blocked) {
 		return {
 			...artifact,
@@ -213,10 +248,11 @@ export function markArtifactReviewSectionApproval(
 			...artifact,
 			sections,
 			approvalState: "approved",
-			status: "verified",
+			status: "admitted",
 			lifecycle: "approved",
 			actionGate: "unlocked",
-			actionGateReason: "all artifact sections are approved",
+			actionGateReason:
+				"all artifact sections are approved for action; technical verification is separate",
 		};
 	}
 	return {
@@ -229,12 +265,18 @@ export function markArtifactReviewSectionApproval(
 	};
 }
 
-export function canArtifactUnlockAction(artifact: ArtifactReviewSummary): boolean {
+export function canArtifactUnlockAction(
+	artifact: ArtifactReviewSummary,
+): boolean {
 	if (artifact.actionGate !== "unlocked") {
 		return false;
 	}
-	if (artifact.approvalState !== "approved" || artifact.status !== "verified") {
+	if (artifact.approvalState !== "approved" || artifact.status !== "admitted") {
 		return false;
 	}
-	return artifact.sections?.every((section) => section.approvalState === "approved") ?? true;
+	return (
+		artifact.sections?.every(
+			(section) => section.approvalState === "approved",
+		) ?? true
+	);
 }

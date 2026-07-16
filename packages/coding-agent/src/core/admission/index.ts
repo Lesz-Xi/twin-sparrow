@@ -90,6 +90,11 @@ export {
 	type OperationVerificationInput,
 	updateOperationVerificationSummary,
 } from "./operation-verification-producer.js";
+export {
+	reviewableArtifactsToAdmissionSummaries,
+	reviewableArtifactsToOperationRows,
+	reviewableArtifactToAdmissionSummary,
+} from "./reviewable-artifact-adapter.js";
 export type {
 	AdmissionDecision,
 	AdmissionInstrumentState,

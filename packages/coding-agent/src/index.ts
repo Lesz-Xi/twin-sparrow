@@ -11,6 +11,8 @@ export {
 	type ParsedSkillBlock,
 	type PromptOptions,
 	parseSkillBlock,
+	type RecordPlanArtifactApprovalInput,
+	type RecordPlanArtifactApprovalResult,
 	type SessionStats,
 } from "./core/agent-session.js";
 // Auth and model registry
@@ -21,6 +23,7 @@ export {
 	type AuthStorageBackend,
 	FileAuthStorageBackend,
 	InMemoryAuthStorageBackend,
+	type McpOAuthCredential,
 	type OAuthCredential,
 } from "./core/auth-storage.js";
 // Compaction
@@ -153,7 +156,11 @@ export {
 	type SupportState,
 	type SupportStrength,
 } from "./core/crucible/render-state/index.js";
-export { createEventBus, type EventBus, type EventBusController } from "./core/event-bus.js";
+export {
+	createEventBus,
+	type EventBus,
+	type EventBusController,
+} from "./core/event-bus.js";
 export {
 	type CreateExtendParseRunRequest,
 	createExtendParseClient,
@@ -396,8 +403,13 @@ export {
 	VerifierRegistry,
 	type VerifierTarget,
 } from "./core/proof-obligations/index.js";
-export type { ResourceCollision, ResourceDiagnostic, ResourceLoader } from "./core/resource-loader.js";
+export type {
+	ResourceCollision,
+	ResourceDiagnostic,
+	ResourceLoader,
+} from "./core/resource-loader.js";
 export { DefaultResourceLoader } from "./core/resource-loader.js";
+export * from "./core/reviewable-artifacts/index.js";
 // SDK for programmatic usage
 export {
 	AgentSessionRuntime,

@@ -48,8 +48,16 @@ import {
 import { getDocsPath } from "../config.js";
 import { theme } from "../modes/interactive/theme/theme.js";
 import { sleep } from "../utils/sleep.js";
+import {
+	formatAutonomyPosturePromptSection,
+	normalizeAutonomyPosture,
+} from "./autonomy-posture.js";
 import { type BashResult, executeBashWithOperations } from "./bash-executor.js";
 import { maybeBuildBrowserAutoCaptureMessage } from "./browser-context-capture.js";
+import {
+	type CodeStateAtNode,
+	resolveCodeStateAtNode,
+} from "./code-state-resolver.js";
 import {
 	COMMAND_FAMILY_METADATA,
 	type CommandFamilyName,
@@ -102,7 +110,6 @@ import {
 	type TurnStartEvent,
 	wrapRegisteredTools,
 } from "./extensions/index.js";
-import { formatAutonomyPosturePromptSection, normalizeAutonomyPosture } from "./autonomy-posture.js";
 import { formatFocusModePromptSection } from "./focus-mode-context.js";
 import type { BashExecutionMessage, CustomMessage } from "./messages.js";
 import type { ModelRegistry } from "./model-registry.js";
@@ -118,6 +125,23 @@ import type {
 	ResourceExtensionPaths,
 	ResourceLoader,
 } from "./resource-loader.js";
+import {
+	type ArtifactActorReference,
+	type ArtifactApprovalDecision,
+	type ArtifactGateDecision,
+	createCodeChangeArtifactVersionInput,
+	createCommandVerificationEvaluation,
+	createHashChainEvaluation,
+	createPlanArtifactVersionInput,
+	inspectCodeArtifactWorkspace,
+	isDeterministicVerificationCommand,
+	REVIEWABLE_ARTIFACT_EVENT_CUSTOM_TYPE,
+	type ReviewableArtifactEvent,
+	ReviewableArtifactLedger,
+	type ReviewableArtifactState,
+	type ReviewableArtifactVersion,
+	restoreReviewableArtifactEvents,
+} from "./reviewable-artifacts/index.js";
 import {
 	type CreateSandboxSessionOptions,
 	SandboxManager,
@@ -345,9 +369,65 @@ const THINKING_LEVELS_WITH_XHIGH: ThinkingLevel[] = [
 	"xhigh",
 ];
 
+/**
+ * Trace-aperture continuity. Within an agent run, carry the latest reasoning
+ * summary forward onto tool-batch messages that have no thinking of their own,
+ * so the UI can rebuild the trace aperture ("⬡ …") even after the
+ * thinking-bearing message is compacted away. Pure + exported for test.
+ *
+ * @param message the assistant message being persisted
+ * @param prevRunThinking the run's most recent reasoning text (or undefined)
+ * @returns runThinking = the run's reasoning to carry forward; stamp = the value
+ *   to persist on this message's `traceAperture` (undefined = nothing to stamp)
+ */
+export function deriveRunTraceAperture(
+	message: AssistantMessage,
+	prevRunThinking: string | undefined,
+): { runThinking: string | undefined; stamp: string | undefined } {
+	const ownThinking = message.content
+		.filter((content) => content.type === "thinking")
+		.map((content) => (content as { thinking: string }).thinking.trim())
+		.filter(Boolean)
+		.join("\n\n");
+	if (ownThinking) {
+		// This message carries its own reasoning; it becomes the run's latest and
+		// needs no stamp (rebuild derives the aperture from the thinking directly).
+		return { runThinking: ownThinking, stamp: undefined };
+	}
+	const hasToolCalls = message.content.some(
+		(content) => content.type === "toolCall",
+	);
+	return {
+		runThinking: prevRunThinking,
+		stamp: hasToolCalls ? prevRunThinking : undefined,
+	};
+}
+
 // ============================================================================
 // AgentSession Class
 // ============================================================================
+
+interface CompletedToolExecution {
+	readonly toolCallId: string;
+	readonly toolName: string;
+	readonly args: Readonly<Record<string, unknown>>;
+	readonly isError: boolean;
+}
+
+export interface RecordPlanArtifactApprovalInput {
+	readonly body: string;
+	readonly label?: string;
+	readonly decision?: Extract<
+		ArtifactApprovalDecision,
+		"approved" | "approved_with_notes"
+	>;
+	readonly note?: string;
+}
+
+export interface RecordPlanArtifactApprovalResult {
+	readonly artifact: ReviewableArtifactVersion;
+	readonly gate: ArtifactGateDecision;
+}
 
 export class AgentSession {
 	readonly agent: Agent;
@@ -394,6 +474,7 @@ export class AgentSession {
 		string,
 		{ toolName: string; args: Record<string, unknown> }
 	> = new Map();
+	private _completedTurnToolExecutions: CompletedToolExecution[] = [];
 
 	// Extension system
 	private _extensionRunner: ExtensionRunner | undefined = undefined;
@@ -426,6 +507,7 @@ export class AgentSession {
 	private _baseSystemPrompt = "";
 	private _workingState: WorkingState;
 	private _runtimeClaimStore = new RuntimeClaimStore();
+	private _reviewableArtifactLedger = new ReviewableArtifactLedger();
 	private _activeCompanion: AssistantCompanion | undefined = undefined;
 	private _responseCompanionOverride: AssistantCompanion | undefined =
 		undefined;
@@ -456,6 +538,7 @@ export class AgentSession {
 			}>,
 		);
 		this._rebuildRuntimeClaimStoreFromCurrentMessages();
+		this._rebuildReviewableArtifactLedgerFromSessionBranch();
 		this._activeCompanion = this._resolveInitialCompanion();
 		this.crucible = new CrucibleOrchestrator({ projectRoot: this._cwd });
 		this.agent.resolveThinkingBudgets = ({ model, thinkingLevel, messages }) =>
@@ -489,6 +572,53 @@ export class AgentSession {
 		return this._runtimeClaimStore;
 	}
 
+	get reviewableArtifactLedger(): ReviewableArtifactLedger {
+		return this._reviewableArtifactLedger;
+	}
+
+	getReviewableArtifactStates(): readonly ReviewableArtifactState[] {
+		const projected = this._reviewableArtifactLedger.project().artifacts;
+		const currentCode = this.getCurrentCodeArtifactState();
+		return projected.map((state) =>
+			currentCode &&
+			state.currentVersion.artifactId === currentCode.currentVersion.artifactId
+				? currentCode
+				: state,
+		);
+	}
+
+	getCurrentCodeArtifactState(): ReviewableArtifactState | undefined {
+		const taskRef = this._currentArtifactTaskRef();
+		const current = this._reviewableArtifactLedger.findCurrentArtifact(
+			(version) =>
+				version.kind === "code_change" && version.taskRef === taskRef,
+		);
+		const state = current
+			? this._reviewableArtifactLedger.getState(current.artifactId)
+			: undefined;
+		if (!state) return undefined;
+		const workspace = inspectCodeArtifactWorkspace(
+			state.currentVersion,
+			this._cwd,
+		);
+		if (workspace.matches) return state;
+		return {
+			...state,
+			gate: {
+				...state.gate,
+				state: "blocked",
+				reasons: [
+					...state.gate.reasons,
+					`Workspace content no longer matches the artifact digest: ${workspace.mismatchedPaths.join(", ")}.`,
+				],
+				unresolvedCriteria: [
+					...state.gate.unresolvedCriteria,
+					"code.workspace_matches_artifact",
+				],
+			},
+		};
+	}
+
 	get activeCompanion(): AssistantCompanion | undefined {
 		return this._activeCompanion;
 	}
@@ -498,7 +628,9 @@ export class AgentSession {
 		headers?: Record<string, string>;
 	}> {
 		const result = await this._modelRegistry.getApiKeyAndHeaders(model);
-		if (!result.ok) {
+		// `"error" in` discriminant: narrows the failure branch even under the
+		// repo's strict:false (where `!result.ok` does not narrow the union).
+		if ("error" in result) {
 			throw new Error(result.error);
 		}
 		if (result.apiKey) {
@@ -652,6 +784,194 @@ export class AgentSession {
 		);
 	}
 
+	private _rebuildReviewableArtifactLedgerFromSessionBranch(): void {
+		this._reviewableArtifactLedger.rebuild(
+			restoreReviewableArtifactEvents(this.sessionManager.getBranch()),
+		);
+	}
+
+	private _appendReviewableArtifactEvent(
+		event: ReviewableArtifactEvent | undefined,
+	): void {
+		if (!event) return;
+		this.sessionManager.appendCustomEntry(
+			REVIEWABLE_ARTIFACT_EVENT_CUSTOM_TYPE,
+			event,
+		);
+	}
+
+	private _currentArtifactProducer(): ArtifactActorReference {
+		const companion = this._activeCompanion ?? "atoman";
+		return {
+			id: companion,
+			kind: "companion",
+			role: "artifact producer",
+			runId: `${this.sessionManager.getSessionId()}:turn:${this._turnIndex}`,
+		};
+	}
+
+	private _currentArtifactTaskRef(): string {
+		return (
+			this._workingState.goal.trim() ||
+			this._workingState.nextStep.trim() ||
+			"Current implementation task"
+		);
+	}
+
+	private _filterCodeStateForCurrentArtifact(
+		codeState: CodeStateAtNode,
+		current: ReviewableArtifactVersion | undefined,
+		touchedPaths: ReadonlySet<string>,
+	): CodeStateAtNode {
+		const includedPaths = new Set(touchedPaths);
+		if (current?.payloadRef.kind === "code_manifest") {
+			for (const file of current.payloadRef.files) {
+				includedPaths.add(file.path);
+			}
+		}
+		const files = codeState.files.filter((file) => {
+			const workspaceRelative = relative(this._cwd, file.path);
+			return (
+				includedPaths.has(file.path) || includedPaths.has(workspaceRelative)
+			);
+		});
+		return {
+			files,
+			allChainsIntact: files.every((file) => file.hashChainIntact),
+		};
+	}
+
+	private _captureReviewableArtifactsForTurn(): void {
+		const completed = this._completedTurnToolExecutions;
+		this._completedTurnToolExecutions = [];
+		const taskType = this._workingState.taskType;
+		if (
+			taskType !== "implementation" &&
+			taskType !== "debug" &&
+			taskType !== "review"
+		) {
+			return;
+		}
+
+		const successfulMutations = completed.filter(
+			(execution) =>
+				!execution.isError &&
+				(execution.toolName === "edit" || execution.toolName === "write"),
+		);
+		const taskRef = this._currentArtifactTaskRef();
+		let current = this._reviewableArtifactLedger.findCurrentArtifact(
+			(version) =>
+				version.kind === "code_change" && version.taskRef === taskRef,
+		);
+
+		if (successfulMutations.length > 0) {
+			const targetNodeId = this.sessionManager.getLeafId();
+			if (targetNodeId) {
+				const touchedPaths = new Set<string>();
+				for (const mutation of successfulMutations) {
+					const pathValue = mutation.args.path;
+					if (typeof pathValue === "string") {
+						touchedPaths.add(pathValue);
+						touchedPaths.add(resolve(this._cwd, pathValue));
+					}
+				}
+				const resolvedState = resolveCodeStateAtNode(
+					this.sessionManager,
+					targetNodeId,
+				);
+				const codeState = this._filterCodeStateForCurrentArtifact(
+					resolvedState,
+					current,
+					touchedPaths,
+				);
+				if (codeState.files.length > 0) {
+					const artifactId =
+						current?.artifactId ??
+						`code-change:${this.sessionManager.getSessionId()}:${targetNodeId}`;
+					const produced = this._reviewableArtifactLedger.produceVersion(
+						createCodeChangeArtifactVersionInput({
+							artifactId,
+							taskRef,
+							targetNodeId,
+							workspaceRoot: this._cwd,
+							codeState,
+							producer: this._currentArtifactProducer(),
+						}),
+					);
+					this._appendReviewableArtifactEvent(produced.event);
+					current = produced.value;
+					if (produced.created) {
+						const hashEvaluation =
+							this._reviewableArtifactLedger.recordEvaluation(
+								createHashChainEvaluation(current, codeState),
+							);
+						this._appendReviewableArtifactEvent(hashEvaluation.event);
+					}
+				}
+			}
+		}
+
+		if (!current) return;
+		for (const execution of completed) {
+			if (execution.toolName !== "bash") continue;
+			const command = execution.args.command;
+			if (
+				typeof command !== "string" ||
+				!isDeterministicVerificationCommand(command)
+			) {
+				continue;
+			}
+			const evaluation = this._reviewableArtifactLedger.recordEvaluation(
+				createCommandVerificationEvaluation({
+					artifact: current,
+					toolCallId: execution.toolCallId,
+					command,
+					passed: !execution.isError,
+				}),
+			);
+			this._appendReviewableArtifactEvent(evaluation.event);
+		}
+	}
+
+	recordPlanArtifactApproval(
+		input: RecordPlanArtifactApprovalInput,
+	): RecordPlanArtifactApprovalResult {
+		const taskRef = this._currentArtifactTaskRef();
+		const current = this._reviewableArtifactLedger.findCurrentArtifact(
+			(version) => version.kind === "plan" && version.taskRef === taskRef,
+		);
+		const sourceEntryId = this.sessionManager.getLeafId() ?? undefined;
+		const artifactId =
+			current?.artifactId ??
+			`plan:${this.sessionManager.getSessionId()}:${sourceEntryId ?? Date.now()}`;
+		const produced = this._reviewableArtifactLedger.produceVersion(
+			createPlanArtifactVersionInput({
+				artifactId,
+				taskRef,
+				label: input.label?.trim() || `Plan · ${taskRef}`,
+				body: input.body,
+				producer: this._currentArtifactProducer(),
+				sourceEntryId,
+			}),
+		);
+		this._appendReviewableArtifactEvent(produced.event);
+		const approval = this._reviewableArtifactLedger.recordApproval({
+			artifactId: produced.value.artifactId,
+			artifactDigest: produced.value.digest,
+			actor: { id: "chief", kind: "human", role: "operator" },
+			decision: input.decision ?? "approved",
+			...(input.note ? { note: input.note } : {}),
+		});
+		this._appendReviewableArtifactEvent(approval.event);
+		const state = this._reviewableArtifactLedger.getState(
+			produced.value.artifactId,
+		);
+		if (!state) {
+			throw new Error("Plan artifact state was not available after approval.");
+		}
+		return { artifact: produced.value, gate: state.gate };
+	}
+
 	private _extractToolResultText(
 		result: { content?: Array<{ type: string; text?: string }> } | undefined,
 	): string {
@@ -741,7 +1061,16 @@ export class AgentSession {
 
 		const input = this._toolExecutionInputs.get(event.toolCallId);
 		this._toolExecutionInputs.delete(event.toolCallId);
-		if (event.isError || !input) {
+		if (!input) {
+			return;
+		}
+		this._completedTurnToolExecutions.push({
+			toolCallId: event.toolCallId,
+			toolName: input.toolName,
+			args: input.args,
+			isError: event.isError,
+		});
+		if (event.isError) {
 			return;
 		}
 
@@ -809,6 +1138,9 @@ export class AgentSession {
 
 	// Track last assistant message for auto-compaction check
 	private _lastAssistantMessage: AssistantMessage | undefined = undefined;
+	/** Run-scoped latest reasoning, propagated onto tool-batch messages so the
+	 *  trace aperture survives compaction. Reset at each user turn. */
+	private _runTraceThinking: string | undefined = undefined;
 
 	/** Internal handler for agent events - shared by subscribe and reconnect */
 	private _handleAgentEvent = (event: AgentEvent): void => {
@@ -880,6 +1212,9 @@ export class AgentSession {
 		// This ensures the UI sees the updated queue state
 		if (event.type === "message_start" && event.message.role === "user") {
 			this._overflowRecoveryAttempted = false;
+			// New user turn — reset run-scoped reasoning so a later tool batch does
+			// not inherit the previous turn's aperture.
+			this._runTraceThinking = undefined;
 			const messageText = this._getUserMessageText(event.message);
 			if (messageText) {
 				this._workingState = noteUserPrompt(this._workingState, messageText);
@@ -922,6 +1257,20 @@ export class AgentSession {
 				event.message.role === "assistant" ||
 				event.message.role === "toolResult"
 			) {
+				// Stamp the run's reasoning onto a thinking-less tool batch BEFORE
+				// persisting, so the trace aperture can be rebuilt after compaction
+				// summarizes the thinking-bearing message away.
+				if (event.message.role === "assistant") {
+					const assistantMessage = event.message as AssistantMessage;
+					const { runThinking, stamp } = deriveRunTraceAperture(
+						assistantMessage,
+						this._runTraceThinking,
+					);
+					this._runTraceThinking = runThinking;
+					if (stamp && !assistantMessage.traceAperture) {
+						assistantMessage.traceAperture = stamp;
+					}
+				}
 				// Regular LLM message - persist as SessionMessageEntry
 				this.sessionManager.appendMessage(event.message);
 			}
@@ -963,6 +1312,10 @@ export class AgentSession {
 					this._retryAttempt = 0;
 				}
 			}
+		}
+
+		if (event.type === "turn_end") {
+			this._captureReviewableArtifactsForTurn();
 		}
 
 		if (
@@ -3119,6 +3472,7 @@ export class AgentSession {
 			const sessionContext = this.sessionManager.buildSessionContext();
 			this.agent.state.messages = sessionContext.messages;
 			this._rebuildRuntimeClaimStoreFromCurrentMessages();
+			this._rebuildReviewableArtifactLedgerFromSessionBranch();
 
 			// Get the saved compaction entry for the extension event
 			const savedCompactionEntry = newEntries.find(
@@ -3422,6 +3776,7 @@ export class AgentSession {
 			const sessionContext = this.sessionManager.buildSessionContext();
 			this.agent.state.messages = sessionContext.messages;
 			this._rebuildRuntimeClaimStoreFromCurrentMessages();
+			this._rebuildReviewableArtifactLedgerFromSessionBranch();
 
 			// Get the saved compaction entry for the extension event
 			const savedCompactionEntry = newEntries.find(
@@ -4435,6 +4790,7 @@ export class AgentSession {
 		const sessionContext = this.sessionManager.buildSessionContext();
 		this.agent.state.messages = sessionContext.messages;
 		this._rebuildRuntimeClaimStoreFromCurrentMessages();
+		this._rebuildReviewableArtifactLedgerFromSessionBranch();
 		this._resetWorkingStateFromCurrentMessages();
 		this._activeCompanion = this._resolveInitialCompanion();
 		if (summaryText) {

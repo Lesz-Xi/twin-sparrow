@@ -569,10 +569,11 @@ describe("createCommandArtifactReviewSummary", () => {
 		expect(canArtifactUnlockAction(needsRevision)).toBe(false);
 		expect(approved).toMatchObject({
 			approvalState: "approved",
-			status: "verified",
+			status: "admitted",
 			lifecycle: "approved",
 			actionGate: "unlocked",
-			actionGateReason: "all artifact sections are approved",
+			actionGateReason:
+				"all artifact sections are approved for action; technical verification is separate",
 		});
 		expect(canArtifactUnlockAction(approved)).toBe(true);
 	});

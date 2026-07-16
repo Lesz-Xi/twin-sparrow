@@ -96,6 +96,8 @@ import {
 	restoreAdmissionCreativeLoopSnapshot,
 	restoreAdmissionDelegationSnapshot,
 	restoreAdmissionOperationSnapshot,
+	reviewableArtifactsToAdmissionSummaries,
+	reviewableArtifactsToOperationRows,
 	type SubagentRole,
 	type SubagentRunSummary,
 	updateCreativeLoopApproval,
@@ -1420,6 +1422,10 @@ interface ParsedVerificationResultCommand {
 	readonly status: AdmissionStatus;
 	readonly detail?: string;
 	readonly operationId?: string;
+	readonly artifactId?: string;
+	readonly artifactDigest?: string;
+	readonly criterionId?: string;
+	readonly evidenceRef?: string;
 }
 
 interface ParsedCreativeLoopCommand {
@@ -1670,7 +1676,7 @@ function parseVerificationResultCommand(
 ): ParsedVerificationResultCommand | { error: string } {
 	const rawArgs = text.replace(/^\/verification-result\b/, "").trim();
 	const usage =
-		"Usage: /verification-result --label <check> --status <admitted|candidate|blocked|requires_approval|verified|stale|empty> [--detail <detail>] [--id <operation id>]";
+		"Usage: /verification-result --label <check> --status <admitted|candidate|blocked|requires_approval|verified|stale|empty> [--detail <detail>] [--id <operation id>] [--artifact <artifact id>] [--digest <artifact digest>] [--criterion <criterion id>] [--evidence <tool result id>]";
 	if (!rawArgs) {
 		return { error: usage };
 	}
@@ -1680,6 +1686,10 @@ function parseVerificationResultCommand(
 		?.toLowerCase();
 	const detail = readLongOption(rawArgs, "detail");
 	const operationId = readLongOption(rawArgs, "id");
+	const artifactId = readLongOption(rawArgs, "artifact");
+	const artifactDigest = readLongOption(rawArgs, "digest");
+	const criterionId = readLongOption(rawArgs, "criterion");
+	const evidenceRef = readLongOption(rawArgs, "evidence");
 	if (!label || !statusRaw || !isDelegationRunStatus(statusRaw)) {
 		return { error: usage };
 	}
@@ -1688,6 +1698,10 @@ function parseVerificationResultCommand(
 		status: statusRaw,
 		...(detail ? { detail } : {}),
 		...(operationId ? { operationId } : {}),
+		...(artifactId ? { artifactId } : {}),
+		...(artifactDigest ? { artifactDigest } : {}),
+		...(criterionId ? { criterionId } : {}),
+		...(evidenceRef ? { evidenceRef } : {}),
 	};
 }
 
@@ -4160,12 +4174,20 @@ export class InteractiveMode {
 			? updateOperationVerificationSummary(existingOperation, {
 					status: input.status,
 					detail: input.detail,
+					artifactId: input.artifactId,
+					artifactDigest: input.artifactDigest,
+					criterionId: input.criterionId,
+					evidenceRef: input.evidenceRef,
 				})
 			: createOperationVerificationSummary({
 					label: input.label,
 					status: input.status,
 					detail: input.detail,
 					operationId: input.operationId,
+					artifactId: input.artifactId,
+					artifactDigest: input.artifactDigest,
+					criterionId: input.criterionId,
+					evidenceRef: input.evidenceRef,
 					createdAt: Date.now(),
 				});
 		this.admissionOperationVerifications = [
@@ -4397,24 +4419,33 @@ export class InteractiveMode {
 			this.mainSurfaceContainer.addChild(new Spacer(1));
 		}
 		if (shouldRenderContextSidebar) {
+			const reviewableStates = this.session.getReviewableArtifactStates();
+			const reviewableArtifacts =
+				reviewableArtifactsToAdmissionSummaries(reviewableStates);
+			const reviewableOperations =
+				reviewableArtifactsToOperationRows(reviewableStates);
 			const admissionCommandArtifacts = this.admissionCommandArtifacts ?? [];
 			const admissionDelegationRuns = this.admissionDelegationRuns ?? [];
 			const admissionCreativeLoops = this.admissionCreativeLoops ?? [];
 			const admissionOperationVerifications =
 				this.admissionOperationVerifications ?? [];
+			const artifactReview = [
+				...reviewableArtifacts,
+				...admissionCommandArtifacts,
+			];
+			const operationDock = [
+				...reviewableOperations,
+				...admissionOperationVerifications,
+			];
 			const supplementalState: AdmissionInstrumentSupplementalState = {
-				...(admissionCommandArtifacts.length > 0
-					? { artifactReview: admissionCommandArtifacts }
-					: {}),
+				...(artifactReview.length > 0 ? { artifactReview } : {}),
 				...(admissionDelegationRuns.length > 0
 					? { delegationDock: admissionDelegationRuns }
 					: {}),
 				...(admissionCreativeLoops.length > 0
 					? { creativeLoop: admissionCreativeLoops }
 					: {}),
-				...(admissionOperationVerifications.length > 0
-					? { operationDock: admissionOperationVerifications }
-					: {}),
+				...(operationDock.length > 0 ? { operationDock } : {}),
 			};
 			const admissionState = buildAdmissionInstrumentState({
 				workingState: this.session.getWorkingState(),
@@ -4761,6 +4792,20 @@ export class InteractiveMode {
 				const planBody =
 					this.planAperture?.getBody() ?? this.lastPlanBody ?? "";
 				this.lastPlanBody = planBody;
+				const approvedPlan = this.session.recordPlanArtifactApproval({
+					body: planBody,
+					label: "Plan Aperture",
+				});
+				if (approvedPlan.gate.state !== "ready") {
+					this.planAperture?.setStatus(
+						`plan gate ${approvedPlan.gate.state} · ${approvedPlan.gate.reasons.join(" ")}`,
+					);
+					this.showWarning(
+						`Plan execution held: ${approvedPlan.gate.reasons.join(" ")}`,
+					);
+					this.ui.requestRender();
+					return;
+				}
 				this.closePlanAperture({ keepBody: true, dismissed: true });
 				this.planSkillTurnActive = false;
 				// Leave plan posture so the execute turn is free to act
@@ -11160,6 +11205,16 @@ export class InteractiveMode {
 				hasQueuedUserInput: () => {
 					const queued = this.getAllQueuedMessages();
 					return queued.steering.length > 0 || queued.followUp.length > 0;
+				},
+				getArtifactAcceptanceGate: () => {
+					const state = this.session.getCurrentCodeArtifactState();
+					return state
+						? {
+								label: state.currentVersion.label,
+								state: state.gate.state,
+								reasons: state.gate.reasons,
+							}
+						: undefined;
 				},
 				showStatus: (message) => this.showStatus(message),
 				showWarning: (message) => this.showWarning(message),
