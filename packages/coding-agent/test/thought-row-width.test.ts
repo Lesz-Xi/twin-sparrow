@@ -1,0 +1,56 @@
+import { visibleWidth } from "@twin-sparrow/tui";
+import { beforeAll, describe, expect, it } from "vitest";
+import { formatThoughtAperture } from "../src/modes/interactive/components/thought-aperture.js";
+import { ThoughtRowComponent } from "../src/modes/interactive/components/thought-row.js";
+import { initTheme } from "../src/modes/interactive/theme/theme.js";
+
+beforeAll(() => {
+	initTheme("dark", true);
+});
+
+// A monologue that compresses into a title + a multi-branch chip line — the
+// exact shape that crashed the TUI (chip line joined 3 branches with " · " and
+// overran a 104-col terminal). The engine render guard throws when any painted
+// line's visibleWidth exceeds the terminal width; this asserts the invariant it
+// enforces directly at the component, so the crash cannot recur.
+const VERBOSE_THINKING = [
+	"Planning the shader and interaction simplifications for the ocean view",
+	"- Planning a full star field color and brightness update pass",
+	"- Implementing a reduced-motion uniform and guarding the WebGL context",
+	"- Rebuilding the sky and water material with a centered amber nucleus",
+	"- Wiring the metallic pointer hover field across the wave surface",
+].join("\n");
+
+function assertWithinWidth(lines: string[], width: number): void {
+	for (const line of lines) {
+		expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+	}
+}
+
+describe("ThoughtRowComponent width invariant", () => {
+	// Computed inside tests — formatThoughtAperture reads the theme, which
+	// beforeAll initializes after describe collection.
+	it("produces a multi-line aperture (title + chip) for verbose thinking", () => {
+		// Guard the fixture: if compression ever collapses this to one line the
+		// tests below would pass vacuously.
+		expect(
+			formatThoughtAperture(VERBOSE_THINKING).split("\n").length,
+		).toBeGreaterThanOrEqual(2);
+	});
+
+	for (const width of [60, 80, 104]) {
+		it(`collapsed render never exceeds width ${width}`, () => {
+			const row = new ThoughtRowComponent();
+			row.setContent(formatThoughtAperture(VERBOSE_THINKING), VERBOSE_THINKING);
+			row.setExpanded(false);
+			assertWithinWidth(row.render(width), width);
+		});
+
+		it(`expanded render never exceeds width ${width}`, () => {
+			const row = new ThoughtRowComponent();
+			row.setContent(formatThoughtAperture(VERBOSE_THINKING), VERBOSE_THINKING);
+			row.setExpanded(true);
+			assertWithinWidth(row.render(width), width);
+		});
+	}
+});

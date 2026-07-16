@@ -1,8 +1,8 @@
 import {
 	type Component,
-	type TUI,
 	decodeKittyPrintable,
 	matchesKey,
+	type TUI,
 	truncateToWidth,
 	visibleWidth,
 } from "@twin-sparrow/tui";
@@ -131,6 +131,12 @@ export class PlanApertureComponent implements Component {
 	/** True only on narrow viewport when content is wider than body (mobile pan). */
 	private hPanEnabled = false;
 
+	// Read-mode word-wrap cache — plan prose flows instead of ellipsizing to
+	// one row per paragraph (the "stuck on one sentence" streaming symptom).
+	private wrapCacheWidth = 0;
+	private wrapCacheBody = "";
+	private wrapCacheLines: string[] = [];
+
 	private mode: CardMode = "read";
 
 	// Native edit buffer
@@ -167,10 +173,17 @@ export class PlanApertureComponent implements Component {
 		}
 	}
 
-	setBody(body: string, options?: { resetScroll?: boolean; status?: string }): void {
+	setBody(
+		body: string,
+		options?: { resetScroll?: boolean; status?: string },
+	): void {
 		this.forceReadMode();
-		const normalized = body.replace(/\r\n/g, "\n").replace(/\t/g, "  ").trimEnd();
-		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
+		const normalized = body
+			.replace(/\r\n/g, "\n")
+			.replace(/\t/g, "  ")
+			.trimEnd();
+		this.bodyLines =
+			normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
 		this.lastBody = normalized;
 		this.writing = false;
 		this.stopWriteAnim();
@@ -191,7 +204,10 @@ export class PlanApertureComponent implements Component {
 		if (this.mode !== "read") {
 			return;
 		}
-		const normalized = body.replace(/\r\n/g, "\n").replace(/\t/g, "  ").trimEnd();
+		const normalized = body
+			.replace(/\r\n/g, "\n")
+			.replace(/\t/g, "  ")
+			.trimEnd();
 		if (normalized === this.lastBody && this.writing) {
 			return;
 		}
@@ -233,7 +249,9 @@ export class PlanApertureComponent implements Component {
 			}
 			this.writeOrbitFrame =
 				(this.writeOrbitFrame + 1) % WRITE_ORBIT_FRAMES.length;
-			// Soft redraw only — exclusive card is already the full surface.
+			// Soft redraw — TUI exclusive path rewrites the full frame from home
+			// (no ED 2/3). Never force here: stream+orbit thrash was archiving
+			// prior plan chrome into primary-screen scrollback (dual cards).
 			this.ui.requestRender();
 		}, WRITE_ORBIT_INTERVAL_MS);
 	}
@@ -289,7 +307,10 @@ export class PlanApertureComponent implements Component {
 		if (this.mode === "edit") {
 			const budget = Math.max(1, this.lastBodyBudget);
 			const maxOffset = this.maxEditScroll();
-			this.editScroll = Math.max(0, Math.min(maxOffset, this.editScroll + delta));
+			this.editScroll = Math.max(
+				0,
+				Math.min(maxOffset, this.editScroll + delta),
+			);
 			// Keep cursor inside the scrolled viewport
 			if (this.editCursorLine < this.editScroll) {
 				this.editCursorLine = this.editScroll;
@@ -301,7 +322,10 @@ export class PlanApertureComponent implements Component {
 			return;
 		}
 		const maxOffset = this.maxScrollOffset();
-		this.scrollOffset = Math.max(0, Math.min(maxOffset, this.scrollOffset + delta));
+		this.scrollOffset = Math.max(
+			0,
+			Math.min(maxOffset, this.scrollOffset + delta),
+		);
 		this.syncFollowTailFromOffset();
 		this.ui.requestRender();
 	}
@@ -315,7 +339,10 @@ export class PlanApertureComponent implements Component {
 		if (maxH <= 0) {
 			return;
 		}
-		this.hScrollOffset = Math.max(0, Math.min(maxH, this.hScrollOffset + delta));
+		this.hScrollOffset = Math.max(
+			0,
+			Math.min(maxH, this.hScrollOffset + delta),
+		);
 		this.ui.requestRender();
 	}
 
@@ -332,7 +359,10 @@ export class PlanApertureComponent implements Component {
 			this.hScrollOffset = 0;
 			return;
 		}
-		this.hScrollOffset = Math.max(0, Math.min(this.maxHScrollOffset(), this.hScrollOffset));
+		this.hScrollOffset = Math.max(
+			0,
+			Math.min(this.maxHScrollOffset(), this.hScrollOffset),
+		);
 	}
 
 	private recomputeMaxLineWidth(lines: string[]): void {
@@ -345,6 +375,72 @@ export class PlanApertureComponent implements Component {
 		this.clampHScroll();
 	}
 
+	// ─── Read-mode word wrap ─────────────────────────────────────────────
+	// Plan bodies arrive as logical markdown lines; a streaming intro
+	// paragraph is ONE line that used to render as one ellipsized row — the
+	// card looked frozen while text streamed past the "…". Wrapping lets the
+	// write be watched live. Edit mode stays unwrapped (cursor math + pan own
+	// full-fidelity lines there).
+
+	/** Word-wrap one logical line, hanging continuations at its indent. */
+	private wrapLogicalLine(line: string, width: number): string[] {
+		const indentMatch = line.match(/^\s*(?:[-*›•]\s+|\d+[.)]\s+)?/);
+		const hangWidth = Math.min(
+			indentMatch?.[0]?.length ?? 0,
+			Math.max(0, width - 12),
+		);
+		const hang = " ".repeat(hangWidth);
+		const out: string[] = [];
+		let remaining = line;
+		let first = true;
+		while (remaining.length > 0) {
+			const avail = Math.max(1, first ? width : width - hangWidth);
+			if (visibleWidth(remaining) <= avail) {
+				out.push(first ? remaining : hang + remaining);
+				break;
+			}
+			const slice = truncateToWidth(remaining, avail);
+			const breakIndex = slice.lastIndexOf(" ");
+			const cut = Math.max(
+				1,
+				breakIndex >= Math.floor(avail * 0.5) ? breakIndex : slice.length,
+			);
+			out.push((first ? "" : hang) + remaining.slice(0, cut).trimEnd());
+			remaining = remaining.slice(cut).trimStart();
+			first = false;
+		}
+		return out.length > 0 ? out : [line];
+	}
+
+	/** Wrapped body lines for read mode, cached per (width, body). */
+	private wrapBodyLines(width: number): string[] {
+		const cacheKey = this.bodyLines.join("\n");
+		if (this.wrapCacheWidth === width && this.wrapCacheBody === cacheKey) {
+			return this.wrapCacheLines;
+		}
+		const out: string[] = [];
+		for (const line of this.bodyLines) {
+			if (visibleWidth(line) <= width) {
+				out.push(line);
+				continue;
+			}
+			out.push(...this.wrapLogicalLine(line, width));
+		}
+		this.wrapCacheWidth = width;
+		this.wrapCacheBody = cacheKey;
+		this.wrapCacheLines = out;
+		return out;
+	}
+
+	/** Display row count in read mode — wrapped when the cache is warm. */
+	private readDisplayLineCount(): number {
+		const cacheKey = this.bodyLines.join("\n");
+		if (this.wrapCacheBody === cacheKey && this.wrapCacheLines.length > 0) {
+			return this.wrapCacheLines.length;
+		}
+		return this.bodyLines.length;
+	}
+
 	private scrollTo(offset: number): void {
 		const maxOffset = this.maxScrollOffset();
 		this.scrollOffset = Math.max(0, Math.min(maxOffset, offset));
@@ -353,12 +449,13 @@ export class PlanApertureComponent implements Component {
 	}
 
 	private syncFollowTailFromOffset(): void {
-		this.followTail = this.writing && this.scrollOffset >= this.maxScrollOffset();
+		this.followTail =
+			this.writing && this.scrollOffset >= this.maxScrollOffset();
 	}
 
 	private maxScrollOffset(): number {
 		const budget = Math.max(1, this.lastBodyBudget);
-		return Math.max(0, this.bodyLines.length - budget);
+		return Math.max(0, this.readDisplayLineCount() - budget);
 	}
 
 	private maxEditScroll(): number {
@@ -367,11 +464,17 @@ export class PlanApertureComponent implements Component {
 	}
 
 	private clampScroll(): void {
-		this.scrollOffset = Math.max(0, Math.min(this.maxScrollOffset(), this.scrollOffset));
+		this.scrollOffset = Math.max(
+			0,
+			Math.min(this.maxScrollOffset(), this.scrollOffset),
+		);
 	}
 
 	private clampEditScroll(): void {
-		this.editScroll = Math.max(0, Math.min(this.maxEditScroll(), this.editScroll));
+		this.editScroll = Math.max(
+			0,
+			Math.min(this.maxEditScroll(), this.editScroll),
+		);
 		// Keep cursor visible
 		const budget = Math.max(1, this.lastBodyBudget);
 		if (this.editCursorLine < this.editScroll) {
@@ -459,11 +562,21 @@ export class PlanApertureComponent implements Component {
 			return;
 		}
 		// Horizontal pan for wide/truncated mobile lines
-		if (matchesKey(data, "left") || matchesKey(data, "shift+left") || data === "h" || data === "H") {
+		if (
+			matchesKey(data, "left") ||
+			matchesKey(data, "shift+left") ||
+			data === "h" ||
+			data === "H"
+		) {
 			this.scrollByHorizontal(-Math.max(2, Math.floor(this.lastTextWidth / 4)));
 			return;
 		}
-		if (matchesKey(data, "right") || matchesKey(data, "shift+right") || data === "l" || data === "L") {
+		if (
+			matchesKey(data, "right") ||
+			matchesKey(data, "shift+right") ||
+			data === "l" ||
+			data === "L"
+		) {
 			this.scrollByHorizontal(Math.max(2, Math.floor(this.lastTextWidth / 4)));
 			return;
 		}
@@ -490,7 +603,9 @@ export class PlanApertureComponent implements Component {
 
 	private beginEdit(): void {
 		if (this.writing) {
-			this.setStatus(`${GLYPH_WRITE}  still writing · edit after plan finishes`);
+			this.setStatus(
+				`${GLYPH_WRITE}  still writing · edit after plan finishes`,
+			);
 			this.ui.requestRender();
 			return;
 		}
@@ -508,7 +623,8 @@ export class PlanApertureComponent implements Component {
 	private commitEdit(): void {
 		const normalized = this.editLines.join("\n").replace(/\t/g, "  ").trimEnd();
 		this.mode = "read";
-		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
+		this.bodyLines =
+			normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
 		this.lastBody = normalized;
 		this.writing = false;
 		this.followTail = false;
@@ -524,7 +640,8 @@ export class PlanApertureComponent implements Component {
 	private cancelEdit(): void {
 		this.mode = "read";
 		const normalized = this.editSnapshot;
-		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
+		this.bodyLines =
+			normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
 		this.lastBody = normalized;
 		this.editLines = [];
 		this.editSnapshot = "";
@@ -600,7 +717,10 @@ export class PlanApertureComponent implements Component {
 			return;
 		}
 		if (matchesKey(data, "pageUp")) {
-			this.editCursorLine = Math.max(0, this.editCursorLine - this.lastBodyBudget);
+			this.editCursorLine = Math.max(
+				0,
+				this.editCursorLine - this.lastBodyBudget,
+			);
 			this.clampEditCursorCol();
 			this.clampEditScroll();
 			this.ui.requestRender();
@@ -651,7 +771,10 @@ export class PlanApertureComponent implements Component {
 			Math.min(this.editLines.length - 1, viewOffset + relRow),
 		);
 		const lineText = this.editLines[line] ?? "";
-		const col = Math.max(0, Math.min(lineText.length, Math.min(textWidth, relCol)));
+		const col = Math.max(
+			0,
+			Math.min(lineText.length, Math.min(textWidth, relCol)),
+		);
 		this.editCursorLine = line;
 		this.editCursorCol = col;
 		this.clampEditScroll();
@@ -761,7 +884,9 @@ export class PlanApertureComponent implements Component {
 
 	private beginComment(): void {
 		if (this.writing) {
-			this.setStatus(`${GLYPH_WRITE}  still writing · comment after plan finishes`);
+			this.setStatus(
+				`${GLYPH_WRITE}  still writing · comment after plan finishes`,
+			);
 			this.ui.requestRender();
 			return;
 		}
@@ -827,13 +952,25 @@ export class PlanApertureComponent implements Component {
 
 		const cardWidth = Math.max(40, Math.floor(frameWidth * CARD_WIDTH_RATIO));
 		const sidePad = Math.max(1, Math.floor((frameWidth - cardWidth) / 2));
-		const topMargin = Math.max(1, Math.floor(frameHeight * VERTICAL_MARGIN_RATIO));
-		const bottomMargin = Math.max(1, Math.floor(frameHeight * VERTICAL_MARGIN_RATIO));
+		const topMargin = Math.max(
+			1,
+			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
+		);
+		const bottomMargin = Math.max(
+			1,
+			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
+		);
 
 		const phases = parsePlanPhases(this.getBody());
 		const phaseTodoLines = formatPhaseTodoLines(phases);
-		const sourceLinesPreview = this.mode === "edit" ? this.editLines : this.bodyLines;
-		this.recomputeMaxLineWidth(sourceLinesPreview);
+		// Read mode wraps prose to the card column so streaming text flows
+		// visibly (edit mode keeps full-fidelity lines for cursor math + pan).
+		const readWrapWidth = Math.max(1, cardWidth - 4 - SCROLLBAR_COLS);
+		const displayLines =
+			this.mode === "edit"
+				? this.editLines
+				: this.wrapBodyLines(readWrapWidth);
+		this.recomputeMaxLineWidth(displayLines);
 
 		const isMobileViewport = frameWidth <= MOBILE_MAX_COLS;
 		// Provisional body width (assume vertical gutter may be needed)
@@ -845,9 +982,11 @@ export class PlanApertureComponent implements Component {
 			this.hScrollOffset = 0;
 		}
 
-		// Chrome: top + crest + header + body + [h-bar?] + [gap][phase…] + [comment] + actions + [gap] + status + bottom
+		// Chrome: top + crest + header + body + [h-bar?] + [gap][phase…][gap] + [comment] + actions + [gap] + status + bottom
 		const commentExtra = this.mode === "comment" ? 1 : 0;
-		const phaseGap = phaseTodoLines.length > 0 ? 1 : 0;
+		// Ma above AND below the phase block — body, phases, letter commands,
+		// and status each read as their own register.
+		const phaseGap = phaseTodoLines.length > 0 ? 2 : 0;
 		const statusGap = 1;
 		const hBarExtra = this.hPanEnabled ? 1 : 0;
 		const baseChrome = 6; // top, crest <>, header, actions, status, bottom
@@ -868,12 +1007,17 @@ export class PlanApertureComponent implements Component {
 
 		if (this.mode === "edit") {
 			this.clampEditScroll();
+		} else if (this.writing && this.followTail) {
+			// Follow-tail resolves here, where wrapped geometry is known — the
+			// card tracks the write like a pen reaching the bottom of the page.
+			this.scrollOffset = this.maxScrollOffset();
 		} else {
 			this.clampScroll();
 		}
 
-		const sourceLines = this.mode === "edit" ? this.editLines : this.bodyLines;
-		const viewOffset = this.mode === "edit" ? this.editScroll : this.scrollOffset;
+		const sourceLines = this.mode === "edit" ? this.editLines : displayLines;
+		const viewOffset =
+			this.mode === "edit" ? this.editScroll : this.scrollOffset;
 		const totalLines = sourceLines.length;
 		const overflow = totalLines > bodyBudget;
 		const maxOffset =
@@ -881,7 +1025,10 @@ export class PlanApertureComponent implements Component {
 
 		const trackH = bodyBudget;
 		const thumbH = overflow
-			? Math.max(1, Math.min(trackH, Math.round((bodyBudget / totalLines) * trackH)))
+			? Math.max(
+					1,
+					Math.min(trackH, Math.round((bodyBudget / totalLines) * trackH)),
+				)
 			: 0;
 		const maxThumbTop = Math.max(0, trackH - thumbH);
 		const thumbTop =
@@ -889,10 +1036,16 @@ export class PlanApertureComponent implements Component {
 				? 0
 				: Math.max(
 						0,
-						Math.min(maxThumbTop, Math.round((viewOffset / maxOffset) * maxThumbTop)),
+						Math.min(
+							maxThumbTop,
+							Math.round((viewOffset / maxOffset) * maxThumbTop),
+						),
 					);
 
-		const bodyTextWidth = Math.max(1, cardWidth - 4 - (overflow ? SCROLLBAR_COLS : 0));
+		const bodyTextWidth = Math.max(
+			1,
+			cardWidth - 4 - (overflow ? SCROLLBAR_COLS : 0),
+		);
 		this.lastTextWidth = bodyTextWidth;
 		// Re-evaluate pan with final body width
 		this.hPanEnabled = isMobileViewport && this.maxLineWidth > bodyTextWidth;
@@ -947,12 +1100,19 @@ export class PlanApertureComponent implements Component {
 			if (showHBar) {
 				// Mobile pan path
 				if (this.mode === "edit" && absoluteLine === this.editCursorLine) {
-					const panned = sliceColumns(bodyLine, this.hScrollOffset, bodyTextWidth);
+					const panned = sliceColumns(
+						bodyLine,
+						this.hScrollOffset,
+						bodyTextWidth,
+					);
 					const cursorInView =
 						this.editCursorCol >= this.hScrollOffset &&
 						this.editCursorCol <= this.hScrollOffset + bodyTextWidth;
 					display = cursorInView
-						? renderLineWithCursor(panned, this.editCursorCol - this.hScrollOffset)
+						? renderLineWithCursor(
+								panned,
+								this.editCursorCol - this.hScrollOffset,
+							)
 						: panned.length === 0
 							? " "
 							: panned;
@@ -973,7 +1133,8 @@ export class PlanApertureComponent implements Component {
 					: overflow
 						? theme.fg("dim", SCROLLBAR_TRACK_CHAR)
 						: "";
-			const useRaw = this.mode === "edit" && absoluteLine === this.editCursorLine;
+			const useRaw =
+				this.mode === "edit" && absoluteLine === this.editCursorLine;
 			cardLines.push(
 				this.cardBodyLine(
 					cardWidth,
@@ -990,7 +1151,13 @@ export class PlanApertureComponent implements Component {
 		// Micro horizontal bar — only when mobile viewport requires pan
 		if (showHBar) {
 			cardLines.push(
-				this.cardHScrollBar(cardWidth, bodyTextWidth, this.hScrollOffset, maxH, this.maxLineWidth),
+				this.cardHScrollBar(
+					cardWidth,
+					bodyTextWidth,
+					this.hScrollOffset,
+					maxH,
+					this.maxLineWidth,
+				),
 			);
 		}
 
@@ -1002,12 +1169,14 @@ export class PlanApertureComponent implements Component {
 		for (const phaseLine of phaseTodoLines) {
 			cardLines.push(this.cardContentLine(cardWidth, phaseLine));
 		}
+		// Breath between the phase register and the letter commands
+		if (phaseTodoLines.length > 0) {
+			cardLines.push(this.cardContentLine(cardWidth, " "));
+		}
 
 		if (this.mode === "comment") {
 			const prompt = `› ${this.commentDraft}${CURSOR_CH}`;
-			cardLines.push(
-				this.cardContentLine(cardWidth, theme.fg("text", prompt)),
-			);
+			cardLines.push(this.cardContentLine(cardWidth, theme.fg("text", prompt)));
 		}
 
 		const actionsPlain =
@@ -1022,7 +1191,9 @@ export class PlanApertureComponent implements Component {
 						: showHBar
 							? ACTIONS_LINE_VH
 							: ACTIONS_LINE_V;
-		cardLines.push(this.cardContentLine(cardWidth, theme.fg("dim", actionsPlain)));
+		cardLines.push(
+			this.cardContentLine(cardWidth, theme.fg("dim", actionsPlain)),
+		);
 
 		// Blank before status (air between approve actions and waiting line)
 		cardLines.push(this.cardContentLine(cardWidth, " "));
@@ -1076,9 +1247,15 @@ export class PlanApertureComponent implements Component {
 	private cardBorderLine(cardWidth: number, kind: "top" | "bottom"): string {
 		const inner = Math.max(0, cardWidth - 2);
 		if (kind === "top") {
-			return this.solid(cardWidth, theme.fg("dim", `┌${BORDER_H.repeat(inner)}┐`));
+			return this.solid(
+				cardWidth,
+				theme.fg("dim", `┌${BORDER_H.repeat(inner)}┐`),
+			);
 		}
-		return this.solid(cardWidth, theme.fg("dim", `└${BORDER_H.repeat(inner)}┘`));
+		return this.solid(
+			cardWidth,
+			theme.fg("dim", `└${BORDER_H.repeat(inner)}┘`),
+		);
 	}
 
 	private cardContentLine(cardWidth: number, content: string): string {
@@ -1136,16 +1313,25 @@ export class PlanApertureComponent implements Component {
 		maxH: number,
 		contentWidth: number,
 	): string {
-		const trackW = Math.max(4, Math.min(textWidth, Math.floor(textWidth * 0.55)));
+		const trackW = Math.max(
+			4,
+			Math.min(textWidth, Math.floor(textWidth * 0.55)),
+		);
 		const thumbW = Math.max(
 			1,
-			Math.min(trackW, Math.round((textWidth / Math.max(textWidth, contentWidth)) * trackW)),
+			Math.min(
+				trackW,
+				Math.round((textWidth / Math.max(textWidth, contentWidth)) * trackW),
+			),
 		);
 		const maxThumbLeft = Math.max(0, trackW - thumbW);
 		const thumbLeft =
 			maxH === 0
 				? 0
-				: Math.max(0, Math.min(maxThumbLeft, Math.round((hOffset / maxH) * maxThumbLeft)));
+				: Math.max(
+						0,
+						Math.min(maxThumbLeft, Math.round((hOffset / maxH) * maxThumbLeft)),
+					);
 		let track = "";
 		for (let i = 0; i < trackW; i++) {
 			if (i >= thumbLeft && i < thumbLeft + thumbW) {
@@ -1200,7 +1386,11 @@ function renderLineWithCursor(line: string, col: number): string {
 }
 
 /** Slice plain text by terminal columns (start inclusive, take maxWidth). */
-function sliceColumns(text: string, startCol: number, maxWidth: number): string {
+function sliceColumns(
+	text: string,
+	startCol: number,
+	maxWidth: number,
+): string {
 	if (maxWidth <= 0) return "";
 	if (startCol <= 0 && visibleWidth(text) <= maxWidth) {
 		return text;
@@ -1255,7 +1445,9 @@ function extractPrintable(data: string): string | undefined {
 }
 
 /** Left-button press only (1-based terminal col/row). */
-function parseSgrMouseClick(data: string): { col: number; row: number } | undefined {
+function parseSgrMouseClick(
+	data: string,
+): { col: number; row: number } | undefined {
 	const m = data.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/);
 	if (!m || m[4] !== "M") {
 		return undefined;
@@ -1417,7 +1609,9 @@ export function formatPhaseTodoLines(phases: PlanPhaseItem[]): string[] {
 		return [];
 	}
 
-	let currentIdx = phases.findIndex((p) => (p.status ?? "").toLowerCase() === "current");
+	let currentIdx = phases.findIndex(
+		(p) => (p.status ?? "").toLowerCase() === "current",
+	);
 	if (currentIdx < 0) {
 		currentIdx = phases.findIndex((p) => !p.done);
 	}
@@ -1442,9 +1636,11 @@ export function formatPhaseTodoLines(phases: PlanPhaseItem[]): string[] {
 	for (let i = 0; i < shown.length; i++) {
 		const p = shown[i]!;
 		const absIdx = start + i;
-		const n =
-			p.index !== undefined ? String(p.index) : String(absIdx + 1);
-		const label = truncatePlain(p.label.replace(/^phase\s*\d+\s*[—–-]?\s*/i, ""), 36);
+		const n = p.index !== undefined ? String(p.index) : String(absIdx + 1);
+		const label = truncatePlain(
+			p.label.replace(/^phase\s*\d+\s*[—–-]?\s*/i, ""),
+			36,
+		);
 		const isCurrent = absIdx === currentIdx && !p.done;
 		// Shared evidence grammar: open / done (not a third checkbox dialect)
 		const kind = p.done ? "done" : "open";
