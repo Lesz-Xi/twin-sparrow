@@ -45,14 +45,21 @@ export interface GoogleOptions extends StreamOptions {
 // Counter for generating unique tool call IDs
 let toolCallCounter = 0;
 
-async function withRetry<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+async function withRetry<T>(
+	fn: () => Promise<T>,
+	signal?: AbortSignal,
+): Promise<T> {
 	let retries = 0;
 	const maxRetries = 5;
 	while (true) {
 		try {
 			return await fn();
 		} catch (error: any) {
-			if (error?.status === 429 || error?.code === 429 || error?.message?.includes("429")) {
+			if (
+				error?.status === 429 ||
+				error?.code === 429 ||
+				error?.message?.includes("429")
+			) {
 				if (retries < maxRetries) {
 					retries++;
 					// Exponential backoff: 2s, 4s, 8s, 16s, 32s + jitter
@@ -67,7 +74,10 @@ async function withRetry<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise
 	}
 }
 
-export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions> = (
+export const streamGoogle: StreamFunction<
+	"google-generative-ai",
+	GoogleOptions
+> = (
 	model: Model<"google-generative-ai">,
 	context: Context,
 	options?: GoogleOptions,
@@ -102,7 +112,10 @@ export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>
 				params = nextParams as GenerateContentParameters;
 			}
 
-			const googleStream = await withRetry(() => client.models.generateContentStream(params), options?.signal);
+			const googleStream = await withRetry(
+				() => client.models.generateContentStream(params),
+				options?.signal,
+			);
 
 			stream.push({ type: "start", partial: output });
 			let currentBlock: TextContent | ThinkingContent | null = null;
@@ -140,13 +153,25 @@ export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>
 									}
 								}
 								if (isThinking) {
-									currentBlock = { type: "thinking", thinking: "", thinkingSignature: undefined };
+									currentBlock = {
+										type: "thinking",
+										thinking: "",
+										thinkingSignature: undefined,
+									};
 									output.content.push(currentBlock);
-									stream.push({ type: "thinking_start", contentIndex: blockIndex(), partial: output });
+									stream.push({
+										type: "thinking_start",
+										contentIndex: blockIndex(),
+										partial: output,
+									});
 								} else {
 									currentBlock = { type: "text", text: "" };
 									output.content.push(currentBlock);
-									stream.push({ type: "text_start", contentIndex: blockIndex(), partial: output });
+									stream.push({
+										type: "text_start",
+										contentIndex: blockIndex(),
+										partial: output,
+									});
 								}
 							}
 							if (currentBlock.type === "thinking") {
@@ -199,7 +224,10 @@ export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>
 							// Generate unique ID if not provided or if it's a duplicate
 							const providedId = part.functionCall.id;
 							const needsNewId =
-								!providedId || output.content.some((b) => b.type === "toolCall" && b.id === providedId);
+								!providedId ||
+								output.content.some(
+									(b) => b.type === "toolCall" && b.id === providedId,
+								);
 							const toolCallId = needsNewId
 								? `${part.functionCall.name}_${Date.now()}_${++toolCallCounter}`
 								: providedId;
@@ -208,19 +236,31 @@ export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>
 								type: "toolCall",
 								id: toolCallId,
 								name: part.functionCall.name || "",
-								arguments: (part.functionCall.args as Record<string, any>) ?? {},
-								...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
+								arguments:
+									(part.functionCall.args as Record<string, any>) ?? {},
+								...(part.thoughtSignature && {
+									thoughtSignature: part.thoughtSignature,
+								}),
 							};
 
 							output.content.push(toolCall);
-							stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
+							stream.push({
+								type: "toolcall_start",
+								contentIndex: blockIndex(),
+								partial: output,
+							});
 							stream.push({
 								type: "toolcall_delta",
 								contentIndex: blockIndex(),
 								delta: JSON.stringify(toolCall.arguments),
 								partial: output,
 							});
-							stream.push({ type: "toolcall_end", contentIndex: blockIndex(), toolCall, partial: output });
+							stream.push({
+								type: "toolcall_end",
+								contentIndex: blockIndex(),
+								toolCall,
+								partial: output,
+							});
 						}
 					}
 				}
@@ -235,9 +275,11 @@ export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>
 				if (chunk.usageMetadata) {
 					output.usage = {
 						input:
-							(chunk.usageMetadata.promptTokenCount || 0) - (chunk.usageMetadata.cachedContentTokenCount || 0),
+							(chunk.usageMetadata.promptTokenCount || 0) -
+							(chunk.usageMetadata.cachedContentTokenCount || 0),
 						output:
-							(chunk.usageMetadata.candidatesTokenCount || 0) + (chunk.usageMetadata.thoughtsTokenCount || 0),
+							(chunk.usageMetadata.candidatesTokenCount || 0) +
+							(chunk.usageMetadata.thoughtsTokenCount || 0),
 						cacheRead: chunk.usageMetadata.cachedContentTokenCount || 0,
 						cacheWrite: 0,
 						totalTokens: chunk.usageMetadata.totalTokenCount || 0,
@@ -289,7 +331,8 @@ export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>
 				}
 			}
 			output.stopReason = options?.signal?.aborted ? "aborted" : "error";
-			output.errorMessage = error instanceof Error ? error.message : JSON.stringify(error);
+			output.errorMessage =
+				error instanceof Error ? error.message : JSON.stringify(error);
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 			stream.end();
 		}
@@ -298,7 +341,10 @@ export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>
 	return stream;
 };
 
-export const streamSimpleGoogle: StreamFunction<"google-generative-ai", SimpleStreamOptions> = (
+export const streamSimpleGoogle: StreamFunction<
+	"google-generative-ai",
+	SimpleStreamOptions
+> = (
 	model: Model<"google-generative-ai">,
 	context: Context,
 	options?: SimpleStreamOptions,
@@ -310,7 +356,10 @@ export const streamSimpleGoogle: StreamFunction<"google-generative-ai", SimpleSt
 
 	const base = buildBaseOptions(model, options, apiKey);
 	if (!options?.reasoning) {
-		return streamGoogle(model, context, { ...base, thinking: { enabled: false } } satisfies GoogleOptions);
+		return streamGoogle(model, context, {
+			...base,
+			thinking: { enabled: false },
+		} satisfies GoogleOptions);
 	}
 
 	const effort = clampReasoning(options.reasoning)!;
@@ -330,7 +379,11 @@ export const streamSimpleGoogle: StreamFunction<"google-generative-ai", SimpleSt
 		...base,
 		thinking: {
 			enabled: true,
-			budgetTokens: getGoogleBudget(googleModel, effort, options.thinkingBudgets),
+			budgetTokens: getGoogleBudget(
+				googleModel,
+				effort,
+				options.thinkingBudgets,
+			),
 		},
 	} satisfies GoogleOptions);
 };
@@ -340,7 +393,11 @@ function createClient(
 	apiKey?: string,
 	optionsHeaders?: Record<string, string>,
 ): GoogleGenAI {
-	const httpOptions: { baseUrl?: string; apiVersion?: string; headers?: Record<string, string> } = {};
+	const httpOptions: {
+		baseUrl?: string;
+		apiVersion?: string;
+		headers?: Record<string, string>;
+	} = {};
 	if (model.baseUrl) {
 		httpOptions.baseUrl = model.baseUrl;
 		httpOptions.apiVersion = ""; // baseUrl already includes version path, don't append
@@ -372,8 +429,11 @@ function buildParams(
 
 	const config: GenerateContentConfig = {
 		...(Object.keys(generationConfig).length > 0 && generationConfig),
-		...(context.systemPrompt && { systemInstruction: sanitizeSurrogates(context.systemPrompt) }),
-		...(context.tools && context.tools.length > 0 && { tools: convertTools(context.tools) }),
+		...(context.systemPrompt && {
+			systemInstruction: sanitizeSurrogates(context.systemPrompt),
+		}),
+		...(context.tools &&
+			context.tools.length > 0 && { tools: convertTools(context.tools) }),
 	};
 
 	if (context.tools && context.tools.length > 0 && options.toolChoice) {
@@ -425,7 +485,9 @@ function isGemini3FlashModel(model: Model<"google-generative-ai">): boolean {
 	return /gemini-3(?:\.\d+)?-flash/.test(model.id.toLowerCase());
 }
 
-function getDisabledThinkingConfig(model: Model<"google-generative-ai">): ThinkingConfig {
+function getDisabledThinkingConfig(
+	model: Model<"google-generative-ai">,
+): ThinkingConfig {
 	// Google docs: Gemini 3.1 Pro cannot disable thinking, and Gemini 3 Flash / Flash-Lite
 	// do not support full thinking-off either. For Gemini 3 models, use the lowest supported
 	// thinkingLevel without includeThoughts so hidden thinking remains invisible to pi.

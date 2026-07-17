@@ -10,7 +10,11 @@
  */
 
 // Anthropic
-export { anthropicOAuthProvider, loginAnthropic, refreshAnthropicToken } from "./anthropic.js";
+export {
+	anthropicOAuthProvider,
+	loginAnthropic,
+	refreshAnthropicToken,
+} from "./anthropic.js";
 // GitHub Copilot
 export {
 	getGitHubCopilotBaseUrl,
@@ -20,11 +24,23 @@ export {
 	refreshGitHubCopilotToken,
 } from "./github-copilot.js";
 // Google Antigravity
-export { antigravityOAuthProvider, loginAntigravity, refreshAntigravityToken } from "./google-antigravity.js";
+export {
+	antigravityOAuthProvider,
+	loginAntigravity,
+	refreshAntigravityToken,
+} from "./google-antigravity.js";
 // Google Gemini CLI
-export { geminiCliOAuthProvider, loginGeminiCli, refreshGoogleCloudToken } from "./google-gemini-cli.js";
+export {
+	geminiCliOAuthProvider,
+	loginGeminiCli,
+	refreshGoogleCloudToken,
+} from "./google-gemini-cli.js";
 // OpenAI Codex (ChatGPT OAuth)
-export { loginOpenAICodex, openaiCodexOAuthProvider, refreshOpenAICodexToken } from "./openai-codex.js";
+export {
+	loginOpenAICodex,
+	openaiCodexOAuthProvider,
+	refreshOpenAICodexToken,
+} from "./openai-codex.js";
 
 export * from "./types.js";
 
@@ -37,7 +53,12 @@ import { githubCopilotOAuthProvider } from "./github-copilot.js";
 import { antigravityOAuthProvider } from "./google-antigravity.js";
 import { geminiCliOAuthProvider } from "./google-gemini-cli.js";
 import { openaiCodexOAuthProvider } from "./openai-codex.js";
-import type { OAuthCredentials, OAuthProviderId, OAuthProviderInfo, OAuthProviderInterface } from "./types.js";
+import type {
+	OAuthCredentials,
+	OAuthProviderId,
+	OAuthProviderInfo,
+	OAuthProviderInterface,
+} from "./types.js";
 
 const BUILT_IN_OAUTH_PROVIDERS: OAuthProviderInterface[] = [
 	anthropicOAuthProvider,
@@ -54,7 +75,9 @@ const oauthProviderRegistry = new Map<string, OAuthProviderInterface>(
 /**
  * Get an OAuth provider by ID
  */
-export function getOAuthProvider(id: OAuthProviderId): OAuthProviderInterface | undefined {
+export function getOAuthProvider(
+	id: OAuthProviderId,
+): OAuthProviderInterface | undefined {
 	return oauthProviderRegistry.get(id);
 }
 
@@ -72,7 +95,9 @@ export function registerOAuthProvider(provider: OAuthProviderInterface): void {
  * Custom providers are removed completely.
  */
 export function unregisterOAuthProvider(id: string): void {
-	const builtInProvider = BUILT_IN_OAUTH_PROVIDERS.find((provider) => provider.id === id);
+	const builtInProvider = BUILT_IN_OAUTH_PROVIDERS.find(
+		(provider) => provider.id === id,
+	);
 	if (builtInProvider) {
 		oauthProviderRegistry.set(id, builtInProvider);
 		return;

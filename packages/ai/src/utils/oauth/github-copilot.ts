@@ -4,7 +4,11 @@
 
 import { getModels } from "../../models.js";
 import type { Api, Model } from "../../types.js";
-import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderInterface } from "./types.js";
+import type {
+	OAuthCredentials,
+	OAuthLoginCallbacks,
+	OAuthProviderInterface,
+} from "./types.js";
 
 type CopilotCredentials = OAuthCredentials & {
 	enterpriseUrl?: string;
@@ -47,7 +51,9 @@ export function normalizeDomain(input: string): string | null {
 	const trimmed = input.trim();
 	if (!trimmed) return null;
 	try {
-		const url = trimmed.includes("://") ? new URL(trimmed) : new URL(`https://${trimmed}`);
+		const url = trimmed.includes("://")
+			? new URL(trimmed)
+			: new URL(`https://${trimmed}`);
 		return url.hostname;
 	} catch {
 		return null;
@@ -80,7 +86,10 @@ function getBaseUrlFromToken(token: string): string | null {
 	return `https://${apiHost}`;
 }
 
-export function getGitHubCopilotBaseUrl(token?: string, enterpriseDomain?: string): string {
+export function getGitHubCopilotBaseUrl(
+	token?: string,
+	enterpriseDomain?: string,
+): string {
 	// If we have a token, extract the base URL from proxy-ep
 	if (token) {
 		const urlFromToken = getBaseUrlFromToken(token);
@@ -186,7 +195,10 @@ async function pollForGitHubAccessToken(
 		}
 
 		const remainingMs = deadline - Date.now();
-		const waitMs = Math.min(Math.ceil(intervalMs * intervalMultiplier), remainingMs);
+		const waitMs = Math.min(
+			Math.ceil(intervalMs * intervalMultiplier),
+			remainingMs,
+		);
 		await abortableSleep(waitMs, signal);
 
 		const raw = await fetchJson(urls.accessTokenUrl, {
@@ -203,12 +215,24 @@ async function pollForGitHubAccessToken(
 			}),
 		});
 
-		if (raw && typeof raw === "object" && typeof (raw as DeviceTokenSuccessResponse).access_token === "string") {
+		if (
+			raw &&
+			typeof raw === "object" &&
+			typeof (raw as DeviceTokenSuccessResponse).access_token === "string"
+		) {
 			return (raw as DeviceTokenSuccessResponse).access_token;
 		}
 
-		if (raw && typeof raw === "object" && typeof (raw as DeviceTokenErrorResponse).error === "string") {
-			const { error, error_description: description, interval } = raw as DeviceTokenErrorResponse;
+		if (
+			raw &&
+			typeof raw === "object" &&
+			typeof (raw as DeviceTokenErrorResponse).error === "string"
+		) {
+			const {
+				error,
+				error_description: description,
+				interval,
+			} = raw as DeviceTokenErrorResponse;
 			if (error === "authorization_pending") {
 				continue;
 			}
@@ -216,7 +240,9 @@ async function pollForGitHubAccessToken(
 			if (error === "slow_down") {
 				slowDownResponses += 1;
 				intervalMs =
-					typeof interval === "number" && interval > 0 ? interval * 1000 : Math.max(1000, intervalMs + 5000);
+					typeof interval === "number" && interval > 0
+						? interval * 1000
+						: Math.max(1000, intervalMs + 5000);
 				intervalMultiplier = SLOW_DOWN_POLL_INTERVAL_MULTIPLIER;
 				continue;
 			}
@@ -276,7 +302,11 @@ export async function refreshGitHubCopilotToken(
  * Enable a model for the user's GitHub Copilot account.
  * This is required for some models (like Claude, Grok) before they can be used.
  */
-async function enableGitHubCopilotModel(token: string, modelId: string, enterpriseDomain?: string): Promise<boolean> {
+async function enableGitHubCopilotModel(
+	token: string,
+	modelId: string,
+	enterpriseDomain?: string,
+): Promise<boolean> {
 	const baseUrl = getGitHubCopilotBaseUrl(token, enterpriseDomain);
 	const url = `${baseUrl}/models/${modelId}/policy`;
 
@@ -310,7 +340,11 @@ async function enableAllGitHubCopilotModels(
 	const models = getModels("github-copilot");
 	await Promise.all(
 		models.map(async (model) => {
-			const success = await enableGitHubCopilotModel(token, model.id, enterpriseDomain);
+			const success = await enableGitHubCopilotModel(
+				token,
+				model.id,
+				enterpriseDomain,
+			);
 			onProgress?.(model.id, success);
 		}),
 	);
@@ -326,7 +360,11 @@ async function enableAllGitHubCopilotModels(
  */
 export async function loginGitHubCopilot(options: {
 	onAuth: (url: string, instructions?: string) => void;
-	onPrompt: (prompt: { message: string; placeholder?: string; allowEmpty?: boolean }) => Promise<string>;
+	onPrompt: (prompt: {
+		message: string;
+		placeholder?: string;
+		allowEmpty?: boolean;
+	}) => Promise<string>;
 	onProgress?: (message: string) => void;
 	signal?: AbortSignal;
 }): Promise<OAuthCredentials> {
@@ -357,11 +395,17 @@ export async function loginGitHubCopilot(options: {
 		device.expires_in,
 		options.signal,
 	);
-	const credentials = await refreshGitHubCopilotToken(githubAccessToken, enterpriseDomain ?? undefined);
+	const credentials = await refreshGitHubCopilotToken(
+		githubAccessToken,
+		enterpriseDomain ?? undefined,
+	);
 
 	// Enable all models after successful login
 	options.onProgress?.("Enabling models...");
-	await enableAllGitHubCopilotModels(credentials.access, enterpriseDomain ?? undefined);
+	await enableAllGitHubCopilotModels(
+		credentials.access,
+		enterpriseDomain ?? undefined,
+	);
 	return credentials;
 }
 
@@ -387,10 +431,17 @@ export const githubCopilotOAuthProvider: OAuthProviderInterface = {
 		return credentials.access;
 	},
 
-	modifyModels(models: Model<Api>[], credentials: OAuthCredentials): Model<Api>[] {
+	modifyModels(
+		models: Model<Api>[],
+		credentials: OAuthCredentials,
+	): Model<Api>[] {
 		const creds = credentials as CopilotCredentials;
-		const domain = creds.enterpriseUrl ? (normalizeDomain(creds.enterpriseUrl) ?? undefined) : undefined;
+		const domain = creds.enterpriseUrl
+			? (normalizeDomain(creds.enterpriseUrl) ?? undefined)
+			: undefined;
 		const baseUrl = getGitHubCopilotBaseUrl(creds.access, domain);
-		return models.map((m) => (m.provider === "github-copilot" ? { ...m, baseUrl } : m));
+		return models.map((m) =>
+			m.provider === "github-copilot" ? { ...m, baseUrl } : m,
+		);
 	},
 };

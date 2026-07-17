@@ -26,7 +26,11 @@ interface LazyProviderModule<
 	TOptions extends StreamOptions,
 	TSimpleOptions extends SimpleStreamOptions,
 > {
-	stream: (model: Model<TApi>, context: Context, options?: TOptions) => AsyncIterable<AssistantMessageEvent>;
+	stream: (
+		model: Model<TApi>,
+		context: Context,
+		options?: TOptions,
+	) => AsyncIterable<AssistantMessageEvent>;
 	streamSimple: (
 		model: Model<TApi>,
 		context: Context,
@@ -36,47 +40,89 @@ interface LazyProviderModule<
 
 interface AnthropicProviderModule {
 	streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOptions>;
-	streamSimpleAnthropic: StreamFunction<"anthropic-messages", SimpleStreamOptions>;
+	streamSimpleAnthropic: StreamFunction<
+		"anthropic-messages",
+		SimpleStreamOptions
+	>;
 }
 
 interface AzureOpenAIResponsesProviderModule {
-	streamAzureOpenAIResponses: StreamFunction<"azure-openai-responses", AzureOpenAIResponsesOptions>;
-	streamSimpleAzureOpenAIResponses: StreamFunction<"azure-openai-responses", SimpleStreamOptions>;
+	streamAzureOpenAIResponses: StreamFunction<
+		"azure-openai-responses",
+		AzureOpenAIResponsesOptions
+	>;
+	streamSimpleAzureOpenAIResponses: StreamFunction<
+		"azure-openai-responses",
+		SimpleStreamOptions
+	>;
 }
 
 interface GoogleProviderModule {
 	streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>;
-	streamSimpleGoogle: StreamFunction<"google-generative-ai", SimpleStreamOptions>;
+	streamSimpleGoogle: StreamFunction<
+		"google-generative-ai",
+		SimpleStreamOptions
+	>;
 }
 
 interface GoogleGeminiCliProviderModule {
-	streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGeminiCliOptions>;
-	streamSimpleGoogleGeminiCli: StreamFunction<"google-gemini-cli", SimpleStreamOptions>;
+	streamGoogleGeminiCli: StreamFunction<
+		"google-gemini-cli",
+		GoogleGeminiCliOptions
+	>;
+	streamSimpleGoogleGeminiCli: StreamFunction<
+		"google-gemini-cli",
+		SimpleStreamOptions
+	>;
 }
 
 interface GoogleVertexProviderModule {
 	streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOptions>;
-	streamSimpleGoogleVertex: StreamFunction<"google-vertex", SimpleStreamOptions>;
+	streamSimpleGoogleVertex: StreamFunction<
+		"google-vertex",
+		SimpleStreamOptions
+	>;
 }
 
 interface MistralProviderModule {
 	streamMistral: StreamFunction<"mistral-conversations", MistralOptions>;
-	streamSimpleMistral: StreamFunction<"mistral-conversations", SimpleStreamOptions>;
+	streamSimpleMistral: StreamFunction<
+		"mistral-conversations",
+		SimpleStreamOptions
+	>;
 }
 
 interface OpenAICodexResponsesProviderModule {
-	streamOpenAICodexResponses: StreamFunction<"openai-codex-responses", OpenAICodexResponsesOptions>;
-	streamSimpleOpenAICodexResponses: StreamFunction<"openai-codex-responses", SimpleStreamOptions>;
+	streamOpenAICodexResponses: StreamFunction<
+		"openai-codex-responses",
+		OpenAICodexResponsesOptions
+	>;
+	streamSimpleOpenAICodexResponses: StreamFunction<
+		"openai-codex-responses",
+		SimpleStreamOptions
+	>;
 }
 
 interface OpenAICompletionsProviderModule {
-	streamOpenAICompletions: StreamFunction<"openai-completions", OpenAICompletionsOptions>;
-	streamSimpleOpenAICompletions: StreamFunction<"openai-completions", SimpleStreamOptions>;
+	streamOpenAICompletions: StreamFunction<
+		"openai-completions",
+		OpenAICompletionsOptions
+	>;
+	streamSimpleOpenAICompletions: StreamFunction<
+		"openai-completions",
+		SimpleStreamOptions
+	>;
 }
 
 interface OpenAIResponsesProviderModule {
-	streamOpenAIResponses: StreamFunction<"openai-responses", OpenAIResponsesOptions>;
-	streamSimpleOpenAIResponses: StreamFunction<"openai-responses", SimpleStreamOptions>;
+	streamOpenAIResponses: StreamFunction<
+		"openai-responses",
+		OpenAIResponsesOptions
+	>;
+	streamSimpleOpenAIResponses: StreamFunction<
+		"openai-responses",
+		SimpleStreamOptions
+	>;
 }
 
 interface BedrockProviderModule {
@@ -92,40 +138,105 @@ interface BedrockProviderModule {
 	) => AsyncIterable<AssistantMessageEvent>;
 }
 
-const importNodeOnlyProvider = (specifier: string): Promise<unknown> => import(specifier);
+const importNodeOnlyProvider = (specifier: string): Promise<unknown> =>
+	import(specifier);
 
 let anthropicProviderModulePromise:
-	| Promise<LazyProviderModule<"anthropic-messages", AnthropicOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"anthropic-messages",
+				AnthropicOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let azureOpenAIResponsesProviderModulePromise:
-	| Promise<LazyProviderModule<"azure-openai-responses", AzureOpenAIResponsesOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"azure-openai-responses",
+				AzureOpenAIResponsesOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let googleProviderModulePromise:
-	| Promise<LazyProviderModule<"google-generative-ai", GoogleOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"google-generative-ai",
+				GoogleOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let googleGeminiCliProviderModulePromise:
-	| Promise<LazyProviderModule<"google-gemini-cli", GoogleGeminiCliOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"google-gemini-cli",
+				GoogleGeminiCliOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let googleVertexProviderModulePromise:
-	| Promise<LazyProviderModule<"google-vertex", GoogleVertexOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"google-vertex",
+				GoogleVertexOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let mistralProviderModulePromise:
-	| Promise<LazyProviderModule<"mistral-conversations", MistralOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"mistral-conversations",
+				MistralOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let openAICodexResponsesProviderModulePromise:
-	| Promise<LazyProviderModule<"openai-codex-responses", OpenAICodexResponsesOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"openai-codex-responses",
+				OpenAICodexResponsesOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let openAICompletionsProviderModulePromise:
-	| Promise<LazyProviderModule<"openai-completions", OpenAICompletionsOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"openai-completions",
+				OpenAICompletionsOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let openAIResponsesProviderModulePromise:
-	| Promise<LazyProviderModule<"openai-responses", OpenAIResponsesOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"openai-responses",
+				OpenAIResponsesOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 let bedrockProviderModuleOverride:
-	| LazyProviderModule<"bedrock-converse-stream", BedrockOptions, SimpleStreamOptions>
+	| LazyProviderModule<
+			"bedrock-converse-stream",
+			BedrockOptions,
+			SimpleStreamOptions
+	  >
 	| undefined;
 let bedrockProviderModulePromise:
-	| Promise<LazyProviderModule<"bedrock-converse-stream", BedrockOptions, SimpleStreamOptions>>
+	| Promise<
+			LazyProviderModule<
+				"bedrock-converse-stream",
+				BedrockOptions,
+				SimpleStreamOptions
+			>
+	  >
 	| undefined;
 
 export function setBedrockProviderModule(module: BedrockProviderModule): void {
@@ -135,7 +246,10 @@ export function setBedrockProviderModule(module: BedrockProviderModule): void {
 	};
 }
 
-function forwardStream(target: AssistantMessageEventStream, source: AsyncIterable<AssistantMessageEvent>): void {
+function forwardStream(
+	target: AssistantMessageEventStream,
+	source: AsyncIterable<AssistantMessageEvent>,
+): void {
 	(async () => {
 		for await (const event of source) {
 			target.push(event);
@@ -144,7 +258,10 @@ function forwardStream(target: AssistantMessageEventStream, source: AsyncIterabl
 	})();
 }
 
-function createLazyLoadErrorMessage<TApi extends Api>(model: Model<TApi>, error: unknown): AssistantMessage {
+function createLazyLoadErrorMessage<TApi extends Api>(
+	model: Model<TApi>,
+	error: unknown,
+): AssistantMessage {
 	return {
 		role: "assistant",
 		content: [],
@@ -165,7 +282,11 @@ function createLazyLoadErrorMessage<TApi extends Api>(model: Model<TApi>, error:
 	};
 }
 
-function createLazyStream<TApi extends Api, TOptions extends StreamOptions, TSimpleOptions extends SimpleStreamOptions>(
+function createLazyStream<
+	TApi extends Api,
+	TOptions extends StreamOptions,
+	TSimpleOptions extends SimpleStreamOptions,
+>(
 	loadModule: () => Promise<LazyProviderModule<TApi, TOptions, TSimpleOptions>>,
 ): StreamFunction<TApi, TOptions> {
 	return (model, context, options) => {
@@ -190,7 +311,9 @@ function createLazySimpleStream<
 	TApi extends Api,
 	TOptions extends StreamOptions,
 	TSimpleOptions extends SimpleStreamOptions,
->(loadModule: () => Promise<LazyProviderModule<TApi, TOptions, TSimpleOptions>>): StreamFunction<TApi, TSimpleOptions> {
+>(
+	loadModule: () => Promise<LazyProviderModule<TApi, TOptions, TSimpleOptions>>,
+): StreamFunction<TApi, TSimpleOptions> {
 	return (model, context, options) => {
 		const outer = new AssistantMessageEventStream();
 
@@ -210,7 +333,11 @@ function createLazySimpleStream<
 }
 
 function loadAnthropicProviderModule(): Promise<
-	LazyProviderModule<"anthropic-messages", AnthropicOptions, SimpleStreamOptions>
+	LazyProviderModule<
+		"anthropic-messages",
+		AnthropicOptions,
+		SimpleStreamOptions
+	>
 > {
 	anthropicProviderModulePromise ||= import("./anthropic.js").then((module) => {
 		const provider = module as AnthropicProviderModule;
@@ -223,9 +350,15 @@ function loadAnthropicProviderModule(): Promise<
 }
 
 function loadAzureOpenAIResponsesProviderModule(): Promise<
-	LazyProviderModule<"azure-openai-responses", AzureOpenAIResponsesOptions, SimpleStreamOptions>
+	LazyProviderModule<
+		"azure-openai-responses",
+		AzureOpenAIResponsesOptions,
+		SimpleStreamOptions
+	>
 > {
-	azureOpenAIResponsesProviderModulePromise ||= import("./azure-openai-responses.js").then((module) => {
+	azureOpenAIResponsesProviderModulePromise ||= import(
+		"./azure-openai-responses.js"
+	).then((module) => {
 		const provider = module as AzureOpenAIResponsesProviderModule;
 		return {
 			stream: provider.streamAzureOpenAIResponses,
@@ -249,9 +382,15 @@ function loadGoogleProviderModule(): Promise<
 }
 
 function loadGoogleGeminiCliProviderModule(): Promise<
-	LazyProviderModule<"google-gemini-cli", GoogleGeminiCliOptions, SimpleStreamOptions>
+	LazyProviderModule<
+		"google-gemini-cli",
+		GoogleGeminiCliOptions,
+		SimpleStreamOptions
+	>
 > {
-	googleGeminiCliProviderModulePromise ||= import("./google-gemini-cli.js").then((module) => {
+	googleGeminiCliProviderModulePromise ||= import(
+		"./google-gemini-cli.js"
+	).then((module) => {
 		const provider = module as GoogleGeminiCliProviderModule;
 		return {
 			stream: provider.streamGoogleGeminiCli,
@@ -264,18 +403,24 @@ function loadGoogleGeminiCliProviderModule(): Promise<
 function loadGoogleVertexProviderModule(): Promise<
 	LazyProviderModule<"google-vertex", GoogleVertexOptions, SimpleStreamOptions>
 > {
-	googleVertexProviderModulePromise ||= import("./google-vertex.js").then((module) => {
-		const provider = module as GoogleVertexProviderModule;
-		return {
-			stream: provider.streamGoogleVertex,
-			streamSimple: provider.streamSimpleGoogleVertex,
-		};
-	});
+	googleVertexProviderModulePromise ||= import("./google-vertex.js").then(
+		(module) => {
+			const provider = module as GoogleVertexProviderModule;
+			return {
+				stream: provider.streamGoogleVertex,
+				streamSimple: provider.streamSimpleGoogleVertex,
+			};
+		},
+	);
 	return googleVertexProviderModulePromise;
 }
 
 function loadMistralProviderModule(): Promise<
-	LazyProviderModule<"mistral-conversations", MistralOptions, SimpleStreamOptions>
+	LazyProviderModule<
+		"mistral-conversations",
+		MistralOptions,
+		SimpleStreamOptions
+	>
 > {
 	mistralProviderModulePromise ||= import("./mistral.js").then((module) => {
 		const provider = module as MistralProviderModule;
@@ -288,9 +433,15 @@ function loadMistralProviderModule(): Promise<
 }
 
 function loadOpenAICodexResponsesProviderModule(): Promise<
-	LazyProviderModule<"openai-codex-responses", OpenAICodexResponsesOptions, SimpleStreamOptions>
+	LazyProviderModule<
+		"openai-codex-responses",
+		OpenAICodexResponsesOptions,
+		SimpleStreamOptions
+	>
 > {
-	openAICodexResponsesProviderModulePromise ||= import("./openai-codex-responses.js").then((module) => {
+	openAICodexResponsesProviderModulePromise ||= import(
+		"./openai-codex-responses.js"
+	).then((module) => {
 		const provider = module as OpenAICodexResponsesProviderModule;
 		return {
 			stream: provider.streamOpenAICodexResponses,
@@ -301,9 +452,15 @@ function loadOpenAICodexResponsesProviderModule(): Promise<
 }
 
 function loadOpenAICompletionsProviderModule(): Promise<
-	LazyProviderModule<"openai-completions", OpenAICompletionsOptions, SimpleStreamOptions>
+	LazyProviderModule<
+		"openai-completions",
+		OpenAICompletionsOptions,
+		SimpleStreamOptions
+	>
 > {
-	openAICompletionsProviderModulePromise ||= import("./openai-completions.js").then((module) => {
+	openAICompletionsProviderModulePromise ||= import(
+		"./openai-completions.js"
+	).then((module) => {
 		const provider = module as OpenAICompletionsProviderModule;
 		return {
 			stream: provider.streamOpenAICompletions,
@@ -314,25 +471,37 @@ function loadOpenAICompletionsProviderModule(): Promise<
 }
 
 function loadOpenAIResponsesProviderModule(): Promise<
-	LazyProviderModule<"openai-responses", OpenAIResponsesOptions, SimpleStreamOptions>
+	LazyProviderModule<
+		"openai-responses",
+		OpenAIResponsesOptions,
+		SimpleStreamOptions
+	>
 > {
-	openAIResponsesProviderModulePromise ||= import("./openai-responses.js").then((module) => {
-		const provider = module as OpenAIResponsesProviderModule;
-		return {
-			stream: provider.streamOpenAIResponses,
-			streamSimple: provider.streamSimpleOpenAIResponses,
-		};
-	});
+	openAIResponsesProviderModulePromise ||= import("./openai-responses.js").then(
+		(module) => {
+			const provider = module as OpenAIResponsesProviderModule;
+			return {
+				stream: provider.streamOpenAIResponses,
+				streamSimple: provider.streamSimpleOpenAIResponses,
+			};
+		},
+	);
 	return openAIResponsesProviderModulePromise;
 }
 
 function loadBedrockProviderModule(): Promise<
-	LazyProviderModule<"bedrock-converse-stream", BedrockOptions, SimpleStreamOptions>
+	LazyProviderModule<
+		"bedrock-converse-stream",
+		BedrockOptions,
+		SimpleStreamOptions
+	>
 > {
 	if (bedrockProviderModuleOverride) {
 		return Promise.resolve(bedrockProviderModuleOverride);
 	}
-	bedrockProviderModulePromise ||= importNodeOnlyProvider("./amazon-bedrock.js").then((module) => {
+	bedrockProviderModulePromise ||= importNodeOnlyProvider(
+		"./amazon-bedrock.js",
+	).then((module) => {
 		const provider = module as BedrockProviderModule;
 		return {
 			stream: provider.streamBedrock,
@@ -343,25 +512,57 @@ function loadBedrockProviderModule(): Promise<
 }
 
 export const streamAnthropic = createLazyStream(loadAnthropicProviderModule);
-export const streamSimpleAnthropic = createLazySimpleStream(loadAnthropicProviderModule);
-export const streamAzureOpenAIResponses = createLazyStream(loadAzureOpenAIResponsesProviderModule);
-export const streamSimpleAzureOpenAIResponses = createLazySimpleStream(loadAzureOpenAIResponsesProviderModule);
+export const streamSimpleAnthropic = createLazySimpleStream(
+	loadAnthropicProviderModule,
+);
+export const streamAzureOpenAIResponses = createLazyStream(
+	loadAzureOpenAIResponsesProviderModule,
+);
+export const streamSimpleAzureOpenAIResponses = createLazySimpleStream(
+	loadAzureOpenAIResponsesProviderModule,
+);
 export const streamGoogle = createLazyStream(loadGoogleProviderModule);
-export const streamSimpleGoogle = createLazySimpleStream(loadGoogleProviderModule);
-export const streamGoogleGeminiCli = createLazyStream(loadGoogleGeminiCliProviderModule);
-export const streamSimpleGoogleGeminiCli = createLazySimpleStream(loadGoogleGeminiCliProviderModule);
-export const streamGoogleVertex = createLazyStream(loadGoogleVertexProviderModule);
-export const streamSimpleGoogleVertex = createLazySimpleStream(loadGoogleVertexProviderModule);
+export const streamSimpleGoogle = createLazySimpleStream(
+	loadGoogleProviderModule,
+);
+export const streamGoogleGeminiCli = createLazyStream(
+	loadGoogleGeminiCliProviderModule,
+);
+export const streamSimpleGoogleGeminiCli = createLazySimpleStream(
+	loadGoogleGeminiCliProviderModule,
+);
+export const streamGoogleVertex = createLazyStream(
+	loadGoogleVertexProviderModule,
+);
+export const streamSimpleGoogleVertex = createLazySimpleStream(
+	loadGoogleVertexProviderModule,
+);
 export const streamMistral = createLazyStream(loadMistralProviderModule);
-export const streamSimpleMistral = createLazySimpleStream(loadMistralProviderModule);
-export const streamOpenAICodexResponses = createLazyStream(loadOpenAICodexResponsesProviderModule);
-export const streamSimpleOpenAICodexResponses = createLazySimpleStream(loadOpenAICodexResponsesProviderModule);
-export const streamOpenAICompletions = createLazyStream(loadOpenAICompletionsProviderModule);
-export const streamSimpleOpenAICompletions = createLazySimpleStream(loadOpenAICompletionsProviderModule);
-export const streamOpenAIResponses = createLazyStream(loadOpenAIResponsesProviderModule);
-export const streamSimpleOpenAIResponses = createLazySimpleStream(loadOpenAIResponsesProviderModule);
+export const streamSimpleMistral = createLazySimpleStream(
+	loadMistralProviderModule,
+);
+export const streamOpenAICodexResponses = createLazyStream(
+	loadOpenAICodexResponsesProviderModule,
+);
+export const streamSimpleOpenAICodexResponses = createLazySimpleStream(
+	loadOpenAICodexResponsesProviderModule,
+);
+export const streamOpenAICompletions = createLazyStream(
+	loadOpenAICompletionsProviderModule,
+);
+export const streamSimpleOpenAICompletions = createLazySimpleStream(
+	loadOpenAICompletionsProviderModule,
+);
+export const streamOpenAIResponses = createLazyStream(
+	loadOpenAIResponsesProviderModule,
+);
+export const streamSimpleOpenAIResponses = createLazySimpleStream(
+	loadOpenAIResponsesProviderModule,
+);
 const streamBedrockLazy = createLazyStream(loadBedrockProviderModule);
-const streamSimpleBedrockLazy = createLazySimpleStream(loadBedrockProviderModule);
+const streamSimpleBedrockLazy = createLazySimpleStream(
+	loadBedrockProviderModule,
+);
 
 export function registerBuiltInApiProviders(): void {
 	registerApiProvider({

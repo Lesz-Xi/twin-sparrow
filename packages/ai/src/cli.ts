@@ -8,7 +8,10 @@ import type { OAuthCredentials, OAuthProviderId } from "./utils/oauth/types.js";
 const AUTH_FILE = "auth.json";
 const PROVIDERS = getOAuthProviders();
 
-function prompt(rl: ReturnType<typeof createInterface>, question: string): Promise<string> {
+function prompt(
+	rl: ReturnType<typeof createInterface>,
+	question: string,
+): Promise<string> {
 	return new Promise((resolve) => rl.question(question, resolve));
 }
 
@@ -21,7 +24,9 @@ function loadAuth(): Record<string, { type: "oauth" } & OAuthCredentials> {
 	}
 }
 
-function saveAuth(auth: Record<string, { type: "oauth" } & OAuthCredentials>): void {
+function saveAuth(
+	auth: Record<string, { type: "oauth" } & OAuthCredentials>,
+): void {
 	writeFileSync(AUTH_FILE, JSON.stringify(auth, null, 2), "utf-8");
 }
 
@@ -43,7 +48,9 @@ async function login(providerId: OAuthProviderId): Promise<void> {
 				console.log();
 			},
 			onPrompt: async (p) => {
-				return await promptFn(`${p.message}${p.placeholder ? ` (${p.placeholder})` : ""}:`);
+				return await promptFn(
+					`${p.message}${p.placeholder ? ` (${p.placeholder})` : ""}:`,
+				);
 			},
 			onProgress: (msg) => console.log(msg),
 		});
@@ -62,8 +69,15 @@ async function main(): Promise<void> {
 	const args = process.argv.slice(2);
 	const command = args[0];
 
-	if (!command || command === "help" || command === "--help" || command === "-h") {
-		const providerList = PROVIDERS.map((p) => `  ${p.id.padEnd(20)} ${p.name}`).join("\n");
+	if (
+		!command ||
+		command === "help" ||
+		command === "--help" ||
+		command === "-h"
+	) {
+		const providerList = PROVIDERS.map(
+			(p) => `  ${p.id.padEnd(20)} ${p.name}`,
+		).join("\n");
 		console.log(`Usage: npx @twin-sparrow/ai <command> [provider]
 
 Commands:
@@ -93,7 +107,10 @@ Examples:
 		let provider = args[1] as OAuthProviderId | undefined;
 
 		if (!provider) {
-			const rl = createInterface({ input: process.stdin, output: process.stdout });
+			const rl = createInterface({
+				input: process.stdin,
+				output: process.stdout,
+			});
 			console.log("Select a provider:\n");
 			for (let i = 0; i < PROVIDERS.length; i++) {
 				console.log(`  ${i + 1}. ${PROVIDERS[i].name}`);
@@ -113,7 +130,9 @@ Examples:
 
 		if (!PROVIDERS.some((p) => p.id === provider)) {
 			console.error(`Unknown provider: ${provider}`);
-			console.error(`Use 'npx @twin-sparrow/ai list' to see available providers`);
+			console.error(
+				`Use 'npx @twin-sparrow/ai list' to see available providers`,
+			);
 			process.exit(1);
 		}
 

@@ -44,7 +44,11 @@ import type {
 import { AssistantMessageEventStream } from "../utils/event-stream.js";
 import { parseStreamingJson } from "../utils/json-parse.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
-import { adjustMaxTokensForThinking, buildBaseOptions, clampReasoning } from "./simple-options.js";
+import {
+	adjustMaxTokensForThinking,
+	buildBaseOptions,
+	clampReasoning,
+} from "./simple-options.js";
 import { transformMessages } from "./transform-messages.js";
 
 export interface BedrockOptions extends StreamOptions {
@@ -64,9 +68,15 @@ export interface BedrockOptions extends StreamOptions {
 	requestMetadata?: Record<string, string>;
 }
 
-type Block = (TextContent | ThinkingContent | ToolCall) & { index?: number; partialJson?: string };
+type Block = (TextContent | ThinkingContent | ToolCall) & {
+	index?: number;
+	partialJson?: string;
+};
 
-export const streamBedrock: StreamFunction<"bedrock-converse-stream", BedrockOptions> = (
+export const streamBedrock: StreamFunction<
+	"bedrock-converse-stream",
+	BedrockOptions
+> = (
 	model: Model<"bedrock-converse-stream">,
 	context: Context,
 	options: BedrockOptions = {},
@@ -99,11 +109,17 @@ export const streamBedrock: StreamFunction<"bedrock-converse-stream", BedrockOpt
 		};
 
 		// in Node.js/Bun environment only
-		if (typeof process !== "undefined" && (process.versions?.node || process.versions?.bun)) {
+		if (
+			typeof process !== "undefined" &&
+			(process.versions?.node || process.versions?.bun)
+		) {
 			// Region resolution: explicit option > env vars > SDK default chain.
 			// When AWS_PROFILE is set, we leave region undefined so the SDK can
 			// resovle it from aws profile configs. Otherwise fall back to us-east-1.
-			const explicitRegion = options.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
+			const explicitRegion =
+				options.region ||
+				process.env.AWS_REGION ||
+				process.env.AWS_DEFAULT_REGION;
 			if (explicitRegion) {
 				config.region = explicitRegion;
 			} else if (!process.env.AWS_PROFILE) {
@@ -157,10 +173,18 @@ export const streamBedrock: StreamFunction<"bedrock-converse-stream", BedrockOpt
 				modelId: model.id,
 				messages: convertMessages(context, model, cacheRetention),
 				system: buildSystemPrompt(context.systemPrompt, model, cacheRetention),
-				inferenceConfig: { maxTokens: options.maxTokens, temperature: options.temperature },
+				inferenceConfig: {
+					maxTokens: options.maxTokens,
+					temperature: options.temperature,
+				},
 				toolConfig: convertToolConfig(context.tools, options.toolChoice),
-				additionalModelRequestFields: buildAdditionalModelRequestFields(model, options),
-				...(options.requestMetadata !== undefined && { requestMetadata: options.requestMetadata }),
+				additionalModelRequestFields: buildAdditionalModelRequestFields(
+					model,
+					options,
+				),
+				...(options.requestMetadata !== undefined && {
+					requestMetadata: options.requestMetadata,
+				}),
 			};
 			const nextCommandInput = await options?.onPayload?.(commandInput, model);
 			if (nextCommandInput !== undefined) {
@@ -168,18 +192,32 @@ export const streamBedrock: StreamFunction<"bedrock-converse-stream", BedrockOpt
 			}
 			const command = new ConverseStreamCommand(commandInput);
 
-			const response = await client.send(command, { abortSignal: options.signal });
+			const response = await client.send(command, {
+				abortSignal: options.signal,
+			});
 
 			for await (const item of response.stream!) {
 				if (item.messageStart) {
 					if (item.messageStart.role !== ConversationRole.ASSISTANT) {
-						throw new Error("Unexpected assistant message start but got user message start instead");
+						throw new Error(
+							"Unexpected assistant message start but got user message start instead",
+						);
 					}
 					stream.push({ type: "start", partial: output });
 				} else if (item.contentBlockStart) {
-					handleContentBlockStart(item.contentBlockStart, blocks, output, stream);
+					handleContentBlockStart(
+						item.contentBlockStart,
+						blocks,
+						output,
+						stream,
+					);
 				} else if (item.contentBlockDelta) {
-					handleContentBlockDelta(item.contentBlockDelta, blocks, output, stream);
+					handleContentBlockDelta(
+						item.contentBlockDelta,
+						blocks,
+						output,
+						stream,
+					);
 				} else if (item.contentBlockStop) {
 					handleContentBlockStop(item.contentBlockStop, blocks, output, stream);
 				} else if (item.messageStop) {
@@ -246,7 +284,8 @@ const BEDROCK_ERROR_PREFIXES: Record<string, string> = {
  * detection) can distinguish error categories via simple string matching.
  */
 function formatBedrockError(error: unknown): string {
-	const message = error instanceof Error ? error.message : JSON.stringify(error);
+	const message =
+		error instanceof Error ? error.message : JSON.stringify(error);
 	if (error instanceof BedrockRuntimeServiceException) {
 		const prefix = BEDROCK_ERROR_PREFIXES[error.name] ?? error.name;
 		return `${prefix}: ${message}`;
@@ -254,17 +293,26 @@ function formatBedrockError(error: unknown): string {
 	return message;
 }
 
-export const streamSimpleBedrock: StreamFunction<"bedrock-converse-stream", SimpleStreamOptions> = (
+export const streamSimpleBedrock: StreamFunction<
+	"bedrock-converse-stream",
+	SimpleStreamOptions
+> = (
 	model: Model<"bedrock-converse-stream">,
 	context: Context,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream => {
 	const base = buildBaseOptions(model, options, undefined);
 	if (!options?.reasoning) {
-		return streamBedrock(model, context, { ...base, reasoning: undefined } satisfies BedrockOptions);
+		return streamBedrock(model, context, {
+			...base,
+			reasoning: undefined,
+		} satisfies BedrockOptions);
 	}
 
-	if (model.id.includes("anthropic.claude") || model.id.includes("anthropic/claude")) {
+	if (
+		model.id.includes("anthropic.claude") ||
+		model.id.includes("anthropic/claude")
+	) {
 		if (supportsAdaptiveThinking(model.id)) {
 			return streamBedrock(model, context, {
 				...base,
@@ -317,7 +365,11 @@ function handleContentBlockStart(
 			index,
 		};
 		output.content.push(block);
-		stream.push({ type: "toolcall_start", contentIndex: blocks.length - 1, partial: output });
+		stream.push({
+			type: "toolcall_start",
+			contentIndex: blocks.length - 1,
+			partial: output,
+		});
 	}
 }
 
@@ -335,7 +387,11 @@ function handleContentBlockDelta(
 	if (delta?.text !== undefined) {
 		// If no text block exists yet, create one, as `handleContentBlockStart` is not sent for text blocks
 		if (!block) {
-			const newBlock: Block = { type: "text", text: "", index: contentBlockIndex };
+			const newBlock: Block = {
+				type: "text",
+				text: "",
+				index: contentBlockIndex,
+			};
 			output.content.push(newBlock);
 			index = blocks.length - 1;
 			block = blocks[index];
@@ -343,22 +399,41 @@ function handleContentBlockDelta(
 		}
 		if (block.type === "text") {
 			block.text += delta.text;
-			stream.push({ type: "text_delta", contentIndex: index, delta: delta.text, partial: output });
+			stream.push({
+				type: "text_delta",
+				contentIndex: index,
+				delta: delta.text,
+				partial: output,
+			});
 		}
 	} else if (delta?.toolUse && block?.type === "toolCall") {
 		block.partialJson = (block.partialJson || "") + (delta.toolUse.input || "");
 		block.arguments = parseStreamingJson(block.partialJson);
-		stream.push({ type: "toolcall_delta", contentIndex: index, delta: delta.toolUse.input || "", partial: output });
+		stream.push({
+			type: "toolcall_delta",
+			contentIndex: index,
+			delta: delta.toolUse.input || "",
+			partial: output,
+		});
 	} else if (delta?.reasoningContent) {
 		let thinkingBlock = block;
 		let thinkingIndex = index;
 
 		if (!thinkingBlock) {
-			const newBlock: Block = { type: "thinking", thinking: "", thinkingSignature: "", index: contentBlockIndex };
+			const newBlock: Block = {
+				type: "thinking",
+				thinking: "",
+				thinkingSignature: "",
+				index: contentBlockIndex,
+			};
 			output.content.push(newBlock);
 			thinkingIndex = blocks.length - 1;
 			thinkingBlock = blocks[thinkingIndex];
-			stream.push({ type: "thinking_start", contentIndex: thinkingIndex, partial: output });
+			stream.push({
+				type: "thinking_start",
+				contentIndex: thinkingIndex,
+				partial: output,
+			});
 		}
 
 		if (thinkingBlock?.type === "thinking") {
@@ -373,7 +448,8 @@ function handleContentBlockDelta(
 			}
 			if (delta.reasoningContent.signature) {
 				thinkingBlock.thinkingSignature =
-					(thinkingBlock.thinkingSignature || "") + delta.reasoningContent.signature;
+					(thinkingBlock.thinkingSignature || "") +
+					delta.reasoningContent.signature;
 			}
 		}
 	}
@@ -389,7 +465,8 @@ function handleMetadata(
 		output.usage.output = event.usage.outputTokens || 0;
 		output.usage.cacheRead = event.usage.cacheReadInputTokens || 0;
 		output.usage.cacheWrite = event.usage.cacheWriteInputTokens || 0;
-		output.usage.totalTokens = event.usage.totalTokens || output.usage.input + output.usage.output;
+		output.usage.totalTokens =
+			event.usage.totalTokens || output.usage.input + output.usage.output;
 		calculateCost(model, output.usage);
 	}
 }
@@ -407,15 +484,30 @@ function handleContentBlockStop(
 
 	switch (block.type) {
 		case "text":
-			stream.push({ type: "text_end", contentIndex: index, content: block.text, partial: output });
+			stream.push({
+				type: "text_end",
+				contentIndex: index,
+				content: block.text,
+				partial: output,
+			});
 			break;
 		case "thinking":
-			stream.push({ type: "thinking_end", contentIndex: index, content: block.thinking, partial: output });
+			stream.push({
+				type: "thinking_end",
+				contentIndex: index,
+				content: block.thinking,
+				partial: output,
+			});
 			break;
 		case "toolCall":
 			block.arguments = parseStreamingJson(block.partialJson);
 			delete (block as Block).partialJson;
-			stream.push({ type: "toolcall_end", contentIndex: index, toolCall: block, partial: output });
+			stream.push({
+				type: "toolcall_end",
+				contentIndex: index,
+				toolCall: block,
+				partial: output,
+			});
 			break;
 	}
 }
@@ -445,7 +537,9 @@ function mapThinkingLevelToEffort(
 		case "high":
 			return "high";
 		case "xhigh":
-			return modelId.includes("opus-4-6") || modelId.includes("opus-4.6") ? "max" : "high";
+			return modelId.includes("opus-4-6") || modelId.includes("opus-4.6")
+				? "max"
+				: "high";
 		default:
 			return "high";
 	}
@@ -455,11 +549,16 @@ function mapThinkingLevelToEffort(
  * Resolve cache retention preference.
  * Defaults to "short" and uses PI_CACHE_RETENTION for backward compatibility.
  */
-function resolveCacheRetention(cacheRetention?: CacheRetention): CacheRetention {
+function resolveCacheRetention(
+	cacheRetention?: CacheRetention,
+): CacheRetention {
 	if (cacheRetention) {
 		return cacheRetention;
 	}
-	if (typeof process !== "undefined" && process.env.PI_CACHE_RETENTION === "long") {
+	if (
+		typeof process !== "undefined" &&
+		process.env.PI_CACHE_RETENTION === "long"
+	) {
 		return "long";
 	}
 	return "short";
@@ -476,12 +575,18 @@ function resolveCacheRetention(cacheRetention?: CacheRetention): CacheRetention 
  * set AWS_BEDROCK_FORCE_CACHE=1 to enable cache points.  Amazon Nova models
  * have automatic caching and don't need explicit cache points.
  */
-function supportsPromptCaching(model: Model<"bedrock-converse-stream">): boolean {
+function supportsPromptCaching(
+	model: Model<"bedrock-converse-stream">,
+): boolean {
 	const id = model.id.toLowerCase();
 	if (!id.includes("claude")) {
 		// Application inference profiles don't contain the model name in the ARN.
 		// Allow users to force cache points via environment variable.
-		if (typeof process !== "undefined" && process.env.AWS_BEDROCK_FORCE_CACHE === "1") return true;
+		if (
+			typeof process !== "undefined" &&
+			process.env.AWS_BEDROCK_FORCE_CACHE === "1"
+		)
+			return true;
 		return false;
 	}
 	// Claude 4.x models (opus-4, sonnet-4, haiku-4)
@@ -499,7 +604,9 @@ function supportsPromptCaching(model: Model<"bedrock-converse-stream">): boolean
  * Other models (OpenAI, Qwen, Minimax, Moonshot, etc.) reject it with:
  * "This model doesn't support the reasoningContent.reasoningText.signature field"
  */
-function supportsThinkingSignature(model: Model<"bedrock-converse-stream">): boolean {
+function supportsThinkingSignature(
+	model: Model<"bedrock-converse-stream">,
+): boolean {
 	const id = model.id.toLowerCase();
 	return id.includes("anthropic.claude") || id.includes("anthropic/claude");
 }
@@ -511,12 +618,17 @@ function buildSystemPrompt(
 ): SystemContentBlock[] | undefined {
 	if (!systemPrompt) return undefined;
 
-	const blocks: SystemContentBlock[] = [{ text: sanitizeSurrogates(systemPrompt) }];
+	const blocks: SystemContentBlock[] = [
+		{ text: sanitizeSurrogates(systemPrompt) },
+	];
 
 	// Add cache point for supported Claude models when caching is enabled
 	if (cacheRetention !== "none" && supportsPromptCaching(model)) {
 		blocks.push({
-			cachePoint: { type: CachePointType.DEFAULT, ...(cacheRetention === "long" ? { ttl: CacheTTL.ONE_HOUR } : {}) },
+			cachePoint: {
+				type: CachePointType.DEFAULT,
+				...(cacheRetention === "long" ? { ttl: CacheTTL.ONE_HOUR } : {}),
+			},
 		});
 	}
 
@@ -528,7 +640,11 @@ function normalizeToolCallId(id: string): string {
 	return sanitized.length > 64 ? sanitized.slice(0, 64) : sanitized;
 }
 
-function toUserContentBlock(content: { type: "text"; text: string } | { type: "image"; mimeType: string; data: string }): ContentBlock {
+function toUserContentBlock(
+	content:
+		| { type: "text"; text: string }
+		| { type: "image"; mimeType: string; data: string },
+): ContentBlock {
 	if (content.type === "image") {
 		return { image: createImageBlock(content.mimeType, content.data) };
 	}
@@ -536,7 +652,11 @@ function toUserContentBlock(content: { type: "text"; text: string } | { type: "i
 	return { text: sanitizeSurrogates(content.text) };
 }
 
-function toToolResultContentBlock(content: { type: "text"; text: string } | { type: "image"; mimeType: string; data: string }): ToolResultContentBlock {
+function toToolResultContentBlock(
+	content:
+		| { type: "text"; text: string }
+		| { type: "image"; mimeType: string; data: string },
+): ToolResultContentBlock {
 	if (content.type === "image") {
 		return { image: createImageBlock(content.mimeType, content.data) };
 	}
@@ -550,21 +670,25 @@ function convertMessages(
 	cacheRetention: CacheRetention,
 ): Message[] {
 	const result: Message[] = [];
-	const transformedMessages = transformMessages(context.messages, model, normalizeToolCallId);
+	const transformedMessages = transformMessages(
+		context.messages,
+		model,
+		normalizeToolCallId,
+	);
 
 	for (let i = 0; i < transformedMessages.length; i++) {
 		const m = transformedMessages[i];
 
 		switch (m.role) {
 			case "user":
-					result.push({
-						role: ConversationRole.USER,
-						content:
-							typeof m.content === "string"
-								? [{ text: sanitizeSurrogates(m.content) }]
-								: m.content.map((c) => toUserContentBlock(c)),
-					});
-					break;
+				result.push({
+					role: ConversationRole.USER,
+					content:
+						typeof m.content === "string"
+							? [{ text: sanitizeSurrogates(m.content) }]
+							: m.content.map((c) => toUserContentBlock(c)),
+				});
+				break;
 			case "assistant": {
 				// Skip assistant messages with empty content (e.g., from aborted requests)
 				// Bedrock rejects messages with empty content arrays
@@ -594,7 +718,10 @@ function convertMessages(
 								// Signatures arrive after thinking deltas. If a partial or externally
 								// persisted message lacks a signature, Bedrock rejects the replayed
 								// reasoning block. Fall back to plain text, matching Anthropic.
-								if (!c.thinkingSignature || c.thinkingSignature.trim().length === 0) {
+								if (
+									!c.thinkingSignature ||
+									c.thinkingSignature.trim().length === 0
+								) {
 									contentBlocks.push({ text: sanitizeSurrogates(c.thinking) });
 								} else {
 									contentBlocks.push({
@@ -635,24 +762,31 @@ function convertMessages(
 
 				// Add current tool result with all content blocks combined
 				toolResults.push({
-						toolResult: {
-							toolUseId: m.toolCallId,
-							content: m.content.map((c) => toToolResultContentBlock(c)),
-							status: m.isError ? ToolResultStatus.ERROR : ToolResultStatus.SUCCESS,
-						},
-					});
+					toolResult: {
+						toolUseId: m.toolCallId,
+						content: m.content.map((c) => toToolResultContentBlock(c)),
+						status: m.isError
+							? ToolResultStatus.ERROR
+							: ToolResultStatus.SUCCESS,
+					},
+				});
 
 				// Look ahead for consecutive toolResult messages
 				let j = i + 1;
-				while (j < transformedMessages.length && transformedMessages[j].role === "toolResult") {
+				while (
+					j < transformedMessages.length &&
+					transformedMessages[j].role === "toolResult"
+				) {
 					const nextMsg = transformedMessages[j] as ToolResultMessage;
 					toolResults.push({
-							toolResult: {
-								toolUseId: nextMsg.toolCallId,
-								content: nextMsg.content.map((c) => toToolResultContentBlock(c)),
-								status: nextMsg.isError ? ToolResultStatus.ERROR : ToolResultStatus.SUCCESS,
-							},
-						});
+						toolResult: {
+							toolUseId: nextMsg.toolCallId,
+							content: nextMsg.content.map((c) => toToolResultContentBlock(c)),
+							status: nextMsg.isError
+								? ToolResultStatus.ERROR
+								: ToolResultStatus.SUCCESS,
+						},
+					});
 					j++;
 				}
 
@@ -671,7 +805,11 @@ function convertMessages(
 	}
 
 	// Add cache point to the last user message for supported Claude models when caching is enabled
-	if (cacheRetention !== "none" && supportsPromptCaching(model) && result.length > 0) {
+	if (
+		cacheRetention !== "none" &&
+		supportsPromptCaching(model) &&
+		result.length > 0
+	) {
 		const lastMessage = result[result.length - 1];
 		if (lastMessage.role === ConversationRole.USER && lastMessage.content) {
 			(lastMessage.content as ContentBlock[]).push({
@@ -740,11 +878,16 @@ function buildAdditionalModelRequestFields(
 		return undefined;
 	}
 
-	if (model.id.includes("anthropic.claude") || model.id.includes("anthropic/claude")) {
+	if (
+		model.id.includes("anthropic.claude") ||
+		model.id.includes("anthropic/claude")
+	) {
 		const result: Record<string, any> = supportsAdaptiveThinking(model.id)
 			? {
 					thinking: { type: "adaptive" },
-					output_config: { effort: mapThinkingLevelToEffort(options.reasoning, model.id) },
+					output_config: {
+						effort: mapThinkingLevelToEffort(options.reasoning, model.id),
+					},
 				}
 			: (() => {
 					const defaultBudgets: Record<ThinkingLevel, number> = {
@@ -756,8 +899,11 @@ function buildAdditionalModelRequestFields(
 					};
 
 					// Custom budgets override defaults (xhigh not in ThinkingBudgets, use high)
-					const level = options.reasoning === "xhigh" ? "high" : options.reasoning;
-					const budget = options.thinkingBudgets?.[level] ?? defaultBudgets[options.reasoning];
+					const level =
+						options.reasoning === "xhigh" ? "high" : options.reasoning;
+					const budget =
+						options.thinkingBudgets?.[level] ??
+						defaultBudgets[options.reasoning];
 
 					return {
 						thinking: {
@@ -767,7 +913,10 @@ function buildAdditionalModelRequestFields(
 					};
 				})();
 
-		if (!supportsAdaptiveThinking(model.id) && (options.interleavedThinking ?? true)) {
+		if (
+			!supportsAdaptiveThinking(model.id) &&
+			(options.interleavedThinking ?? true)
+		) {
 			result.anthropic_beta = ["interleaved-thinking-2025-05-14"];
 		}
 

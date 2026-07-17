@@ -48,7 +48,10 @@ export interface OAuthProviderInterface {
 	getApiKey(credentials: OAuthCredentials): string;
 
 	/** Optional: modify models for this provider (e.g., update baseUrl) */
-	modifyModels?(models: Model<Api>[], credentials: OAuthCredentials): Model<Api>[];
+	modifyModels?(
+		models: Model<Api>[],
+		credentials: OAuthCredentials,
+	): Model<Api>[];
 }
 
 /** @deprecated Use OAuthProviderInterface instead */

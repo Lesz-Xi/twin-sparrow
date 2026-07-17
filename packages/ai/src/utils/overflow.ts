@@ -109,12 +109,20 @@ const NON_OVERFLOW_PATTERNS = [
  * @param contextWindow - Optional context window size for detecting silent overflow (z.ai)
  * @returns true if the message indicates a context overflow
  */
-export function isContextOverflow(message: AssistantMessage, contextWindow?: number): boolean {
+export function isContextOverflow(
+	message: AssistantMessage,
+	contextWindow?: number,
+): boolean {
 	// Case 1: Check error message patterns
 	if (message.stopReason === "error" && message.errorMessage) {
 		// Skip messages matching known non-overflow patterns (e.g. throttling / rate-limit)
-		const isNonOverflow = NON_OVERFLOW_PATTERNS.some((p) => p.test(message.errorMessage!));
-		if (!isNonOverflow && OVERFLOW_PATTERNS.some((p) => p.test(message.errorMessage!))) {
+		const isNonOverflow = NON_OVERFLOW_PATTERNS.some((p) =>
+			p.test(message.errorMessage!),
+		);
+		if (
+			!isNonOverflow &&
+			OVERFLOW_PATTERNS.some((p) => p.test(message.errorMessage!))
+		) {
 			return true;
 		}
 	}

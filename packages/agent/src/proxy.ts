@@ -17,7 +17,10 @@ import {
 } from "@twin-sparrow/ai";
 
 // Create stream class matching ProxyMessageEventStream
-class ProxyMessageEventStream extends EventStream<AssistantMessageEvent, AssistantMessage> {
+class ProxyMessageEventStream extends EventStream<
+	AssistantMessageEvent,
+	AssistantMessage
+> {
 	constructor() {
 		super(
 			(event) => event.type === "done" || event.type === "error",
@@ -41,7 +44,12 @@ export type ProxyAssistantMessageEvent =
 	| { type: "thinking_start"; contentIndex: number }
 	| { type: "thinking_delta"; contentIndex: number; delta: string }
 	| { type: "thinking_end"; contentIndex: number; contentSignature?: string }
-	| { type: "toolcall_start"; contentIndex: number; id: string; toolName: string }
+	| {
+			type: "toolcall_start";
+			contentIndex: number;
+			id: string;
+			toolName: string;
+	  }
 	| { type: "toolcall_delta"; contentIndex: number; delta: string }
 	| { type: "toolcall_end"; contentIndex: number }
 	| {
@@ -82,7 +90,11 @@ export interface ProxyStreamOptions extends SimpleStreamOptions {
  * });
  * ```
  */
-export function streamProxy(model: Model<any>, context: Context, options: ProxyStreamOptions): ProxyMessageEventStream {
+export function streamProxy(
+	model: Model<any>,
+	context: Context,
+	options: ProxyStreamOptions,
+): ProxyMessageEventStream {
 	const stream = new ProxyMessageEventStream();
 
 	(async () => {
@@ -185,7 +197,8 @@ export function streamProxy(model: Model<any>, context: Context, options: ProxyS
 
 			stream.end();
 		} catch (error) {
-			const errorMessage = error instanceof Error ? error.message : String(error);
+			const errorMessage =
+				error instanceof Error ? error.message : String(error);
 			const reason = options.signal?.aborted ? "aborted" : "error";
 			partial.stopReason = reason;
 			partial.errorMessage = errorMessage;
@@ -218,7 +231,11 @@ function processProxyEvent(
 
 		case "text_start":
 			partial.content[proxyEvent.contentIndex] = { type: "text", text: "" };
-			return { type: "text_start", contentIndex: proxyEvent.contentIndex, partial };
+			return {
+				type: "text_start",
+				contentIndex: proxyEvent.contentIndex,
+				partial,
+			};
 
 		case "text_delta": {
 			const content = partial.content[proxyEvent.contentIndex];
@@ -249,8 +266,15 @@ function processProxyEvent(
 		}
 
 		case "thinking_start":
-			partial.content[proxyEvent.contentIndex] = { type: "thinking", thinking: "" };
-			return { type: "thinking_start", contentIndex: proxyEvent.contentIndex, partial };
+			partial.content[proxyEvent.contentIndex] = {
+				type: "thinking",
+				thinking: "",
+			};
+			return {
+				type: "thinking_start",
+				contentIndex: proxyEvent.contentIndex,
+				partial,
+			};
 
 		case "thinking_delta": {
 			const content = partial.content[proxyEvent.contentIndex];
@@ -288,13 +312,18 @@ function processProxyEvent(
 				arguments: {},
 				partialJson: "",
 			} satisfies ToolCall & { partialJson: string } as ToolCall;
-			return { type: "toolcall_start", contentIndex: proxyEvent.contentIndex, partial };
+			return {
+				type: "toolcall_start",
+				contentIndex: proxyEvent.contentIndex,
+				partial,
+			};
 
 		case "toolcall_delta": {
 			const content = partial.content[proxyEvent.contentIndex];
 			if (content?.type === "toolCall") {
 				(content as any).partialJson += proxyEvent.delta;
-				content.arguments = parseStreamingJson((content as any).partialJson) || {};
+				content.arguments =
+					parseStreamingJson((content as any).partialJson) || {};
 				partial.content[proxyEvent.contentIndex] = { ...content }; // Trigger reactivity
 				return {
 					type: "toolcall_delta",

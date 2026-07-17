@@ -1,5 +1,9 @@
 import type * as NodeOs from "node:os";
-import type { Tool as OpenAITool, ResponseInput, ResponseStreamEvent } from "openai/resources/responses/responses.js";
+import type {
+	Tool as OpenAITool,
+	ResponseInput,
+	ResponseStreamEvent,
+} from "openai/resources/responses/responses.js";
 
 // NEVER convert to top-level runtime imports - breaks browser/Vite builds (web-ui)
 let _os: typeof NodeOs | null = null;
@@ -9,7 +13,10 @@ type DynamicImport = (specifier: string) => Promise<unknown>;
 const dynamicImport: DynamicImport = (specifier) => import(specifier);
 const NODE_OS_SPECIFIER = "node:" + "os";
 
-if (typeof process !== "undefined" && (process.versions?.node || process.versions?.bun)) {
+if (
+	typeof process !== "undefined" &&
+	(process.versions?.node || process.versions?.bun)
+) {
 	dynamicImport(NODE_OS_SPECIFIER).then((m) => {
 		_os = m as typeof NodeOs;
 	});
@@ -27,7 +34,11 @@ import type {
 	StreamOptions,
 } from "../types.js";
 import { AssistantMessageEventStream } from "../utils/event-stream.js";
-import { convertResponsesMessages, convertResponsesTools, processResponsesStream } from "./openai-responses-shared.js";
+import {
+	convertResponsesMessages,
+	convertResponsesTools,
+	processResponsesStream,
+} from "./openai-responses-shared.js";
 import { buildBaseOptions, clampReasoning } from "./simple-options.js";
 
 // ============================================================================
@@ -38,7 +49,11 @@ const DEFAULT_CODEX_BASE_URL = "https://chatgpt.com/backend-api";
 const JWT_CLAIM_PATH = "https://api.openai.com/auth" as const;
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 1000;
-const CODEX_TOOL_CALL_PROVIDERS = new Set(["openai", "openai-codex", "opencode"]);
+const CODEX_TOOL_CALL_PROVIDERS = new Set([
+	"openai",
+	"openai-codex",
+	"opencode",
+]);
 
 const CODEX_RESPONSE_STATUSES = new Set<CodexResponseStatus>([
 	"completed",
@@ -59,7 +74,13 @@ export interface OpenAICodexResponsesOptions extends StreamOptions {
 	textVerbosity?: "low" | "medium" | "high";
 }
 
-type CodexResponseStatus = "completed" | "incomplete" | "failed" | "cancelled" | "queued" | "in_progress";
+type CodexResponseStatus =
+	| "completed"
+	| "incomplete"
+	| "failed"
+	| "cancelled"
+	| "queued"
+	| "in_progress";
 
 interface RequestBody {
 	model: string;
@@ -83,10 +104,18 @@ interface RequestBody {
 // ============================================================================
 
 function isRetryableError(status: number, errorText: string): boolean {
-	if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+	if (
+		status === 429 ||
+		status === 500 ||
+		status === 502 ||
+		status === 503 ||
+		status === 504
+	) {
 		return true;
 	}
-	return /rate.?limit|overloaded|service.?unavailable|upstream.?connect|connection.?refused/i.test(errorText);
+	return /rate.?limit|overloaded|service.?unavailable|upstream.?connect|connection.?refused/i.test(
+		errorText,
+	);
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -107,7 +136,10 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 // Main Stream Function
 // ============================================================================
 
-export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses", OpenAICodexResponsesOptions> = (
+export const streamOpenAICodexResponses: StreamFunction<
+	"openai-codex-responses",
+	OpenAICodexResponsesOptions
+> = (
 	model: Model<"openai-codex-responses">,
 	context: Context,
 	options?: OpenAICodexResponsesOptions,
@@ -146,7 +178,13 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 				body = nextBody as RequestBody;
 			}
 			const websocketRequestId = options?.sessionId || createCodexRequestId();
-			const sseHeaders = buildSSEHeaders(model.headers, options?.headers, accountId, apiKey, options?.sessionId);
+			const sseHeaders = buildSSEHeaders(
+				model.headers,
+				options?.headers,
+				accountId,
+				apiKey,
+				options?.sessionId,
+			);
 			const websocketHeaders = buildWebSocketHeaders(
 				model.headers,
 				options?.headers,
@@ -212,7 +250,10 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 					}
 
 					const errorText = await response.text();
-					if (attempt < MAX_RETRIES && isRetryableError(response.status, errorText)) {
+					if (
+						attempt < MAX_RETRIES &&
+						isRetryableError(response.status, errorText)
+					) {
 						const delayMs = BASE_DELAY_MS * 2 ** attempt;
 						await sleep(delayMs, options?.signal);
 						continue;
@@ -227,13 +268,19 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 					throw new Error(info.friendlyMessage || info.message);
 				} catch (error) {
 					if (error instanceof Error) {
-						if (error.name === "AbortError" || error.message === "Request was aborted") {
+						if (
+							error.name === "AbortError" ||
+							error.message === "Request was aborted"
+						) {
 							throw new Error("Request was aborted");
 						}
 					}
 					lastError = error instanceof Error ? error : new Error(String(error));
 					// Network errors are retryable
-					if (attempt < MAX_RETRIES && !lastError.message.includes("usage limit")) {
+					if (
+						attempt < MAX_RETRIES &&
+						!lastError.message.includes("usage limit")
+					) {
 						const delayMs = BASE_DELAY_MS * 2 ** attempt;
 						await sleep(delayMs, options?.signal);
 						continue;
@@ -257,11 +304,16 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 				throw new Error("Request was aborted");
 			}
 
-			stream.push({ type: "done", reason: output.stopReason as "stop" | "length" | "toolUse", message: output });
+			stream.push({
+				type: "done",
+				reason: output.stopReason as "stop" | "length" | "toolUse",
+				message: output,
+			});
 			stream.end();
 		} catch (error) {
 			output.stopReason = options?.signal?.aborted ? "aborted" : "error";
-			output.errorMessage = error instanceof Error ? error.message : String(error);
+			output.errorMessage =
+				error instanceof Error ? error.message : String(error);
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 			stream.end();
 		}
@@ -270,7 +322,10 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 	return stream;
 };
 
-export const streamSimpleOpenAICodexResponses: StreamFunction<"openai-codex-responses", SimpleStreamOptions> = (
+export const streamSimpleOpenAICodexResponses: StreamFunction<
+	"openai-codex-responses",
+	SimpleStreamOptions
+> = (
 	model: Model<"openai-codex-responses">,
 	context: Context,
 	options?: SimpleStreamOptions,
@@ -281,7 +336,9 @@ export const streamSimpleOpenAICodexResponses: StreamFunction<"openai-codex-resp
 	}
 
 	const base = buildBaseOptions(model, options, apiKey);
-	const reasoningEffort = supportsXhigh(model) ? options?.reasoning : clampReasoning(options?.reasoning);
+	const reasoningEffort = supportsXhigh(model)
+		? options?.reasoning
+		: clampReasoning(options?.reasoning);
 
 	return streamOpenAICodexResponses(model, context, {
 		...base,
@@ -298,9 +355,14 @@ function buildRequestBody(
 	context: Context,
 	options?: OpenAICodexResponsesOptions,
 ): RequestBody {
-	const messages = convertResponsesMessages(model, context, CODEX_TOOL_CALL_PROVIDERS, {
-		includeSystemPrompt: false,
-	});
+	const messages = convertResponsesMessages(
+		model,
+		context,
+		CODEX_TOOL_CALL_PROVIDERS,
+		{
+			includeSystemPrompt: false,
+		},
+	);
 
 	const body: RequestBody = {
 		model: model.id,
@@ -335,15 +397,24 @@ function buildRequestBody(
 
 function clampReasoningEffort(modelId: string, effort: string): string {
 	const id = modelId.includes("/") ? modelId.split("/").pop()! : modelId;
-	if ((id.startsWith("gpt-5.2") || id.startsWith("gpt-5.3") || id.startsWith("gpt-5.4")) && effort === "minimal")
+	if (
+		(id.startsWith("gpt-5.2") ||
+			id.startsWith("gpt-5.3") ||
+			id.startsWith("gpt-5.4") ||
+			id.startsWith("gpt-5.5") ||
+			id.startsWith("gpt-5.6")) &&
+		effort === "minimal"
+	)
 		return "low";
 	if (id === "gpt-5.1" && effort === "xhigh") return "high";
-	if (id === "gpt-5.1-codex-mini") return effort === "high" || effort === "xhigh" ? "high" : "medium";
+	if (id === "gpt-5.1-codex-mini")
+		return effort === "high" || effort === "xhigh" ? "high" : "medium";
 	return effort;
 }
 
 function resolveCodexUrl(baseUrl?: string): string {
-	const raw = baseUrl && baseUrl.trim().length > 0 ? baseUrl : DEFAULT_CODEX_BASE_URL;
+	const raw =
+		baseUrl && baseUrl.trim().length > 0 ? baseUrl : DEFAULT_CODEX_BASE_URL;
 	const normalized = raw.replace(/\/+$/, "");
 	if (normalized.endsWith("/codex/responses")) return normalized;
 	if (normalized.endsWith("/codex")) return `${normalized}/responses`;
@@ -367,10 +438,17 @@ async function processStream(
 	stream: AssistantMessageEventStream,
 	model: Model<"openai-codex-responses">,
 ): Promise<void> {
-	await processResponsesStream(mapCodexEvents(parseSSE(response)), output, stream, model);
+	await processResponsesStream(
+		mapCodexEvents(parseSSE(response)),
+		output,
+		stream,
+		model,
+	);
 }
 
-async function* mapCodexEvents(events: AsyncIterable<Record<string, unknown>>): AsyncGenerator<ResponseStreamEvent> {
+async function* mapCodexEvents(
+	events: AsyncIterable<Record<string, unknown>>,
+): AsyncGenerator<ResponseStreamEvent> {
 	for await (const event of events) {
 		const type = typeof event.type === "string" ? event.type : undefined;
 		if (!type) continue;
@@ -378,20 +456,31 @@ async function* mapCodexEvents(events: AsyncIterable<Record<string, unknown>>): 
 		if (type === "error") {
 			const code = (event as { code?: string }).code || "";
 			const message = (event as { message?: string }).message || "";
-			throw new Error(`Codex error: ${message || code || JSON.stringify(event)}`);
+			throw new Error(
+				`Codex error: ${message || code || JSON.stringify(event)}`,
+			);
 		}
 
 		if (type === "response.failed") {
-			const msg = (event as { response?: { error?: { message?: string } } }).response?.error?.message;
+			const msg = (event as { response?: { error?: { message?: string } } })
+				.response?.error?.message;
 			throw new Error(msg || "Codex response failed");
 		}
 
-		if (type === "response.done" || type === "response.completed" || type === "response.incomplete") {
+		if (
+			type === "response.done" ||
+			type === "response.completed" ||
+			type === "response.incomplete"
+		) {
 			const response = (event as { response?: { status?: unknown } }).response;
 			const normalizedResponse = response
 				? { ...response, status: normalizeCodexStatus(response.status) }
 				: response;
-			yield { ...event, type: "response.completed", response: normalizedResponse } as ResponseStreamEvent;
+			yield {
+				...event,
+				type: "response.completed",
+				response: normalizedResponse,
+			} as ResponseStreamEvent;
 			return;
 		}
 
@@ -399,16 +488,22 @@ async function* mapCodexEvents(events: AsyncIterable<Record<string, unknown>>): 
 	}
 }
 
-function normalizeCodexStatus(status: unknown): CodexResponseStatus | undefined {
+function normalizeCodexStatus(
+	status: unknown,
+): CodexResponseStatus | undefined {
 	if (typeof status !== "string") return undefined;
-	return CODEX_RESPONSE_STATUSES.has(status as CodexResponseStatus) ? (status as CodexResponseStatus) : undefined;
+	return CODEX_RESPONSE_STATUSES.has(status as CodexResponseStatus)
+		? (status as CodexResponseStatus)
+		: undefined;
 }
 
 // ============================================================================
 // SSE Parsing
 // ============================================================================
 
-async function* parseSSE(response: Response): AsyncGenerator<Record<string, unknown>> {
+async function* parseSSE(
+	response: Response,
+): AsyncGenerator<Record<string, unknown>> {
 	if (!response.body) return;
 
 	const reader = response.body.getReader();
@@ -465,7 +560,10 @@ interface WebSocketLike {
 	close(code?: number, reason?: string): void;
 	send(data: string): void;
 	addEventListener(type: WebSocketEventType, listener: WebSocketListener): void;
-	removeEventListener(type: WebSocketEventType, listener: WebSocketListener): void;
+	removeEventListener(
+		type: WebSocketEventType,
+		listener: WebSocketListener,
+	): void;
 }
 
 interface CachedWebSocketConnection {
@@ -506,13 +604,20 @@ function isWebSocketReusable(socket: WebSocketLike): boolean {
 	return readyState === undefined || readyState === 1;
 }
 
-function closeWebSocketSilently(socket: WebSocketLike, code = 1000, reason = "done"): void {
+function closeWebSocketSilently(
+	socket: WebSocketLike,
+	code = 1000,
+	reason = "done",
+): void {
 	try {
 		socket.close(code, reason);
 	} catch {}
 }
 
-function scheduleSessionWebSocketExpiry(sessionId: string, entry: CachedWebSocketConnection): void {
+function scheduleSessionWebSocketExpiry(
+	sessionId: string,
+	entry: CachedWebSocketConnection,
+): void {
 	if (entry.idleTimer) {
 		clearTimeout(entry.idleTimer);
 	}
@@ -523,7 +628,11 @@ function scheduleSessionWebSocketExpiry(sessionId: string, entry: CachedWebSocke
 	}, SESSION_WEBSOCKET_CACHE_TTL_MS);
 }
 
-async function connectWebSocket(url: string, headers: Headers, signal?: AbortSignal): Promise<WebSocketLike> {
+async function connectWebSocket(
+	url: string,
+	headers: Headers,
+	signal?: AbortSignal,
+): Promise<WebSocketLike> {
 	const WebSocketCtor = getWebSocketConstructor();
 	if (!WebSocketCtor) {
 		throw new Error("WebSocket transport is not available in this runtime");
@@ -590,7 +699,10 @@ async function acquireWebSocket(
 	headers: Headers,
 	sessionId: string | undefined,
 	signal?: AbortSignal,
-): Promise<{ socket: WebSocketLike; release: (options?: { keep?: boolean }) => void }> {
+): Promise<{
+	socket: WebSocketLike;
+	release: (options?: { keep?: boolean }) => void;
+}> {
 	if (!sessionId) {
 		const socket = await connectWebSocket(url, headers, signal);
 		return {
@@ -673,10 +785,13 @@ function extractWebSocketError(event: unknown): Error {
 
 function extractWebSocketCloseError(event: unknown): Error {
 	if (event && typeof event === "object") {
-		const code = "code" in event ? (event as { code?: unknown }).code : undefined;
-		const reason = "reason" in event ? (event as { reason?: unknown }).reason : undefined;
+		const code =
+			"code" in event ? (event as { code?: unknown }).code : undefined;
+		const reason =
+			"reason" in event ? (event as { reason?: unknown }).reason : undefined;
 		const codeText = typeof code === "number" ? ` ${code}` : "";
-		const reasonText = typeof reason === "string" && reason.length > 0 ? ` ${reason}` : "";
+		const reasonText =
+			typeof reason === "string" && reason.length > 0 ? ` ${reason}` : "";
 		return new Error(`WebSocket closed${codeText}${reasonText}`.trim());
 	}
 	return new Error("WebSocket closed");
@@ -689,7 +804,9 @@ async function decodeWebSocketData(data: unknown): Promise<string | null> {
 	}
 	if (ArrayBuffer.isView(data)) {
 		const view = data as ArrayBufferView;
-		return new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+		return new TextDecoder().decode(
+			new Uint8Array(view.buffer, view.byteOffset, view.byteLength),
+		);
 	}
 	if (data && typeof data === "object" && "arrayBuffer" in data) {
 		const blobLike = data as { arrayBuffer: () => Promise<ArrayBuffer> };
@@ -699,7 +816,10 @@ async function decodeWebSocketData(data: unknown): Promise<string | null> {
 	return null;
 }
 
-async function* parseWebSocket(socket: WebSocketLike, signal?: AbortSignal): AsyncGenerator<Record<string, unknown>> {
+async function* parseWebSocket(
+	socket: WebSocketLike,
+	signal?: AbortSignal,
+): AsyncGenerator<Record<string, unknown>> {
 	const queue: Record<string, unknown>[] = [];
 	let pending: (() => void) | null = null;
 	let done = false;
@@ -716,12 +836,18 @@ async function* parseWebSocket(socket: WebSocketLike, signal?: AbortSignal): Asy
 	const onMessage: WebSocketListener = (event) => {
 		void (async () => {
 			if (!event || typeof event !== "object" || !("data" in event)) return;
-			const text = await decodeWebSocketData((event as { data?: unknown }).data);
+			const text = await decodeWebSocketData(
+				(event as { data?: unknown }).data,
+			);
 			if (!text) return;
 			try {
 				const parsed = JSON.parse(text) as Record<string, unknown>;
 				const type = typeof parsed.type === "string" ? parsed.type : "";
-				if (type === "response.completed" || type === "response.done" || type === "response.incomplete") {
+				if (
+					type === "response.completed" ||
+					type === "response.done" ||
+					type === "response.incomplete"
+				) {
 					sawCompletion = true;
 					done = true;
 				}
@@ -800,13 +926,23 @@ async function processWebSocketStream(
 	onStart: () => void,
 	options?: OpenAICodexResponsesOptions,
 ): Promise<void> {
-	const { socket, release } = await acquireWebSocket(url, headers, options?.sessionId, options?.signal);
+	const { socket, release } = await acquireWebSocket(
+		url,
+		headers,
+		options?.sessionId,
+		options?.signal,
+	);
 	let keepConnection = true;
 	try {
 		socket.send(JSON.stringify({ type: "response.create", ...body }));
 		onStart();
 		stream.push({ type: "start", partial: output });
-		await processResponsesStream(mapCodexEvents(parseWebSocket(socket, options?.signal)), output, stream, model);
+		await processResponsesStream(
+			mapCodexEvents(parseWebSocket(socket, options?.signal)),
+			output,
+			stream,
+			model,
+		);
 		if (options?.signal?.aborted) {
 			keepConnection = false;
 		}
@@ -822,25 +958,41 @@ async function processWebSocketStream(
 // Error Handling
 // ============================================================================
 
-async function parseErrorResponse(response: Response): Promise<{ message: string; friendlyMessage?: string }> {
+async function parseErrorResponse(
+	response: Response,
+): Promise<{ message: string; friendlyMessage?: string }> {
 	const raw = await response.text();
 	let message = raw || response.statusText || "Request failed";
 	let friendlyMessage: string | undefined;
 
 	try {
 		const parsed = JSON.parse(raw) as {
-			error?: { code?: string; type?: string; message?: string; plan_type?: string; resets_at?: number };
+			error?: {
+				code?: string;
+				type?: string;
+				message?: string;
+				plan_type?: string;
+				resets_at?: number;
+			};
 		};
 		const err = parsed?.error;
 		if (err) {
 			const code = err.code || err.type || "";
-			if (/usage_limit_reached|usage_not_included|rate_limit_exceeded/i.test(code) || response.status === 429) {
-				const plan = err.plan_type ? ` (${err.plan_type.toLowerCase()} plan)` : "";
+			if (
+				/usage_limit_reached|usage_not_included|rate_limit_exceeded/i.test(
+					code,
+				) ||
+				response.status === 429
+			) {
+				const plan = err.plan_type
+					? ` (${err.plan_type.toLowerCase()} plan)`
+					: "";
 				const mins = err.resets_at
 					? Math.max(0, Math.round((err.resets_at * 1000 - Date.now()) / 60000))
 					: undefined;
 				const when = mins !== undefined ? ` Try again in ~${mins} min.` : "";
-				friendlyMessage = `You have hit your ChatGPT usage limit${plan}.${when}`.trim();
+				friendlyMessage =
+					`You have hit your ChatGPT usage limit${plan}.${when}`.trim();
 			}
 			message = err.message || friendlyMessage || message;
 		}
@@ -886,7 +1038,9 @@ function buildBaseCodexHeaders(
 	headers.set("Authorization", `Bearer ${token}`);
 	headers.set("chatgpt-account-id", accountId);
 	headers.set("originator", "pi");
-	const userAgent = _os ? `pi (${_os.platform()} ${_os.release()}; ${_os.arch()})` : "pi (browser)";
+	const userAgent = _os
+		? `pi (${_os.platform()} ${_os.release()}; ${_os.arch()})`
+		: "pi (browser)";
 	headers.set("User-Agent", userAgent);
 	return headers;
 }
@@ -898,7 +1052,12 @@ function buildSSEHeaders(
 	token: string,
 	sessionId?: string,
 ): Headers {
-	const headers = buildBaseCodexHeaders(initHeaders, additionalHeaders, accountId, token);
+	const headers = buildBaseCodexHeaders(
+		initHeaders,
+		additionalHeaders,
+		accountId,
+		token,
+	);
 	headers.set("OpenAI-Beta", "responses=experimental");
 	headers.set("accept", "text/event-stream");
 	headers.set("content-type", "application/json");
@@ -917,7 +1076,12 @@ function buildWebSocketHeaders(
 	token: string,
 	requestId: string,
 ): Headers {
-	const headers = buildBaseCodexHeaders(initHeaders, additionalHeaders, accountId, token);
+	const headers = buildBaseCodexHeaders(
+		initHeaders,
+		additionalHeaders,
+		accountId,
+		token,
+	);
 	headers.delete("accept");
 	headers.delete("content-type");
 	headers.delete("OpenAI-Beta");

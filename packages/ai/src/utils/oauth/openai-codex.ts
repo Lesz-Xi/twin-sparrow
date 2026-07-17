@@ -8,7 +8,10 @@
 // NEVER convert to top-level imports - breaks browser/Vite builds (web-ui)
 let _randomBytes: typeof import("node:crypto").randomBytes | null = null;
 let _http: typeof import("node:http") | null = null;
-if (typeof process !== "undefined" && (process.versions?.node || process.versions?.bun)) {
+if (
+	typeof process !== "undefined" &&
+	(process.versions?.node || process.versions?.bun)
+) {
 	import("node:crypto").then((m) => {
 		_randomBytes = m.randomBytes;
 	});
@@ -19,7 +22,12 @@ if (typeof process !== "undefined" && (process.versions?.node || process.version
 
 import { oauthErrorHtml, oauthSuccessHtml } from "./oauth-page.js";
 import { generatePKCE } from "./pkce.js";
-import type { OAuthCredentials, OAuthLoginCallbacks, OAuthPrompt, OAuthProviderInterface } from "./types.js";
+import type {
+	OAuthCredentials,
+	OAuthLoginCallbacks,
+	OAuthPrompt,
+	OAuthProviderInterface,
+} from "./types.js";
 
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 const AUTHORIZE_URL = "https://auth.openai.com/oauth/authorize";
@@ -28,7 +36,12 @@ const REDIRECT_URI = "http://localhost:1455/auth/callback";
 const SCOPE = "openid profile email offline_access";
 const JWT_CLAIM_PATH = "https://api.openai.com/auth";
 
-type TokenSuccess = { type: "success"; access: string; refresh: string; expires: number };
+type TokenSuccess = {
+	type: "success";
+	access: string;
+	refresh: string;
+	expires: number;
+};
 type TokenFailure = { type: "failed" };
 type TokenResult = TokenSuccess | TokenFailure;
 
@@ -41,12 +54,17 @@ type JwtPayload = {
 
 function createState(): string {
 	if (!_randomBytes) {
-		throw new Error("OpenAI Codex OAuth is only available in Node.js environments");
+		throw new Error(
+			"OpenAI Codex OAuth is only available in Node.js environments",
+		);
 	}
 	return _randomBytes(16).toString("hex");
 }
 
-function parseAuthorizationInput(input: string): { code?: string; state?: string } {
+function parseAuthorizationInput(input: string): {
+	code?: string;
+	state?: string;
+} {
 	const value = input.trim();
 	if (!value) return {};
 
@@ -117,7 +135,11 @@ async function exchangeAuthorizationCode(
 		expires_in?: number;
 	};
 
-	if (!json.access_token || !json.refresh_token || typeof json.expires_in !== "number") {
+	if (
+		!json.access_token ||
+		!json.refresh_token ||
+		typeof json.expires_in !== "number"
+	) {
 		console.error("[openai-codex] token response missing fields:", json);
 		return { type: "failed" };
 	}
@@ -144,7 +166,11 @@ async function refreshAccessToken(refreshToken: string): Promise<TokenResult> {
 
 		if (!response.ok) {
 			const text = await response.text().catch(() => "");
-			console.error("[openai-codex] Token refresh failed:", response.status, text);
+			console.error(
+				"[openai-codex] Token refresh failed:",
+				response.status,
+				text,
+			);
 			return { type: "failed" };
 		}
 
@@ -154,8 +180,15 @@ async function refreshAccessToken(refreshToken: string): Promise<TokenResult> {
 			expires_in?: number;
 		};
 
-		if (!json.access_token || !json.refresh_token || typeof json.expires_in !== "number") {
-			console.error("[openai-codex] Token refresh response missing fields:", json);
+		if (
+			!json.access_token ||
+			!json.refresh_token ||
+			typeof json.expires_in !== "number"
+		) {
+			console.error(
+				"[openai-codex] Token refresh response missing fields:",
+				json,
+			);
 			return { type: "failed" };
 		}
 
@@ -200,7 +233,9 @@ type OAuthServerInfo = {
 
 function startLocalOAuthServer(state: string): Promise<OAuthServerInfo> {
 	if (!_http) {
-		throw new Error("OpenAI Codex OAuth is only available in Node.js environments");
+		throw new Error(
+			"OpenAI Codex OAuth is only available in Node.js environments",
+		);
 	}
 
 	let settleWait: ((value: { code: string } | null) => void) | undefined;
@@ -237,12 +272,18 @@ function startLocalOAuthServer(state: string): Promise<OAuthServerInfo> {
 			}
 			res.statusCode = 200;
 			res.setHeader("Content-Type", "text/html; charset=utf-8");
-			res.end(oauthSuccessHtml("OpenAI authentication completed. You can close this window."));
+			res.end(
+				oauthSuccessHtml(
+					"OpenAI authentication completed. You can close this window.",
+				),
+			);
 			settleWait?.({ code });
 		} catch {
 			res.statusCode = 500;
 			res.setHeader("Content-Type", "text/html; charset=utf-8");
-			res.end(oauthErrorHtml("Internal error while processing OAuth callback."));
+			res.end(
+				oauthErrorHtml("Internal error while processing OAuth callback."),
+			);
 		}
 	});
 
@@ -283,7 +324,9 @@ function getAccountId(accessToken: string): string | null {
 	const payload = decodeJwt(accessToken);
 	const auth = payload?.[JWT_CLAIM_PATH];
 	const accountId = auth?.chatgpt_account_id;
-	return typeof accountId === "string" && accountId.length > 0 ? accountId : null;
+	return typeof accountId === "string" && accountId.length > 0
+		? accountId
+		: null;
 }
 
 /**
@@ -304,10 +347,15 @@ export async function loginOpenAICodex(options: {
 	onManualCodeInput?: () => Promise<string>;
 	originator?: string;
 }): Promise<OAuthCredentials> {
-	const { verifier, state, url } = await createAuthorizationFlow(options.originator);
+	const { verifier, state, url } = await createAuthorizationFlow(
+		options.originator,
+	);
 	const server = await startLocalOAuthServer(state);
 
-	options.onAuth({ url, instructions: "A browser window should open. Complete login to finish." });
+	options.onAuth({
+		url,
+		instructions: "A browser window should open. Complete login to finish.",
+	});
 
 	let code: string | undefined;
 	try {
@@ -407,7 +455,9 @@ export async function loginOpenAICodex(options: {
 /**
  * Refresh OpenAI Codex OAuth token
  */
-export async function refreshOpenAICodexToken(refreshToken: string): Promise<OAuthCredentials> {
+export async function refreshOpenAICodexToken(
+	refreshToken: string,
+): Promise<OAuthCredentials> {
 	const result = await refreshAccessToken(refreshToken);
 	if (result.type !== "success") {
 		throw new Error("Failed to refresh OpenAI Codex token");

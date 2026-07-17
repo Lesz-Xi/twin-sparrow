@@ -2,12 +2,27 @@
  * Shared utilities for Google Generative AI and Google Cloud Code Assist providers.
  */
 
-import { type Content, FinishReason, FunctionCallingConfigMode, type Part } from "@google/genai";
-import type { Context, ImageContent, Model, StopReason, TextContent, Tool } from "../types.js";
+import {
+	type Content,
+	FinishReason,
+	FunctionCallingConfigMode,
+	type Part,
+} from "@google/genai";
+import type {
+	Context,
+	ImageContent,
+	Model,
+	StopReason,
+	TextContent,
+	Tool,
+} from "../types.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 import { transformMessages } from "./transform-messages.js";
 
-type GoogleApiType = "google-generative-ai" | "google-gemini-cli" | "google-vertex";
+type GoogleApiType =
+	| "google-generative-ai"
+	| "google-gemini-cli"
+	| "google-vertex";
 
 /**
  * Determines whether a streamed Gemini `Part` should be treated as "thinking".
@@ -24,7 +39,9 @@ type GoogleApiType = "google-generative-ai" | "google-gemini-cli" | "google-vert
  *
  * See: https://ai.google.dev/gemini-api/docs/thought-signatures
  */
-export function isThinkingPart(part: Pick<Part, "thought" | "thoughtSignature">): boolean {
+export function isThinkingPart(
+	part: Pick<Part, "thought" | "thoughtSignature">,
+): boolean {
 	return part.thought === true;
 }
 
@@ -37,7 +54,10 @@ export function isThinkingPart(part: Pick<Part, "thought" | "thoughtSignature">)
  * Note: this does NOT merge or move signatures across distinct response parts. It only prevents
  * a signature from being overwritten with `undefined` within the same streamed block.
  */
-export function retainThoughtSignature(existing: string | undefined, incoming: string | undefined): string | undefined {
+export function retainThoughtSignature(
+	existing: string | undefined,
+	incoming: string | undefined,
+): string | undefined {
 	if (typeof incoming === "string" && incoming.length > 0) return incoming;
 	return existing;
 }
@@ -59,8 +79,13 @@ function isValidThoughtSignature(signature: string | undefined): boolean {
 /**
  * Only keep signatures from the same provider/model and with valid base64.
  */
-function resolveThoughtSignature(isSameProviderAndModel: boolean, signature: string | undefined): string | undefined {
-	return isSameProviderAndModel && isValidThoughtSignature(signature) ? signature : undefined;
+function resolveThoughtSignature(
+	isSameProviderAndModel: boolean,
+	signature: string | undefined,
+): string | undefined {
+	return isSameProviderAndModel && isValidThoughtSignature(signature)
+		? signature
+		: undefined;
 }
 
 /**
@@ -87,14 +112,21 @@ function supportsMultimodalFunctionResponse(modelId: string): boolean {
 /**
  * Convert internal messages to Gemini Content[] format.
  */
-export function convertMessages<T extends GoogleApiType>(model: Model<T>, context: Context): Content[] {
+export function convertMessages<T extends GoogleApiType>(
+	model: Model<T>,
+	context: Context,
+): Content[] {
 	const contents: Content[] = [];
 	const normalizeToolCallId = (id: string): string => {
 		if (!requiresToolCallId(model.id)) return id;
 		return id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
 	};
 
-	const transformedMessages = transformMessages(context.messages, model, normalizeToolCallId);
+	const transformedMessages = transformMessages(
+		context.messages,
+		model,
+		normalizeToolCallId,
+	);
 
 	for (const msg of transformedMessages) {
 		if (msg.role === "user") {
@@ -116,7 +148,9 @@ export function convertMessages<T extends GoogleApiType>(model: Model<T>, contex
 						};
 					}
 				});
-				const filteredParts = !model.input.includes("image") ? parts.filter((p) => p.text !== undefined) : parts;
+				const filteredParts = !model.input.includes("image")
+					? parts.filter((p) => p.text !== undefined)
+					: parts;
 				if (filteredParts.length === 0) continue;
 				contents.push({
 					role: "user",
@@ -126,13 +160,17 @@ export function convertMessages<T extends GoogleApiType>(model: Model<T>, contex
 		} else if (msg.role === "assistant") {
 			const parts: Part[] = [];
 			// Check if message is from same provider and model - only then keep thinking blocks
-			const isSameProviderAndModel = msg.provider === model.provider && msg.model === model.id;
+			const isSameProviderAndModel =
+				msg.provider === model.provider && msg.model === model.id;
 
 			for (const block of msg.content) {
 				if (block.type === "text") {
 					// Skip empty text blocks - they can cause issues with some models (e.g. Claude via Antigravity)
 					if (!block.text || block.text.trim() === "") continue;
-					const thoughtSignature = resolveThoughtSignature(isSameProviderAndModel, block.textSignature);
+					const thoughtSignature = resolveThoughtSignature(
+						isSameProviderAndModel,
+						block.textSignature,
+					);
 					parts.push({
 						text: sanitizeSurrogates(block.text),
 						...(thoughtSignature && { thoughtSignature }),
@@ -143,7 +181,10 @@ export function convertMessages<T extends GoogleApiType>(model: Model<T>, contex
 					// Only keep as thinking block if same provider AND same model
 					// Otherwise convert to plain text (no tags to avoid model mimicking them)
 					if (isSameProviderAndModel) {
-						const thoughtSignature = resolveThoughtSignature(isSameProviderAndModel, block.thinkingSignature);
+						const thoughtSignature = resolveThoughtSignature(
+							isSameProviderAndModel,
+							block.thinkingSignature,
+						);
 						parts.push({
 							thought: true,
 							text: sanitizeSurrogates(block.thinking),
@@ -155,12 +196,17 @@ export function convertMessages<T extends GoogleApiType>(model: Model<T>, contex
 						});
 					}
 				} else if (block.type === "toolCall") {
-					const thoughtSignature = resolveThoughtSignature(isSameProviderAndModel, block.thoughtSignature);
+					const thoughtSignature = resolveThoughtSignature(
+						isSameProviderAndModel,
+						block.thoughtSignature,
+					);
 					// Gemini 3 requires thoughtSignature on all function calls when thinking mode is enabled.
 					// Use the skip_thought_signature_validator sentinel for unsigned function calls
 					// (e.g. replayed from providers without thought signatures like Claude via Antigravity).
 					const isGemini3 = model.id.toLowerCase().includes("gemini-3");
-					const effectiveSignature = thoughtSignature || (isGemini3 ? SKIP_THOUGHT_SIGNATURE : undefined);
+					const effectiveSignature =
+						thoughtSignature ||
+						(isGemini3 ? SKIP_THOUGHT_SIGNATURE : undefined);
 					const part: Part = {
 						functionCall: {
 							name: block.name,
@@ -180,7 +226,9 @@ export function convertMessages<T extends GoogleApiType>(model: Model<T>, contex
 			});
 		} else if (msg.role === "toolResult") {
 			// Extract text and image content
-			const textContent = msg.content.filter((c): c is TextContent => c.type === "text");
+			const textContent = msg.content.filter(
+				(c): c is TextContent => c.type === "text",
+			);
 			const textResult = textContent.map((c) => c.text).join("\n");
 			const imageContent = model.input.includes("image")
 				? msg.content.filter((c): c is ImageContent => c.type === "image")
@@ -192,10 +240,15 @@ export function convertMessages<T extends GoogleApiType>(model: Model<T>, contex
 			// Gemini 3+ models support multimodal function responses with images nested inside
 			// functionResponse.parts. Claude and other non-Gemini models behind Cloud Code Assist /
 			// Antigravity also accept this shape. Gemini < 3 still needs a separate user image turn.
-			const modelSupportsMultimodalFunctionResponse = supportsMultimodalFunctionResponse(model.id);
+			const modelSupportsMultimodalFunctionResponse =
+				supportsMultimodalFunctionResponse(model.id);
 
 			// Use "output" key for success, "error" key for errors as per SDK documentation
-			const responseValue = hasText ? sanitizeSurrogates(textResult) : hasImages ? "(see attached image)" : "";
+			const responseValue = hasText
+				? sanitizeSurrogates(textResult)
+				: hasImages
+					? "(see attached image)"
+					: "";
 
 			const imageParts: Part[] = imageContent.map((imageBlock) => ({
 				inlineData: {
@@ -208,8 +261,11 @@ export function convertMessages<T extends GoogleApiType>(model: Model<T>, contex
 			const functionResponsePart: Part = {
 				functionResponse: {
 					name: msg.toolName,
-					response: msg.isError ? { error: responseValue } : { output: responseValue },
-					...(hasImages && modelSupportsMultimodalFunctionResponse && { parts: imageParts }),
+					response: msg.isError
+						? { error: responseValue }
+						: { output: responseValue },
+					...(hasImages &&
+						modelSupportsMultimodalFunctionResponse && { parts: imageParts }),
 					...(includeId ? { id: msg.toolCallId } : {}),
 				},
 			};
@@ -217,7 +273,10 @@ export function convertMessages<T extends GoogleApiType>(model: Model<T>, contex
 			// Cloud Code Assist API requires all function responses to be in a single user turn.
 			// Check if the last content is already a user turn with function responses and merge.
 			const lastContent = contents[contents.length - 1];
-			if (lastContent?.role === "user" && lastContent.parts?.some((p) => p.functionResponse)) {
+			if (
+				lastContent?.role === "user" &&
+				lastContent.parts?.some((p) => p.functionResponse)
+			) {
 				lastContent.parts.push(functionResponsePart);
 			} else {
 				contents.push({

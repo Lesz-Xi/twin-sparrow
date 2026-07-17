@@ -20,7 +20,10 @@ export type ApiStreamSimpleFunction = (
 	options?: SimpleStreamOptions,
 ) => AssistantMessageEventStream;
 
-export interface ApiProvider<TApi extends Api = Api, TOptions extends StreamOptions = StreamOptions> {
+export interface ApiProvider<
+	TApi extends Api = Api,
+	TOptions extends StreamOptions = StreamOptions,
+> {
 	api: TApi;
 	stream: StreamFunction<TApi, TOptions>;
 	streamSimple: StreamFunction<TApi, SimpleStreamOptions>;
@@ -63,10 +66,10 @@ function wrapStreamSimple<TApi extends Api>(
 	};
 }
 
-export function registerApiProvider<TApi extends Api, TOptions extends StreamOptions>(
-	provider: ApiProvider<TApi, TOptions>,
-	sourceId?: string,
-): void {
+export function registerApiProvider<
+	TApi extends Api,
+	TOptions extends StreamOptions,
+>(provider: ApiProvider<TApi, TOptions>, sourceId?: string): void {
 	apiProviderRegistry.set(provider.api, {
 		provider: {
 			api: provider.api,

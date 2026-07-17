@@ -28,19 +28,30 @@ import { AssistantMessageEventStream } from "../utils/event-stream.js";
 import { parseStreamingJson } from "../utils/json-parse.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 
-import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "./github-copilot-headers.js";
-import { adjustMaxTokensForThinking, buildBaseOptions } from "./simple-options.js";
+import {
+	buildCopilotDynamicHeaders,
+	hasCopilotVisionInput,
+} from "./github-copilot-headers.js";
+import {
+	adjustMaxTokensForThinking,
+	buildBaseOptions,
+} from "./simple-options.js";
 import { transformMessages } from "./transform-messages.js";
 
 /**
  * Resolve cache retention preference.
  * Defaults to "short" and uses PI_CACHE_RETENTION for backward compatibility.
  */
-function resolveCacheRetention(cacheRetention?: CacheRetention): CacheRetention {
+function resolveCacheRetention(
+	cacheRetention?: CacheRetention,
+): CacheRetention {
 	if (cacheRetention) {
 		return cacheRetention;
 	}
-	if (typeof process !== "undefined" && process.env.PI_CACHE_RETENTION === "long") {
+	if (
+		typeof process !== "undefined" &&
+		process.env.PI_CACHE_RETENTION === "long"
+	) {
 		return "long";
 	}
 	return "short";
@@ -49,12 +60,18 @@ function resolveCacheRetention(cacheRetention?: CacheRetention): CacheRetention 
 function getCacheControl(
 	baseUrl: string,
 	cacheRetention?: CacheRetention,
-): { retention: CacheRetention; cacheControl?: { type: "ephemeral"; ttl?: "1h" } } {
+): {
+	retention: CacheRetention;
+	cacheControl?: { type: "ephemeral"; ttl?: "1h" };
+} {
 	const retention = resolveCacheRetention(cacheRetention);
 	if (retention === "none") {
 		return { retention };
 	}
-	const ttl = retention === "long" && baseUrl.includes("api.anthropic.com") ? "1h" : undefined;
+	const ttl =
+		retention === "long" && baseUrl.includes("api.anthropic.com")
+			? "1h"
+			: undefined;
 	return {
 		retention,
 		cacheControl: { type: "ephemeral", ...(ttl && { ttl }) },
@@ -95,11 +112,14 @@ const claudeCodeTools = [
 const ccToolLookup = new Map(claudeCodeTools.map((t) => [t.toLowerCase(), t]));
 
 // Convert tool name to CC canonical casing if it matches (case-insensitive)
-const toClaudeCodeName = (name: string) => ccToolLookup.get(name.toLowerCase()) ?? name;
+const toClaudeCodeName = (name: string) =>
+	ccToolLookup.get(name.toLowerCase()) ?? name;
 const fromClaudeCodeName = (name: string, tools?: Tool[]) => {
 	if (tools && tools.length > 0) {
 		const lowerName = name.toLowerCase();
-		const matchedTool = tools.find((tool) => tool.name.toLowerCase() === lowerName);
+		const matchedTool = tools.find(
+			(tool) => tool.name.toLowerCase() === lowerName,
+		);
 		if (matchedTool) return matchedTool.name;
 	}
 	return name;
@@ -124,7 +144,9 @@ function convertContentBlocks(content: (TextContent | ImageContent)[]):
 	// If only text blocks, return as concatenated string for simplicity
 	const hasImages = content.some((c) => c.type === "image");
 	if (!hasImages) {
-		return sanitizeSurrogates(content.map((c) => (c as TextContent).text).join("\n"));
+		return sanitizeSurrogates(
+			content.map((c) => (c as TextContent).text).join("\n"),
+		);
 	}
 
 	// If we have images, convert to content block array
@@ -139,7 +161,11 @@ function convertContentBlocks(content: (TextContent | ImageContent)[]):
 			type: "image" as const,
 			source: {
 				type: "base64" as const,
-				media_type: block.mimeType as "image/jpeg" | "image/png" | "image/gif" | "image/webp",
+				media_type: block.mimeType as
+					| "image/jpeg"
+					| "image/png"
+					| "image/gif"
+					| "image/webp",
 				data: block.data,
 			},
 		};
@@ -191,7 +217,9 @@ export interface AnthropicOptions extends StreamOptions {
 	client?: Anthropic;
 }
 
-function mergeHeaders(...headerSources: (Record<string, string> | undefined)[]): Record<string, string> {
+function mergeHeaders(
+	...headerSources: (Record<string, string> | undefined)[]
+): Record<string, string> {
 	const merged: Record<string, string> = {};
 	for (const headers of headerSources) {
 		if (headers) {
@@ -201,7 +229,10 @@ function mergeHeaders(...headerSources: (Record<string, string> | undefined)[]):
 	return merged;
 }
 
-export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOptions> = (
+export const streamAnthropic: StreamFunction<
+	"anthropic-messages",
+	AnthropicOptions
+> = (
 	model: Model<"anthropic-messages">,
 	context: Context,
 	options?: AnthropicOptions,
@@ -261,10 +292,17 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 			if (nextParams !== undefined) {
 				params = nextParams as MessageCreateParamsStreaming;
 			}
-			const anthropicStream = client.messages.stream({ ...params, stream: true }, { signal: options?.signal });
+			const anthropicStream = client.messages.stream(
+				{ ...params, stream: true },
+				{ signal: options?.signal },
+			);
 			stream.push({ type: "start", partial: output });
 
-			type Block = (ThinkingContent | TextContent | (ToolCall & { partialJson: string })) & { index: number };
+			type Block = (
+				| ThinkingContent
+				| TextContent
+				| (ToolCall & { partialJson: string })
+			) & { index: number };
 			const blocks = output.content as Block[];
 
 			for await (const event of anthropicStream) {
@@ -274,11 +312,16 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 					// This ensures we have input token counts even if the stream is aborted early
 					output.usage.input = event.message.usage.input_tokens || 0;
 					output.usage.output = event.message.usage.output_tokens || 0;
-					output.usage.cacheRead = event.message.usage.cache_read_input_tokens || 0;
-					output.usage.cacheWrite = event.message.usage.cache_creation_input_tokens || 0;
+					output.usage.cacheRead =
+						event.message.usage.cache_read_input_tokens || 0;
+					output.usage.cacheWrite =
+						event.message.usage.cache_creation_input_tokens || 0;
 					// Anthropic doesn't provide total_tokens, compute from components
 					output.usage.totalTokens =
-						output.usage.input + output.usage.output + output.usage.cacheRead + output.usage.cacheWrite;
+						output.usage.input +
+						output.usage.output +
+						output.usage.cacheRead +
+						output.usage.cacheWrite;
 					calculateCost(model, output.usage);
 				} else if (event.type === "content_block_start") {
 					if (event.content_block.type === "text") {
@@ -288,7 +331,11 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 							index: event.index,
 						};
 						output.content.push(block);
-						stream.push({ type: "text_start", contentIndex: output.content.length - 1, partial: output });
+						stream.push({
+							type: "text_start",
+							contentIndex: output.content.length - 1,
+							partial: output,
+						});
 					} else if (event.content_block.type === "thinking") {
 						const block: Block = {
 							type: "thinking",
@@ -297,7 +344,11 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 							index: event.index,
 						};
 						output.content.push(block);
-						stream.push({ type: "thinking_start", contentIndex: output.content.length - 1, partial: output });
+						stream.push({
+							type: "thinking_start",
+							contentIndex: output.content.length - 1,
+							partial: output,
+						});
 					} else if (event.content_block.type === "redacted_thinking") {
 						const block: Block = {
 							type: "thinking",
@@ -307,7 +358,11 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 							index: event.index,
 						};
 						output.content.push(block);
-						stream.push({ type: "thinking_start", contentIndex: output.content.length - 1, partial: output });
+						stream.push({
+							type: "thinking_start",
+							contentIndex: output.content.length - 1,
+							partial: output,
+						});
 					} else if (event.content_block.type === "tool_use") {
 						const block: Block = {
 							type: "toolCall",
@@ -315,12 +370,17 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 							name: isOAuth
 								? fromClaudeCodeName(event.content_block.name, context.tools)
 								: event.content_block.name,
-							arguments: (event.content_block.input as Record<string, any>) ?? {},
+							arguments:
+								(event.content_block.input as Record<string, any>) ?? {},
 							partialJson: "",
 							index: event.index,
 						};
 						output.content.push(block);
-						stream.push({ type: "toolcall_start", contentIndex: output.content.length - 1, partial: output });
+						stream.push({
+							type: "toolcall_start",
+							contentIndex: output.content.length - 1,
+							partial: output,
+						});
 					}
 				} else if (event.type === "content_block_delta") {
 					if (event.delta.type === "text_delta") {
@@ -401,6 +461,9 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 				} else if (event.type === "message_delta") {
 					if (event.delta.stop_reason) {
 						output.stopReason = mapStopReason(event.delta.stop_reason);
+						output.errorMessage = getAnthropicStopError(
+							event.delta.stop_reason,
+						);
 					}
 					// Only update usage fields if present (not null).
 					// Preserves input_tokens from message_start when proxies omit it in message_delta.
@@ -418,7 +481,10 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 					}
 					// Anthropic doesn't provide total_tokens, compute from components
 					output.usage.totalTokens =
-						output.usage.input + output.usage.output + output.usage.cacheRead + output.usage.cacheWrite;
+						output.usage.input +
+						output.usage.output +
+						output.usage.cacheRead +
+						output.usage.cacheWrite;
 					calculateCost(model, output.usage);
 				}
 			}
@@ -428,7 +494,7 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 			}
 
 			if (output.stopReason === "aborted" || output.stopReason === "error") {
-				throw new Error("An unknown error occurred");
+				throw new Error(output.errorMessage ?? "An unknown error occurred");
 			}
 
 			stream.push({ type: "done", reason: output.stopReason, message: output });
@@ -436,7 +502,8 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 		} catch (error) {
 			for (const block of output.content) delete (block as any).index;
 			output.stopReason = options?.signal?.aborted ? "aborted" : "error";
-			output.errorMessage = error instanceof Error ? error.message : JSON.stringify(error);
+			output.errorMessage =
+				error instanceof Error ? error.message : JSON.stringify(error);
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 			stream.end();
 		}
@@ -446,23 +513,32 @@ export const streamAnthropic: StreamFunction<"anthropic-messages", AnthropicOpti
 };
 
 /**
- * Check if a model supports adaptive thinking (Opus 4.6 and Sonnet 4.6)
+ * Check if a model supports adaptive thinking.
+ * Fable 5 and Mythos 5 only support adaptive thinking; disabling thinking is invalid.
  */
-function supportsAdaptiveThinking(modelId: string): boolean {
-	// Opus 4.6 and Sonnet 4.6 model IDs (with or without date suffix)
+export function supportsAdaptiveThinking(modelId: string): boolean {
 	return (
 		modelId.includes("opus-4-6") ||
 		modelId.includes("opus-4.6") ||
 		modelId.includes("sonnet-4-6") ||
-		modelId.includes("sonnet-4.6")
+		modelId.includes("sonnet-4.6") ||
+		modelId.includes("fable-5") ||
+		modelId.includes("mythos-5")
 	);
+}
+
+function requiresAdaptiveThinking(modelId: string): boolean {
+	return modelId.includes("fable-5") || modelId.includes("mythos-5");
 }
 
 /**
  * Map ThinkingLevel to Anthropic effort levels for adaptive thinking.
  * Note: effort "max" is only valid on Opus 4.6.
  */
-function mapThinkingLevelToEffort(level: SimpleStreamOptions["reasoning"], modelId: string): AnthropicEffort {
+function mapThinkingLevelToEffort(
+	level: SimpleStreamOptions["reasoning"],
+	modelId: string,
+): AnthropicEffort {
 	switch (level) {
 		case "minimal":
 			return "low";
@@ -473,13 +549,18 @@ function mapThinkingLevelToEffort(level: SimpleStreamOptions["reasoning"], model
 		case "high":
 			return "high";
 		case "xhigh":
-			return modelId.includes("opus-4-6") || modelId.includes("opus-4.6") ? "max" : "high";
+			return modelId.includes("opus-4-6") || modelId.includes("opus-4.6")
+				? "max"
+				: "high";
 		default:
 			return "high";
 	}
 }
 
-export const streamSimpleAnthropic: StreamFunction<"anthropic-messages", SimpleStreamOptions> = (
+export const streamSimpleAnthropic: StreamFunction<
+	"anthropic-messages",
+	SimpleStreamOptions
+> = (
 	model: Model<"anthropic-messages">,
 	context: Context,
 	options?: SimpleStreamOptions,
@@ -494,11 +575,17 @@ export const streamSimpleAnthropic: StreamFunction<"anthropic-messages", SimpleS
 	const requestBase = usesOAuth
 		? {
 				...base,
-				maxTokens: clampAnthropicOAuthMaxTokens(base.maxTokens, model.maxTokens),
+				maxTokens: clampAnthropicOAuthMaxTokens(
+					base.maxTokens,
+					model.maxTokens,
+				),
 			}
 		: base;
 	if (!options?.reasoning) {
-		return streamAnthropic(model, context, { ...requestBase, thinkingEnabled: false } satisfies AnthropicOptions);
+		return streamAnthropic(model, context, {
+			...requestBase,
+			thinkingEnabled: false,
+		} satisfies AnthropicOptions);
 	}
 
 	// For Opus 4.6 and Sonnet 4.6: use adaptive thinking with effort level
@@ -518,7 +605,9 @@ export const streamSimpleAnthropic: StreamFunction<"anthropic-messages", SimpleS
 		options.reasoning,
 		options.thinkingBudgets,
 	);
-	const tokenBudget = usesOAuth ? clampAnthropicOAuthThinkingBudget(adjusted) : adjusted;
+	const tokenBudget = usesOAuth
+		? clampAnthropicOAuthThinkingBudget(adjusted)
+		: adjusted;
 
 	return streamAnthropic(model, context, {
 		...requestBase,
@@ -531,25 +620,42 @@ export const streamSimpleAnthropic: StreamFunction<"anthropic-messages", SimpleS
 function getAnthropicOAuthMaxTokens(): number {
 	const rawValue =
 		typeof process !== "undefined"
-			? (process.env.TWIN_SPARROW_ANTHROPIC_OAUTH_MAX_TOKENS ?? process.env.PI_ANTHROPIC_OAUTH_MAX_TOKENS)
+			? (process.env.TWIN_SPARROW_ANTHROPIC_OAUTH_MAX_TOKENS ??
+				process.env.PI_ANTHROPIC_OAUTH_MAX_TOKENS)
 			: undefined;
 	const parsedValue = rawValue ? Number.parseInt(rawValue, 10) : Number.NaN;
-	if (Number.isFinite(parsedValue) && parsedValue >= MIN_ANTHROPIC_OAUTH_VISIBLE_OUTPUT_TOKENS) {
+	if (
+		Number.isFinite(parsedValue) &&
+		parsedValue >= MIN_ANTHROPIC_OAUTH_VISIBLE_OUTPUT_TOKENS
+	) {
 		return parsedValue;
 	}
 	return DEFAULT_ANTHROPIC_OAUTH_MAX_TOKENS;
 }
 
-function clampAnthropicOAuthMaxTokens(maxTokens: number | undefined, modelMaxTokens: number): number {
-	return Math.min(maxTokens ?? modelMaxTokens, modelMaxTokens, getAnthropicOAuthMaxTokens());
+function clampAnthropicOAuthMaxTokens(
+	maxTokens: number | undefined,
+	modelMaxTokens: number,
+): number {
+	return Math.min(
+		maxTokens ?? modelMaxTokens,
+		modelMaxTokens,
+		getAnthropicOAuthMaxTokens(),
+	);
 }
 
-function clampAnthropicOAuthThinkingBudget(input: { maxTokens: number; thinkingBudget: number }): {
+function clampAnthropicOAuthThinkingBudget(input: {
+	maxTokens: number;
+	thinkingBudget: number;
+}): {
 	maxTokens: number;
 	thinkingBudget: number;
 } {
 	const maxTokens = Math.min(input.maxTokens, getAnthropicOAuthMaxTokens());
-	const maxThinkingBudget = Math.max(0, maxTokens - MIN_ANTHROPIC_OAUTH_VISIBLE_OUTPUT_TOKENS);
+	const maxThinkingBudget = Math.max(
+		0,
+		maxTokens - MIN_ANTHROPIC_OAUTH_VISIBLE_OUTPUT_TOKENS,
+	);
 	return {
 		maxTokens,
 		thinkingBudget: Math.min(input.thinkingBudget, maxThinkingBudget),
@@ -569,7 +675,8 @@ function createClient(
 ): { client: Anthropic; isOAuthToken: boolean } {
 	// Adaptive thinking models (Opus 4.6, Sonnet 4.6) have interleaved thinking built-in.
 	// The beta header is deprecated on Opus 4.6 and redundant on Sonnet 4.6, so skip it.
-	const needsInterleavedBeta = interleavedThinking && !supportsAdaptiveThinking(model.id);
+	const needsInterleavedBeta =
+		interleavedThinking && !supportsAdaptiveThinking(model.id);
 
 	// Copilot: Bearer auth, selective betas (no fine-grained-tool-streaming)
 	if (model.provider === "github-copilot") {
@@ -587,7 +694,9 @@ function createClient(
 				{
 					accept: "application/json",
 					"anthropic-dangerous-direct-browser-access": "true",
-					...(betaFeatures.length > 0 ? { "anthropic-beta": betaFeatures.join(",") } : {}),
+					...(betaFeatures.length > 0
+						? { "anthropic-beta": betaFeatures.join(",") }
+						: {}),
 				},
 				model.headers,
 				dynamicHeaders,
@@ -647,16 +756,24 @@ function createClient(
 	return { client, isOAuthToken: false };
 }
 
-function buildParams(
+export function buildParams(
 	model: Model<"anthropic-messages">,
 	context: Context,
 	isOAuthToken: boolean,
 	options?: AnthropicOptions,
 ): MessageCreateParamsStreaming {
-	const { cacheControl } = getCacheControl(model.baseUrl, options?.cacheRetention);
+	const { cacheControl } = getCacheControl(
+		model.baseUrl,
+		options?.cacheRetention,
+	);
 	const params: MessageCreateParamsStreaming = {
 		model: model.id,
-		messages: convertMessages(context.messages, model, isOAuthToken, cacheControl),
+		messages: convertMessages(
+			context.messages,
+			model,
+			isOAuthToken,
+			cacheControl,
+		),
 		max_tokens: options?.maxTokens || (model.maxTokens / 3) | 0,
 		stream: true,
 	};
@@ -714,7 +831,10 @@ function buildParams(
 					budget_tokens: options.thinkingBudgetTokens || 1024,
 				};
 			}
-		} else if (options?.thinkingEnabled === false) {
+		} else if (
+			options?.thinkingEnabled === false &&
+			!requiresAdaptiveThinking(model.id)
+		) {
 			params.thinking = { type: "disabled" };
 		}
 	}
@@ -751,7 +871,11 @@ function convertMessages(
 	const params: MessageParam[] = [];
 
 	// Transform messages for cross-provider compatibility
-	const transformedMessages = transformMessages(messages, model, normalizeToolCallId);
+	const transformedMessages = transformMessages(
+		messages,
+		model,
+		normalizeToolCallId,
+	);
 
 	for (let i = 0; i < transformedMessages.length; i++) {
 		const msg = transformedMessages[i];
@@ -776,13 +900,19 @@ function convertMessages(
 							type: "image",
 							source: {
 								type: "base64",
-								media_type: item.mimeType as "image/jpeg" | "image/png" | "image/gif" | "image/webp",
+								media_type: item.mimeType as
+									| "image/jpeg"
+									| "image/png"
+									| "image/gif"
+									| "image/webp",
 								data: item.data,
 							},
 						};
 					}
 				});
-				let filteredBlocks = !model?.input.includes("image") ? blocks.filter((b) => b.type !== "image") : blocks;
+				let filteredBlocks = !model?.input.includes("image")
+					? blocks.filter((b) => b.type !== "image")
+					: blocks;
 				filteredBlocks = filteredBlocks.filter((b) => {
 					if (b.type === "text") {
 						return b.text.trim().length > 0;
@@ -818,7 +948,10 @@ function convertMessages(
 					// If thinking signature is missing/empty (e.g., from aborted stream),
 					// convert to plain text block without <thinking> tags to avoid API rejection
 					// and prevent Claude from mimicking the tags in responses
-					if (!block.thinkingSignature || block.thinkingSignature.trim().length === 0) {
+					if (
+						!block.thinkingSignature ||
+						block.thinkingSignature.trim().length === 0
+					) {
 						blocks.push({
 							type: "text",
 							text: sanitizeSurrogates(block.thinking),
@@ -858,7 +991,10 @@ function convertMessages(
 
 			// Look ahead for consecutive toolResult messages
 			let j = i + 1;
-			while (j < transformedMessages.length && transformedMessages[j].role === "toolResult") {
+			while (
+				j < transformedMessages.length &&
+				transformedMessages[j].role === "toolResult"
+			) {
 				const nextMsg = transformedMessages[j] as ToolResultMessage; // We know it's a toolResult
 				toolResults.push({
 					type: "tool_result",
@@ -888,7 +1024,9 @@ function convertMessages(
 				const lastBlock = lastMessage.content[lastMessage.content.length - 1];
 				if (
 					lastBlock &&
-					(lastBlock.type === "text" || lastBlock.type === "image" || lastBlock.type === "tool_result")
+					(lastBlock.type === "text" ||
+						lastBlock.type === "image" ||
+						lastBlock.type === "tool_result")
 				) {
 					(lastBlock as any).cache_control = cacheControl;
 				}
@@ -907,7 +1045,10 @@ function convertMessages(
 	return params;
 }
 
-function convertTools(tools: Tool[], isOAuthToken: boolean): Anthropic.Messages.Tool[] {
+function convertTools(
+	tools: Tool[],
+	isOAuthToken: boolean,
+): Anthropic.Messages.Tool[] {
 	if (!tools) return [];
 
 	return tools.map((tool) => {
@@ -925,7 +1066,22 @@ function convertTools(tools: Tool[], isOAuthToken: boolean): Anthropic.Messages.
 	});
 }
 
-function mapStopReason(reason: Anthropic.Messages.StopReason | string): StopReason {
+export function getAnthropicStopError(
+	reason: Anthropic.Messages.StopReason | string,
+): string | undefined {
+	switch (reason) {
+		case "refusal":
+			return "Request refused by Anthropic's safety classifier";
+		case "sensitive":
+			return "Request blocked by Anthropic's safety filter";
+		default:
+			return undefined;
+	}
+}
+
+function mapStopReason(
+	reason: Anthropic.Messages.StopReason | string,
+): StopReason {
 	switch (reason) {
 		case "end_turn":
 			return "stop";

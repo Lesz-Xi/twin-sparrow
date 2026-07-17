@@ -57,7 +57,10 @@ const THINKING_LEVEL_MAP: Record<GoogleThinkingLevel, ThinkingLevel> = {
 // Counter for generating unique tool call IDs
 let toolCallCounter = 0;
 
-export const streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOptions> = (
+export const streamGoogleVertex: StreamFunction<
+	"google-vertex",
+	GoogleVertexOptions
+> = (
 	model: Model<"google-vertex">,
 	context: Context,
 	options?: GoogleVertexOptions,
@@ -88,7 +91,12 @@ export const streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOpt
 			// Create the client using either a Vertex API key, if provided, or ADC with project and location
 			const client = apiKey
 				? createClientWithApiKey(model, apiKey, options?.headers)
-				: createClient(model, resolveProject(options), resolveLocation(options), options?.headers);
+				: createClient(
+						model,
+						resolveProject(options),
+						resolveLocation(options),
+						options?.headers,
+					);
 			let params = buildParams(model, context, options);
 			const nextParams = await options?.onPayload?.(params, model);
 			if (nextParams !== undefined) {
@@ -132,13 +140,25 @@ export const streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOpt
 									}
 								}
 								if (isThinking) {
-									currentBlock = { type: "thinking", thinking: "", thinkingSignature: undefined };
+									currentBlock = {
+										type: "thinking",
+										thinking: "",
+										thinkingSignature: undefined,
+									};
 									output.content.push(currentBlock);
-									stream.push({ type: "thinking_start", contentIndex: blockIndex(), partial: output });
+									stream.push({
+										type: "thinking_start",
+										contentIndex: blockIndex(),
+										partial: output,
+									});
 								} else {
 									currentBlock = { type: "text", text: "" };
 									output.content.push(currentBlock);
-									stream.push({ type: "text_start", contentIndex: blockIndex(), partial: output });
+									stream.push({
+										type: "text_start",
+										contentIndex: blockIndex(),
+										partial: output,
+									});
 								}
 							}
 							if (currentBlock.type === "thinking") {
@@ -190,7 +210,10 @@ export const streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOpt
 
 							const providedId = part.functionCall.id;
 							const needsNewId =
-								!providedId || output.content.some((b) => b.type === "toolCall" && b.id === providedId);
+								!providedId ||
+								output.content.some(
+									(b) => b.type === "toolCall" && b.id === providedId,
+								);
 							const toolCallId = needsNewId
 								? `${part.functionCall.name}_${Date.now()}_${++toolCallCounter}`
 								: providedId;
@@ -199,19 +222,31 @@ export const streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOpt
 								type: "toolCall",
 								id: toolCallId,
 								name: part.functionCall.name || "",
-								arguments: (part.functionCall.args as Record<string, any>) ?? {},
-								...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
+								arguments:
+									(part.functionCall.args as Record<string, any>) ?? {},
+								...(part.thoughtSignature && {
+									thoughtSignature: part.thoughtSignature,
+								}),
 							};
 
 							output.content.push(toolCall);
-							stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
+							stream.push({
+								type: "toolcall_start",
+								contentIndex: blockIndex(),
+								partial: output,
+							});
 							stream.push({
 								type: "toolcall_delta",
 								contentIndex: blockIndex(),
 								delta: JSON.stringify(toolCall.arguments),
 								partial: output,
 							});
-							stream.push({ type: "toolcall_end", contentIndex: blockIndex(), toolCall, partial: output });
+							stream.push({
+								type: "toolcall_end",
+								contentIndex: blockIndex(),
+								toolCall,
+								partial: output,
+							});
 						}
 					}
 				}
@@ -226,9 +261,11 @@ export const streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOpt
 				if (chunk.usageMetadata) {
 					output.usage = {
 						input:
-							(chunk.usageMetadata.promptTokenCount || 0) - (chunk.usageMetadata.cachedContentTokenCount || 0),
+							(chunk.usageMetadata.promptTokenCount || 0) -
+							(chunk.usageMetadata.cachedContentTokenCount || 0),
 						output:
-							(chunk.usageMetadata.candidatesTokenCount || 0) + (chunk.usageMetadata.thoughtsTokenCount || 0),
+							(chunk.usageMetadata.candidatesTokenCount || 0) +
+							(chunk.usageMetadata.thoughtsTokenCount || 0),
 						cacheRead: chunk.usageMetadata.cachedContentTokenCount || 0,
 						cacheWrite: 0,
 						totalTokens: chunk.usageMetadata.totalTokenCount || 0,
@@ -280,7 +317,8 @@ export const streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOpt
 				}
 			}
 			output.stopReason = options?.signal?.aborted ? "aborted" : "error";
-			output.errorMessage = error instanceof Error ? error.message : JSON.stringify(error);
+			output.errorMessage =
+				error instanceof Error ? error.message : JSON.stringify(error);
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 			stream.end();
 		}
@@ -289,7 +327,10 @@ export const streamGoogleVertex: StreamFunction<"google-vertex", GoogleVertexOpt
 	return stream;
 };
 
-export const streamSimpleGoogleVertex: StreamFunction<"google-vertex", SimpleStreamOptions> = (
+export const streamSimpleGoogleVertex: StreamFunction<
+	"google-vertex",
+	SimpleStreamOptions
+> = (
 	model: Model<"google-vertex">,
 	context: Context,
 	options?: SimpleStreamOptions,
@@ -319,7 +360,11 @@ export const streamSimpleGoogleVertex: StreamFunction<"google-vertex", SimpleStr
 		...base,
 		thinking: {
 			enabled: true,
-			budgetTokens: getGoogleBudget(geminiModel, effort, options.thinkingBudgets),
+			budgetTokens: getGoogleBudget(
+				geminiModel,
+				effort,
+				options.thinkingBudgets,
+			),
 		},
 	} satisfies GoogleVertexOptions);
 };
@@ -369,7 +414,8 @@ function createClientWithApiKey(
 }
 
 function resolveApiKey(options?: GoogleVertexOptions): string | undefined {
-	const apiKey = options?.apiKey?.trim() || process.env.GOOGLE_CLOUD_API_KEY?.trim();
+	const apiKey =
+		options?.apiKey?.trim() || process.env.GOOGLE_CLOUD_API_KEY?.trim();
 	if (!apiKey || isPlaceholderApiKey(apiKey)) {
 		return undefined;
 	}
@@ -381,7 +427,10 @@ function isPlaceholderApiKey(apiKey: string): boolean {
 }
 
 function resolveProject(options?: GoogleVertexOptions): string {
-	const project = options?.project || process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT;
+	const project =
+		options?.project ||
+		process.env.GOOGLE_CLOUD_PROJECT ||
+		process.env.GCLOUD_PROJECT;
 	if (!project) {
 		throw new Error(
 			"Vertex AI requires a project ID. Set GOOGLE_CLOUD_PROJECT/GCLOUD_PROJECT or pass project in options.",
@@ -393,7 +442,9 @@ function resolveProject(options?: GoogleVertexOptions): string {
 function resolveLocation(options?: GoogleVertexOptions): string {
 	const location = options?.location || process.env.GOOGLE_CLOUD_LOCATION;
 	if (!location) {
-		throw new Error("Vertex AI requires a location. Set GOOGLE_CLOUD_LOCATION or pass location in options.");
+		throw new Error(
+			"Vertex AI requires a location. Set GOOGLE_CLOUD_LOCATION or pass location in options.",
+		);
 	}
 	return location;
 }
@@ -415,8 +466,11 @@ function buildParams(
 
 	const config: GenerateContentConfig = {
 		...(Object.keys(generationConfig).length > 0 && generationConfig),
-		...(context.systemPrompt && { systemInstruction: sanitizeSurrogates(context.systemPrompt) }),
-		...(context.tools && context.tools.length > 0 && { tools: convertTools(context.tools) }),
+		...(context.systemPrompt && {
+			systemInstruction: sanitizeSurrogates(context.systemPrompt),
+		}),
+		...(context.tools &&
+			context.tools.length > 0 && { tools: convertTools(context.tools) }),
 	};
 
 	if (context.tools && context.tools.length > 0 && options.toolChoice) {
@@ -467,7 +521,9 @@ function isGemini3FlashModel(model: Model<"google-generative-ai">): boolean {
 	return /gemini-3(?:\.\d+)?-flash/.test(model.id.toLowerCase());
 }
 
-function getDisabledThinkingConfig(model: Model<"google-vertex">): ThinkingConfig {
+function getDisabledThinkingConfig(
+	model: Model<"google-vertex">,
+): ThinkingConfig {
 	// Google docs: Gemini 3.1 Pro cannot disable thinking, and Gemini 3 Flash / Flash-Lite
 	// do not support full thinking-off either. For Gemini 3 models, use the lowest supported
 	// thinkingLevel without includeThoughts so hidden thinking remains invisible to pi.

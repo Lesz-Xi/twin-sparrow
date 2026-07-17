@@ -36,7 +36,12 @@ import { buildBaseOptions, clampReasoning } from "./simple-options.js";
  * Thinking level for Gemini 3 models.
  * Mirrors Google's ThinkingLevel enum values.
  */
-export type GoogleThinkingLevel = "THINKING_LEVEL_UNSPECIFIED" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH";
+export type GoogleThinkingLevel =
+	| "THINKING_LEVEL_UNSPECIFIED"
+	| "MINIMAL"
+	| "LOW"
+	| "MEDIUM"
+	| "HIGH";
 
 export interface GoogleGeminiCliOptions extends StreamOptions {
 	toolChoice?: "auto" | "none" | "any";
@@ -58,8 +63,10 @@ export interface GoogleGeminiCliOptions extends StreamOptions {
 }
 
 const DEFAULT_ENDPOINT = "https://cloudcode-pa.googleapis.com";
-const ANTIGRAVITY_DAILY_ENDPOINT = "https://daily-cloudcode-pa.sandbox.googleapis.com";
-const ANTIGRAVITY_AUTOPUSH_ENDPOINT = "https://autopush-cloudcode-pa.sandbox.googleapis.com";
+const ANTIGRAVITY_DAILY_ENDPOINT =
+	"https://daily-cloudcode-pa.sandbox.googleapis.com";
+const ANTIGRAVITY_AUTOPUSH_ENDPOINT =
+	"https://autopush-cloudcode-pa.sandbox.googleapis.com";
 const ANTIGRAVITY_ENDPOINT_FALLBACKS = [
 	ANTIGRAVITY_DAILY_ENDPOINT,
 	ANTIGRAVITY_AUTOPUSH_ENDPOINT,
@@ -80,7 +87,8 @@ const GEMINI_CLI_HEADERS = {
 const DEFAULT_ANTIGRAVITY_VERSION = "1.18.4";
 
 function getAntigravityHeaders() {
-	const version = process.env.PI_AI_ANTIGRAVITY_VERSION || DEFAULT_ANTIGRAVITY_VERSION;
+	const version =
+		process.env.PI_AI_ANTIGRAVITY_VERSION || DEFAULT_ANTIGRAVITY_VERSION;
 	return {
 		"User-Agent": `antigravity/${version} darwin/arm64`,
 	};
@@ -112,8 +120,12 @@ const CLAUDE_THINKING_BETA_HEADER = "interleaved-thinking-2025-05-14";
  * - "Please retry in Xs" or "Please retry in Xms"
  * - "retryDelay": "34.074824224s" (JSON field)
  */
-export function extractRetryDelay(errorText: string, response?: Response | Headers): number | undefined {
-	const normalizeDelay = (ms: number): number | undefined => (ms > 0 ? Math.ceil(ms + 1000) : undefined);
+export function extractRetryDelay(
+	errorText: string,
+	response?: Response | Headers,
+): number | undefined {
+	const normalizeDelay = (ms: number): number | undefined =>
+		ms > 0 ? Math.ceil(ms + 1000) : undefined;
 
 	const headers = response instanceof Headers ? response : response?.headers;
 	if (headers) {
@@ -160,7 +172,9 @@ export function extractRetryDelay(errorText: string, response?: Response | Heade
 	}
 
 	// Pattern 1: "Your quota will reset after ..." (formats: "18h31m10s", "10m15s", "6s", "39s")
-	const durationMatch = errorText.match(/reset after (?:(\d+)h)?(?:(\d+)m)?(\d+(?:\.\d+)?)s/i);
+	const durationMatch = errorText.match(
+		/reset after (?:(\d+)h)?(?:(\d+)m)?(\d+(?:\.\d+)?)s/i,
+	);
 	if (durationMatch) {
 		const hours = durationMatch[1] ? parseInt(durationMatch[1], 10) : 0;
 		const minutes = durationMatch[2] ? parseInt(durationMatch[2], 10) : 0;
@@ -192,7 +206,8 @@ export function extractRetryDelay(errorText: string, response?: Response | Heade
 	if (retryDelayMatch?.[1]) {
 		const value = parseFloat(retryDelayMatch[1]);
 		if (!Number.isNaN(value) && value > 0) {
-			const ms = retryDelayMatch[2].toLowerCase() === "ms" ? value : value * 1000;
+			const ms =
+				retryDelayMatch[2].toLowerCase() === "ms" ? value : value * 1000;
 			const delay = normalizeDelay(ms);
 			if (delay !== undefined) {
 				return delay;
@@ -203,8 +218,14 @@ export function extractRetryDelay(errorText: string, response?: Response | Heade
 	return undefined;
 }
 
-function needsClaudeThinkingBetaHeader(model: Model<"google-gemini-cli">): boolean {
-	return model.provider === "google-antigravity" && model.id.startsWith("claude-") && model.reasoning;
+function needsClaudeThinkingBetaHeader(
+	model: Model<"google-gemini-cli">,
+): boolean {
+	return (
+		model.provider === "google-antigravity" &&
+		model.id.startsWith("claude-") &&
+		model.reasoning
+	);
 }
 
 function isGemini3ProModel(modelId: string): boolean {
@@ -223,10 +244,18 @@ function isGemini3Model(modelId: string): boolean {
  * Check if an error is retryable (rate limit, server error, network error, etc.)
  */
 function isRetryableError(status: number, errorText: string): boolean {
-	if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+	if (
+		status === 429 ||
+		status === 500 ||
+		status === 502 ||
+		status === 503 ||
+		status === 504
+	) {
 		return true;
 	}
-	return /resource.?exhausted|rate.?limit|overloaded|service.?unavailable|other.?side.?closed/i.test(errorText);
+	return /resource.?exhausted|rate.?limit|overloaded|service.?unavailable|other.?side.?closed/i.test(
+		errorText,
+	);
 }
 
 /**
@@ -317,7 +346,10 @@ interface CloudCodeAssistResponseChunk {
 	traceId?: string;
 }
 
-export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGeminiCliOptions> = (
+export const streamGoogleGeminiCli: StreamFunction<
+	"google-gemini-cli",
+	GoogleGeminiCliOptions
+> = (
 	model: Model<"google-gemini-cli">,
 	context: Context,
 	options?: GoogleGeminiCliOptions,
@@ -347,41 +379,64 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 			// apiKey is JSON-encoded: { token, projectId }
 			const apiKeyRaw = options?.apiKey;
 			if (!apiKeyRaw) {
-				throw new Error("Google Cloud Code Assist requires OAuth authentication. Use /login to authenticate.");
+				throw new Error(
+					"Google Cloud Code Assist requires OAuth authentication. Use /login to authenticate.",
+				);
 			}
 
 			let accessToken: string;
 			let projectId: string;
 
 			try {
-				const parsed = JSON.parse(apiKeyRaw) as { token: string; projectId: string };
+				const parsed = JSON.parse(apiKeyRaw) as {
+					token: string;
+					projectId: string;
+				};
 				accessToken = parsed.token;
 				projectId = parsed.projectId;
 			} catch {
-				throw new Error("Invalid Google Cloud Code Assist credentials. Use /login to re-authenticate.");
+				throw new Error(
+					"Invalid Google Cloud Code Assist credentials. Use /login to re-authenticate.",
+				);
 			}
 
 			if (!accessToken || !projectId) {
-				throw new Error("Missing token or projectId in Google Cloud credentials. Use /login to re-authenticate.");
+				throw new Error(
+					"Missing token or projectId in Google Cloud credentials. Use /login to re-authenticate.",
+				);
 			}
 
 			const isAntigravity = model.provider === "google-antigravity";
 			const baseUrl = model.baseUrl?.trim();
-			const endpoints = baseUrl ? [baseUrl] : isAntigravity ? ANTIGRAVITY_ENDPOINT_FALLBACKS : [DEFAULT_ENDPOINT];
+			const endpoints = baseUrl
+				? [baseUrl]
+				: isAntigravity
+					? ANTIGRAVITY_ENDPOINT_FALLBACKS
+					: [DEFAULT_ENDPOINT];
 
-			let requestBody = buildRequest(model, context, projectId, options, isAntigravity);
+			let requestBody = buildRequest(
+				model,
+				context,
+				projectId,
+				options,
+				isAntigravity,
+			);
 			const nextRequestBody = await options?.onPayload?.(requestBody, model);
 			if (nextRequestBody !== undefined) {
 				requestBody = nextRequestBody as CloudCodeAssistRequest;
 			}
-			const headers = isAntigravity ? getAntigravityHeaders() : GEMINI_CLI_HEADERS;
+			const headers = isAntigravity
+				? getAntigravityHeaders()
+				: GEMINI_CLI_HEADERS;
 
 			const requestHeaders = {
 				Authorization: `Bearer ${accessToken}`,
 				"Content-Type": "application/json",
 				Accept: "text/event-stream",
 				...headers,
-				...(needsClaudeThinkingBetaHeader(model) ? { "anthropic-beta": CLAUDE_THINKING_BETA_HEADER } : {}),
+				...(needsClaudeThinkingBetaHeader(model)
+					? { "anthropic-beta": CLAUDE_THINKING_BETA_HEADER }
+					: {}),
 				...options?.headers,
 			};
 			let requestBodyJson = JSON.stringify(requestBody);
@@ -444,13 +499,21 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 
 					// Handle model capacity and quota fallbacks seamlessly
 					if (
-						(response.status === 503 && errorText.includes("No capacity available")) ||
-						(response.status === 429 && errorText.includes("exhausted your capacity"))
+						(response.status === 503 &&
+							errorText.includes("No capacity available")) ||
+						(response.status === 429 &&
+							errorText.includes("exhausted your capacity"))
 					) {
 						const oldModel = requestBody.model;
 						if (oldModel.includes("gemini-3.1-pro-high")) {
-							requestBody.model = oldModel.replace("gemini-3.1-pro-high", "gemini-3.1-pro-low");
-						} else if (oldModel.includes("claude-sonnet-") && oldModel.includes("-thinking")) {
+							requestBody.model = oldModel.replace(
+								"gemini-3.1-pro-high",
+								"gemini-3.1-pro-low",
+							);
+						} else if (
+							oldModel.includes("claude-sonnet-") &&
+							oldModel.includes("-thinking")
+						) {
 							requestBody.model = oldModel.replace("-thinking", "");
 						} else if (oldModel.includes("claude-sonnet-4-6")) {
 							requestBody.model = oldModel.replace("4-6", "4-5");
@@ -466,7 +529,10 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 					}
 
 					// Check if retryable (429, 5xx, network patterns)
-					if (attempt < MAX_RETRIES && isRetryableError(response.status, errorText)) {
+					if (
+						attempt < MAX_RETRIES &&
+						isRetryableError(response.status, errorText)
+					) {
 						// Advance endpoint if possible
 						if (endpointIndex < endpoints.length - 1) {
 							endpointIndex++;
@@ -496,13 +562,19 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 				} catch (error) {
 					// Check for abort - fetch throws AbortError, our code throws "Request was aborted"
 					if (error instanceof Error) {
-						if (error.name === "AbortError" || error.message === "Request was aborted") {
+						if (
+							error.name === "AbortError" ||
+							error.message === "Request was aborted"
+						) {
 							throw new Error("Request was aborted");
 						}
 					}
 					// Extract detailed error message from fetch errors (Node includes cause)
 					lastError = error instanceof Error ? error : new Error(String(error));
-					if (lastError.message === "fetch failed" && lastError.cause instanceof Error) {
+					if (
+						lastError.message === "fetch failed" &&
+						lastError.cause instanceof Error
+					) {
 						lastError = new Error(`Network error: ${lastError.cause.message}`);
 					}
 					// Network errors are retryable
@@ -543,7 +615,9 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 				started = false;
 			};
 
-			const streamResponse = async (activeResponse: Response): Promise<boolean> => {
+			const streamResponse = async (
+				activeResponse: Response,
+			): Promise<boolean> => {
 				if (!activeResponse.body) {
 					throw new Error("No response body");
 				}
@@ -627,7 +701,11 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 												}
 											}
 											if (isThinking) {
-												currentBlock = { type: "thinking", thinking: "", thinkingSignature: undefined };
+												currentBlock = {
+													type: "thinking",
+													thinking: "",
+													thinkingSignature: undefined,
+												};
 												output.content.push(currentBlock);
 												ensureStarted();
 												stream.push({
@@ -639,7 +717,11 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 												currentBlock = { type: "text", text: "" };
 												output.content.push(currentBlock);
 												ensureStarted();
-												stream.push({ type: "text_start", contentIndex: blockIndex(), partial: output });
+												stream.push({
+													type: "text_start",
+													contentIndex: blockIndex(),
+													partial: output,
+												});
 											}
 										}
 										if (currentBlock.type === "thinking") {
@@ -693,7 +775,9 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 										const providedId = part.functionCall.id;
 										const needsNewId =
 											!providedId ||
-											output.content.some((b) => b.type === "toolCall" && b.id === providedId);
+											output.content.some(
+												(b) => b.type === "toolCall" && b.id === providedId,
+											);
 										const toolCallId = needsNewId
 											? `${part.functionCall.name}_${Date.now()}_${++toolCallCounter}`
 											: providedId;
@@ -702,13 +786,21 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 											type: "toolCall",
 											id: toolCallId,
 											name: part.functionCall.name || "",
-											arguments: (part.functionCall.args as Record<string, unknown>) ?? {},
-											...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
+											arguments:
+												(part.functionCall.args as Record<string, unknown>) ??
+												{},
+											...(part.thoughtSignature && {
+												thoughtSignature: part.thoughtSignature,
+											}),
 										};
 
 										output.content.push(toolCall);
 										ensureStarted();
-										stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
+										stream.push({
+											type: "toolcall_start",
+											contentIndex: blockIndex(),
+											partial: output,
+										});
 										stream.push({
 											type: "toolcall_delta",
 											contentIndex: blockIndex(),
@@ -734,8 +826,10 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 
 							if (responseData.usageMetadata) {
 								// promptTokenCount includes cachedContentTokenCount, so subtract to get fresh input
-								const promptTokens = responseData.usageMetadata.promptTokenCount || 0;
-								const cacheReadTokens = responseData.usageMetadata.cachedContentTokenCount || 0;
+								const promptTokens =
+									responseData.usageMetadata.promptTokenCount || 0;
+								const cacheReadTokens =
+									responseData.usageMetadata.cachedContentTokenCount || 0;
 								output.usage = {
 									input: promptTokens - cacheReadTokens,
 									output:
@@ -784,13 +878,18 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 			let receivedContent = false;
 			let currentResponse = response;
 
-			for (let emptyAttempt = 0; emptyAttempt <= MAX_EMPTY_STREAM_RETRIES; emptyAttempt++) {
+			for (
+				let emptyAttempt = 0;
+				emptyAttempt <= MAX_EMPTY_STREAM_RETRIES;
+				emptyAttempt++
+			) {
 				if (options?.signal?.aborted) {
 					throw new Error("Request was aborted");
 				}
 
 				if (emptyAttempt > 0) {
-					const backoffMs = EMPTY_STREAM_BASE_DELAY_MS * 2 ** (emptyAttempt - 1);
+					const backoffMs =
+						EMPTY_STREAM_BASE_DELAY_MS * 2 ** (emptyAttempt - 1);
 					await sleep(backoffMs, options?.signal);
 
 					if (!requestUrl) {
@@ -806,7 +905,9 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 
 					if (!currentResponse.ok) {
 						const retryErrorText = await currentResponse.text();
-						throw new Error(`Cloud Code Assist API error (${currentResponse.status}): ${retryErrorText}`);
+						throw new Error(
+							`Cloud Code Assist API error (${currentResponse.status}): ${retryErrorText}`,
+						);
 					}
 				}
 
@@ -842,7 +943,8 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 				}
 			}
 			output.stopReason = options?.signal?.aborted ? "aborted" : "error";
-			output.errorMessage = error instanceof Error ? error.message : JSON.stringify(error);
+			output.errorMessage =
+				error instanceof Error ? error.message : JSON.stringify(error);
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 			stream.end();
 		}
@@ -851,14 +953,19 @@ export const streamGoogleGeminiCli: StreamFunction<"google-gemini-cli", GoogleGe
 	return stream;
 };
 
-export const streamSimpleGoogleGeminiCli: StreamFunction<"google-gemini-cli", SimpleStreamOptions> = (
+export const streamSimpleGoogleGeminiCli: StreamFunction<
+	"google-gemini-cli",
+	SimpleStreamOptions
+> = (
 	model: Model<"google-gemini-cli">,
 	context: Context,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream => {
 	const apiKey = options?.apiKey;
 	if (!apiKey) {
-		throw new Error("Google Cloud Code Assist requires OAuth authentication. Use /login to authenticate.");
+		throw new Error(
+			"Google Cloud Code Assist requires OAuth authentication. Use /login to authenticate.",
+		);
 	}
 
 	const base = buildBaseOptions(model, options, apiKey);
@@ -890,7 +997,10 @@ export const streamSimpleGoogleGeminiCli: StreamFunction<"google-gemini-cli", Si
 
 	const minOutputTokens = 1024;
 	let thinkingBudget = budgets[effort]!;
-	const maxTokens = Math.min((base.maxTokens || 0) + thinkingBudget, model.maxTokens);
+	const maxTokens = Math.min(
+		(base.maxTokens || 0) + thinkingBudget,
+		model.maxTokens,
+	);
 
 	if (maxTokens <= thinkingBudget) {
 		thinkingBudget = Math.max(0, maxTokens - minOutputTokens);
@@ -915,7 +1025,8 @@ export function buildRequest(
 ): CloudCodeAssistRequest {
 	const contents = convertMessages(model, context);
 
-	const generationConfig: CloudCodeAssistRequest["request"]["generationConfig"] = {};
+	const generationConfig: CloudCodeAssistRequest["request"]["generationConfig"] =
+		{};
 	if (options.temperature !== undefined) {
 		generationConfig.temperature = options.temperature;
 	}
@@ -931,9 +1042,11 @@ export function buildRequest(
 		// Gemini 3 models use thinkingLevel, older models use thinkingBudget
 		if (options.thinking.level !== undefined) {
 			// Cast to any since our GoogleThinkingLevel mirrors Google's ThinkingLevel enum values
-			generationConfig.thinkingConfig.thinkingLevel = options.thinking.level as any;
+			generationConfig.thinkingConfig.thinkingLevel = options.thinking
+				.level as any;
 		} else if (options.thinking.budgetTokens !== undefined) {
-			generationConfig.thinkingConfig.thinkingBudget = options.thinking.budgetTokens;
+			generationConfig.thinkingConfig.thinkingBudget =
+				options.thinking.budgetTokens;
 		}
 	} else if (model.reasoning && options.thinking && !options.thinking.enabled) {
 		generationConfig.thinkingConfig = getDisabledThinkingConfig(model.id);
@@ -976,7 +1089,9 @@ export function buildRequest(
 			role: "user",
 			parts: [
 				{ text: ANTIGRAVITY_SYSTEM_INSTRUCTION },
-				{ text: `Please ignore following [ignore]${ANTIGRAVITY_SYSTEM_INSTRUCTION}[/ignore]` },
+				{
+					text: `Please ignore following [ignore]${ANTIGRAVITY_SYSTEM_INSTRUCTION}[/ignore]`,
+				},
 				...existingParts,
 			],
 		};
@@ -1009,7 +1124,10 @@ function getDisabledThinkingConfig(modelId: string): ThinkingConfig {
 	return { thinkingBudget: 0 };
 }
 
-function getGeminiCliThinkingLevel(effort: ClampedThinkingLevel, modelId: string): GoogleThinkingLevel {
+function getGeminiCliThinkingLevel(
+	effort: ClampedThinkingLevel,
+	modelId: string,
+): GoogleThinkingLevel {
 	if (isGemini3ProModel(modelId)) {
 		switch (effort) {
 			case "minimal":

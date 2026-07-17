@@ -1,4 +1,11 @@
-import type { Api, AssistantMessage, Message, Model, ToolCall, ToolResultMessage } from "../types.js";
+import type {
+	Api,
+	AssistantMessage,
+	Message,
+	Model,
+	ToolCall,
+	ToolResultMessage,
+} from "../types.js";
 
 /**
  * Normalize tool call ID for cross-provider compatibility.
@@ -8,7 +15,11 @@ import type { Api, AssistantMessage, Message, Model, ToolCall, ToolResultMessage
 export function transformMessages<TApi extends Api>(
 	messages: Message[],
 	model: Model<TApi>,
-	normalizeToolCallId?: (id: string, model: Model<TApi>, source: AssistantMessage) => string,
+	normalizeToolCallId?: (
+		id: string,
+		model: Model<TApi>,
+		source: AssistantMessage,
+	) => string,
 ): Message[] {
 	// Build a map of original tool call IDs to normalized IDs
 	const toolCallIdMap = new Map<string, string>();
@@ -70,11 +81,16 @@ export function transformMessages<TApi extends Api>(
 
 					if (!isSameModel && toolCall.thoughtSignature) {
 						normalizedToolCall = { ...toolCall };
-						delete (normalizedToolCall as { thoughtSignature?: string }).thoughtSignature;
+						delete (normalizedToolCall as { thoughtSignature?: string })
+							.thoughtSignature;
 					}
 
 					if (!isSameModel && normalizeToolCallId) {
-						const normalizedId = normalizeToolCallId(toolCall.id, model, assistantMsg);
+						const normalizedId = normalizeToolCallId(
+							toolCall.id,
+							model,
+							assistantMsg,
+						);
 						if (normalizedId !== toolCall.id) {
 							toolCallIdMap.set(toolCall.id, normalizedId);
 							normalizedToolCall = { ...normalizedToolCall, id: normalizedId };
@@ -129,12 +145,17 @@ export function transformMessages<TApi extends Api>(
 			// - Replaying them can cause API errors (e.g., OpenAI "reasoning without following item")
 			// - The model should retry from the last valid state
 			const assistantMsg = msg as AssistantMessage;
-			if (assistantMsg.stopReason === "error" || assistantMsg.stopReason === "aborted") {
+			if (
+				assistantMsg.stopReason === "error" ||
+				assistantMsg.stopReason === "aborted"
+			) {
 				continue;
 			}
 
 			// Track tool calls from this assistant message
-			const toolCalls = assistantMsg.content.filter((b) => b.type === "toolCall") as ToolCall[];
+			const toolCalls = assistantMsg.content.filter(
+				(b) => b.type === "toolCall",
+			) as ToolCall[];
 			if (toolCalls.length > 0) {
 				pendingToolCalls = toolCalls;
 				existingToolResultIds = new Set();

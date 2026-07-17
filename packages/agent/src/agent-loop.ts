@@ -162,7 +162,8 @@ async function runLoop(
 ): Promise<void> {
 	let firstTurn = true;
 	// Check for steering messages at start (user may have typed while waiting)
-	let pendingMessages: AgentMessage[] = (await config.getSteeringMessages?.()) || [];
+	let pendingMessages: AgentMessage[] =
+		(await config.getSteeringMessages?.()) || [];
 
 	// Outer loop: continues when queued follow-up messages arrive after agent would stop
 	while (true) {
@@ -188,7 +189,13 @@ async function runLoop(
 			}
 
 			// Stream assistant response
-			const message = await streamAssistantResponse(currentContext, config, signal, emit, streamFn);
+			const message = await streamAssistantResponse(
+				currentContext,
+				config,
+				signal,
+				emit,
+				streamFn,
+			);
 			newMessages.push(message);
 
 			if (message.stopReason === "error" || message.stopReason === "aborted") {
@@ -203,7 +210,15 @@ async function runLoop(
 
 			const toolResults: ToolResultMessage[] = [];
 			if (hasMoreToolCalls) {
-				toolResults.push(...(await executeToolCalls(currentContext, message, config, signal, emit)));
+				toolResults.push(
+					...(await executeToolCalls(
+						currentContext,
+						message,
+						config,
+						signal,
+						emit,
+					)),
+				);
 
 				for (const result of toolResults) {
 					currentContext.messages.push(result);
@@ -262,7 +277,9 @@ async function streamAssistantResponse(
 
 	// Resolve API key (important for expiring tokens)
 	const resolvedApiKey =
-		(config.getApiKey ? await config.getApiKey(config.model.provider) : undefined) || config.apiKey;
+		(config.getApiKey
+			? await config.getApiKey(config.model.provider)
+			: undefined) || config.apiKey;
 	const resolvedThinkingBudgets = config.resolveThinkingBudgets
 		? await config.resolveThinkingBudgets({
 				model: config.model,
@@ -350,11 +367,27 @@ async function executeToolCalls(
 	signal: AbortSignal | undefined,
 	emit: AgentEventSink,
 ): Promise<ToolResultMessage[]> {
-	const toolCalls = assistantMessage.content.filter((c) => c.type === "toolCall");
+	const toolCalls = assistantMessage.content.filter(
+		(c) => c.type === "toolCall",
+	);
 	if (config.toolExecution === "sequential") {
-		return executeToolCallsSequential(currentContext, assistantMessage, toolCalls, config, signal, emit);
+		return executeToolCallsSequential(
+			currentContext,
+			assistantMessage,
+			toolCalls,
+			config,
+			signal,
+			emit,
+		);
 	}
-	return executeToolCallsParallel(currentContext, assistantMessage, toolCalls, config, signal, emit);
+	return executeToolCallsParallel(
+		currentContext,
+		assistantMessage,
+		toolCalls,
+		config,
+		signal,
+		emit,
+	);
 }
 
 async function executeToolCallsSequential(
@@ -375,9 +408,22 @@ async function executeToolCallsSequential(
 			args: toolCall.arguments,
 		});
 
-		const preparation = await prepareToolCall(currentContext, assistantMessage, toolCall, config, signal);
+		const preparation = await prepareToolCall(
+			currentContext,
+			assistantMessage,
+			toolCall,
+			config,
+			signal,
+		);
 		if (preparation.kind === "immediate") {
-			results.push(await emitToolCallOutcome(toolCall, preparation.result, preparation.isError, emit));
+			results.push(
+				await emitToolCallOutcome(
+					toolCall,
+					preparation.result,
+					preparation.isError,
+					emit,
+				),
+			);
 		} else {
 			const executed = await executePreparedToolCall(preparation, signal, emit);
 			results.push(
@@ -416,9 +462,22 @@ async function executeToolCallsParallel(
 			args: toolCall.arguments,
 		});
 
-		const preparation = await prepareToolCall(currentContext, assistantMessage, toolCall, config, signal);
+		const preparation = await prepareToolCall(
+			currentContext,
+			assistantMessage,
+			toolCall,
+			config,
+			signal,
+		);
 		if (preparation.kind === "immediate") {
-			results.push(await emitToolCallOutcome(toolCall, preparation.result, preparation.isError, emit));
+			results.push(
+				await emitToolCallOutcome(
+					toolCall,
+					preparation.result,
+					preparation.isError,
+					emit,
+				),
+			);
 		} else {
 			runnableCalls.push(preparation);
 		}
@@ -465,7 +524,10 @@ type ExecutedToolCallOutcome = {
 	isError: boolean;
 };
 
-function prepareToolCallArguments(tool: AgentTool<any>, toolCall: AgentToolCall): AgentToolCall {
+function prepareToolCallArguments(
+	tool: AgentTool<any>,
+	toolCall: AgentToolCall,
+): AgentToolCall {
 	if (!tool.prepareArguments) {
 		return toolCall;
 	}
@@ -511,7 +573,9 @@ async function prepareToolCall(
 			if (beforeResult?.block) {
 				return {
 					kind: "immediate",
-					result: createErrorToolResult(beforeResult.reason || "Tool execution was blocked"),
+					result: createErrorToolResult(
+						beforeResult.reason || "Tool execution was blocked",
+					),
 					isError: true,
 				};
 			}
@@ -525,7 +589,9 @@ async function prepareToolCall(
 	} catch (error) {
 		return {
 			kind: "immediate",
-			result: createErrorToolResult(error instanceof Error ? error.message : String(error)),
+			result: createErrorToolResult(
+				error instanceof Error ? error.message : String(error),
+			),
 			isError: true,
 		};
 	}
@@ -562,7 +628,9 @@ async function executePreparedToolCall(
 	} catch (error) {
 		await Promise.all(updateEvents);
 		return {
-			result: createErrorToolResult(error instanceof Error ? error.message : String(error)),
+			result: createErrorToolResult(
+				error instanceof Error ? error.message : String(error),
+			),
 			isError: true,
 		};
 	}

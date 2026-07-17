@@ -4,12 +4,17 @@ import type { Api, KnownProvider, Model, Usage } from "./types.js";
 const modelRegistry: Map<string, Map<string, Model<Api>>> = new Map();
 
 type BuiltInProvider = Extract<KnownProvider, keyof typeof MODELS>;
-type ProviderModels<TProvider extends BuiltInProvider> = (typeof MODELS)[TProvider];
+type ProviderModels<TProvider extends BuiltInProvider> =
+	(typeof MODELS)[TProvider];
 
 type ModelApi<
 	TProvider extends BuiltInProvider,
 	TModelId extends keyof ProviderModels<TProvider>,
-> = ProviderModels<TProvider>[TModelId] extends { api: infer TApi } ? (TApi extends Api ? TApi : never) : never;
+> = ProviderModels<TProvider>[TModelId] extends { api: infer TApi }
+	? TApi extends Api
+		? TApi
+		: never
+	: never;
 
 // Initialize registry from MODELS on module load
 for (const [provider, models] of Object.entries(MODELS)) {
@@ -20,10 +25,10 @@ for (const [provider, models] of Object.entries(MODELS)) {
 	modelRegistry.set(provider, providerModels);
 }
 
-export function getModel<TProvider extends BuiltInProvider, TModelId extends keyof ProviderModels<TProvider>>(
-	provider: TProvider,
-	modelId: TModelId,
-): Model<ModelApi<TProvider, TModelId>>;
+export function getModel<
+	TProvider extends BuiltInProvider,
+	TModelId extends keyof ProviderModels<TProvider>,
+>(provider: TProvider, modelId: TModelId): Model<ModelApi<TProvider, TModelId>>;
 export function getModel(provider: KnownProvider, modelId: string): Model<Api>;
 export function getModel(provider: KnownProvider, modelId: string): Model<Api> {
 	const providerModels = modelRegistry.get(provider);
@@ -43,12 +48,19 @@ export function getModels(provider: KnownProvider): Model<Api>[] {
 	return models ? Array.from(models.values()) : [];
 }
 
-export function calculateCost<TApi extends Api>(model: Model<TApi>, usage: Usage): Usage["cost"] {
+export function calculateCost<TApi extends Api>(
+	model: Model<TApi>,
+	usage: Usage,
+): Usage["cost"] {
 	usage.cost.input = (model.cost.input / 1000000) * usage.input;
 	usage.cost.output = (model.cost.output / 1000000) * usage.output;
 	usage.cost.cacheRead = (model.cost.cacheRead / 1000000) * usage.cacheRead;
 	usage.cost.cacheWrite = (model.cost.cacheWrite / 1000000) * usage.cacheWrite;
-	usage.cost.total = usage.cost.input + usage.cost.output + usage.cost.cacheRead + usage.cost.cacheWrite;
+	usage.cost.total =
+		usage.cost.input +
+		usage.cost.output +
+		usage.cost.cacheRead +
+		usage.cost.cacheWrite;
 	return usage.cost;
 }
 
@@ -56,11 +68,17 @@ export function calculateCost<TApi extends Api>(model: Model<TApi>, usage: Usage
  * Check if a model supports xhigh thinking level.
  *
  * Supported today:
- * - GPT-5.2 / GPT-5.3 / GPT-5.4 model families
+ * - GPT-5.2 / GPT-5.3 / GPT-5.4 / GPT-5.5 / GPT-5.6 model families
  * - Opus 4.6 models (xhigh maps to adaptive effort "max" on Anthropic-compatible providers)
  */
 export function supportsXhigh<TApi extends Api>(model: Model<TApi>): boolean {
-	if (model.id.includes("gpt-5.2") || model.id.includes("gpt-5.3") || model.id.includes("gpt-5.4")) {
+	if (
+		model.id.includes("gpt-5.2") ||
+		model.id.includes("gpt-5.3") ||
+		model.id.includes("gpt-5.4") ||
+		model.id.includes("gpt-5.5") ||
+		model.id.includes("gpt-5.6")
+	) {
 		return true;
 	}
 
