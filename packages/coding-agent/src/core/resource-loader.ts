@@ -3,15 +3,28 @@ import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import chalk from "chalk";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.js";
-import { loadThemeFromPath, type Theme } from "../modes/interactive/theme/theme.js";
+import {
+	loadThemeFromPath,
+	type Theme,
+} from "../modes/interactive/theme/theme.js";
 import type { ResourceDiagnostic } from "./diagnostics.js";
 
 export type { ResourceCollision, ResourceDiagnostic } from "./diagnostics.js";
 
 import crucibleExtension from "./crucible/crucible-extension.js";
+import drawExtension from "./draw/draw-extension.js";
 import { createEventBus, type EventBus } from "./event-bus.js";
-import { createExtensionRuntime, loadExtensionFromFactory, loadExtensions } from "./extensions/loader.js";
-import type { Extension, ExtensionFactory, ExtensionRuntime, LoadExtensionsResult } from "./extensions/types.js";
+import {
+	createExtensionRuntime,
+	loadExtensionFromFactory,
+	loadExtensions,
+} from "./extensions/loader.js";
+import type {
+	Extension,
+	ExtensionFactory,
+	ExtensionRuntime,
+	LoadExtensionsResult,
+} from "./extensions/types.js";
 import { DefaultPackageManager, type PathMetadata } from "./package-manager.js";
 import type { PromptTemplate } from "./prompt-templates.js";
 import { loadPromptTemplates } from "./prompt-templates.js";
@@ -29,7 +42,10 @@ export interface ResourceExtensionPaths {
 export interface ResourceLoader {
 	getExtensions(): LoadExtensionsResult;
 	getSkills(): { skills: Skill[]; diagnostics: ResourceDiagnostic[] };
-	getPrompts(): { prompts: PromptTemplate[]; diagnostics: ResourceDiagnostic[] };
+	getPrompts(): {
+		prompts: PromptTemplate[];
+		diagnostics: ResourceDiagnostic[];
+	};
 	getThemes(): { themes: Theme[]; diagnostics: ResourceDiagnostic[] };
 	getAgentsFiles(): { agentsFiles: Array<{ path: string; content: string }> };
 	getSystemPrompt(): string | undefined;
@@ -38,7 +54,10 @@ export interface ResourceLoader {
 	reload(): Promise<void>;
 }
 
-function resolvePromptInput(input: string | undefined, description: string): string | undefined {
+function resolvePromptInput(
+	input: string | undefined,
+	description: string,
+): string | undefined {
 	if (!input) {
 		return undefined;
 	}
@@ -47,7 +66,11 @@ function resolvePromptInput(input: string | undefined, description: string): str
 		try {
 			return readFileSync(input, "utf-8");
 		} catch (error) {
-			console.error(chalk.yellow(`Warning: Could not read ${description} file ${input}: ${error}`));
+			console.error(
+				chalk.yellow(
+					`Warning: Could not read ${description} file ${input}: ${error}`,
+				),
+			);
 			return input;
 		}
 	}
@@ -55,7 +78,9 @@ function resolvePromptInput(input: string | undefined, description: string): str
 	return input;
 }
 
-function loadContextFileFromDir(dir: string): { path: string; content: string } | null {
+function loadContextFileFromDir(
+	dir: string,
+): { path: string; content: string } | null {
 	const candidates = ["AGENTS.md", "CLAUDE.md"];
 	for (const filename of candidates) {
 		const filePath = join(dir, filename);
@@ -66,7 +91,9 @@ function loadContextFileFromDir(dir: string): { path: string; content: string } 
 					content: readFileSync(filePath, "utf-8"),
 				};
 			} catch (error) {
-				console.error(chalk.yellow(`Warning: Could not read ${filePath}: ${error}`));
+				console.error(
+					chalk.yellow(`Warning: Could not read ${filePath}: ${error}`),
+				);
 			}
 		}
 	}
@@ -129,19 +156,30 @@ export interface DefaultResourceLoaderOptions {
 	systemPrompt?: string;
 	appendSystemPrompt?: string;
 	extensionsOverride?: (base: LoadExtensionsResult) => LoadExtensionsResult;
-	skillsOverride?: (base: { skills: Skill[]; diagnostics: ResourceDiagnostic[] }) => {
+	skillsOverride?: (base: {
+		skills: Skill[];
+		diagnostics: ResourceDiagnostic[];
+	}) => {
 		skills: Skill[];
 		diagnostics: ResourceDiagnostic[];
 	};
-	promptsOverride?: (base: { prompts: PromptTemplate[]; diagnostics: ResourceDiagnostic[] }) => {
+	promptsOverride?: (base: {
+		prompts: PromptTemplate[];
+		diagnostics: ResourceDiagnostic[];
+	}) => {
 		prompts: PromptTemplate[];
 		diagnostics: ResourceDiagnostic[];
 	};
-	themesOverride?: (base: { themes: Theme[]; diagnostics: ResourceDiagnostic[] }) => {
+	themesOverride?: (base: {
+		themes: Theme[];
+		diagnostics: ResourceDiagnostic[];
+	}) => {
 		themes: Theme[];
 		diagnostics: ResourceDiagnostic[];
 	};
-	agentsFilesOverride?: (base: { agentsFiles: Array<{ path: string; content: string }> }) => {
+	agentsFilesOverride?: (base: {
+		agentsFiles: Array<{ path: string; content: string }>;
+	}) => {
 		agentsFiles: Array<{ path: string; content: string }>;
 	};
 	systemPromptOverride?: (base: string | undefined) => string | undefined;
@@ -165,23 +203,38 @@ export class DefaultResourceLoader implements ResourceLoader {
 	private noThemes: boolean;
 	private systemPromptSource?: string;
 	private appendSystemPromptSource?: string;
-	private extensionsOverride?: (base: LoadExtensionsResult) => LoadExtensionsResult;
-	private skillsOverride?: (base: { skills: Skill[]; diagnostics: ResourceDiagnostic[] }) => {
+	private extensionsOverride?: (
+		base: LoadExtensionsResult,
+	) => LoadExtensionsResult;
+	private skillsOverride?: (base: {
+		skills: Skill[];
+		diagnostics: ResourceDiagnostic[];
+	}) => {
 		skills: Skill[];
 		diagnostics: ResourceDiagnostic[];
 	};
-	private promptsOverride?: (base: { prompts: PromptTemplate[]; diagnostics: ResourceDiagnostic[] }) => {
+	private promptsOverride?: (base: {
+		prompts: PromptTemplate[];
+		diagnostics: ResourceDiagnostic[];
+	}) => {
 		prompts: PromptTemplate[];
 		diagnostics: ResourceDiagnostic[];
 	};
-	private themesOverride?: (base: { themes: Theme[]; diagnostics: ResourceDiagnostic[] }) => {
+	private themesOverride?: (base: {
+		themes: Theme[];
+		diagnostics: ResourceDiagnostic[];
+	}) => {
 		themes: Theme[];
 		diagnostics: ResourceDiagnostic[];
 	};
-	private agentsFilesOverride?: (base: { agentsFiles: Array<{ path: string; content: string }> }) => {
+	private agentsFilesOverride?: (base: {
+		agentsFiles: Array<{ path: string; content: string }>;
+	}) => {
 		agentsFiles: Array<{ path: string; content: string }>;
 	};
-	private systemPromptOverride?: (base: string | undefined) => string | undefined;
+	private systemPromptOverride?: (
+		base: string | undefined,
+	) => string | undefined;
 	private appendSystemPromptOverride?: (base: string[]) => string[];
 
 	private extensionsResult: LoadExtensionsResult;
@@ -204,7 +257,9 @@ export class DefaultResourceLoader implements ResourceLoader {
 	constructor(options: DefaultResourceLoaderOptions) {
 		this.cwd = options.cwd ?? process.cwd();
 		this.agentDir = options.agentDir ?? getAgentDir();
-		this.settingsManager = options.settingsManager ?? SettingsManager.create(this.cwd, this.agentDir);
+		this.settingsManager =
+			options.settingsManager ??
+			SettingsManager.create(this.cwd, this.agentDir);
 		this.eventBus = options.eventBus ?? createEventBus();
 		this.packageManager = new DefaultPackageManager({
 			cwd: this.cwd,
@@ -213,7 +268,8 @@ export class DefaultResourceLoader implements ResourceLoader {
 		});
 		this.additionalExtensionPaths = options.additionalExtensionPaths ?? [];
 		this.additionalSkillPaths = options.additionalSkillPaths ?? [];
-		this.additionalPromptTemplatePaths = options.additionalPromptTemplatePaths ?? [];
+		this.additionalPromptTemplatePaths =
+			options.additionalPromptTemplatePaths ?? [];
 		this.additionalThemePaths = options.additionalThemePaths ?? [];
 		this.extensionFactories = options.extensionFactories ?? [];
 		this.noExtensions = options.noExtensions ?? false;
@@ -231,8 +287,13 @@ export class DefaultResourceLoader implements ResourceLoader {
 		this.appendSystemPromptOverride = options.appendSystemPromptOverride;
 
 		this.extensionFactories.push(crucibleExtension);
+		this.extensionFactories.push(drawExtension);
 
-		this.extensionsResult = { extensions: [], errors: [], runtime: createExtensionRuntime() };
+		this.extensionsResult = {
+			extensions: [],
+			errors: [],
+			runtime: createExtensionRuntime(),
+		};
 		this.skills = [];
 		this.skillDiagnostics = [];
 		this.prompts = [];
@@ -257,7 +318,10 @@ export class DefaultResourceLoader implements ResourceLoader {
 		return { skills: this.skills, diagnostics: this.skillDiagnostics };
 	}
 
-	getPrompts(): { prompts: PromptTemplate[]; diagnostics: ResourceDiagnostic[] } {
+	getPrompts(): {
+		prompts: PromptTemplate[];
+		diagnostics: ResourceDiagnostic[];
+	} {
 		return { prompts: this.prompts, diagnostics: this.promptDiagnostics };
 	}
 
@@ -283,13 +347,22 @@ export class DefaultResourceLoader implements ResourceLoader {
 		const themePaths = this.normalizeExtensionPaths(paths.themePaths ?? []);
 
 		for (const entry of skillPaths) {
-			this.extensionSkillSourceInfos.set(entry.path, createSourceInfo(entry.path, entry.metadata));
+			this.extensionSkillSourceInfos.set(
+				entry.path,
+				createSourceInfo(entry.path, entry.metadata),
+			);
 		}
 		for (const entry of promptPaths) {
-			this.extensionPromptSourceInfos.set(entry.path, createSourceInfo(entry.path, entry.metadata));
+			this.extensionPromptSourceInfos.set(
+				entry.path,
+				createSourceInfo(entry.path, entry.metadata),
+			);
 		}
 		for (const entry of themePaths) {
-			this.extensionThemeSourceInfos.set(entry.path, createSourceInfo(entry.path, entry.metadata));
+			this.extensionThemeSourceInfos.set(
+				entry.path,
+				createSourceInfo(entry.path, entry.metadata),
+			);
 		}
 
 		if (skillPaths.length > 0) {
@@ -320,9 +393,12 @@ export class DefaultResourceLoader implements ResourceLoader {
 	async reload(): Promise<void> {
 		await this.settingsManager.reload();
 		const resolvedPaths = await this.packageManager.resolve();
-		const cliExtensionPaths = await this.packageManager.resolveExtensionSources(this.additionalExtensionPaths, {
-			temporary: true,
-		});
+		const cliExtensionPaths = await this.packageManager.resolveExtensionSources(
+			this.additionalExtensionPaths,
+			{
+				temporary: true,
+			},
+		);
 		const metadataByPath = new Map<string, PathMetadata>();
 
 		this.extensionSkillSourceInfos = new Map();
@@ -331,7 +407,11 @@ export class DefaultResourceLoader implements ResourceLoader {
 
 		// Helper to extract enabled paths and store metadata
 		const getEnabledResources = (
-			resources: Array<{ path: string; enabled: boolean; metadata: PathMetadata }>,
+			resources: Array<{
+				path: string;
+				enabled: boolean;
+				metadata: PathMetadata;
+			}>,
 		): Array<{ path: string; enabled: boolean; metadata: PathMetadata }> => {
 			for (const r of resources) {
 				if (!metadataByPath.has(r.path)) {
@@ -342,15 +422,25 @@ export class DefaultResourceLoader implements ResourceLoader {
 		};
 
 		const getEnabledPaths = (
-			resources: Array<{ path: string; enabled: boolean; metadata: PathMetadata }>,
+			resources: Array<{
+				path: string;
+				enabled: boolean;
+				metadata: PathMetadata;
+			}>,
 		): string[] => getEnabledResources(resources).map((r) => r.path);
 		const enabledExtensions = getEnabledPaths(resolvedPaths.extensions);
 		const enabledSkillResources = getEnabledResources(resolvedPaths.skills);
 		const enabledPrompts = getEnabledPaths(resolvedPaths.prompts);
 		const enabledThemes = getEnabledPaths(resolvedPaths.themes);
 
-		const mapSkillPath = (resource: { path: string; metadata: PathMetadata }): string => {
-			if (resource.metadata.source !== "auto" && resource.metadata.origin !== "package") {
+		const mapSkillPath = (resource: {
+			path: string;
+			metadata: PathMetadata;
+		}): string => {
+			if (
+				resource.metadata.source !== "auto" &&
+				resource.metadata.origin !== "package"
+			) {
 				return resource.path;
 			}
 			try {
@@ -376,12 +466,20 @@ export class DefaultResourceLoader implements ResourceLoader {
 		// Add CLI paths metadata
 		for (const r of cliExtensionPaths.extensions) {
 			if (!metadataByPath.has(r.path)) {
-				metadataByPath.set(r.path, { source: "cli", scope: "temporary", origin: "top-level" });
+				metadataByPath.set(r.path, {
+					source: "cli",
+					scope: "temporary",
+					origin: "top-level",
+				});
 			}
 		}
 		for (const r of cliExtensionPaths.skills) {
 			if (!metadataByPath.has(r.path)) {
-				metadataByPath.set(r.path, { source: "cli", scope: "temporary", origin: "top-level" });
+				metadataByPath.set(r.path, {
+					source: "cli",
+					scope: "temporary",
+					origin: "top-level",
+				});
 			}
 		}
 
@@ -394,74 +492,127 @@ export class DefaultResourceLoader implements ResourceLoader {
 			? cliEnabledExtensions
 			: this.mergePaths(cliEnabledExtensions, enabledExtensions);
 
-		const extensionsResult = await loadExtensions(extensionPaths, this.cwd, this.eventBus);
-		const inlineExtensions = await this.loadExtensionFactories(extensionsResult.runtime);
+		const extensionsResult = await loadExtensions(
+			extensionPaths,
+			this.cwd,
+			this.eventBus,
+		);
+		const inlineExtensions = await this.loadExtensionFactories(
+			extensionsResult.runtime,
+		);
 		extensionsResult.extensions.push(...inlineExtensions.extensions);
 		extensionsResult.errors.push(...inlineExtensions.errors);
 
 		// Detect extension conflicts (tools, commands, flags with same names from different extensions)
 		// Keep all extensions loaded. Conflicts are reported as diagnostics, and precedence is handled by load order.
-		const conflicts = this.detectExtensionConflicts(extensionsResult.extensions);
+		const conflicts = this.detectExtensionConflicts(
+			extensionsResult.extensions,
+		);
 		for (const conflict of conflicts) {
-			extensionsResult.errors.push({ path: conflict.path, error: conflict.message });
+			extensionsResult.errors.push({
+				path: conflict.path,
+				error: conflict.message,
+			});
 		}
 
 		for (const p of this.additionalExtensionPaths) {
 			if (!existsSync(p)) {
-				extensionsResult.errors.push({ path: p, error: `Extension path does not exist: ${p}` });
+				extensionsResult.errors.push({
+					path: p,
+					error: `Extension path does not exist: ${p}`,
+				});
 			}
 		}
-		this.extensionsResult = this.extensionsOverride ? this.extensionsOverride(extensionsResult) : extensionsResult;
-		this.applyExtensionSourceInfo(this.extensionsResult.extensions, metadataByPath);
+		this.extensionsResult = this.extensionsOverride
+			? this.extensionsOverride(extensionsResult)
+			: extensionsResult;
+		this.applyExtensionSourceInfo(
+			this.extensionsResult.extensions,
+			metadataByPath,
+		);
 
 		const skillPaths = this.noSkills
 			? this.mergePaths(cliEnabledSkills, this.additionalSkillPaths)
-			: this.mergePaths([...enabledSkills, ...cliEnabledSkills], this.additionalSkillPaths);
+			: this.mergePaths(
+					[...enabledSkills, ...cliEnabledSkills],
+					this.additionalSkillPaths,
+				);
 
 		this.lastSkillPaths = skillPaths;
 		this.updateSkillsFromPaths(skillPaths, metadataByPath);
 		for (const p of this.additionalSkillPaths) {
 			if (!existsSync(p) && !this.skillDiagnostics.some((d) => d.path === p)) {
-				this.skillDiagnostics.push({ type: "error", message: "Skill path does not exist", path: p });
+				this.skillDiagnostics.push({
+					type: "error",
+					message: "Skill path does not exist",
+					path: p,
+				});
 			}
 		}
 
 		const promptPaths = this.noPromptTemplates
 			? this.mergePaths(cliEnabledPrompts, this.additionalPromptTemplatePaths)
-			: this.mergePaths([...enabledPrompts, ...cliEnabledPrompts], this.additionalPromptTemplatePaths);
+			: this.mergePaths(
+					[...enabledPrompts, ...cliEnabledPrompts],
+					this.additionalPromptTemplatePaths,
+				);
 
 		this.lastPromptPaths = promptPaths;
 		this.updatePromptsFromPaths(promptPaths, metadataByPath);
 		for (const p of this.additionalPromptTemplatePaths) {
 			if (!existsSync(p) && !this.promptDiagnostics.some((d) => d.path === p)) {
-				this.promptDiagnostics.push({ type: "error", message: "Prompt template path does not exist", path: p });
+				this.promptDiagnostics.push({
+					type: "error",
+					message: "Prompt template path does not exist",
+					path: p,
+				});
 			}
 		}
 
 		const themePaths = this.noThemes
 			? this.mergePaths(cliEnabledThemes, this.additionalThemePaths)
-			: this.mergePaths([...enabledThemes, ...cliEnabledThemes], this.additionalThemePaths);
+			: this.mergePaths(
+					[...enabledThemes, ...cliEnabledThemes],
+					this.additionalThemePaths,
+				);
 
 		this.lastThemePaths = themePaths;
 		this.updateThemesFromPaths(themePaths, metadataByPath);
 		for (const p of this.additionalThemePaths) {
 			if (!existsSync(p) && !this.themeDiagnostics.some((d) => d.path === p)) {
-				this.themeDiagnostics.push({ type: "error", message: "Theme path does not exist", path: p });
+				this.themeDiagnostics.push({
+					type: "error",
+					message: "Theme path does not exist",
+					path: p,
+				});
 			}
 		}
 
-		const agentsFiles = { agentsFiles: loadProjectContextFiles({ cwd: this.cwd, agentDir: this.agentDir }) };
-		const resolvedAgentsFiles = this.agentsFilesOverride ? this.agentsFilesOverride(agentsFiles) : agentsFiles;
+		const agentsFiles = {
+			agentsFiles: loadProjectContextFiles({
+				cwd: this.cwd,
+				agentDir: this.agentDir,
+			}),
+		};
+		const resolvedAgentsFiles = this.agentsFilesOverride
+			? this.agentsFilesOverride(agentsFiles)
+			: agentsFiles;
 		this.agentsFiles = resolvedAgentsFiles.agentsFiles;
 
 		const baseSystemPrompt = resolvePromptInput(
 			this.systemPromptSource ?? this.discoverSystemPromptFile(),
 			"system prompt",
 		);
-		this.systemPrompt = this.systemPromptOverride ? this.systemPromptOverride(baseSystemPrompt) : baseSystemPrompt;
+		this.systemPrompt = this.systemPromptOverride
+			? this.systemPromptOverride(baseSystemPrompt)
+			: baseSystemPrompt;
 
-		const appendSource = this.appendSystemPromptSource ?? this.discoverAppendSystemPromptFile();
-		const resolvedAppend = resolvePromptInput(appendSource, "append system prompt");
+		const appendSource =
+			this.appendSystemPromptSource ?? this.discoverAppendSystemPromptFile();
+		const resolvedAppend = resolvePromptInput(
+			appendSource,
+			"append system prompt",
+		);
 		const baseAppend = resolvedAppend ? [resolvedAppend] : [];
 		this.appendSystemPrompt = this.appendSystemPromptOverride
 			? this.appendSystemPromptOverride(baseAppend)
@@ -477,7 +628,10 @@ export class DefaultResourceLoader implements ResourceLoader {
 		}));
 	}
 
-	private updateSkillsFromPaths(skillPaths: string[], metadataByPath?: Map<string, PathMetadata>): void {
+	private updateSkillsFromPaths(
+		skillPaths: string[],
+		metadataByPath?: Map<string, PathMetadata>,
+	): void {
 		let skillsResult: { skills: Skill[]; diagnostics: ResourceDiagnostic[] };
 		if (this.noSkills && skillPaths.length === 0) {
 			skillsResult = { skills: [], diagnostics: [] };
@@ -489,19 +643,31 @@ export class DefaultResourceLoader implements ResourceLoader {
 				includeDefaults: false,
 			});
 		}
-		const resolvedSkills = this.skillsOverride ? this.skillsOverride(skillsResult) : skillsResult;
+		const resolvedSkills = this.skillsOverride
+			? this.skillsOverride(skillsResult)
+			: skillsResult;
 		this.skills = resolvedSkills.skills.map((skill) => ({
 			...skill,
 			sourceInfo:
-				this.findSourceInfoForPath(skill.filePath, this.extensionSkillSourceInfos, metadataByPath) ??
+				this.findSourceInfoForPath(
+					skill.filePath,
+					this.extensionSkillSourceInfos,
+					metadataByPath,
+				) ??
 				skill.sourceInfo ??
 				this.getDefaultSourceInfoForPath(skill.filePath),
 		}));
 		this.skillDiagnostics = resolvedSkills.diagnostics;
 	}
 
-	private updatePromptsFromPaths(promptPaths: string[], metadataByPath?: Map<string, PathMetadata>): void {
-		let promptsResult: { prompts: PromptTemplate[]; diagnostics: ResourceDiagnostic[] };
+	private updatePromptsFromPaths(
+		promptPaths: string[],
+		metadataByPath?: Map<string, PathMetadata>,
+	): void {
+		let promptsResult: {
+			prompts: PromptTemplate[];
+			diagnostics: ResourceDiagnostic[];
+		};
 		if (this.noPromptTemplates && promptPaths.length === 0) {
 			promptsResult = { prompts: [], diagnostics: [] };
 		} else {
@@ -513,31 +679,49 @@ export class DefaultResourceLoader implements ResourceLoader {
 			});
 			promptsResult = this.dedupePrompts(allPrompts);
 		}
-		const resolvedPrompts = this.promptsOverride ? this.promptsOverride(promptsResult) : promptsResult;
+		const resolvedPrompts = this.promptsOverride
+			? this.promptsOverride(promptsResult)
+			: promptsResult;
 		this.prompts = resolvedPrompts.prompts.map((prompt) => ({
 			...prompt,
 			sourceInfo:
-				this.findSourceInfoForPath(prompt.filePath, this.extensionPromptSourceInfos, metadataByPath) ??
+				this.findSourceInfoForPath(
+					prompt.filePath,
+					this.extensionPromptSourceInfos,
+					metadataByPath,
+				) ??
 				prompt.sourceInfo ??
 				this.getDefaultSourceInfoForPath(prompt.filePath),
 		}));
 		this.promptDiagnostics = resolvedPrompts.diagnostics;
 	}
 
-	private updateThemesFromPaths(themePaths: string[], metadataByPath?: Map<string, PathMetadata>): void {
+	private updateThemesFromPaths(
+		themePaths: string[],
+		metadataByPath?: Map<string, PathMetadata>,
+	): void {
 		let themesResult: { themes: Theme[]; diagnostics: ResourceDiagnostic[] };
 		if (this.noThemes && themePaths.length === 0) {
 			themesResult = { themes: [], diagnostics: [] };
 		} else {
 			const loaded = this.loadThemes(themePaths, false);
 			const deduped = this.dedupeThemes(loaded.themes);
-			themesResult = { themes: deduped.themes, diagnostics: [...loaded.diagnostics, ...deduped.diagnostics] };
+			themesResult = {
+				themes: deduped.themes,
+				diagnostics: [...loaded.diagnostics, ...deduped.diagnostics],
+			};
 		}
-		const resolvedThemes = this.themesOverride ? this.themesOverride(themesResult) : themesResult;
+		const resolvedThemes = this.themesOverride
+			? this.themesOverride(themesResult)
+			: themesResult;
 		this.themes = resolvedThemes.themes.map((theme) => {
 			const sourcePath = theme.sourcePath;
 			theme.sourceInfo = sourcePath
-				? (this.findSourceInfoForPath(sourcePath, this.extensionThemeSourceInfos, metadataByPath) ??
+				? (this.findSourceInfoForPath(
+						sourcePath,
+						this.extensionThemeSourceInfos,
+						metadataByPath,
+					) ??
 					theme.sourceInfo ??
 					this.getDefaultSourceInfoForPath(sourcePath))
 				: theme.sourceInfo;
@@ -546,7 +730,10 @@ export class DefaultResourceLoader implements ResourceLoader {
 		this.themeDiagnostics = resolvedThemes.diagnostics;
 	}
 
-	private applyExtensionSourceInfo(extensions: Extension[], metadataByPath: Map<string, PathMetadata>): void {
+	private applyExtensionSourceInfo(
+		extensions: Extension[],
+		metadataByPath: Map<string, PathMetadata>,
+	): void {
 		for (const extension of extensions) {
 			extension.sourceInfo =
 				this.findSourceInfoForPath(extension.path, undefined, metadataByPath) ??
@@ -587,7 +774,9 @@ export class DefaultResourceLoader implements ResourceLoader {
 		}
 
 		if (metadataByPath) {
-			const exact = metadataByPath.get(normalizedResourcePath) ?? metadataByPath.get(resourcePath);
+			const exact =
+				metadataByPath.get(normalizedResourcePath) ??
+				metadataByPath.get(resourcePath);
 			if (exact) {
 				return createSourceInfo(resourcePath, exact);
 			}
@@ -632,13 +821,25 @@ export class DefaultResourceLoader implements ResourceLoader {
 
 		for (const root of agentRoots) {
 			if (this.isUnderPath(normalizedPath, root)) {
-				return { path: filePath, source: "local", scope: "user", origin: "top-level", baseDir: root };
+				return {
+					path: filePath,
+					source: "local",
+					scope: "user",
+					origin: "top-level",
+					baseDir: root,
+				};
 			}
 		}
 
 		for (const root of projectRoots) {
 			if (this.isUnderPath(normalizedPath, root)) {
-				return { path: filePath, source: "local", scope: "project", origin: "top-level", baseDir: root };
+				return {
+					path: filePath,
+					source: "local",
+					scope: "project",
+					origin: "top-level",
+					baseDir: root,
+				};
 			}
 		}
 
@@ -647,7 +848,9 @@ export class DefaultResourceLoader implements ResourceLoader {
 			source: "local",
 			scope: "temporary",
 			origin: "top-level",
-			baseDir: statSync(normalizedPath).isDirectory() ? normalizedPath : resolve(normalizedPath, ".."),
+			baseDir: statSync(normalizedPath).isDirectory()
+				? normalizedPath
+				: resolve(normalizedPath, ".."),
 		};
 	}
 
@@ -688,7 +891,10 @@ export class DefaultResourceLoader implements ResourceLoader {
 		const themes: Theme[] = [];
 		const diagnostics: ResourceDiagnostic[] = [];
 		if (includeDefaults) {
-			const defaultDirs = [join(this.agentDir, "themes"), join(this.cwd, CONFIG_DIR_NAME, "themes")];
+			const defaultDirs = [
+				join(this.agentDir, "themes"),
+				join(this.cwd, CONFIG_DIR_NAME, "themes"),
+			];
 
 			for (const dir of defaultDirs) {
 				this.loadThemesFromDir(dir, themes, diagnostics);
@@ -698,7 +904,11 @@ export class DefaultResourceLoader implements ResourceLoader {
 		for (const p of paths) {
 			const resolved = resolve(this.cwd, p);
 			if (!existsSync(resolved)) {
-				diagnostics.push({ type: "warning", message: "theme path does not exist", path: resolved });
+				diagnostics.push({
+					type: "warning",
+					message: "theme path does not exist",
+					path: resolved,
+				});
 				continue;
 			}
 
@@ -709,10 +919,15 @@ export class DefaultResourceLoader implements ResourceLoader {
 				} else if (stats.isFile() && resolved.endsWith(".json")) {
 					this.loadThemeFromFile(resolved, themes, diagnostics);
 				} else {
-					diagnostics.push({ type: "warning", message: "theme path is not a json file", path: resolved });
+					diagnostics.push({
+						type: "warning",
+						message: "theme path is not a json file",
+						path: resolved,
+					});
 				}
 			} catch (error) {
-				const message = error instanceof Error ? error.message : "failed to read theme path";
+				const message =
+					error instanceof Error ? error.message : "failed to read theme path";
 				diagnostics.push({ type: "warning", message, path: resolved });
 			}
 		}
@@ -720,7 +935,11 @@ export class DefaultResourceLoader implements ResourceLoader {
 		return { themes, diagnostics };
 	}
 
-	private loadThemesFromDir(dir: string, themes: Theme[], diagnostics: ResourceDiagnostic[]): void {
+	private loadThemesFromDir(
+		dir: string,
+		themes: Theme[],
+		diagnostics: ResourceDiagnostic[],
+	): void {
 		if (!existsSync(dir)) {
 			return;
 		}
@@ -745,16 +964,24 @@ export class DefaultResourceLoader implements ResourceLoader {
 				this.loadThemeFromFile(join(dir, entry.name), themes, diagnostics);
 			}
 		} catch (error) {
-			const message = error instanceof Error ? error.message : "failed to read theme directory";
+			const message =
+				error instanceof Error
+					? error.message
+					: "failed to read theme directory";
 			diagnostics.push({ type: "warning", message, path: dir });
 		}
 	}
 
-	private loadThemeFromFile(filePath: string, themes: Theme[], diagnostics: ResourceDiagnostic[]): void {
+	private loadThemeFromFile(
+		filePath: string,
+		themes: Theme[],
+		diagnostics: ResourceDiagnostic[],
+	): void {
 		try {
 			themes.push(loadThemeFromPath(filePath));
 		} catch (error) {
-			const message = error instanceof Error ? error.message : "failed to load theme";
+			const message =
+				error instanceof Error ? error.message : "failed to load theme";
 			diagnostics.push({ type: "warning", message, path: filePath });
 		}
 	}
@@ -769,10 +996,17 @@ export class DefaultResourceLoader implements ResourceLoader {
 		for (const [index, factory] of this.extensionFactories.entries()) {
 			const extensionPath = `<inline:${index + 1}>`;
 			try {
-				const extension = await loadExtensionFromFactory(factory, this.cwd, this.eventBus, runtime, extensionPath);
+				const extension = await loadExtensionFromFactory(
+					factory,
+					this.cwd,
+					this.eventBus,
+					runtime,
+					extensionPath,
+				);
 				extensions.push(extension);
 			} catch (error) {
-				const message = error instanceof Error ? error.message : "failed to load extension";
+				const message =
+					error instanceof Error ? error.message : "failed to load extension";
 				errors.push({ path: extensionPath, error: message });
 			}
 		}
@@ -780,7 +1014,10 @@ export class DefaultResourceLoader implements ResourceLoader {
 		return { extensions, errors };
 	}
 
-	private dedupePrompts(prompts: PromptTemplate[]): { prompts: PromptTemplate[]; diagnostics: ResourceDiagnostic[] } {
+	private dedupePrompts(prompts: PromptTemplate[]): {
+		prompts: PromptTemplate[];
+		diagnostics: ResourceDiagnostic[];
+	} {
 		const seen = new Map<string, PromptTemplate>();
 		const diagnostics: ResourceDiagnostic[] = [];
 
@@ -806,7 +1043,10 @@ export class DefaultResourceLoader implements ResourceLoader {
 		return { prompts: Array.from(seen.values()), diagnostics };
 	}
 
-	private dedupeThemes(themes: Theme[]): { themes: Theme[]; diagnostics: ResourceDiagnostic[] } {
+	private dedupeThemes(themes: Theme[]): {
+		themes: Theme[];
+		diagnostics: ResourceDiagnostic[];
+	} {
 		const seen = new Map<string, Theme>();
 		const diagnostics: ResourceDiagnostic[] = [];
 
@@ -866,11 +1106,15 @@ export class DefaultResourceLoader implements ResourceLoader {
 		if (target === normalizedRoot) {
 			return true;
 		}
-		const prefix = normalizedRoot.endsWith(sep) ? normalizedRoot : `${normalizedRoot}${sep}`;
+		const prefix = normalizedRoot.endsWith(sep)
+			? normalizedRoot
+			: `${normalizedRoot}${sep}`;
 		return target.startsWith(prefix);
 	}
 
-	private detectExtensionConflicts(extensions: Extension[]): Array<{ path: string; message: string }> {
+	private detectExtensionConflicts(
+		extensions: Extension[],
+	): Array<{ path: string; message: string }> {
 		const conflicts: Array<{ path: string; message: string }> = [];
 
 		// Track which extension registered each tool and flag
