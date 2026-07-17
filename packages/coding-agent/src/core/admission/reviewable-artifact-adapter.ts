@@ -5,6 +5,7 @@ import {
 import type {
 	AdmissionStatus,
 	ApprovalState,
+	ArtifactGateSignal,
 	ArtifactReviewSummary,
 	OperationVerificationSummary,
 } from "./types.js";
@@ -83,6 +84,24 @@ export function reviewableArtifactToAdmissionSummary(
 		gateState: projection.gateState,
 		unresolvedCriteria: projection.unresolvedCriteria,
 		staleJudgmentCount: projection.staleJudgmentCount,
+	};
+}
+
+/**
+ * Ambient gate signal for the continuity ribbon — reuses the same gate-state
+ * mapping as reviewableArtifactToAdmissionSummary rather than re-deriving it.
+ */
+export function reviewableArtifactToGateSignal(
+	state: ReviewableArtifactState,
+): ArtifactGateSignal {
+	const summary = reviewableArtifactToAdmissionSummary(state);
+	return {
+		artifactId: summary.id,
+		label: summary.label,
+		gateState: summary.gateState ?? "locked",
+		status: summary.status,
+		reason: summary.actionGateReason?.trim() || undefined,
+		staleJudgmentCount: summary.staleJudgmentCount ?? 0,
 	};
 }
 

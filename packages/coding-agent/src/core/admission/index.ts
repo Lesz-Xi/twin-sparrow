@@ -94,6 +94,7 @@ export {
 	reviewableArtifactsToAdmissionSummaries,
 	reviewableArtifactsToOperationRows,
 	reviewableArtifactToAdmissionSummary,
+	reviewableArtifactToGateSignal,
 } from "./reviewable-artifact-adapter.js";
 export type {
 	AdmissionDecision,
@@ -102,6 +103,7 @@ export type {
 	AdmissionSurfaceId,
 	ApprovalState,
 	ArtifactActionGateState,
+	ArtifactGateSignal,
 	ArtifactReviewLifecycle,
 	ArtifactReviewSectionApproval,
 	ArtifactReviewSectionSummary,

@@ -50,3 +50,57 @@ describe("continuity ribbon liveness", () => {
 		expect(error).toContain("error");
 	});
 });
+
+describe("continuity ribbon artifact gate signal", () => {
+	it("shows blocked and stale", () => {
+		const blocked = stripAnsi(
+			formatContinuityRibbon(
+				emptyContinuitySnapshot({
+					pole: "atoman",
+					artifactGate: { state: "blocked" },
+				}),
+				120,
+			),
+		);
+		const stale = stripAnsi(
+			formatContinuityRibbon(
+				emptyContinuitySnapshot({
+					pole: "atoman",
+					artifactGate: { state: "stale" },
+				}),
+				120,
+			),
+		);
+
+		expect(blocked).toContain("blocked");
+		expect(stale).toContain("stale");
+	});
+
+	it("stays silent for locked and ready — never renders a verified-looking output for mere absence of evidence", () => {
+		for (const state of ["locked", "ready"] as const) {
+			const output = stripAnsi(
+				formatContinuityRibbon(
+					emptyContinuitySnapshot({
+						pole: "atoman",
+						artifactGate: { state },
+					}),
+					120,
+				),
+			);
+			expect(output).not.toContain("blocked");
+			expect(output).not.toContain("stale");
+			expect(output).not.toContain("verified");
+		}
+	});
+
+	it("omits the slot entirely when no artifact gate signal is present", () => {
+		const output = stripAnsi(
+			formatContinuityRibbon(
+				emptyContinuitySnapshot({ pole: "atoman" }),
+				120,
+			),
+		);
+		expect(output).not.toContain("blocked");
+		expect(output).not.toContain("stale");
+	});
+});

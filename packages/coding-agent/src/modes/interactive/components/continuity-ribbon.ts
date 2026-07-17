@@ -18,6 +18,7 @@ import {
 	type FocusMode,
 } from "../../../core/focus-mode-context.js";
 import { theme } from "../theme/theme.js";
+import { formatEvidenceLine } from "./evidence-grammar.js";
 import { footerSignalSeparator } from "./message-rhythm.js";
 
 export type ContinuityPole = "solaris" | "atoman" | "blended" | "none";
@@ -33,6 +34,14 @@ export type ContinuitySnapshot = {
 	liveness: ContinuityLiveness;
 	/** ≤ ~40 chars when present */
 	nextHint?: string;
+	/**
+	 * Current code artifact's derived gate state. Only "blocked"/"stale" render
+	 * — "locked" (the normal mid-edit resting state, before anything has
+	 * re-evaluated it) and "ready" stay silent, so this slot can never be
+	 * misread as a "verified" badge for mere absence of evidence
+	 * (reviewable-artifact-contract.md invariants 6/7/9).
+	 */
+	artifactGate?: { readonly state: "locked" | "ready" | "blocked" | "stale" };
 };
 
 const POLE_GLYPH: Readonly<
@@ -103,6 +112,14 @@ function formatLivenessSlot(liveness: ContinuityLiveness): string | undefined {
 	return theme.fg("muted", "plan");
 }
 
+function formatArtifactGateSlot(
+	gate: ContinuitySnapshot["artifactGate"],
+): string | undefined {
+	if (gate?.state === "blocked") return formatEvidenceLine("blocked", "blocked");
+	if (gate?.state === "stale") return formatEvidenceLine("stale", "stale");
+	return undefined;
+}
+
 function formatArcSlot(arc: string | undefined): string | undefined {
 	if (!arc?.trim()) return undefined;
 	return theme.fg("dim", truncateQuiet(arc, MAX_ARC));
@@ -129,17 +146,22 @@ export function formatContinuityRibbon(
 	const liveness = formatLivenessSlot(snapshot.liveness);
 	if (liveness) slots.push({ id: "liveness", priority: 1, text: liveness });
 
+	const artifactGate = formatArtifactGateSlot(snapshot.artifactGate);
+	if (artifactGate) {
+		slots.push({ id: "artifactGate", priority: 2, text: artifactGate });
+	}
+
 	const posture = formatPostureSlot(snapshot.posture);
-	if (posture) slots.push({ id: "posture", priority: 2, text: posture });
+	if (posture) slots.push({ id: "posture", priority: 3, text: posture });
 
 	const focus = formatFocusSlot(snapshot.focus);
-	if (focus) slots.push({ id: "focus", priority: 3, text: focus });
+	if (focus) slots.push({ id: "focus", priority: 4, text: focus });
 
 	const arc = formatArcSlot(snapshot.arc);
-	if (arc) slots.push({ id: "arc", priority: 4, text: arc });
+	if (arc) slots.push({ id: "arc", priority: 5, text: arc });
 
 	const next = formatNextSlot(snapshot.nextHint);
-	if (next) slots.push({ id: "next", priority: 5, text: next });
+	if (next) slots.push({ id: "next", priority: 6, text: next });
 
 	if (slots.length === 0) {
 		return "";

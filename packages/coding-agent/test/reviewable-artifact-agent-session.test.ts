@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@twin-sparrow/ai";
 import { afterEach, describe, expect, it } from "vitest";
+import { reviewableArtifactToGateSignal } from "../src/core/admission/reviewable-artifact-adapter.js";
 import type { ReviewableArtifactState } from "../src/core/reviewable-artifacts/index.js";
 import { createHarness, type Harness } from "./suite/harness.js";
 
@@ -142,6 +143,14 @@ describe("AgentSession reviewable artifact lifecycle", () => {
 			fauxToolCall("bash", { command: "npm run check:fail --silent" }),
 		);
 		expect(currentCodeArtifact(harness).gate.state).toBe("blocked");
+		// Proves the ambient continuity-ribbon signal's read timing: by the time
+		// agent_end fires and calls getCurrentCodeArtifactState(), turn_end's
+		// _captureReviewableArtifactsForTurn() has already applied. If that
+		// ordering were wrong, this would read stale pre-turn state and fail.
+		expect(
+			reviewableArtifactToGateSignal(harness.session.getCurrentCodeArtifactState()!)
+				.gateState,
+		).toBe("blocked");
 
 		await runToolTurn(
 			harness,
@@ -154,6 +163,10 @@ describe("AgentSession reviewable artifact lifecycle", () => {
 			"code.hash_chain_intact",
 			"code.deterministic_verification",
 		]);
+		expect(
+			reviewableArtifactToGateSignal(harness.session.getCurrentCodeArtifactState()!)
+				.gateState,
+		).toBe("ready");
 	});
 
 	it("does not produce artifacts for read-only or casual turns", async () => {

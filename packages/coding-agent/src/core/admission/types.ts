@@ -163,6 +163,23 @@ export interface ArtifactReviewSummary {
 	readonly staleJudgmentCount?: number;
 }
 
+/**
+ * Derived gate signal for the CURRENT code artifact — the ambient continuity-
+ * ribbon reads this. Deliberately inlines the gate-state literal union rather
+ * than importing the reviewable-artifacts domain type directly, matching the
+ * existing convention on ArtifactReviewSummary.gateState above and preserving
+ * the domain separation required by docs/architecture/reviewable-artifact-
+ * contract.md (invariant 12).
+ */
+export interface ArtifactGateSignal {
+	readonly artifactId: string;
+	readonly label: string;
+	readonly gateState: "locked" | "ready" | "blocked" | "stale";
+	readonly status: AdmissionStatus;
+	readonly reason?: string;
+	readonly staleJudgmentCount: number;
+}
+
 export interface CreativeLoopSummary {
 	readonly id: string;
 	readonly intention: string;

@@ -67,6 +67,7 @@ import {
 	type AdmissionInstrumentSupplementalState,
 	type AdmissionStatus,
 	type ApprovalState,
+	type ArtifactGateSignal,
 	type ArtifactReviewSectionApproval,
 	type ArtifactReviewSectionSummary,
 	type ArtifactReviewSummary,
@@ -98,6 +99,7 @@ import {
 	restoreAdmissionOperationSnapshot,
 	reviewableArtifactsToAdmissionSummaries,
 	reviewableArtifactsToOperationRows,
+	reviewableArtifactToGateSignal,
 	type SubagentRole,
 	type SubagentRunSummary,
 	updateCreativeLoopApproval,
@@ -2234,6 +2236,10 @@ export class InteractiveMode {
 	private admissionDelegationRuns: SubagentRunSummary[] = [];
 	private admissionCreativeLoops: CreativeLoopSummary[] = [];
 	private admissionOperationVerifications: OperationVerificationSummary[] = [];
+	/** Ambient gate signal for the current code artifact — refreshed once per
+	 *  completed turn (see updateArtifactGateSignal), not on every ribbon
+	 *  render, since computing it re-hashes tracked files on disk. */
+	private currentArtifactGateSignal: ArtifactGateSignal | undefined = undefined;
 	private mainSurfaceContainer!: Container;
 
 	// Custom footer from extension (undefined = use built-in footer)
@@ -2339,6 +2345,9 @@ export class InteractiveMode {
 		this.footer = new FooterComponent(this.session, this.footerDataProvider);
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
 		this.footer.setAutonomyPosture(this.settingsManager.getAutonomyPosture());
+		// Resumed sessions may already have a blocked/stale artifact — show the
+		// signal on launch, not just after the next turn completes.
+		this.updateArtifactGateSignal();
 		this.refreshContinuityRibbon();
 
 		// Load runtime display settings. In Aurelian's embedded terminal, hidden reasoning stays
@@ -4552,8 +4561,24 @@ export class InteractiveMode {
 			focus: this.settingsManager.getFocusMode(),
 			liveness,
 			nextHint: nextHint?.trim() || undefined,
+			artifactGate: this.currentArtifactGateSignal
+				? { state: this.currentArtifactGateSignal.gateState }
+				: undefined,
 		});
 		this.footer.setContinuity(snapshot);
+	}
+
+	/**
+	 * Refresh the ambient artifact-gate signal read by refreshContinuityRibbon.
+	 * Cached rather than recomputed on every ribbon refresh — getCurrentCodeArtifactState
+	 * re-hashes tracked files on disk, and refreshContinuityRibbon is called from
+	 * the hot showStatus() path.
+	 */
+	private updateArtifactGateSignal(): void {
+		const state = this.session.getCurrentCodeArtifactState();
+		this.currentArtifactGateSignal = state
+			? reviewableArtifactToGateSignal(state)
+			: undefined;
 	}
 
 	private cycleAutonomyPosture(): void {
@@ -7533,6 +7558,9 @@ export class InteractiveMode {
 				await this.handleStandingGoalObserveOnly(event.messages);
 				await this.checkShutdownRequested();
 
+				// _captureReviewableArtifactsForTurn() already ran synchronously on the
+				// prior turn_end event, so the gate state read here reflects this turn.
+				this.updateArtifactGateSignal();
 				this.refreshContinuityRibbon(
 					this.planApertureHandle ? "waiting approval" : undefined,
 				);

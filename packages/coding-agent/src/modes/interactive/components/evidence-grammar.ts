@@ -14,7 +14,8 @@ export type EvidenceKind =
 	| "done"
 	| "blocked"
 	| "verify"
-	| "infer";
+	| "infer"
+	| "stale";
 
 const MARKS: Readonly<Record<EvidenceKind, string>> = {
 	fact: "·",
@@ -24,6 +25,7 @@ const MARKS: Readonly<Record<EvidenceKind, string>> = {
 	blocked: "◈",
 	verify: "✓",
 	infer: "~",
+	stale: "↻",
 };
 
 export function formatEvidenceMark(kind: EvidenceKind): string {
@@ -40,7 +42,9 @@ export function formatEvidenceLine(
 	detail?: string,
 ): string {
 	const mark = formatEvidenceMark(kind);
-	const body = detail?.trim() ? `${label.trim()}  ${detail.trim()}` : label.trim();
+	const body = detail?.trim()
+		? `${label.trim()}  ${detail.trim()}`
+		: label.trim();
 	const plain = `${mark} ${body}`.trim();
 	if (kind === "blocked") {
 		return theme.fg("warning", plain);
@@ -49,6 +53,10 @@ export function formatEvidenceLine(
 		return theme.fg("dim", plain);
 	}
 	if (kind === "infer") {
+		return theme.fg("dim", plain);
+	}
+	if (kind === "stale") {
+		// Quieter than "blocked": nothing failed, evidence just aged out.
 		return theme.fg("dim", plain);
 	}
 	return theme.fg("muted", plain);
