@@ -29,6 +29,7 @@
 	},
 	"dependencies": {
 		"@mariozechner/jiti": "^2.6.2",
+		"@modelcontextprotocol/sdk": "^1.29.0",
 		"@silvia-odwyer/photon-node": "^0.3.4",
 		"@twin-sparrow/agent": "^0.65.0",
 		"@twin-sparrow/ai": "^0.65.0",

@@ -25,6 +25,7 @@ import type {
 	ExtensionRuntime,
 	LoadExtensionsResult,
 } from "./extensions/types.js";
+import mcpExtension from "./mcp/mcp-extension.js";
 import { DefaultPackageManager, type PathMetadata } from "./package-manager.js";
 import type { PromptTemplate } from "./prompt-templates.js";
 import { loadPromptTemplates } from "./prompt-templates.js";
@@ -287,6 +288,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 		this.appendSystemPromptOverride = options.appendSystemPromptOverride;
 
 		this.extensionFactories.push(crucibleExtension);
+		this.extensionFactories.push(mcpExtension);
 		this.extensionFactories.push(drawExtension);
 
 		this.extensionsResult = {

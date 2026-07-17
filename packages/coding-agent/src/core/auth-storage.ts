@@ -6,10 +6,30 @@
  * try to refresh tokens simultaneously.
  */
 
-import { getEnvApiKey, type OAuthCredentials, type OAuthLoginCallbacks, type OAuthProviderId } from "@twin-sparrow/ai";
-import { getOAuthApiKey, getOAuthProvider, getOAuthProviders } from "@twin-sparrow/ai/oauth";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { dirname, join } from "path";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import type { OAuthDiscoveryState } from "@modelcontextprotocol/sdk/client/auth.js";
+import type {
+	OAuthClientInformationMixed,
+	OAuthTokens,
+} from "@modelcontextprotocol/sdk/shared/auth.js";
+import {
+	getEnvApiKey,
+	type OAuthCredentials,
+	type OAuthLoginCallbacks,
+	type OAuthProviderId,
+} from "@twin-sparrow/ai";
+import {
+	getOAuthApiKey,
+	getOAuthProvider,
+	getOAuthProviders,
+} from "@twin-sparrow/ai/oauth";
 import lockfile from "proper-lockfile";
 import { getAgentDir } from "../config.js";
 import { resolveConfigValue } from "./resolve-config-value.js";
@@ -23,7 +43,22 @@ export type OAuthCredential = {
 	type: "oauth";
 } & OAuthCredentials;
 
-export type AuthCredential = ApiKeyCredential | OAuthCredential;
+export type McpOAuthCredential = {
+	type: "mcp_oauth";
+	serverUrl: string;
+	updatedAt: number;
+	clientInformation?: OAuthClientInformationMixed;
+	tokens?: OAuthTokens;
+	codeVerifier?: string;
+	oauthState?: string;
+	discoveryState?: OAuthDiscoveryState;
+	authorizationUrl?: string;
+};
+
+export type AuthCredential =
+	| ApiKeyCredential
+	| OAuthCredential
+	| McpOAuthCredential;
 
 export type AuthStorageData = Record<string, AuthCredential>;
 
@@ -34,7 +69,9 @@ type LockResult<T> = {
 
 export interface AuthStorageBackend {
 	withLock<T>(fn: (current: string | undefined) => LockResult<T>): T;
-	withLockAsync<T>(fn: (current: string | undefined) => Promise<LockResult<T>>): Promise<T>;
+	withLockAsync<T>(
+		fn: (current: string | undefined) => Promise<LockResult<T>>,
+	): Promise<T>;
 }
 
 export class FileAuthStorageBackend implements AuthStorageBackend {
@@ -78,7 +115,9 @@ export class FileAuthStorageBackend implements AuthStorageBackend {
 			}
 		}
 
-		throw (lastError as Error) ?? new Error("Failed to acquire auth storage lock");
+		throw (
+			(lastError as Error) ?? new Error("Failed to acquire auth storage lock")
+		);
 	}
 
 	withLock<T>(fn: (current: string | undefined) => LockResult<T>): T {
@@ -88,7 +127,9 @@ export class FileAuthStorageBackend implements AuthStorageBackend {
 		let release: (() => void) | undefined;
 		try {
 			release = this.acquireLockSyncWithRetry(this.authPath);
-			const current = existsSync(this.authPath) ? readFileSync(this.authPath, "utf-8") : undefined;
+			const current = existsSync(this.authPath)
+				? readFileSync(this.authPath, "utf-8")
+				: undefined;
 			const { result, next } = fn(current);
 			if (next !== undefined) {
 				writeFileSync(this.authPath, next, "utf-8");
@@ -102,7 +143,9 @@ export class FileAuthStorageBackend implements AuthStorageBackend {
 		}
 	}
 
-	async withLockAsync<T>(fn: (current: string | undefined) => Promise<LockResult<T>>): Promise<T> {
+	async withLockAsync<T>(
+		fn: (current: string | undefined) => Promise<LockResult<T>>,
+	): Promise<T> {
 		this.ensureParentDir();
 		this.ensureFileExists();
 
@@ -111,7 +154,9 @@ export class FileAuthStorageBackend implements AuthStorageBackend {
 		let lockCompromisedError: Error | undefined;
 		const throwIfCompromised = () => {
 			if (lockCompromised) {
-				throw lockCompromisedError ?? new Error("Auth storage lock was compromised");
+				throw (
+					lockCompromisedError ?? new Error("Auth storage lock was compromised")
+				);
 			}
 		};
 
@@ -132,7 +177,9 @@ export class FileAuthStorageBackend implements AuthStorageBackend {
 			});
 
 			throwIfCompromised();
-			const current = existsSync(this.authPath) ? readFileSync(this.authPath, "utf-8") : undefined;
+			const current = existsSync(this.authPath)
+				? readFileSync(this.authPath, "utf-8")
+				: undefined;
 			const { result, next } = await fn(current);
 			throwIfCompromised();
 			if (next !== undefined) {
@@ -164,7 +211,9 @@ export class InMemoryAuthStorageBackend implements AuthStorageBackend {
 		return result;
 	}
 
-	async withLockAsync<T>(fn: (current: string | undefined) => Promise<LockResult<T>>): Promise<T> {
+	async withLockAsync<T>(
+		fn: (current: string | undefined) => Promise<LockResult<T>>,
+	): Promise<T> {
 		const { result, next } = await fn(this.value);
 		if (next !== undefined) {
 			this.value = next;
@@ -188,7 +237,9 @@ export class AuthStorage {
 	}
 
 	static create(authPath?: string): AuthStorage {
-		return new AuthStorage(new FileAuthStorageBackend(authPath ?? join(getAgentDir(), "auth.json")));
+		return new AuthStorage(
+			new FileAuthStorageBackend(authPath ?? join(getAgentDir(), "auth.json")),
+		);
 	}
 
 	static fromStorage(storage: AuthStorageBackend): AuthStorage {
@@ -197,7 +248,10 @@ export class AuthStorage {
 
 	static inMemory(data: AuthStorageData = {}): AuthStorage {
 		const storage = new InMemoryAuthStorageBackend();
-		storage.withLock(() => ({ result: undefined, next: JSON.stringify(data, null, 2) }));
+		storage.withLock(() => ({
+			result: undefined,
+			next: JSON.stringify(data, null, 2),
+		}));
 		return AuthStorage.fromStorage(storage);
 	}
 
@@ -220,12 +274,15 @@ export class AuthStorage {
 	 * Set a fallback resolver for API keys not found in auth.json or env vars.
 	 * Used for custom provider keys from models.json.
 	 */
-	setFallbackResolver(resolver: (provider: string) => string | undefined): void {
+	setFallbackResolver(
+		resolver: (provider: string) => string | undefined,
+	): void {
 		this.fallbackResolver = resolver;
 	}
 
 	private recordError(error: unknown): void {
-		const normalizedError = error instanceof Error ? error : new Error(String(error));
+		const normalizedError =
+			error instanceof Error ? error : new Error(String(error));
 		this.errors.push(normalizedError);
 	}
 
@@ -254,7 +311,10 @@ export class AuthStorage {
 		}
 	}
 
-	private persistProviderChange(provider: string, credential: AuthCredential | undefined): void {
+	private persistProviderChange(
+		provider: string,
+		credential: AuthCredential | undefined,
+	): void {
 		if (this.loadError) {
 			return;
 		}
@@ -340,7 +400,10 @@ export class AuthStorage {
 	/**
 	 * Login to an OAuth provider.
 	 */
-	async login(providerId: OAuthProviderId, callbacks: OAuthLoginCallbacks): Promise<void> {
+	async login(
+		providerId: OAuthProviderId,
+		callbacks: OAuthLoginCallbacks,
+	): Promise<void> {
 		const provider = getOAuthProvider(providerId);
 		if (!provider) {
 			throw new Error(`Unknown OAuth provider: ${providerId}`);
@@ -348,6 +411,41 @@ export class AuthStorage {
 
 		const credentials = await provider.login(callbacks);
 		this.set(providerId, { type: "oauth", ...credentials });
+	}
+
+	/**
+	 * Get persisted MCP OAuth state for a server.
+	 */
+	getMcpOAuth(provider: string): McpOAuthCredential | undefined {
+		const credential = this.data[provider];
+		return credential?.type === "mcp_oauth" ? credential : undefined;
+	}
+
+	/**
+	 * Persist MCP OAuth state for a server.
+	 */
+	setMcpOAuth(provider: string, credential: McpOAuthCredential): void {
+		this.set(provider, credential);
+	}
+
+	/**
+	 * Patch MCP OAuth state while preserving fields written by the SDK auth flow.
+	 */
+	updateMcpOAuth(
+		provider: string,
+		serverUrl: string,
+		patch: Partial<
+			Omit<McpOAuthCredential, "type" | "serverUrl" | "updatedAt">
+		>,
+	): void {
+		const current = this.getMcpOAuth(provider);
+		this.setMcpOAuth(provider, {
+			...(current ?? { type: "mcp_oauth", serverUrl }),
+			...patch,
+			type: "mcp_oauth",
+			serverUrl,
+			updatedAt: Date.now(),
+		});
 	}
 
 	/**
@@ -380,7 +478,9 @@ export class AuthStorage {
 			}
 
 			if (Date.now() < cred.expires) {
-				return { result: { apiKey: provider.getApiKey(cred), newCredentials: cred } };
+				return {
+					result: { apiKey: provider.getApiKey(cred), newCredentials: cred },
+				};
 			}
 
 			const oauthCreds: Record<string, OAuthCredentials> = {};
@@ -416,7 +516,10 @@ export class AuthStorage {
 	 * 4. Environment variable
 	 * 5. Fallback resolver (models.json custom providers)
 	 */
-	async getApiKey(providerId: string, options?: { includeFallback?: boolean }): Promise<string | undefined> {
+	async getApiKey(
+		providerId: string,
+		options?: { includeFallback?: boolean },
+	): Promise<string | undefined> {
 		// Runtime override takes highest priority
 		const runtimeKey = this.runtimeOverrides.get(providerId);
 		if (runtimeKey) {
@@ -452,7 +555,10 @@ export class AuthStorage {
 					this.reload();
 					const updatedCred = this.data[providerId];
 
-					if (updatedCred?.type === "oauth" && Date.now() < updatedCred.expires) {
+					if (
+						updatedCred?.type === "oauth" &&
+						Date.now() < updatedCred.expires
+					) {
 						// Another instance refreshed successfully, use those credentials
 						return provider.getApiKey(updatedCred);
 					}
