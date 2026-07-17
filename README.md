@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/cover.png" alt="Twin Sparrow" width="100%" />
+  <img src="docs/assets/cover.jpg" alt="Twin Sparrow" width="100%" />
 </p>
 
 # Twin Sparrow
