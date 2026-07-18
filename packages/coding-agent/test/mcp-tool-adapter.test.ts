@@ -91,4 +91,117 @@ describe("MCP tool adapter", () => {
 			contentTypes: ["text"],
 		});
 	});
+
+	it("caps oversized text results from research-search servers (e.g. Exa) instead of dumping them into context unbounded", async () => {
+		const exaServer: McpServerDefinition = {
+			name: "exa",
+			type: "http",
+			url: "https://example.com/mcp",
+			timeoutMs: 1000,
+		};
+		const searchTool: Tool = {
+			name: "web_search_exa",
+			description: "Search the web",
+			inputSchema: { type: "object", properties: {} },
+		};
+		const client = new FakeMcpClient();
+		// Simulate an "advanced"/full-contents search returning many results'
+		// worth of full page text — the exact shape that previously blew past
+		// the model's context window in one tool call.
+		client.result = {
+			content: [{ type: "text", text: "x".repeat(50_000) }],
+		};
+
+		const { definitions } = createMcpToolDefinitions(
+			exaServer,
+			[searchTool],
+			client,
+		);
+		const definition = definitions[0];
+		if (!definition) {
+			throw new Error("expected MCP tool definition");
+		}
+
+		const result = await definition.execute(
+			"tool-1",
+			{ query: "world models" },
+			undefined,
+			undefined,
+			undefined as never,
+		);
+
+		const text = result.content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("");
+		expect(text.length).toBeLessThan(50_000);
+		expect(text).toContain("[MCP result truncated");
+	});
+
+	it("applies the generic size cap to non-research-search MCP servers too", async () => {
+		const client = new FakeMcpClient();
+		client.result = {
+			content: [{ type: "text", text: "y".repeat(200_000) }],
+		};
+
+		const { definitions } = createMcpToolDefinitions(
+			server,
+			[remoteTool],
+			client,
+		);
+		const definition = definitions[0];
+		if (!definition) {
+			throw new Error("expected MCP tool definition");
+		}
+
+		const result = await definition.execute(
+			"tool-1",
+			{ query: "pearl" },
+			undefined,
+			undefined,
+			undefined as never,
+		);
+
+		const text = result.content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("");
+		expect(text.length).toBeLessThan(200_000);
+		expect(text).toContain("[MCP result truncated");
+	});
+
+	it("only injects Exa/MASA budget guidance for research-search tools, not unrelated MCP servers", () => {
+		const exaServer: McpServerDefinition = {
+			name: "exa",
+			type: "http",
+			url: "https://example.com/mcp",
+			timeoutMs: 1000,
+		};
+		const searchTool: Tool = {
+			name: "web_search_exa",
+			description: "Search the web",
+			inputSchema: { type: "object", properties: {} },
+		};
+		const client = new FakeMcpClient();
+
+		const { definitions: exaDefinitions } = createMcpToolDefinitions(
+			exaServer,
+			[searchTool],
+			client,
+		);
+		const { definitions: rindlerDefinitions } = createMcpToolDefinitions(
+			server,
+			[remoteTool],
+			client,
+		);
+
+		expect(
+			exaDefinitions[0]?.promptGuidelines?.some((line) =>
+				line.includes("discovery layer"),
+			),
+		).toBe(true);
+		expect(
+			rindlerDefinitions[0]?.promptGuidelines?.some((line) =>
+				line.includes("discovery layer"),
+			),
+		).toBe(false);
+	});
 });

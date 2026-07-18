@@ -6,8 +6,31 @@ import type {
 } from "@twin-sparrow/agent";
 import type { ImageContent, TextContent } from "@twin-sparrow/ai";
 import type { ToolDefinition } from "../extensions/types.js";
+import {
+	formatMcpBudgetGuidelines,
+	resolveMcpBudgetPolicy,
+} from "../tools/runtime-budget-policy.js";
+import {
+	DEFAULT_MAX_BYTES,
+	formatSize,
+	truncateHead,
+} from "../tools/truncate.js";
 import { formatMcpError, type McpToolClient } from "./mcp-client.js";
 import type { McpServerDefinition } from "./mcp-config.js";
+
+/**
+ * Research-search MCP servers/tools (Exa and similar) can return full page
+ * or paper text for many results in one call ("advanced"/full-contents
+ * search). Unlike every native tool (bash/read/grep/find/ls), MCP results
+ * had no enforced size cap, so a single oversized call could blow past the
+ * model's context window in one shot — compaction cannot rescue this
+ * because it never trims inside the newest tool result. Give MCP results
+ * the same enforced cap native tools already get, tuned tighter for
+ * research-search servers via the existing (previously unused) McpBudgetPolicy.
+ */
+function looksLikeResearchSearch(...names: string[]): boolean {
+	return names.some((name) => /exa|masa|semantic.?scholar/i.test(name));
+}
 
 export interface McpToolDetails {
 	serverName: string;
@@ -66,8 +89,26 @@ function mcpContentToText(content: CallToolResult["content"][number]): string {
 	}
 }
 
+function truncateForContext(text: string, maxBytes: number): string {
+	// Line count is irrelevant here (e.g. pretty-printed JSON has many short
+	// lines) — cap purely on byte size, matching exaTextMaxChars semantics.
+	const result = truncateHead(text, {
+		maxBytes,
+		maxLines: Number.MAX_SAFE_INTEGER,
+	});
+	if (!result.truncated) {
+		return text;
+	}
+	return `${result.content}\n\n[MCP result truncated: showing ${formatSize(
+		result.outputBytes,
+	)} of ${formatSize(
+		result.totalBytes,
+	)}. Request fewer results, highlights instead of full text/contents, or a narrower query instead of the full payload.]`;
+}
+
 function normalizeMcpContent(
 	result: CallToolResult,
+	maxBytes: number,
 ): Array<TextContent | ImageContent> {
 	const normalized: Array<TextContent | ImageContent> = [];
 	for (const content of result.content) {
@@ -79,15 +120,19 @@ function normalizeMcpContent(
 			});
 			continue;
 		}
-		normalized.push({ type: "text", text: mcpContentToText(content) });
+		normalized.push({
+			type: "text",
+			text: truncateForContext(mcpContentToText(content), maxBytes),
+		});
 	}
 	if (
 		result.structuredContent &&
 		Object.keys(result.structuredContent).length > 0
 	) {
+		const serialized = JSON.stringify(result.structuredContent, null, 2);
 		normalized.push({
 			type: "text",
-			text: `Structured content:\n${JSON.stringify(result.structuredContent, null, 2)}`,
+			text: `Structured content:\n${truncateForContext(serialized, maxBytes)}`,
 		});
 	}
 	return normalized.length > 0
@@ -131,6 +176,7 @@ export function createMcpToolDefinitions(
 	const diagnostics: string[] = [];
 	const definitions: ToolDefinition<TSchema, McpToolDetails>[] = [];
 	const usedNames = new Set<string>();
+	const budgetPolicy = resolveMcpBudgetPolicy();
 
 	for (const remoteTool of remoteTools) {
 		const toolName = createMcpToolName(server.name, remoteTool.name);
@@ -142,6 +188,14 @@ export function createMcpToolDefinitions(
 		}
 		usedNames.add(toolName);
 
+		const isResearchSearch = looksLikeResearchSearch(
+			server.name,
+			remoteTool.name,
+		);
+		const maxBytes = isResearchSearch
+			? budgetPolicy.exaTextMaxChars
+			: DEFAULT_MAX_BYTES;
+
 		definitions.push({
 			name: toolName,
 			label: `MCP ${server.name}/${remoteTool.name}`,
@@ -152,6 +206,7 @@ export function createMcpToolDefinitions(
 			promptGuidelines: [
 				`Use ${toolName} only when the task needs the remote MCP server "${server.name}".`,
 				`If ${toolName} reports an authentication failure, tell the user to sign in and run /mcp reload.`,
+				...(isResearchSearch ? formatMcpBudgetGuidelines(budgetPolicy) : []),
 			],
 			parameters: remoteTool.inputSchema as unknown as TSchema,
 			execute: async (
@@ -184,7 +239,7 @@ export function createMcpToolDefinitions(
 						signal,
 					);
 					const details = createDetails(server, remoteTool, result);
-					const content = normalizeMcpContent(result);
+					const content = normalizeMcpContent(result, maxBytes);
 					if (result.isError === true) {
 						throw new Error(
 							content
