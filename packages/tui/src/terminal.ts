@@ -271,8 +271,12 @@ export class ProcessTerminal implements Terminal {
 			const koffi = cjsRequire("koffi");
 			const k32 = koffi.load("kernel32.dll");
 			const GetStdHandle = k32.func("void* __stdcall GetStdHandle(int)");
-			const GetConsoleMode = k32.func("bool __stdcall GetConsoleMode(void*, _Out_ uint32_t*)");
-			const SetConsoleMode = k32.func("bool __stdcall SetConsoleMode(void*, uint32_t)");
+			const GetConsoleMode = k32.func(
+				"bool __stdcall GetConsoleMode(void*, _Out_ uint32_t*)",
+			);
+			const SetConsoleMode = k32.func(
+				"bool __stdcall SetConsoleMode(void*, uint32_t)",
+			);
 
 			const STD_INPUT_HANDLE = -10;
 			const ENABLE_VIRTUAL_TERMINAL_INPUT = 0x0200;
@@ -315,7 +319,9 @@ export class ProcessTerminal implements Terminal {
 				const timeLeft = endTime - now;
 				if (timeLeft <= 0) break;
 				if (now - lastDataTime >= idleMs) break;
-				await new Promise((resolve) => setTimeout(resolve, Math.min(idleMs, timeLeft)));
+				await new Promise((resolve) =>
+					setTimeout(resolve, Math.min(idleMs, timeLeft)),
+				);
 			}
 		} finally {
 			process.stdin.removeListener("data", onData);

@@ -1,7 +1,13 @@
 import type { AgentMessage, ThinkingLevel } from "@twin-sparrow/agent";
 import type { Model, ThinkingBudgets } from "@twin-sparrow/ai";
-import type { ThinkingBudgetPolicySettings, ThinkingBudgetsSettings } from "./settings-manager.js";
-import { extractExpandedSkillNames, stripExpandedSkillBlocks } from "./skill-auto-router.js";
+import type {
+	ThinkingBudgetPolicySettings,
+	ThinkingBudgetsSettings,
+} from "./settings-manager.js";
+import {
+	extractExpandedSkillNames,
+	stripExpandedSkillBlocks,
+} from "./skill-auto-router.js";
 
 export type AdaptiveLowThinkingBudget = 3000 | 4000 | 5000 | 8000;
 
@@ -46,7 +52,9 @@ const DEFAULT_BUDGETS: Required<ThinkingBudgets> = {
 	high: 16384,
 };
 
-const DEFAULT_ALLOWED_LOW_BUDGETS: AdaptiveLowThinkingBudget[] = [3000, 4000, 5000, 8000];
+const DEFAULT_ALLOWED_LOW_BUDGETS: AdaptiveLowThinkingBudget[] = [
+	3000, 4000, 5000, 8000,
+];
 
 const SKILL_LOW_FLOOR: Partial<Record<string, AdaptiveLowThinkingBudget>> = {
 	"architect-review": 8000,
@@ -69,7 +77,9 @@ function getLastUserText(messages: AgentMessage[]): string {
 			return message.content;
 		}
 		return message.content
-			.filter((part): part is { type: "text"; text: string } => part.type === "text")
+			.filter(
+				(part): part is { type: "text"; text: string } => part.type === "text",
+			)
 			.map((part) => part.text)
 			.join("\n")
 			.trim();
@@ -77,19 +87,26 @@ function getLastUserText(messages: AgentMessage[]): string {
 	return "";
 }
 
-function asAdaptiveLowBudget(value: number | undefined): AdaptiveLowThinkingBudget | undefined {
+function asAdaptiveLowBudget(
+	value: number | undefined,
+): AdaptiveLowThinkingBudget | undefined {
 	if (value === 3000 || value === 4000 || value === 5000 || value === 8000) {
 		return value;
 	}
 	return undefined;
 }
 
-function normalizeAllowedBudgets(policy?: ThinkingBudgetPolicySettings): AdaptiveLowThinkingBudget[] {
+function normalizeAllowedBudgets(
+	policy?: ThinkingBudgetPolicySettings,
+): AdaptiveLowThinkingBudget[] {
 	const allowed = (policy?.low?.allowed ?? DEFAULT_ALLOWED_LOW_BUDGETS).filter(
-		(value): value is AdaptiveLowThinkingBudget => asAdaptiveLowBudget(value) !== undefined,
+		(value): value is AdaptiveLowThinkingBudget =>
+			asAdaptiveLowBudget(value) !== undefined,
 	);
 	return allowed.length > 0
-		? (Array.from(new Set(allowed)).sort((left, right) => left - right) as AdaptiveLowThinkingBudget[])
+		? (Array.from(new Set(allowed)).sort(
+				(left, right) => left - right,
+			) as AdaptiveLowThinkingBudget[])
 		: DEFAULT_ALLOWED_LOW_BUDGETS;
 }
 
@@ -97,7 +114,10 @@ function getBudgetRank(budget: AdaptiveLowThinkingBudget): number {
 	return DEFAULT_ALLOWED_LOW_BUDGETS.indexOf(budget);
 }
 
-function maxLowBudget(left: AdaptiveLowThinkingBudget, right: AdaptiveLowThinkingBudget): AdaptiveLowThinkingBudget {
+function maxLowBudget(
+	left: AdaptiveLowThinkingBudget,
+	right: AdaptiveLowThinkingBudget,
+): AdaptiveLowThinkingBudget {
 	return getBudgetRank(left) >= getBudgetRank(right) ? left : right;
 }
 
@@ -106,7 +126,10 @@ function raiseLowBudget(
 	target: AdaptiveLowThinkingBudget,
 	allowed: AdaptiveLowThinkingBudget[],
 ): AdaptiveLowThinkingBudget {
-	const candidate = allowed.find((budget) => budget >= target) ?? allowed[allowed.length - 1] ?? target;
+	const candidate =
+		allowed.find((budget) => budget >= target) ??
+		allowed[allowed.length - 1] ??
+		target;
 	return maxLowBudget(current, candidate);
 }
 
@@ -125,7 +148,9 @@ function textHasAny(text: string, patterns: readonly string[]): boolean {
 	return patterns.some((pattern) => text.includes(pattern));
 }
 
-function inferSkillFloor(skillNames: string[]): AdaptiveLowThinkingBudget | undefined {
+function inferSkillFloor(
+	skillNames: string[],
+): AdaptiveLowThinkingBudget | undefined {
 	let floor: AdaptiveLowThinkingBudget | undefined;
 	for (const skillName of skillNames) {
 		const candidate = SKILL_LOW_FLOOR[skillName];
@@ -135,7 +160,9 @@ function inferSkillFloor(skillNames: string[]): AdaptiveLowThinkingBudget | unde
 	return floor;
 }
 
-export function resolveThinkingBudgetDecision(options: ResolveThinkingBudgetDecisionOptions): ThinkingBudgetDecision {
+export function resolveThinkingBudgetDecision(
+	options: ResolveThinkingBudgetDecisionOptions,
+): ThinkingBudgetDecision {
 	const budgets: ThinkingBudgets = {
 		minimal: options.baseBudgets?.minimal ?? DEFAULT_BUDGETS.minimal,
 		low: options.baseBudgets?.low ?? DEFAULT_BUDGETS.low,
@@ -157,7 +184,10 @@ export function resolveThinkingBudgetDecision(options: ResolveThinkingBudgetDeci
 	}
 
 	if (!options.policy?.low && options.baseBudgets?.low !== undefined) {
-		return { budgets, low: { budget: options.baseBudgets.low, reason: "fixed" } };
+		return {
+			budgets,
+			low: { budget: options.baseBudgets.low, reason: "fixed" },
+		};
 	}
 
 	const allowed = normalizeAllowedBudgets(options.policy);
@@ -166,7 +196,11 @@ export function resolveThinkingBudgetDecision(options: ResolveThinkingBudgetDeci
 		asAdaptiveLowBudget(budgets.low) ??
 		allowed[0] ??
 		(DEFAULT_BUDGETS.low as AdaptiveLowThinkingBudget);
-	let selected = raiseLowBudget(allowed[0] ?? requestedDefault, requestedDefault, allowed);
+	let selected = raiseLowBudget(
+		allowed[0] ?? requestedDefault,
+		requestedDefault,
+		allowed,
+	);
 	let reason: LowBudgetReason = "simple";
 
 	const latestUserText = getLastUserText(options.messages);
@@ -174,10 +208,19 @@ export function resolveThinkingBudgetDecision(options: ResolveThinkingBudgetDeci
 	const userText = stripExpandedSkillBlocks(latestUserText).toLowerCase();
 	const activeFiles = options.workingState.activeFiles.length;
 	const pendingActions = options.workingState.pendingActions.length;
-	const multiFile = activeFiles >= 3 || textHasAny(userText, ["across files", "multiple files", "repo", "repository"]);
+	const multiFile =
+		activeFiles >= 3 ||
+		textHasAny(userText, [
+			"across files",
+			"multiple files",
+			"repo",
+			"repository",
+		]);
 	const allowSkillEscalation = options.policy?.low?.autoEscalateOnSkill ?? true;
-	const allowMultiFileEscalation = options.policy?.low?.autoEscalateOnMultiFile ?? true;
-	const allowToolChainEscalation = options.policy?.low?.autoEscalateOnToolChain ?? true;
+	const allowMultiFileEscalation =
+		options.policy?.low?.autoEscalateOnMultiFile ?? true;
+	const allowToolChainEscalation =
+		options.policy?.low?.autoEscalateOnToolChain ?? true;
 	const architectureHeavy = textHasAny(userText, [
 		"architecture",
 		"architect",
@@ -196,10 +239,26 @@ export function resolveThinkingBudgetDecision(options: ResolveThinkingBudgetDeci
 		"compliance",
 		"threat",
 	]);
-	const implementationHeavy = textHasAny(userText, ["implement", "build", "refactor", "patch", "migrate", "wire"]);
-	const debugHeavy = textHasAny(userText, ["debug", "investigate", "trace", "root cause", "reproduce"]);
-	const planningHeavy = textHasAny(userText, ["plan", "design", "spec", "strategy"]) || pendingActions > 2;
-	const toolChainHeavy = implementationHeavy || debugHeavy || activeFiles >= 2 || pendingActions > 0;
+	const implementationHeavy = textHasAny(userText, [
+		"implement",
+		"build",
+		"refactor",
+		"patch",
+		"migrate",
+		"wire",
+	]);
+	const debugHeavy = textHasAny(userText, [
+		"debug",
+		"investigate",
+		"trace",
+		"root cause",
+		"reproduce",
+	]);
+	const planningHeavy =
+		textHasAny(userText, ["plan", "design", "spec", "strategy"]) ||
+		pendingActions > 2;
+	const toolChainHeavy =
+		implementationHeavy || debugHeavy || activeFiles >= 2 || pendingActions > 0;
 	const skillFloor = inferSkillFloor(skillNames);
 
 	if (architectureHeavy || auditHeavy) {
@@ -215,14 +274,22 @@ export function resolveThinkingBudgetDecision(options: ResolveThinkingBudgetDeci
 		reason = reason === "simple" ? "planning" : reason;
 	}
 	if (allowToolChainEscalation && toolChainHeavy) {
-		selected = raiseLowBudget(selected, implementationHeavy || debugHeavy ? 5000 : 4000, allowed);
+		selected = raiseLowBudget(
+			selected,
+			implementationHeavy || debugHeavy ? 5000 : 4000,
+			allowed,
+		);
 		reason = implementationHeavy || debugHeavy ? "tool_chain" : reason;
 	}
 	if (allowSkillEscalation && skillFloor) {
 		selected = raiseLowBudget(selected, skillFloor, allowed);
 		reason = "skill_escalation";
 	}
-	if (options.retryAttempt && options.retryAttempt > 0 && (options.policy?.low?.autoEscalateOnRetry ?? true)) {
+	if (
+		options.retryAttempt &&
+		options.retryAttempt > 0 &&
+		(options.policy?.low?.autoEscalateOnRetry ?? true)
+	) {
 		selected = bumpLowBudget(selected, allowed);
 		reason = "retry_escalation";
 	}

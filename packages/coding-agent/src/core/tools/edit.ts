@@ -2,7 +2,11 @@ import { type Static, Type } from "@sinclair/typebox";
 import type { AgentTool } from "@twin-sparrow/agent";
 import { Container, Text } from "@twin-sparrow/tui";
 import { constants } from "fs";
-import { access as fsAccess, readFile as fsReadFile, writeFile as fsWriteFile } from "fs/promises";
+import {
+	access as fsAccess,
+	readFile as fsReadFile,
+	writeFile as fsWriteFile,
+} from "fs/promises";
 import { renderDiff } from "../../modes/interactive/components/diff.js";
 import type { ToolDefinition } from "../extensions/types.js";
 import { sha256 } from "./code-change-details.js";
@@ -28,14 +32,18 @@ const replaceEditSchema = Type.Object(
 			description:
 				"Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call.",
 		}),
-		newText: Type.String({ description: "Replacement text for this targeted edit." }),
+		newText: Type.String({
+			description: "Replacement text for this targeted edit.",
+		}),
 	},
 	{ additionalProperties: false },
 );
 
 const editSchema = Type.Object(
 	{
-		path: Type.String({ description: "Path to the file to edit (relative or absolute)" }),
+		path: Type.String({
+			description: "Path to the file to edit (relative or absolute)",
+		}),
 		edits: Type.Array(replaceEditSchema, {
 			description:
 				"One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead.",
@@ -105,9 +113,14 @@ function prepareEditArguments(input: unknown): EditToolInput {
 	return { ...rest, edits } as EditToolInput;
 }
 
-function validateEditInput(input: EditToolInput): { path: string; edits: Edit[] } {
+function validateEditInput(input: EditToolInput): {
+	path: string;
+	edits: Edit[];
+} {
 	if (!Array.isArray(input.edits) || input.edits.length === 0) {
-		throw new Error("Edit tool input is invalid. edits must contain at least one replacement.");
+		throw new Error(
+			"Edit tool input is invalid. edits must contain at least one replacement.",
+		);
 	}
 	return { path: input.path, edits: input.edits };
 }
@@ -127,14 +140,24 @@ function formatEditCall(
 	const invalidArg = invalidArgText(theme);
 	const rawPath = str(args?.file_path ?? args?.path);
 	const path = rawPath !== null ? shortenPath(rawPath) : null;
-	const pathDisplay = path === null ? invalidArg : path ? theme.fg("accent", path) : theme.fg("toolOutput", "...");
+	const pathDisplay =
+		path === null
+			? invalidArg
+			: path
+				? theme.fg("accent", path)
+				: theme.fg("toolOutput", "...");
 	return `${theme.fg("toolTitle", theme.bold("edit"))} ${pathDisplay}`;
 }
 
 function formatEditResult(
 	args: RenderableEditArgs | undefined,
 	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		content: Array<{
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}>;
 		details?: EditToolDetails;
 	},
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
@@ -162,7 +185,11 @@ function formatEditResult(
 export function createEditToolDefinition(
 	cwd: string,
 	options?: EditToolOptions,
-): ToolDefinition<typeof editSchema, EditToolDetails | undefined, EditRenderState> {
+): ToolDefinition<
+	typeof editSchema,
+	EditToolDetails | undefined,
+	EditRenderState
+> {
 	const ops = options?.operations ?? defaultEditOperations;
 	return {
 		name: "edit",
@@ -179,7 +206,13 @@ export function createEditToolDefinition(
 		],
 		parameters: editSchema,
 		prepareArguments: prepareEditArguments,
-		async execute(_toolCallId, input: EditToolInput, signal?: AbortSignal, _onUpdate?, _ctx?) {
+		async execute(
+			_toolCallId,
+			input: EditToolInput,
+			signal?: AbortSignal,
+			_onUpdate?,
+			_ctx?,
+		) {
 			const { path, edits } = validateEditInput(input);
 			const absolutePath = resolveToCwd(path, cwd);
 
@@ -240,18 +273,16 @@ export function createEditToolDefinition(
 								const { bom, text: content } = stripBom(rawContent);
 								const originalEnding = detectLineEnding(content);
 								const normalizedContent = normalizeToLF(content);
-								const { baseContent, newContent } = applyEditsToNormalizedContent(
-									normalizedContent,
-									edits,
-									path,
-								);
+								const { baseContent, newContent } =
+									applyEditsToNormalizedContent(normalizedContent, edits, path);
 
 								// Check if aborted before writing.
 								if (aborted) {
 									return;
 								}
 
-								const finalContent = bom + restoreLineEndings(newContent, originalEnding);
+								const finalContent =
+									bom + restoreLineEndings(newContent, originalEnding);
 								await ops.writeFile(absolutePath, finalContent);
 
 								// Check if aborted after writing.
@@ -290,7 +321,9 @@ export function createEditToolDefinition(
 								}
 
 								if (!aborted) {
-									reject(error instanceof Error ? error : new Error(String(error)));
+									reject(
+										error instanceof Error ? error : new Error(String(error)),
+									);
 								}
 							}
 						})();
@@ -298,25 +331,36 @@ export function createEditToolDefinition(
 			);
 		},
 		renderCall(args, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			text.setText(formatEditCall(args, theme));
 			return text;
 		},
 		renderResult(result, _options, theme, context) {
-			const output = formatEditResult(context.args, result as any, theme, context.isError);
+			const output = formatEditResult(
+				context.args,
+				result as any,
+				theme,
+				context.isError,
+			);
 			if (!output) {
-				const component = (context.lastComponent as Container | undefined) ?? new Container();
+				const component =
+					(context.lastComponent as Container | undefined) ?? new Container();
 				component.clear();
 				return component;
 			}
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			text.setText(output);
 			return text;
 		},
 	};
 }
 
-export function createEditTool(cwd: string, options?: EditToolOptions): AgentTool<typeof editSchema> {
+export function createEditTool(
+	cwd: string,
+	options?: EditToolOptions,
+): AgentTool<typeof editSchema> {
 	return wrapToolDefinition(createEditToolDefinition(cwd, options));
 }
 

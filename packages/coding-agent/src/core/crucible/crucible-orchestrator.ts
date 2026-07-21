@@ -1,10 +1,21 @@
 import { HindsightBuffer } from "../hindsight-buffer.js";
 import { KinshipContextProvider } from "../kinship-context-provider.js";
-import { type CausalReport, SandboxManager, type SandboxSession } from "../sandbox-manager.js";
+import {
+	type CausalReport,
+	SandboxManager,
+	type SandboxSession,
+} from "../sandbox-manager.js";
 import type { WorkingState } from "../working-state.js";
 import { type Checkpoint, SCMManager } from "./scm-manager.js";
 
-export type CrucibleState = "ANALYZE" | "SIMULATE" | "VERIFY" | "REFINE" | "PROMOTE" | "IDLE" | "ERROR";
+export type CrucibleState =
+	| "ANALYZE"
+	| "SIMULATE"
+	| "VERIFY"
+	| "REFINE"
+	| "PROMOTE"
+	| "IDLE"
+	| "ERROR";
 
 export interface CrucibleOptions {
 	projectRoot: string;
@@ -19,7 +30,14 @@ export interface CrucibleVerifierFailure {
 	report: CausalReport;
 	cycle: number;
 	maxCycles: number;
-	classification: "typecheck" | "lint" | "test" | "build" | "missing-dependency" | "module-resolution" | "unknown";
+	classification:
+		| "typecheck"
+		| "lint"
+		| "test"
+		| "build"
+		| "missing-dependency"
+		| "module-resolution"
+		| "unknown";
 }
 
 export interface CrucibleResult {
@@ -100,15 +118,36 @@ export type CrucibleRuntimeEvent =
 export type CrucibleRuntimeListener = (event: CrucibleRuntimeEvent) => void;
 
 export type CrucibleRuntimeEventInput =
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "run_started" }>, "runId"> & { runId?: string })
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "phase_changed" }>, "runId"> & { runId?: string })
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "sandbox_created" }>, "runId"> & { runId?: string })
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "cycle_started" }>, "runId"> & { runId?: string })
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "command_started" }>, "runId"> & { runId?: string })
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "output" }>, "runId"> & { runId?: string })
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "note" }>, "runId"> & { runId?: string })
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "verifier_failed" }>, "runId"> & { runId?: string })
-	| (Omit<Extract<CrucibleRuntimeEvent, { type: "completed" }>, "runId"> & { runId?: string });
+	| (Omit<Extract<CrucibleRuntimeEvent, { type: "run_started" }>, "runId"> & {
+			runId?: string;
+	  })
+	| (Omit<Extract<CrucibleRuntimeEvent, { type: "phase_changed" }>, "runId"> & {
+			runId?: string;
+	  })
+	| (Omit<
+			Extract<CrucibleRuntimeEvent, { type: "sandbox_created" }>,
+			"runId"
+	  > & { runId?: string })
+	| (Omit<Extract<CrucibleRuntimeEvent, { type: "cycle_started" }>, "runId"> & {
+			runId?: string;
+	  })
+	| (Omit<
+			Extract<CrucibleRuntimeEvent, { type: "command_started" }>,
+			"runId"
+	  > & { runId?: string })
+	| (Omit<Extract<CrucibleRuntimeEvent, { type: "output" }>, "runId"> & {
+			runId?: string;
+	  })
+	| (Omit<Extract<CrucibleRuntimeEvent, { type: "note" }>, "runId"> & {
+			runId?: string;
+	  })
+	| (Omit<
+			Extract<CrucibleRuntimeEvent, { type: "verifier_failed" }>,
+			"runId"
+	  > & { runId?: string })
+	| (Omit<Extract<CrucibleRuntimeEvent, { type: "completed" }>, "runId"> & {
+			runId?: string;
+	  });
 
 /**
  * CrucibleOrchestrator is the "System 2" state machine that manages the causal loop.
@@ -134,7 +173,9 @@ export class CrucibleOrchestrator {
 		},
 	) {
 		this.maxCycles = options.maxRefinementCycles ?? 3;
-		this.kinship = deps?.kinship ?? new KinshipContextProvider({ projectRoot: options.projectRoot });
+		this.kinship =
+			deps?.kinship ??
+			new KinshipContextProvider({ projectRoot: options.projectRoot });
 		this.sandbox = deps?.sandbox ?? new SandboxManager(options.projectRoot);
 		this.hindsight = deps?.hindsight ?? new HindsightBuffer();
 		this.scm = deps?.scm ?? new SCMManager(options.projectRoot);
@@ -169,7 +210,9 @@ export class CrucibleOrchestrator {
 		}
 	}
 
-	private classifyVerifierFailure(report: CausalReport): CrucibleVerifierFailure["classification"] {
+	private classifyVerifierFailure(
+		report: CausalReport,
+	): CrucibleVerifierFailure["classification"] {
 		const text = `${report.stderr}\n${report.stdout}`;
 		if (/TS\d+|Type '\S+' is not assignable|Cannot find name/i.test(text)) {
 			return "typecheck";
@@ -180,10 +223,16 @@ export class CrucibleOrchestrator {
 		if (/vitest|jest|failing test|expected .* to/i.test(text)) {
 			return "test";
 		}
-		if (/Cannot find module|module not found|ERR_MODULE_NOT_FOUND/i.test(text)) {
+		if (
+			/Cannot find module|module not found|ERR_MODULE_NOT_FOUND/i.test(text)
+		) {
 			return "module-resolution";
 		}
-		if (/npm error code ENOENT|missing script|No such file or directory/i.test(text)) {
+		if (
+			/npm error code ENOENT|missing script|No such file or directory/i.test(
+				text,
+			)
+		) {
 			return "missing-dependency";
 		}
 		if (/build failed|rollup|vite build|webpack|tsup/i.test(text)) {
@@ -244,10 +293,18 @@ export class CrucibleOrchestrator {
 				maxCycles: this.maxCycles,
 				message: "Creating isolated sandbox.",
 			});
-			const activeFiles = workingState.activeFiles.map((f) => f.path).filter(Boolean);
+			const activeFiles = workingState.activeFiles
+				.map((f) => f.path)
+				.filter(Boolean);
 			currentSession = await this.sandbox.createSession({
 				files: activeFiles,
-				excludePaths: [".git", "node_modules", "dist", "coverage", ".twin-sparrow/sandbox"],
+				excludePaths: [
+					".git",
+					"node_modules",
+					"dist",
+					"coverage",
+					".twin-sparrow/sandbox",
+				],
 			});
 			this.emitRuntimeEvent({
 				type: "sandbox_created",
@@ -301,13 +358,25 @@ export class CrucibleOrchestrator {
 						args: probe.args,
 						cwd: currentSession.root,
 					});
-					const report = await this.sandbox.runInSandbox(currentSession, probe.command, probe.args);
+					const report = await this.sandbox.runInSandbox(
+						currentSession,
+						probe.command,
+						probe.args,
+					);
 					reports.push(report);
 					if (report.stdout) {
-						this.emitRuntimeEvent({ type: "output", stream: "stdout", text: report.stdout });
+						this.emitRuntimeEvent({
+							type: "output",
+							stream: "stdout",
+							text: report.stdout,
+						});
 					}
 					if (report.stderr) {
-						this.emitRuntimeEvent({ type: "output", stream: "stderr", text: report.stderr });
+						this.emitRuntimeEvent({
+							type: "output",
+							stream: "stderr",
+							text: report.stderr,
+						});
 					}
 					if (!report.success) {
 						allPassed = false;
@@ -360,7 +429,11 @@ export class CrucibleOrchestrator {
 					});
 
 					this.state = "IDLE";
-					const result: CrucibleResult = { success: true, sandboxId: currentSession.id, cycles };
+					const result: CrucibleResult = {
+						success: true,
+						sandboxId: currentSession.id,
+						cycles,
+					};
 					this.emitRuntimeEvent({ type: "completed", runId, result });
 					return result;
 				}
@@ -399,7 +472,11 @@ export class CrucibleOrchestrator {
 				}
 			}
 
-			const result: CrucibleResult = { success: false, error: "Unexpected loop termination", cycles };
+			const result: CrucibleResult = {
+				success: false,
+				error: "Unexpected loop termination",
+				cycles,
+			};
 			this.emitRuntimeEvent({ type: "completed", runId, result });
 			return result;
 		} catch (error: unknown) {

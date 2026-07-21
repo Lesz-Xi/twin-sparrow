@@ -19,6 +19,8 @@ export interface Args {
 	thinking?: ThinkingLevel;
 	continue?: boolean;
 	resume?: boolean;
+	/** Session id or prefix when provided as `twin-sparrow --resume <id>` */
+	resumeSession?: string;
 	help?: boolean;
 	version?: boolean;
 	mode?: Mode;
@@ -48,10 +50,34 @@ export interface Args {
 	diagnostics: Array<{ type: "warning" | "error"; message: string }>;
 }
 
-const VALID_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
+const VALID_THINKING_LEVELS = [
+	"off",
+	"minimal",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+] as const;
 
 export function isValidThinkingLevel(level: string): level is ThinkingLevel {
 	return VALID_THINKING_LEVELS.includes(level as ThinkingLevel);
+}
+
+/**
+ * Detect session-id-like tokens for optional `--resume <id>`.
+ * Accepts full UUIDs and hex prefixes (≥8 chars) so quit recipes and short ids work
+ * without swallowing free-text messages after bare `--resume`.
+ */
+export function isSessionIdLike(value: string): boolean {
+	if (!value || value.startsWith("-") || value.startsWith("@")) {
+		return false;
+	}
+	// Full or partial UUID with dashes: 8 hex, optional -4 groups, optional trailing hex
+	if (/^[0-9a-f]{8}(-[0-9a-f]{4}){0,4}[0-9a-f]*$/i.test(value)) {
+		return value.replace(/-/g, "").length >= 8;
+	}
+	// Pure hex prefix (no dashes), minimum 8 chars
+	return /^[0-9a-f]{8,}$/i.test(value);
 }
 
 export function parseArgs(args: string[]): Args {
@@ -78,6 +104,11 @@ export function parseArgs(args: string[]): Args {
 			result.continue = true;
 		} else if (arg === "--resume" || arg === "-r") {
 			result.resume = true;
+			const next = args[i + 1];
+			if (next !== undefined && isSessionIdLike(next)) {
+				result.resumeSession = next;
+				i++;
+			}
 		} else if (arg === "--provider" && i + 1 < args.length) {
 			result.provider = args[++i];
 		} else if (arg === "--model" && i + 1 < args.length) {
@@ -148,7 +179,11 @@ export function parseArgs(args: string[]): Args {
 			result.noThemes = true;
 		} else if (arg === "--list-models") {
 			// Check if next arg is a search pattern (not a flag or file arg)
-			if (i + 1 < args.length && !args[i + 1].startsWith("-") && !args[i + 1].startsWith("@")) {
+			if (
+				i + 1 < args.length &&
+				!args[i + 1].startsWith("-") &&
+				!args[i + 1].startsWith("@")
+			) {
 				result.listModels = args[++i];
 			} else {
 				result.listModels = true;
@@ -166,7 +201,11 @@ export function parseArgs(args: string[]): Args {
 			} else {
 				const flagName = arg.slice(2);
 				const next = args[i + 1];
-				if (next !== undefined && !next.startsWith("-") && !next.startsWith("@")) {
+				if (
+					next !== undefined &&
+					!next.startsWith("-") &&
+					!next.startsWith("@")
+				) {
 					result.unknownFlags.set(flagName, next);
 					i++;
 				} else {
@@ -174,7 +213,10 @@ export function parseArgs(args: string[]): Args {
 				}
 			}
 		} else if (arg.startsWith("-") && !arg.startsWith("--")) {
-			result.diagnostics.push({ type: "error", message: `Unknown option: ${arg}` });
+			result.diagnostics.push({
+				type: "error",
+				message: `Unknown option: ${arg}`,
+			});
 		} else if (!arg.startsWith("-")) {
 			result.messages.push(arg);
 		}
@@ -189,7 +231,8 @@ export function printHelp(extensionFlags?: ExtensionFlag[]): void {
 			? `\n${chalk.bold("Extension CLI Flags:")}\n${extensionFlags
 					.map((flag) => {
 						const value = flag.type === "string" ? " <value>" : "";
-						const description = flag.description ?? `Registered by ${flag.extensionPath}`;
+						const description =
+							flag.description ?? `Registered by ${flag.extensionPath}`;
 						return `  --${flag.name}${value}`.padEnd(30) + description;
 					})
 					.join("\n")}\n`
@@ -217,7 +260,7 @@ ${chalk.bold("Options:")}
   --mode <mode>                  Output mode: text (default), json, or rpc
   --print, -p                    Non-interactive mode: process prompt and exit
   --continue, -c                 Continue previous session
-  --resume, -r                   Select a session to resume
+  --resume, -r [id]              Resume by session id/prefix, or open picker when omitted
   --session <path>               Use specific session file
   --session-dir <dir>            Directory for session storage and lookup
   --no-session                   Don't save session (ephemeral)
@@ -262,6 +305,12 @@ ${chalk.bold("Examples:")}
 
   # Continue previous session
   ${APP_NAME} --continue "What did we discuss?"
+
+  # Resume a specific session by id (printed on quit)
+  ${APP_NAME} --resume 019f4a3e-8e67-71a2-9d52-0b12b4956e87
+
+  # Select a session interactively
+  ${APP_NAME} --resume
 
   # Use different model
   ${APP_NAME} --provider openai --model gpt-4o-mini "Help me refactor this code"

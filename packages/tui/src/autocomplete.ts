@@ -91,22 +91,42 @@ function extractQuotedPrefix(text: string): string | null {
 	return text.slice(quoteStart);
 }
 
-function parsePathPrefix(prefix: string): { rawPrefix: string; isAtPrefix: boolean; isQuotedPrefix: boolean } {
+function parsePathPrefix(prefix: string): {
+	rawPrefix: string;
+	isAtPrefix: boolean;
+	isQuotedPrefix: boolean;
+} {
 	if (prefix.startsWith('@"')) {
-		return { rawPrefix: prefix.slice(2), isAtPrefix: true, isQuotedPrefix: true };
+		return {
+			rawPrefix: prefix.slice(2),
+			isAtPrefix: true,
+			isQuotedPrefix: true,
+		};
 	}
 	if (prefix.startsWith('"')) {
-		return { rawPrefix: prefix.slice(1), isAtPrefix: false, isQuotedPrefix: true };
+		return {
+			rawPrefix: prefix.slice(1),
+			isAtPrefix: false,
+			isQuotedPrefix: true,
+		};
 	}
 	if (prefix.startsWith("@")) {
-		return { rawPrefix: prefix.slice(1), isAtPrefix: true, isQuotedPrefix: false };
+		return {
+			rawPrefix: prefix.slice(1),
+			isAtPrefix: true,
+			isQuotedPrefix: false,
+		};
 	}
 	return { rawPrefix: prefix, isAtPrefix: false, isQuotedPrefix: false };
 }
 
 function buildCompletionValue(
 	path: string,
-	options: { isDirectory: boolean; isAtPrefix: boolean; isQuotedPrefix: boolean },
+	options: {
+		isDirectory: boolean;
+		isAtPrefix: boolean;
+		isQuotedPrefix: boolean;
+	},
 ): string {
 	const needsQuotes = options.isQuotedPrefix || path.includes(" ");
 	const prefix = options.isAtPrefix ? "@" : "";
@@ -196,8 +216,14 @@ async function walkDirectoryWithFd(
 			for (const line of lines) {
 				const displayLine = toDisplayPath(line);
 				const hasTrailingSeparator = displayLine.endsWith("/");
-				const normalizedPath = hasTrailingSeparator ? displayLine.slice(0, -1) : displayLine;
-				if (normalizedPath === ".git" || normalizedPath.startsWith(".git/") || normalizedPath.includes("/.git/")) {
+				const normalizedPath = hasTrailingSeparator
+					? displayLine.slice(0, -1)
+					: displayLine;
+				if (
+					normalizedPath === ".git" ||
+					normalizedPath.startsWith(".git/") ||
+					normalizedPath.includes("/.git/")
+				) {
 					continue;
 				}
 
@@ -222,10 +248,14 @@ type Awaitable<T> = T | Promise<T>;
 
 export interface SlashCommand {
 	name: string;
+	/** Display label distinct from the invocation name (falls back to name). */
+	label?: string;
 	description?: string;
 	// Function to get argument completions for this command
 	// Returns null if no argument completion is available
-	getArgumentCompletions?(argumentPrefix: string): Awaitable<AutocompleteItem[] | null>;
+	getArgumentCompletions?(
+		argumentPrefix: string,
+	): Awaitable<AutocompleteItem[] | null>;
 }
 
 export interface AutocompleteSuggestions {
@@ -309,7 +339,11 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 					description: cmd.description,
 				}));
 
-				const filtered = fuzzyFilter(commandItems, prefix, (item) => item.name).map((item) => ({
+				const filtered = fuzzyFilter(
+					commandItems,
+					prefix,
+					(item) => item.name,
+				).map((item) => ({
 					value: item.name,
 					label: item.label,
 					...(item.description && { description: item.description }),
@@ -330,12 +364,20 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 				const name = "name" in cmd ? cmd.name : cmd.value;
 				return name === commandName;
 			});
-			if (!command || !("getArgumentCompletions" in command) || !command.getArgumentCompletions) {
+			if (
+				!command ||
+				!("getArgumentCompletions" in command) ||
+				!command.getArgumentCompletions
+			) {
 				return null;
 			}
 
-			const argumentSuggestions = await command.getArgumentCompletions(argumentText);
-			if (!Array.isArray(argumentSuggestions) || argumentSuggestions.length === 0) {
+			const argumentSuggestions =
+				await command.getArgumentCompletions(argumentText);
+			if (
+				!Array.isArray(argumentSuggestions) ||
+				argumentSuggestions.length === 0
+			) {
 				return null;
 			}
 
@@ -345,7 +387,10 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 			};
 		}
 
-		const pathMatch = this.extractPathPrefix(textBeforeCursor, options.force ?? false);
+		const pathMatch = this.extractPathPrefix(
+			textBeforeCursor,
+			options.force ?? false,
+		);
 		if (pathMatch === null) {
 			return null;
 		}
@@ -373,11 +418,16 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 		const hasLeadingQuoteAfterCursor = afterCursor.startsWith('"');
 		const hasTrailingQuoteInItem = item.value.endsWith('"');
 		const adjustedAfterCursor =
-			isQuotedPrefix && hasTrailingQuoteInItem && hasLeadingQuoteAfterCursor ? afterCursor.slice(1) : afterCursor;
+			isQuotedPrefix && hasTrailingQuoteInItem && hasLeadingQuoteAfterCursor
+				? afterCursor.slice(1)
+				: afterCursor;
 
 		// Check if we're completing a slash command (prefix starts with "/" but NOT a file path)
 		// Slash commands are at the start of the line and don't contain path separators after the first /
-		const isSlashCommand = prefix.startsWith("/") && beforePrefix.trim() === "" && !prefix.slice(1).includes("/");
+		const isSlashCommand =
+			prefix.startsWith("/") &&
+			beforePrefix.trim() === "" &&
+			!prefix.slice(1).includes("/");
 		if (isSlashCommand) {
 			// This is a command name completion
 			const newLine = `${beforePrefix}/${item.value} ${adjustedAfterCursor}`;
@@ -402,7 +452,10 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 			newLines[cursorLine] = newLine;
 
 			const hasTrailingQuote = item.value.endsWith('"');
-			const cursorOffset = isDirectory && hasTrailingQuote ? item.value.length - 1 : item.value.length;
+			const cursorOffset =
+				isDirectory && hasTrailingQuote
+					? item.value.length - 1
+					: item.value.length;
 
 			return {
 				lines: newLines,
@@ -421,7 +474,10 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 
 			const isDirectory = item.label.endsWith("/");
 			const hasTrailingQuote = item.value.endsWith('"');
-			const cursorOffset = isDirectory && hasTrailingQuote ? item.value.length - 1 : item.value.length;
+			const cursorOffset =
+				isDirectory && hasTrailingQuote
+					? item.value.length - 1
+					: item.value.length;
 
 			return {
 				lines: newLines,
@@ -437,7 +493,10 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 
 		const isDirectory = item.label.endsWith("/");
 		const hasTrailingQuote = item.value.endsWith('"');
-		const cursorOffset = isDirectory && hasTrailingQuote ? item.value.length - 1 : item.value.length;
+		const cursorOffset =
+			isDirectory && hasTrailingQuote
+				? item.value.length - 1
+				: item.value.length;
 
 		return {
 			lines: newLines,
@@ -464,14 +523,18 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 	}
 
 	// Extract a path-like prefix from the text before cursor
-	private extractPathPrefix(text: string, forceExtract: boolean = false): string | null {
+	private extractPathPrefix(
+		text: string,
+		forceExtract: boolean = false,
+	): string | null {
 		const quotedPrefix = extractQuotedPrefix(text);
 		if (quotedPrefix) {
 			return quotedPrefix;
 		}
 
 		const lastDelimiterIndex = findLastDelimiter(text);
-		const pathPrefix = lastDelimiterIndex === -1 ? text : text.slice(lastDelimiterIndex + 1);
+		const pathPrefix =
+			lastDelimiterIndex === -1 ? text : text.slice(lastDelimiterIndex + 1);
 
 		// For forced extraction (Tab key), always return something
 		if (forceExtract) {
@@ -480,7 +543,11 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 
 		// For natural triggers, return if it looks like a path, ends with /, starts with ~/, .
 		// Only return empty string if the text looks like it's starting a path context
-		if (pathPrefix.includes("/") || pathPrefix.startsWith(".") || pathPrefix.startsWith("~/")) {
+		if (
+			pathPrefix.includes("/") ||
+			pathPrefix.startsWith(".") ||
+			pathPrefix.startsWith("~/")
+		) {
 			return pathPrefix;
 		}
 
@@ -498,14 +565,18 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 		if (path.startsWith("~/")) {
 			const expandedPath = join(homedir(), path.slice(2));
 			// Preserve trailing slash if original path had one
-			return path.endsWith("/") && !expandedPath.endsWith("/") ? `${expandedPath}/` : expandedPath;
+			return path.endsWith("/") && !expandedPath.endsWith("/")
+				? `${expandedPath}/`
+				: expandedPath;
 		} else if (path === "~") {
 			return homedir();
 		}
 		return path;
 	}
 
-	private resolveScopedFuzzyQuery(rawQuery: string): { baseDir: string; query: string; displayBase: string } | null {
+	private resolveScopedFuzzyQuery(
+		rawQuery: string,
+	): { baseDir: string; query: string; displayBase: string } | null {
 		const normalizedQuery = toDisplayPath(rawQuery);
 		const slashIndex = normalizedQuery.lastIndexOf("/");
 		if (slashIndex === -1) {
@@ -535,7 +606,10 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 		return { baseDir, query, displayBase };
 	}
 
-	private scopedPathForDisplay(displayBase: string, relativePath: string): string {
+	private scopedPathForDisplay(
+		displayBase: string,
+		relativePath: string,
+	): string {
 		const normalizedRelativePath = toDisplayPath(relativePath);
 		if (displayBase === "/") {
 			return `/${normalizedRelativePath}`;
@@ -619,7 +693,10 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 				if (displayPrefix.endsWith("/")) {
 					// If prefix ends with /, append entry to the prefix
 					relativePath = displayPrefix + name;
-				} else if (displayPrefix.includes("/") || displayPrefix.includes("\\")) {
+				} else if (
+					displayPrefix.includes("/") ||
+					displayPrefix.includes("\\")
+				) {
 					// Preserve ~/ format for home directory paths
 					if (displayPrefix.startsWith("~/")) {
 						const homeRelativeDir = displayPrefix.slice(2); // Remove ~/
@@ -636,7 +713,10 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 					} else {
 						relativePath = join(dirname(displayPrefix), name);
 						// path.join normalizes away ./ prefix, preserve it
-						if (displayPrefix.startsWith("./") && !relativePath.startsWith("./")) {
+						if (
+							displayPrefix.startsWith("./") &&
+							!relativePath.startsWith("./")
+						) {
 							relativePath = `./${relativePath}`;
 						}
 					}
@@ -681,7 +761,11 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 
 	// Score an entry against the query (higher = better match)
 	// isDirectory adds bonus to prioritize folders
-	private scoreEntry(filePath: string, query: string, isDirectory: boolean): number {
+	private scoreEntry(
+		filePath: string,
+		query: string,
+		isDirectory: boolean,
+	): number {
 		const fileName = basename(filePath);
 		const lowerFileName = fileName.toLowerCase();
 		const lowerQuery = query.toLowerCase();
@@ -716,7 +800,13 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 			const scopedQuery = this.resolveScopedFuzzyQuery(query);
 			const fdBaseDir = scopedQuery?.baseDir ?? this.basePath;
 			const fdQuery = scopedQuery?.query ?? query;
-			const entries = await walkDirectoryWithFd(fdBaseDir, this.fdPath, fdQuery, 100, options.signal);
+			const entries = await walkDirectoryWithFd(
+				fdBaseDir,
+				this.fdPath,
+				fdQuery,
+				100,
+				options.signal,
+			);
 			if (options.signal.aborted) {
 				return [];
 			}
@@ -724,7 +814,9 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 			const scoredEntries = entries
 				.map((entry) => ({
 					...entry,
-					score: fdQuery ? this.scoreEntry(entry.path, fdQuery, entry.isDirectory) : 1,
+					score: fdQuery
+						? this.scoreEntry(entry.path, fdQuery, entry.isDirectory)
+						: 1,
 				}))
 				.filter((entry) => entry.score > 0);
 
@@ -733,7 +825,9 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 
 			const suggestions: AutocompleteItem[] = [];
 			for (const { path: entryPath, isDirectory } of topEntries) {
-				const pathWithoutSlash = isDirectory ? entryPath.slice(0, -1) : entryPath;
+				const pathWithoutSlash = isDirectory
+					? entryPath.slice(0, -1)
+					: entryPath;
 				const displayPath = scopedQuery
 					? this.scopedPathForDisplay(scopedQuery.displayBase, pathWithoutSlash)
 					: pathWithoutSlash;
@@ -759,12 +853,19 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 	}
 
 	// Check if we should trigger file completion (called on Tab key)
-	shouldTriggerFileCompletion(lines: string[], cursorLine: number, cursorCol: number): boolean {
+	shouldTriggerFileCompletion(
+		lines: string[],
+		cursorLine: number,
+		cursorCol: number,
+	): boolean {
 		const currentLine = lines[cursorLine] || "";
 		const textBeforeCursor = currentLine.slice(0, cursorCol);
 
 		// Don't trigger if we're typing a slash command at the start of the line
-		if (textBeforeCursor.trim().startsWith("/") && !textBeforeCursor.trim().includes(" ")) {
+		if (
+			textBeforeCursor.trim().startsWith("/") &&
+			!textBeforeCursor.trim().includes(" ")
+		) {
 			return false;
 		}
 

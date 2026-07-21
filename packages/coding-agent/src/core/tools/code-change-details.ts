@@ -32,7 +32,9 @@ export function sha256(content: string): string {
  *
  * Requires at minimum a `path` string.
  */
-export function isCodeChangeDetails(details: unknown): details is CodeChangeDetails {
+export function isCodeChangeDetails(
+	details: unknown,
+): details is CodeChangeDetails {
 	if (!details || typeof details !== "object") return false;
 	const d = details as Record<string, unknown>;
 	return typeof d.path === "string";

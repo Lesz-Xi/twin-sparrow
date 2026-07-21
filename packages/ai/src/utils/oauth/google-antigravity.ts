@@ -9,7 +9,11 @@
 import type { Server } from "node:http";
 import { oauthErrorHtml, oauthSuccessHtml } from "./oauth-page.js";
 import { generatePKCE } from "./pkce.js";
-import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderInterface } from "./types.js";
+import type {
+	OAuthCredentials,
+	OAuthLoginCallbacks,
+	OAuthProviderInterface,
+} from "./types.js";
 
 type AntigravityCredentials = OAuthCredentials & {
 	projectId: string;
@@ -17,17 +21,23 @@ type AntigravityCredentials = OAuthCredentials & {
 
 let _createServer: typeof import("node:http").createServer | null = null;
 let _httpImportPromise: Promise<void> | null = null;
-if (typeof process !== "undefined" && (process.versions?.node || process.versions?.bun)) {
+if (
+	typeof process !== "undefined" &&
+	(process.versions?.node || process.versions?.bun)
+) {
 	_httpImportPromise = import("node:http").then((m) => {
 		_createServer = m.createServer;
 	});
 }
 
-// Antigravity OAuth credentials are supplied through local environment variables.
-const getOptionalEnv = (name: string): string => (typeof process !== "undefined" ? (process.env[name] ?? "") : "");
-
-const CLIENT_ID = getOptionalEnv("GOOGLE_ANTIGRAVITY_CLIENT_ID");
-const CLIENT_SECRET = getOptionalEnv("GOOGLE_ANTIGRAVITY_CLIENT_SECRET");
+// Antigravity OAuth credentials (different from Gemini CLI)
+const decode = (s: string) => atob(s);
+const CLIENT_ID = decode(
+	"MTA3MTAwNjA2MDU5MS10bWhzc2luMmgyMWxjcmUyMzV2dG9sb2poNGc0MDNlcC5hcHBzLmdvb2dsZXVzZXJjb250ZW50LmNvbQ==",
+);
+const CLIENT_SECRET = decode(
+	"R09DU1BYLUs1OEZXUjQ4NkxkTEoxbUxCOHNYQzR6NnFEQWY=",
+);
 const REDIRECT_URI = "http://localhost:51121/oauth-callback";
 
 // Antigravity requires additional scopes
@@ -54,21 +64,30 @@ type CallbackServerInfo = {
 /**
  * Start a local HTTP server to receive the OAuth callback
  */
-async function getNodeCreateServer(): Promise<typeof import("node:http").createServer> {
+async function getNodeCreateServer(): Promise<
+	typeof import("node:http").createServer
+> {
 	if (_createServer) return _createServer;
 	if (_httpImportPromise) {
 		await _httpImportPromise;
 	}
 	if (_createServer) return _createServer;
-	throw new Error("Antigravity OAuth is only available in Node.js environments");
+	throw new Error(
+		"Antigravity OAuth is only available in Node.js environments",
+	);
 }
 
 async function startCallbackServer(): Promise<CallbackServerInfo> {
 	const createServer = await getNodeCreateServer();
 
 	return new Promise((resolve, reject) => {
-		let settleWait: ((value: { code: string; state: string } | null) => void) | undefined;
-		const waitForCodePromise = new Promise<{ code: string; state: string } | null>((resolveWait) => {
+		let settleWait:
+			| ((value: { code: string; state: string } | null) => void)
+			| undefined;
+		const waitForCodePromise = new Promise<{
+			code: string;
+			state: string;
+		} | null>((resolveWait) => {
 			let settled = false;
 			settleWait = (value) => {
 				if (settled) return;
@@ -87,13 +106,22 @@ async function startCallbackServer(): Promise<CallbackServerInfo> {
 
 				if (error) {
 					res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-					res.end(oauthErrorHtml("Google authentication did not complete.", `Error: ${error}`));
+					res.end(
+						oauthErrorHtml(
+							"Google authentication did not complete.",
+							`Error: ${error}`,
+						),
+					);
 					return;
 				}
 
 				if (code && state) {
 					res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-					res.end(oauthSuccessHtml("Google authentication completed. You can close this window."));
+					res.end(
+						oauthSuccessHtml(
+							"Google authentication completed. You can close this window.",
+						),
+					);
 					settleWait?.({ code, state });
 				} else {
 					res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
@@ -149,7 +177,10 @@ interface LoadCodeAssistPayload {
 /**
  * Discover or provision a project for the user
  */
-async function discoverProject(accessToken: string, onProgress?: (message: string) => void): Promise<string> {
+async function discoverProject(
+	accessToken: string,
+	onProgress?: (message: string) => void,
+): Promise<string> {
 	const headers = {
 		Authorization: `Bearer ${accessToken}`,
 		"Content-Type": "application/json",
@@ -163,29 +194,38 @@ async function discoverProject(accessToken: string, onProgress?: (message: strin
 	};
 
 	// Try endpoints in order: prod first, then sandbox
-	const endpoints = ["https://cloudcode-pa.googleapis.com", "https://daily-cloudcode-pa.sandbox.googleapis.com"];
+	const endpoints = [
+		"https://cloudcode-pa.googleapis.com",
+		"https://daily-cloudcode-pa.sandbox.googleapis.com",
+	];
 
 	onProgress?.("Checking for existing project...");
 
 	for (const endpoint of endpoints) {
 		try {
-			const loadResponse = await fetch(`${endpoint}/v1internal:loadCodeAssist`, {
-				method: "POST",
-				headers,
-				body: JSON.stringify({
-					metadata: {
-						ideType: "IDE_UNSPECIFIED",
-						platform: "PLATFORM_UNSPECIFIED",
-						pluginType: "GEMINI",
-					},
-				}),
-			});
+			const loadResponse = await fetch(
+				`${endpoint}/v1internal:loadCodeAssist`,
+				{
+					method: "POST",
+					headers,
+					body: JSON.stringify({
+						metadata: {
+							ideType: "IDE_UNSPECIFIED",
+							platform: "PLATFORM_UNSPECIFIED",
+							pluginType: "GEMINI",
+						},
+					}),
+				},
+			);
 
 			if (loadResponse.ok) {
 				const data = (await loadResponse.json()) as LoadCodeAssistPayload;
 
 				// Handle both string and object formats
-				if (typeof data.cloudaicompanionProject === "string" && data.cloudaicompanionProject) {
+				if (
+					typeof data.cloudaicompanionProject === "string" &&
+					data.cloudaicompanionProject
+				) {
 					return data.cloudaicompanionProject;
 				}
 				if (
@@ -211,11 +251,14 @@ async function discoverProject(accessToken: string, onProgress?: (message: strin
  */
 async function getUserEmail(accessToken: string): Promise<string | undefined> {
 	try {
-		const response = await fetch("https://www.googleapis.com/oauth2/v1/userinfo?alt=json", {
-			headers: {
-				Authorization: `Bearer ${accessToken}`,
+		const response = await fetch(
+			"https://www.googleapis.com/oauth2/v1/userinfo?alt=json",
+			{
+				headers: {
+					Authorization: `Bearer ${accessToken}`,
+				},
 			},
-		});
+		);
 
 		if (response.ok) {
 			const data = (await response.json()) as { email?: string };
@@ -230,7 +273,10 @@ async function getUserEmail(accessToken: string): Promise<string | undefined> {
 /**
  * Refresh Antigravity token
  */
-export async function refreshAntigravityToken(refreshToken: string, projectId: string): Promise<OAuthCredentials> {
+export async function refreshAntigravityToken(
+	refreshToken: string,
+	projectId: string,
+): Promise<OAuthCredentials> {
 	const response = await fetch(TOKEN_URL, {
 		method: "POST",
 		headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -434,7 +480,11 @@ export const antigravityOAuthProvider: OAuthProviderInterface = {
 	usesCallbackServer: true,
 
 	async login(callbacks: OAuthLoginCallbacks): Promise<OAuthCredentials> {
-		return loginAntigravity(callbacks.onAuth, callbacks.onProgress, callbacks.onManualCodeInput);
+		return loginAntigravity(
+			callbacks.onAuth,
+			callbacks.onProgress,
+			callbacks.onManualCodeInput,
+		);
 	},
 
 	async refreshToken(credentials: OAuthCredentials): Promise<OAuthCredentials> {

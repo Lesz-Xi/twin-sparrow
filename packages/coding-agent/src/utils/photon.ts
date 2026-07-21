@@ -30,7 +30,9 @@ const WASM_FILENAME = "photon_rs_bg.wasm";
 
 // Lazy-loaded photon module
 let photonModule: typeof import("@silvia-odwyer/photon-node") | null = null;
-let loadPromise: Promise<typeof import("@silvia-odwyer/photon-node") | null> | null = null;
+let loadPromise: Promise<
+	typeof import("@silvia-odwyer/photon-node") | null
+> | null = null;
 
 function pathOrNull(file: PathOrFileDescriptor): string | null {
 	if (typeof file === "string") {
@@ -56,7 +58,9 @@ function patchPhotonWasmRead(): () => void {
 	const fallbackPaths = getFallbackWasmPaths();
 	const mutableFs = fs as { readFileSync: ReadFileSync };
 
-	const patchedReadFileSync: ReadFileSync = ((...args: Parameters<ReadFileSync>) => {
+	const patchedReadFileSync: ReadFileSync = ((
+		...args: Parameters<ReadFileSync>
+	) => {
 		const [file, options] = args;
 		const resolvedPath = pathOrNull(file);
 
@@ -113,7 +117,9 @@ function patchPhotonWasmRead(): () => void {
  * Load the photon module asynchronously.
  * Returns cached module on subsequent calls.
  */
-export async function loadPhoton(): Promise<typeof import("@silvia-odwyer/photon-node") | null> {
+export async function loadPhoton(): Promise<
+	typeof import("@silvia-odwyer/photon-node") | null
+> {
 	if (photonModule) {
 		return photonModule;
 	}

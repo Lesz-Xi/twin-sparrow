@@ -40,7 +40,11 @@ export class SCMManager {
 	 */
 	async createCheckpoint(): Promise<Checkpoint> {
 		const id = randomUUID().slice(0, 8);
-		const currentBranchResult = await this.git(["rev-parse", "--abbrev-ref", "HEAD"]);
+		const currentBranchResult = await this.git([
+			"rev-parse",
+			"--abbrev-ref",
+			"HEAD",
+		]);
 		const originalBranch = currentBranchResult.stdout.trim();
 		const shadowBranch = `pi/crucible-shadow-${id}`;
 
@@ -57,8 +61,11 @@ export class SCMManager {
 	 * Manifest verified changes from a sandbox into the main repository.
 	 */
 	async promote(options: PromotionOptions): Promise<void> {
-		const { sandboxRoot, originalFiles, filesToPromote, message, trace } = options;
-		const promotionFiles = Array.from(new Set(filesToPromote ?? originalFiles)).sort();
+		const { sandboxRoot, originalFiles, filesToPromote, message, trace } =
+			options;
+		const promotionFiles = Array.from(
+			new Set(filesToPromote ?? originalFiles),
+		).sort();
 
 		// 1. Ensure repo is clean
 		if (await this.isDirty()) {
@@ -95,7 +102,9 @@ export class SCMManager {
 	private async git(args: string[]): Promise<ExecResult> {
 		const result = await execCommand("git", args, this.projectRoot);
 		if (result.code !== 0) {
-			throw new Error(`Git command failed: git ${args.join(" ")}\n${result.stderr}`);
+			throw new Error(
+				`Git command failed: git ${args.join(" ")}\n${result.stderr}`,
+			);
 		}
 		return result;
 	}

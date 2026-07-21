@@ -1,6 +1,16 @@
-import type { CompareContext, DeltaSummary, EpistemicState, ProvenanceSummary } from "./types.js";
+import type {
+	CompareContext,
+	DeltaSummary,
+	EpistemicState,
+	ProvenanceSummary,
+} from "./types.js";
 
-export type RenderSurface = "node" | "edge" | "inspector" | "provenance" | "intervention";
+export type RenderSurface =
+	| "node"
+	| "edge"
+	| "inspector"
+	| "provenance"
+	| "intervention";
 
 interface CopyPriorityInput {
 	epistemic: EpistemicState;
@@ -10,7 +20,10 @@ interface CopyPriorityInput {
 	warnings?: string[];
 }
 
-export function getCopyPrioritySections(surface: RenderSurface, input: CopyPriorityInput): string[] {
+export function getCopyPrioritySections(
+	surface: RenderSurface,
+	input: CopyPriorityInput,
+): string[] {
 	switch (surface) {
 		case "node":
 			return getNodeCopyPriority(input);
@@ -25,7 +38,10 @@ export function getCopyPrioritySections(surface: RenderSurface, input: CopyPrior
 	}
 }
 
-function getNodeCopyPriority({ provenance, compare }: CopyPriorityInput): string[] {
+function getNodeCopyPriority({
+	provenance,
+	compare,
+}: CopyPriorityInput): string[] {
 	const sections = ["identity", "epistemic-state", "support-status"];
 	if (compare?.mode !== undefined && compare.mode !== "none") {
 		sections.push("comparison-status");
@@ -37,7 +53,10 @@ function getNodeCopyPriority({ provenance, compare }: CopyPriorityInput): string
 	return sections;
 }
 
-function getEdgeCopyPriority({ provenance, delta }: CopyPriorityInput): string[] {
+function getEdgeCopyPriority({
+	provenance,
+	delta,
+}: CopyPriorityInput): string[] {
 	const sections = ["identity", "epistemic-state", "support-status"];
 	if (provenance?.hasConflicts) {
 		sections.push("warnings");
@@ -49,16 +68,25 @@ function getEdgeCopyPriority({ provenance, delta }: CopyPriorityInput): string[]
 	return sections;
 }
 
-function getInspectorCopyPriority({ provenance, warnings }: CopyPriorityInput): string[] {
+function getInspectorCopyPriority({
+	provenance,
+	warnings,
+}: CopyPriorityInput): string[] {
 	const sections = ["identity", "epistemic-state", "support-status"];
-	if (provenance?.hasAssumptions || provenance?.hasConflicts || (warnings?.length ?? 0) > 0) {
+	if (
+		provenance?.hasAssumptions ||
+		provenance?.hasConflicts ||
+		(warnings?.length ?? 0) > 0
+	) {
 		sections.push("warnings");
 	}
 	sections.push("interpretation", "secondary-metadata");
 	return sections;
 }
 
-function getProvenanceCopyPriority({ provenance }: CopyPriorityInput): string[] {
+function getProvenanceCopyPriority({
+	provenance,
+}: CopyPriorityInput): string[] {
 	const sections = ["identity", "support-status"];
 	if (!provenance?.hasDirectEvidence) {
 		sections.push("warnings");
@@ -71,7 +99,10 @@ function getProvenanceCopyPriority({ provenance }: CopyPriorityInput): string[] 
 	return Array.from(new Set(sections));
 }
 
-function getInterventionCopyPriority({ compare, provenance }: CopyPriorityInput): string[] {
+function getInterventionCopyPriority({
+	compare,
+	provenance,
+}: CopyPriorityInput): string[] {
 	const sections = ["identity", "epistemic-state"];
 	if (provenance?.hasAssumptions || provenance?.hasConflicts) {
 		sections.push("warnings");

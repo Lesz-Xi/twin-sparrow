@@ -1,4 +1,10 @@
-import { Box, Markdown, type MarkdownTheme, Spacer, Text } from "@twin-sparrow/tui";
+import {
+	Box,
+	Markdown,
+	type MarkdownTheme,
+	Spacer,
+	Text,
+} from "@twin-sparrow/tui";
 import type { BranchSummaryMessage } from "../../../core/messages.js";
 import { getMarkdownTheme, theme } from "../theme/theme.js";
 import { keyText } from "./keybinding-hints.js";
@@ -12,7 +18,10 @@ export class BranchSummaryMessageComponent extends Box {
 	private message: BranchSummaryMessage;
 	private markdownTheme: MarkdownTheme;
 
-	constructor(message: BranchSummaryMessage, markdownTheme: MarkdownTheme = getMarkdownTheme()) {
+	constructor(
+		message: BranchSummaryMessage,
+		markdownTheme: MarkdownTheme = getMarkdownTheme(),
+	) {
 		super(1, 1, (t) => theme.bg("customMessageBg", t));
 		this.message = message;
 		this.markdownTheme = markdownTheme;

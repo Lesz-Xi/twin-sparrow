@@ -10,7 +10,9 @@ export const OVERLAY_PRECEDENCE: readonly OverlayState[] = [
 	"hovered",
 ];
 
-export function getHighestPriorityOverlay(overlays: readonly OverlayState[]): OverlayState | null {
+export function getHighestPriorityOverlay(
+	overlays: readonly OverlayState[],
+): OverlayState | null {
 	for (const overlay of OVERLAY_PRECEDENCE) {
 		if (overlays.includes(overlay)) {
 			return overlay;
@@ -19,6 +21,9 @@ export function getHighestPriorityOverlay(overlays: readonly OverlayState[]): Ov
 	return null;
 }
 
-export function hasOverlay(overlays: readonly OverlayState[], overlay: OverlayState): boolean {
+export function hasOverlay(
+	overlays: readonly OverlayState[],
+	overlay: OverlayState,
+): boolean {
 	return overlays.includes(overlay);
 }

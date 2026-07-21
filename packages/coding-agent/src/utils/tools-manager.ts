@@ -1,7 +1,15 @@
 import chalk from "chalk";
 import { spawnSync } from "child_process";
 import extractZip from "extract-zip";
-import { chmodSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "fs";
+import {
+	chmodSync,
+	createWriteStream,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	renameSync,
+	rmSync,
+} from "fs";
 import { arch, platform } from "os";
 import { join } from "path";
 import { Readable } from "stream";
@@ -15,7 +23,11 @@ const DOWNLOAD_TIMEOUT_MS = 120_000;
 function isOfflineModeEnabled(): boolean {
 	const value = process.env.PI_OFFLINE;
 	if (!value) return false;
-	return value === "1" || value.toLowerCase() === "true" || value.toLowerCase() === "yes";
+	return (
+		value === "1" ||
+		value.toLowerCase() === "true" ||
+		value.toLowerCase() === "yes"
+	);
 }
 
 interface ToolConfig {
@@ -23,7 +35,11 @@ interface ToolConfig {
 	repo: string; // GitHub repo (e.g., "sharkdp/fd")
 	binaryName: string; // Name of the binary inside the archive
 	tagPrefix: string; // Prefix for tags (e.g., "v" for v1.0.0, "" for 1.0.0)
-	getAssetName: (version: string, plat: string, architecture: string) => string | null;
+	getAssetName: (
+		version: string,
+		plat: string,
+		architecture: string,
+	) => string | null;
 }
 
 const TOOLS: Record<string, ToolConfig> = {
@@ -86,7 +102,10 @@ export function getToolPath(tool: "fd" | "rg"): string | null {
 	if (!config) return null;
 
 	// Check our tools directory first
-	const localPath = join(TOOLS_DIR, config.binaryName + (platform() === "win32" ? ".exe" : ""));
+	const localPath = join(
+		TOOLS_DIR,
+		config.binaryName + (platform() === "win32" ? ".exe" : ""),
+	);
 	if (existsSync(localPath)) {
 		return localPath;
 	}
@@ -101,10 +120,13 @@ export function getToolPath(tool: "fd" | "rg"): string | null {
 
 // Fetch latest release version from GitHub
 async function getLatestVersion(repo: string): Promise<string> {
-	const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-		headers: { "User-Agent": `${APP_NAME}-coding-agent` },
-		signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
-	});
+	const response = await fetch(
+		`https://api.github.com/repos/${repo}/releases/latest`,
+		{
+			headers: { "User-Agent": `${APP_NAME}-coding-agent` },
+			signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
+		},
+	);
 
 	if (!response.ok) {
 		throw new Error(`GitHub API error: ${response.status}`);
@@ -132,7 +154,10 @@ async function downloadFile(url: string, dest: string): Promise<void> {
 	await pipeline(Readable.fromWeb(response.body as any), fileStream);
 }
 
-function findBinaryRecursively(rootDir: string, binaryFileName: string): string | null {
+function findBinaryRecursively(
+	rootDir: string,
+	binaryFileName: string,
+): string | null {
 	const stack: string[] = [rootDir];
 
 	while (stack.length > 0) {
@@ -192,9 +217,16 @@ async function downloadTool(tool: "fd" | "rg"): Promise<string> {
 
 	try {
 		if (assetName.endsWith(".tar.gz")) {
-			const extractResult = spawnSync("tar", ["xzf", archivePath, "-C", extractDir], { stdio: "pipe" });
+			const extractResult = spawnSync(
+				"tar",
+				["xzf", archivePath, "-C", extractDir],
+				{ stdio: "pipe" },
+			);
 			if (extractResult.error || extractResult.status !== 0) {
-				const errMsg = extractResult.error?.message ?? extractResult.stderr?.toString().trim() ?? "unknown error";
+				const errMsg =
+					extractResult.error?.message ??
+					extractResult.stderr?.toString().trim() ??
+					"unknown error";
 				throw new Error(`Failed to extract ${assetName}: ${errMsg}`);
 			}
 		} else if (assetName.endsWith(".zip")) {
@@ -206,18 +238,29 @@ async function downloadTool(tool: "fd" | "rg"): Promise<string> {
 		// Find the binary in extracted files. Some archives contain files directly
 		// at root, others nest under a versioned subdirectory.
 		const binaryFileName = config.binaryName + binaryExt;
-		const extractedDir = join(extractDir, assetName.replace(/\.(tar\.gz|zip)$/, ""));
-		const extractedBinaryCandidates = [join(extractedDir, binaryFileName), join(extractDir, binaryFileName)];
-		let extractedBinary = extractedBinaryCandidates.find((candidate) => existsSync(candidate));
+		const extractedDir = join(
+			extractDir,
+			assetName.replace(/\.(tar\.gz|zip)$/, ""),
+		);
+		const extractedBinaryCandidates = [
+			join(extractedDir, binaryFileName),
+			join(extractDir, binaryFileName),
+		];
+		let extractedBinary = extractedBinaryCandidates.find((candidate) =>
+			existsSync(candidate),
+		);
 
 		if (!extractedBinary) {
-			extractedBinary = findBinaryRecursively(extractDir, binaryFileName) ?? undefined;
+			extractedBinary =
+				findBinaryRecursively(extractDir, binaryFileName) ?? undefined;
 		}
 
 		if (extractedBinary) {
 			renameSync(extractedBinary, binaryPath);
 		} else {
-			throw new Error(`Binary not found in archive: expected ${binaryFileName} under ${extractDir}`);
+			throw new Error(
+				`Binary not found in archive: expected ${binaryFileName} under ${extractDir}`,
+			);
 		}
 
 		// Make executable (Unix only)
@@ -241,7 +284,10 @@ const TERMUX_PACKAGES: Record<string, string> = {
 
 // Ensure a tool is available, downloading if necessary
 // Returns the path to the tool, or null if unavailable
-export async function ensureTool(tool: "fd" | "rg", silent: boolean = false): Promise<string | undefined> {
+export async function ensureTool(
+	tool: "fd" | "rg",
+	silent: boolean = false,
+): Promise<string | undefined> {
 	const existingPath = getToolPath(tool);
 	if (existingPath) {
 		return existingPath;
@@ -252,7 +298,11 @@ export async function ensureTool(tool: "fd" | "rg", silent: boolean = false): Pr
 
 	if (isOfflineModeEnabled()) {
 		if (!silent) {
-			console.log(chalk.yellow(`${config.name} not found. Offline mode enabled, skipping download.`));
+			console.log(
+				chalk.yellow(
+					`${config.name} not found. Offline mode enabled, skipping download.`,
+				),
+			);
 		}
 		return undefined;
 	}
@@ -262,7 +312,11 @@ export async function ensureTool(tool: "fd" | "rg", silent: boolean = false): Pr
 	if (platform() === "android") {
 		const pkgName = TERMUX_PACKAGES[tool] ?? tool;
 		if (!silent) {
-			console.log(chalk.yellow(`${config.name} not found. Install with: pkg install ${pkgName}`));
+			console.log(
+				chalk.yellow(
+					`${config.name} not found. Install with: pkg install ${pkgName}`,
+				),
+			);
 		}
 		return undefined;
 	}
@@ -280,7 +334,11 @@ export async function ensureTool(tool: "fd" | "rg", silent: boolean = false): Pr
 		return path;
 	} catch (e) {
 		if (!silent) {
-			console.log(chalk.yellow(`Failed to download ${config.name}: ${e instanceof Error ? e.message : e}`));
+			console.log(
+				chalk.yellow(
+					`Failed to download ${config.name}: ${e instanceof Error ? e.message : e}`,
+				),
+			);
 		}
 		return undefined;
 	}

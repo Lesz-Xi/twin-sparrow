@@ -1,5 +1,12 @@
-import { type Component, truncateToWidth, visibleWidth } from "@twin-sparrow/tui";
-import type { ContextItem, ContextSidebarState } from "../../../core/context-sidebar-state.js";
+import {
+	type Component,
+	truncateToWidth,
+	visibleWidth,
+} from "@twin-sparrow/tui";
+import type {
+	ContextItem,
+	ContextSidebarState,
+} from "../../../core/context-sidebar-state.js";
 import { theme } from "../theme/theme.js";
 
 export class ContextSidebarComponent implements Component {
@@ -19,11 +26,20 @@ export class ContextSidebarComponent implements Component {
 		return `${text}${" ".repeat(Math.max(0, width - visibleWidth(text)))}`;
 	}
 
-	private renderBorder(width: number, left: string, fill: string, right: string, title?: string): string {
+	private renderBorder(
+		width: number,
+		left: string,
+		fill: string,
+		right: string,
+		title?: string,
+	): string {
 		if (!title) {
 			return `${left}${theme.fg("borderAccent", fill.repeat(width))}${right}`;
 		}
-		const compactTitle = truncateToWidth(title, Math.max(12, Math.floor(width * 0.4)));
+		const compactTitle = truncateToWidth(
+			title,
+			Math.max(12, Math.floor(width * 0.4)),
+		);
 		const titleText = ` ${compactTitle} `;
 		const titleWidth = Math.min(width, visibleWidth(titleText));
 		const leading = Math.max(0, Math.floor((width - titleWidth) / 2));
@@ -40,11 +56,20 @@ export class ContextSidebarComponent implements Component {
 		if (!item.detail) {
 			return [this.renderRow(label, innerWidth)];
 		}
-		return [this.renderRow(label, innerWidth), this.renderRow(`  ${theme.fg("muted", item.detail)}`, innerWidth)];
+		return [
+			this.renderRow(label, innerWidth),
+			this.renderRow(`  ${theme.fg("muted", item.detail)}`, innerWidth),
+		];
 	}
 
-	private renderSection(title: string, items: ContextItem[], innerWidth: number): string[] {
-		const lines = [this.renderRow(theme.bold(theme.fg("accent", title)), innerWidth)];
+	private renderSection(
+		title: string,
+		items: ContextItem[],
+		innerWidth: number,
+	): string[] {
+		const lines = [
+			this.renderRow(theme.bold(theme.fg("accent", title)), innerWidth),
+		];
 		if (items.length === 0) {
 			lines.push(this.renderRow(theme.fg("dim", "  No items"), innerWidth));
 			return lines;
@@ -56,7 +81,10 @@ export class ContextSidebarComponent implements Component {
 	}
 
 	render(width: number): string[] {
-		const cardWidth = Math.min(Math.max(ContextSidebarComponent.MIN_WIDTH, width), ContextSidebarComponent.MAX_WIDTH);
+		const cardWidth = Math.min(
+			Math.max(ContextSidebarComponent.MIN_WIDTH, width),
+			ContextSidebarComponent.MAX_WIDTH,
+		);
 		const innerWidth = Math.max(24, cardWidth - 2);
 
 		return [
@@ -72,7 +100,12 @@ export class ContextSidebarComponent implements Component {
 			...this.renderSection("Suggested", this.state.suggested, innerWidth),
 			this.renderRow("", innerWidth),
 			...this.renderSection("Available", this.state.available, innerWidth),
-			this.renderBorder(innerWidth, theme.fg("borderAccent", "└"), "─", theme.fg("borderAccent", "┘")),
+			this.renderBorder(
+				innerWidth,
+				theme.fg("borderAccent", "└"),
+				"─",
+				theme.fg("borderAccent", "┘"),
+			),
 		];
 	}
 

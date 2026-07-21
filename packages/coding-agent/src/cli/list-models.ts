@@ -24,7 +24,10 @@ function formatTokenCount(count: number): string {
 /**
  * List available models, optionally filtered by search pattern
  */
-export async function listModels(modelRegistry: ModelRegistry, searchPattern?: string): Promise<void> {
+export async function listModels(
+	modelRegistry: ModelRegistry,
+	searchPattern?: string,
+): Promise<void> {
 	const models = modelRegistry.getAvailable();
 
 	if (models.length === 0) {
@@ -35,7 +38,11 @@ export async function listModels(modelRegistry: ModelRegistry, searchPattern?: s
 	// Apply fuzzy filter if search pattern provided
 	let filteredModels: Model<Api>[] = models;
 	if (searchPattern) {
-		filteredModels = fuzzyFilter(models, searchPattern, (m) => `${m.provider} ${m.id}`);
+		filteredModels = fuzzyFilter(
+			models,
+			searchPattern,
+			(m) => `${m.provider} ${m.id}`,
+		);
 	}
 
 	if (filteredModels.length === 0) {
@@ -70,12 +77,27 @@ export async function listModels(modelRegistry: ModelRegistry, searchPattern?: s
 	};
 
 	const widths = {
-		provider: Math.max(headers.provider.length, ...rows.map((r) => r.provider.length)),
+		provider: Math.max(
+			headers.provider.length,
+			...rows.map((r) => r.provider.length),
+		),
 		model: Math.max(headers.model.length, ...rows.map((r) => r.model.length)),
-		context: Math.max(headers.context.length, ...rows.map((r) => r.context.length)),
-		maxOut: Math.max(headers.maxOut.length, ...rows.map((r) => r.maxOut.length)),
-		thinking: Math.max(headers.thinking.length, ...rows.map((r) => r.thinking.length)),
-		images: Math.max(headers.images.length, ...rows.map((r) => r.images.length)),
+		context: Math.max(
+			headers.context.length,
+			...rows.map((r) => r.context.length),
+		),
+		maxOut: Math.max(
+			headers.maxOut.length,
+			...rows.map((r) => r.maxOut.length),
+		),
+		thinking: Math.max(
+			headers.thinking.length,
+			...rows.map((r) => r.thinking.length),
+		),
+		images: Math.max(
+			headers.images.length,
+			...rows.map((r) => r.images.length),
+		),
 	};
 
 	// Print header

@@ -1,6 +1,10 @@
 import * as os from "node:os";
 import type { ImageContent, TextContent } from "@twin-sparrow/ai";
-import { getCapabilities, getImageDimensions, imageFallback } from "@twin-sparrow/tui";
+import {
+	getCapabilities,
+	getImageDimensions,
+	imageFallback,
+} from "@twin-sparrow/tui";
 import stripAnsi from "strip-ansi";
 import { sanitizeBinaryOutput } from "../../utils/shell.js";
 
@@ -28,7 +32,16 @@ export function normalizeDisplayText(text: string): string {
 }
 
 export function getTextOutput(
-	result: { content: Array<{ type: string; text?: string; data?: string; mimeType?: string }> } | undefined,
+	result:
+		| {
+				content: Array<{
+					type: string;
+					text?: string;
+					data?: string;
+					mimeType?: string;
+				}>;
+		  }
+		| undefined,
 	showImages: boolean,
 ): string {
 	if (!result) return "";
@@ -36,7 +49,11 @@ export function getTextOutput(
 	const textBlocks = result.content.filter((c) => c.type === "text");
 	const imageBlocks = result.content.filter((c) => c.type === "image");
 
-	let output = textBlocks.map((c) => sanitizeBinaryOutput(stripAnsi(c.text || "")).replace(/\r/g, "")).join("\n");
+	let output = textBlocks
+		.map((c) =>
+			sanitizeBinaryOutput(stripAnsi(c.text || "")).replace(/\r/g, ""),
+		)
+		.join("\n");
 
 	const caps = getCapabilities();
 	if (imageBlocks.length > 0 && (!caps.images || !showImages)) {
@@ -44,7 +61,9 @@ export function getTextOutput(
 			.map((img) => {
 				const mimeType = img.mimeType ?? "image/unknown";
 				const dims =
-					img.data && img.mimeType ? (getImageDimensions(img.data, img.mimeType) ?? undefined) : undefined;
+					img.data && img.mimeType
+						? (getImageDimensions(img.data, img.mimeType) ?? undefined)
+						: undefined;
 				return imageFallback(mimeType, dims);
 			})
 			.join("\n");
@@ -59,6 +78,8 @@ export type ToolRenderResultLike<TDetails> = {
 	details: TDetails;
 };
 
-export function invalidArgText(theme: { fg: (name: any, text: string) => string }): string {
+export function invalidArgText(theme: {
+	fg: (name: any, text: string) => string;
+}): string {
 	return theme.fg("error", "[invalid arg]");
 }

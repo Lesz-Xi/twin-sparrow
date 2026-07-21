@@ -5,7 +5,9 @@ export type ParsedDecideCommand = {
 
 const DECIDE_COMMAND_PATTERN = /^\/decide(?::([a-z-]+))?(?:\s+([\s\S]*))?$/i;
 
-export function parseDecideCommand(text: string): ParsedDecideCommand | { error: string } | null {
+export function parseDecideCommand(
+	text: string,
+): ParsedDecideCommand | { error: string } | null {
 	const trimmed = text.trim();
 	const match = DECIDE_COMMAND_PATTERN.exec(trimmed);
 	if (!match) {
@@ -15,7 +17,8 @@ export function parseDecideCommand(text: string): ParsedDecideCommand | { error:
 	const rawMode = match[1]?.trim().toLowerCase();
 	if (rawMode) {
 		return {
-			error: "Unsupported /decide mode. Supported form: /decide <question or options>",
+			error:
+				"Unsupported /decide mode. Supported form: /decide <question or options>",
 		};
 	}
 

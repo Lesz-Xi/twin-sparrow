@@ -1,15 +1,27 @@
 import { open } from "node:fs/promises";
 import { fileTypeFromBuffer } from "file-type";
 
-const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+const IMAGE_MIME_TYPES = new Set([
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+]);
 
 const FILE_TYPE_SNIFF_BYTES = 4100;
 
-export async function detectSupportedImageMimeTypeFromFile(filePath: string): Promise<string | null> {
+export async function detectSupportedImageMimeTypeFromFile(
+	filePath: string,
+): Promise<string | null> {
 	const fileHandle = await open(filePath, "r");
 	try {
 		const buffer = Buffer.alloc(FILE_TYPE_SNIFF_BYTES);
-		const { bytesRead } = await fileHandle.read(buffer, 0, FILE_TYPE_SNIFF_BYTES, 0);
+		const { bytesRead } = await fileHandle.read(
+			buffer,
+			0,
+			FILE_TYPE_SNIFF_BYTES,
+			0,
+		);
 		if (bytesRead === 0) {
 			return null;
 		}

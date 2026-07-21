@@ -22,7 +22,8 @@
 		"customMsgBg": "#1f211d",
 		"toolPendingBg": "#241f18",
 		"toolSuccessBg": "#182118",
-		"toolErrorBg": "#2a1d18"
+		"toolErrorBg": "#2a1d18",
+		"sage": "#AFB9A7"
 	},
 	"colors": {
 		"accent": "aurelian",
@@ -36,7 +37,6 @@
 		"dim": "muted",
 		"text": "softWhite",
 		"thinkingText": "aurelianMuted",
-
 		"selectedBg": "selectedBg",
 		"editorSurfaceBg": "panel",
 		"userMessageBg": "userMsgBg",
@@ -49,7 +49,6 @@
 		"toolErrorBg": "toolErrorBg",
 		"toolTitle": "aurelian",
 		"toolOutput": "secondary",
-
 		"mdHeading": "aurelian",
 		"mdLink": "white",
 		"mdLinkUrl": "muted",
@@ -60,11 +59,9 @@
 		"mdQuoteBorder": "aurelian",
 		"mdHr": "aurelianMuted",
 		"mdListBullet": "aurelian",
-
 		"toolDiffAdded": "success",
 		"toolDiffRemoved": "error",
 		"toolDiffContext": "secondary",
-
 		"syntaxComment": "#6b6b6b",
 		"syntaxKeyword": "aurelian",
 		"syntaxFunction": "#f0e6a8",
@@ -74,15 +71,15 @@
 		"syntaxType": "#f0e6a8",
 		"syntaxOperator": "softWhite",
 		"syntaxPunctuation": "softWhite",
-
 		"thinkingOff": "dim",
 		"thinkingMinimal": "aurelianMuted",
 		"thinkingLow": "aurelian",
 		"thinkingMedium": "aurelian",
 		"thinkingHigh": "white",
 		"thinkingXhigh": "#fff6a8",
-
-		"bashMode": "aurelian"
+		"bashMode": "aurelian",
+		"iconAccent": "sage",
+		"railLine": "aurelianMuted"
 	},
 	"export": {
 		"pageBg": "canvas",

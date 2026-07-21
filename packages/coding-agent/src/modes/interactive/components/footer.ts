@@ -1,8 +1,6 @@
 import { type Component, truncateToWidth } from "@twin-sparrow/tui";
 import type { AgentSession } from "../../../core/agent-session.js";
-import {
-	normalizeAutonomyPosture,
-} from "../../../core/autonomy-posture.js";
+import { normalizeAutonomyPosture } from "../../../core/autonomy-posture.js";
 import type { FocusMode } from "../../../core/focus-mode-context.js";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.js";
 import { theme } from "../theme/theme.js";
@@ -11,10 +9,7 @@ import {
 	emptyContinuitySnapshot,
 	formatContinuityRibbon,
 } from "./continuity-ribbon.js";
-import {
-	footerSignalSeparator,
-	MESSAGE_RHYTHM,
-} from "./message-rhythm.js";
+import { footerSignalSeparator, MESSAGE_RHYTHM } from "./message-rhythm.js";
 
 /**
  * Sanitize text for display in a single-line status.
@@ -30,10 +25,13 @@ function sanitizeStatusText(text: string): string {
 
 function formatCockpitPath(cwd: string): string {
 	const home = process.env.HOME || process.env.USERPROFILE;
-	const homeRelative = home && cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd;
+	const homeRelative =
+		home && cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd;
 	const documentsPrefix = "~/Documents/";
 	if (homeRelative.startsWith(documentsPrefix)) {
-		const projectName = homeRelative.slice(documentsPrefix.length).split("/")[0];
+		const projectName = homeRelative
+			.slice(documentsPrefix.length)
+			.split("/")[0];
 		return projectName ? `~/${projectName}` : homeRelative;
 	}
 	return homeRelative;
@@ -41,7 +39,11 @@ function formatCockpitPath(cwd: string): string {
 
 function shouldShowSidecarContext(display: string): boolean {
 	const normalized = display.toLowerCase();
-	return normalized.includes("transcript") || normalized.includes("unavailable") || normalized.includes("loading");
+	return (
+		normalized.includes("transcript") ||
+		normalized.includes("unavailable") ||
+		normalized.includes("loading")
+	);
 }
 
 const FOOTER_SIGNAL_ICONS = {
@@ -112,7 +114,9 @@ export class FooterComponent implements Component {
 	setContinuity(snapshot: ContinuitySnapshot): void {
 		this.continuity = {
 			...snapshot,
-			posture: normalizeAutonomyPosture(snapshot.posture ?? this.autonomyPosture),
+			posture: normalizeAutonomyPosture(
+				snapshot.posture ?? this.autonomyPosture,
+			),
 		};
 		this.autonomyPosture = this.continuity.posture;
 	}
@@ -148,9 +152,15 @@ export class FooterComponent implements Component {
 		// ── Right / secondary instruments ──
 		const contextUsage = this.session.getContextUsage();
 		const contextPercentValue = contextUsage?.percent ?? 0;
-		const contextPercent = contextUsage?.percent !== null ? contextPercentValue.toFixed(1) : "?";
+		const contextPercent =
+			contextUsage?.percent !== null ? contextPercentValue.toFixed(1) : "?";
 
-		const secondary: string[] = [theme.fg("muted", formatCockpitPath(this.session.sessionManager.getCwd()))];
+		const secondary: string[] = [
+			theme.fg(
+				"muted",
+				formatCockpitPath(this.session.sessionManager.getCwd()),
+			),
+		];
 
 		const branch = this.footerData.getGitBranch();
 		if (branch) {
@@ -166,7 +176,9 @@ export class FooterComponent implements Component {
 		if (contextPercent === "?") {
 			contextSignal = formatContextSignal("? ctx");
 		} else {
-			contextSignal = formatContextSignal(`${Math.round(contextPercentValue)}% ctx`);
+			contextSignal = formatContextSignal(
+				`${Math.round(contextPercentValue)}% ctx`,
+			);
 		}
 		if (contextPercentValue > 90) {
 			secondary.push(theme.fg("error", contextSignal));
@@ -189,7 +201,9 @@ export class FooterComponent implements Component {
 
 		const sidecarContext = this.footerData.getSidecarContextDisplay();
 		if (sidecarContext && shouldShowSidecarContext(sidecarContext)) {
-			secondary.push(theme.fg("muted", sidecarContext.replace(/^Sidecar:\s*/i, "sidecar: ")));
+			secondary.push(
+				theme.fg("muted", sidecarContext.replace(/^Sidecar:\s*/i, "sidecar: ")),
+			);
 		}
 
 		const extensionStatuses = this.footerData.getExtensionStatuses();
@@ -197,13 +211,24 @@ export class FooterComponent implements Component {
 			const sortedStatuses = Array.from(extensionStatuses.entries())
 				.sort(([a], [b]) => a.localeCompare(b))
 				.map(([, text]) => formatExtensionStatusSignal(text));
-			secondary.push(theme.fg("muted", sortedStatuses.join(MESSAGE_RHYTHM.footer.extensionStatusSeparator)));
+			secondary.push(
+				theme.fg(
+					"muted",
+					sortedStatuses.join(MESSAGE_RHYTHM.footer.extensionStatusSeparator),
+				),
+			);
 		}
 
 		const secondaryLine = secondary.filter(Boolean).join(separator);
 		const parts = [ribbon, secondaryLine].filter((p) => p && p.length > 0);
 		const signalLine = parts.join(separator);
-		return [truncateToWidth(signalLine, width, theme.fg("muted", MESSAGE_RHYTHM.footer.truncationMarker))];
+		return [
+			truncateToWidth(
+				signalLine,
+				width,
+				theme.fg("muted", MESSAGE_RHYTHM.footer.truncationMarker),
+			),
+		];
 	}
 }
 

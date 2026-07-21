@@ -18,7 +18,10 @@ import {
 	resetApiProviders,
 	type SimpleStreamOptions,
 } from "@twin-sparrow/ai";
-import { registerOAuthProvider, resetOAuthProviders } from "@twin-sparrow/ai/oauth";
+import {
+	registerOAuthProvider,
+	resetOAuthProviders,
+} from "@twin-sparrow/ai/oauth";
 import AjvModule from "ajv";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
@@ -61,7 +64,12 @@ const OpenAICompletionsCompatSchema = Type.Object({
 	supportsReasoningEffort: Type.Optional(Type.Boolean()),
 	reasoningEffortMap: Type.Optional(ReasoningEffortMapSchema),
 	supportsUsageInStreaming: Type.Optional(Type.Boolean()),
-	maxTokensField: Type.Optional(Type.Union([Type.Literal("max_completion_tokens"), Type.Literal("max_tokens")])),
+	maxTokensField: Type.Optional(
+		Type.Union([
+			Type.Literal("max_completion_tokens"),
+			Type.Literal("max_tokens"),
+		]),
+	),
 	requiresToolResultName: Type.Optional(Type.Boolean()),
 	requiresAssistantAfterToolResult: Type.Optional(Type.Boolean()),
 	requiresThinkingAsText: Type.Optional(Type.Boolean()),
@@ -84,7 +92,10 @@ const OpenAIResponsesCompatSchema = Type.Object({
 	// Reserved for future use
 });
 
-const OpenAICompatSchema = Type.Union([OpenAICompletionsCompatSchema, OpenAIResponsesCompatSchema]);
+const OpenAICompatSchema = Type.Union([
+	OpenAICompletionsCompatSchema,
+	OpenAIResponsesCompatSchema,
+]);
 
 // Schema for custom model definition
 // Most fields are optional with sensible defaults for local models (Ollama, LM Studio, etc.)
@@ -94,7 +105,9 @@ const ModelDefinitionSchema = Type.Object({
 	api: Type.Optional(Type.String({ minLength: 1 })),
 	baseUrl: Type.Optional(Type.String({ minLength: 1 })),
 	reasoning: Type.Optional(Type.Boolean()),
-	input: Type.Optional(Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")]))),
+	input: Type.Optional(
+		Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")])),
+	),
 	cost: Type.Optional(
 		Type.Object({
 			input: Type.Number(),
@@ -113,7 +126,9 @@ const ModelDefinitionSchema = Type.Object({
 const ModelOverrideSchema = Type.Object({
 	name: Type.Optional(Type.String({ minLength: 1 })),
 	reasoning: Type.Optional(Type.Boolean()),
-	input: Type.Optional(Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")]))),
+	input: Type.Optional(
+		Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")])),
+	),
 	cost: Type.Optional(
 		Type.Object({
 			input: Type.Optional(Type.Number()),
@@ -138,7 +153,9 @@ const ProviderConfigSchema = Type.Object({
 	compat: Type.Optional(OpenAICompatSchema),
 	authHeader: Type.Optional(Type.Boolean()),
 	models: Type.Optional(Type.Array(ModelDefinitionSchema)),
-	modelOverrides: Type.Optional(Type.Record(Type.String(), ModelOverrideSchema)),
+	modelOverrides: Type.Optional(
+		Type.Record(Type.String(), ModelOverrideSchema),
+	),
 });
 
 const ModelsConfigSchema = Type.Object({
@@ -192,22 +209,35 @@ function mergeCompat(
 ): Model<Api>["compat"] | undefined {
 	if (!overrideCompat) return baseCompat;
 
-	const base = baseCompat as OpenAICompletionsCompat | OpenAIResponsesCompat | undefined;
-	const override = overrideCompat as OpenAICompletionsCompat | OpenAIResponsesCompat;
-	const merged = { ...base, ...override } as OpenAICompletionsCompat | OpenAIResponsesCompat;
+	const base = baseCompat as
+		| OpenAICompletionsCompat
+		| OpenAIResponsesCompat
+		| undefined;
+	const override = overrideCompat as
+		| OpenAICompletionsCompat
+		| OpenAIResponsesCompat;
+	const merged = { ...base, ...override } as
+		| OpenAICompletionsCompat
+		| OpenAIResponsesCompat;
 
 	const baseCompletions = base as OpenAICompletionsCompat | undefined;
 	const overrideCompletions = override as OpenAICompletionsCompat;
 	const mergedCompletions = merged as OpenAICompletionsCompat;
 
-	if (baseCompletions?.openRouterRouting || overrideCompletions.openRouterRouting) {
+	if (
+		baseCompletions?.openRouterRouting ||
+		overrideCompletions.openRouterRouting
+	) {
 		mergedCompletions.openRouterRouting = {
 			...baseCompletions?.openRouterRouting,
 			...overrideCompletions.openRouterRouting,
 		};
 	}
 
-	if (baseCompletions?.vercelGatewayRouting || overrideCompletions.vercelGatewayRouting) {
+	if (
+		baseCompletions?.vercelGatewayRouting ||
+		overrideCompletions.vercelGatewayRouting
+	) {
 		mergedCompletions.vercelGatewayRouting = {
 			...baseCompletions?.vercelGatewayRouting,
 			...overrideCompletions.vercelGatewayRouting,
@@ -221,14 +251,19 @@ function mergeCompat(
  * Deep merge a model override into a model.
  * Handles nested objects (cost, compat) by merging rather than replacing.
  */
-function applyModelOverride(model: Model<Api>, override: ModelOverride): Model<Api> {
+function applyModelOverride(
+	model: Model<Api>,
+	override: ModelOverride,
+): Model<Api> {
 	const result = { ...model };
 
 	// Simple field overrides
 	if (override.name !== undefined) result.name = override.name;
 	if (override.reasoning !== undefined) result.reasoning = override.reasoning;
-	if (override.input !== undefined) result.input = override.input as ("text" | "image")[];
-	if (override.contextWindow !== undefined) result.contextWindow = override.contextWindow;
+	if (override.input !== undefined)
+		result.input = override.input as ("text" | "image")[];
+	if (override.contextWindow !== undefined)
+		result.contextWindow = override.contextWindow;
 	if (override.maxTokens !== undefined) result.maxTokens = override.maxTokens;
 
 	// Merge cost (partial override)
@@ -255,7 +290,8 @@ export const clearApiKeyCache = clearConfigValueCache;
  */
 export class ModelRegistry {
 	private models: Model<Api>[] = [];
-	private providerRequestConfigs: Map<string, ProviderRequestConfig> = new Map();
+	private providerRequestConfigs: Map<string, ProviderRequestConfig> =
+		new Map();
 	private modelRequestHeaders: Map<string, Record<string, string>> = new Map();
 	private registeredProviders: Map<string, ProviderConfigInput> = new Map();
 	private loadError: string | undefined = undefined;
@@ -267,7 +303,10 @@ export class ModelRegistry {
 		this.loadModels();
 	}
 
-	static create(authStorage: AuthStorage, modelsJsonPath: string = join(getAgentDir(), "models.json")): ModelRegistry {
+	static create(
+		authStorage: AuthStorage,
+		modelsJsonPath: string = join(getAgentDir(), "models.json"),
+	): ModelRegistry {
 		return new ModelRegistry(authStorage, modelsJsonPath);
 	}
 
@@ -308,7 +347,9 @@ export class ModelRegistry {
 			overrides,
 			modelOverrides,
 			error,
-		} = this.modelsJsonPath ? this.loadCustomModels(this.modelsJsonPath) : emptyCustomModelsResult();
+		} = this.modelsJsonPath
+			? this.loadCustomModels(this.modelsJsonPath)
+			: emptyCustomModelsResult();
 
 		if (error) {
 			this.loadError = error;
@@ -363,10 +404,15 @@ export class ModelRegistry {
 	}
 
 	/** Merge custom models into built-in list by provider+id (custom wins on conflicts). */
-	private mergeCustomModels(builtInModels: Model<Api>[], customModels: Model<Api>[]): Model<Api>[] {
+	private mergeCustomModels(
+		builtInModels: Model<Api>[],
+		customModels: Model<Api>[],
+	): Model<Api>[] {
 		const merged = [...builtInModels];
 		for (const customModel of customModels) {
-			const existingIndex = merged.findIndex((m) => m.provider === customModel.provider && m.id === customModel.id);
+			const existingIndex = merged.findIndex(
+				(m) => m.provider === customModel.provider && m.id === customModel.id,
+			);
 			if (existingIndex >= 0) {
 				merged[existingIndex] = customModel;
 			} else {
@@ -389,9 +435,12 @@ export class ModelRegistry {
 			const validate = ajv.getSchema("ModelsConfig")!;
 			if (!validate(config)) {
 				const errors =
-					validate.errors?.map((e: any) => `  - ${e.instancePath || "root"}: ${e.message}`).join("\n") ||
-					"Unknown schema error";
-				return emptyCustomModelsResult(`Invalid models.json schema:\n${errors}\n\nFile: ${modelsJsonPath}`);
+					validate.errors
+						?.map((e: any) => `  - ${e.instancePath || "root"}: ${e.message}`)
+						.join("\n") || "Unknown schema error";
+				return emptyCustomModelsResult(
+					`Invalid models.json schema:\n${errors}\n\nFile: ${modelsJsonPath}`,
+				);
 			}
 
 			// Additional validation
@@ -400,7 +449,9 @@ export class ModelRegistry {
 			const overrides = new Map<string, ProviderOverride>();
 			const modelOverrides = new Map<string, Map<string, ModelOverride>>();
 
-			for (const [providerName, providerConfig] of Object.entries(config.providers)) {
+			for (const [providerName, providerConfig] of Object.entries(
+				config.providers,
+			)) {
 				if (providerConfig.baseUrl || providerConfig.compat) {
 					overrides.set(providerName, {
 						baseUrl: providerConfig.baseUrl,
@@ -411,17 +462,33 @@ export class ModelRegistry {
 				this.storeProviderRequestConfig(providerName, providerConfig);
 
 				if (providerConfig.modelOverrides) {
-					modelOverrides.set(providerName, new Map(Object.entries(providerConfig.modelOverrides)));
-					for (const [modelId, modelOverride] of Object.entries(providerConfig.modelOverrides)) {
-						this.storeModelHeaders(providerName, modelId, modelOverride.headers);
+					modelOverrides.set(
+						providerName,
+						new Map(Object.entries(providerConfig.modelOverrides)),
+					);
+					for (const [modelId, modelOverride] of Object.entries(
+						providerConfig.modelOverrides,
+					)) {
+						this.storeModelHeaders(
+							providerName,
+							modelId,
+							modelOverride.headers,
+						);
 					}
 				}
 			}
 
-			return { models: this.parseModels(config), overrides, modelOverrides, error: undefined };
+			return {
+				models: this.parseModels(config),
+				overrides,
+				modelOverrides,
+				error: undefined,
+			};
 		} catch (error) {
 			if (error instanceof SyntaxError) {
-				return emptyCustomModelsResult(`Failed to parse models.json: ${error.message}\n\nFile: ${modelsJsonPath}`);
+				return emptyCustomModelsResult(
+					`Failed to parse models.json: ${error.message}\n\nFile: ${modelsJsonPath}`,
+				);
 			}
 			return emptyCustomModelsResult(
 				`Failed to load models.json: ${error instanceof Error ? error.message : error}\n\nFile: ${modelsJsonPath}`,
@@ -430,15 +497,22 @@ export class ModelRegistry {
 	}
 
 	private validateConfig(config: ModelsConfig): void {
-		for (const [providerName, providerConfig] of Object.entries(config.providers)) {
+		for (const [providerName, providerConfig] of Object.entries(
+			config.providers,
+		)) {
 			const hasProviderApi = !!providerConfig.api;
 			const models = providerConfig.models ?? [];
 			const hasModelOverrides =
-				providerConfig.modelOverrides && Object.keys(providerConfig.modelOverrides).length > 0;
+				providerConfig.modelOverrides &&
+				Object.keys(providerConfig.modelOverrides).length > 0;
 
 			if (models.length === 0) {
 				// Override-only config: needs baseUrl, compat, modelOverrides, or some combination.
-				if (!providerConfig.baseUrl && !providerConfig.compat && !hasModelOverrides) {
+				if (
+					!providerConfig.baseUrl &&
+					!providerConfig.compat &&
+					!hasModelOverrides
+				) {
 					throw new Error(
 						`Provider ${providerName}: must specify "baseUrl", "compat", "modelOverrides", or "models".`,
 					);
@@ -446,10 +520,14 @@ export class ModelRegistry {
 			} else {
 				// Custom models are merged into provider models and require endpoint + auth.
 				if (!providerConfig.baseUrl) {
-					throw new Error(`Provider ${providerName}: "baseUrl" is required when defining custom models.`);
+					throw new Error(
+						`Provider ${providerName}: "baseUrl" is required when defining custom models.`,
+					);
 				}
 				if (!providerConfig.apiKey) {
-					throw new Error(`Provider ${providerName}: "apiKey" is required when defining custom models.`);
+					throw new Error(
+						`Provider ${providerName}: "apiKey" is required when defining custom models.`,
+					);
 				}
 			}
 
@@ -462,12 +540,17 @@ export class ModelRegistry {
 					);
 				}
 
-				if (!modelDef.id) throw new Error(`Provider ${providerName}: model missing "id"`);
+				if (!modelDef.id)
+					throw new Error(`Provider ${providerName}: model missing "id"`);
 				// Validate contextWindow/maxTokens only if provided (they have defaults)
 				if (modelDef.contextWindow !== undefined && modelDef.contextWindow <= 0)
-					throw new Error(`Provider ${providerName}, model ${modelDef.id}: invalid contextWindow`);
+					throw new Error(
+						`Provider ${providerName}, model ${modelDef.id}: invalid contextWindow`,
+					);
 				if (modelDef.maxTokens !== undefined && modelDef.maxTokens <= 0)
-					throw new Error(`Provider ${providerName}, model ${modelDef.id}: invalid maxTokens`);
+					throw new Error(
+						`Provider ${providerName}, model ${modelDef.id}: invalid maxTokens`,
+					);
 			}
 		}
 	}
@@ -475,7 +558,9 @@ export class ModelRegistry {
 	private parseModels(config: ModelsConfig): Model<Api>[] {
 		const models: Model<Api>[] = [];
 
-		for (const [providerName, providerConfig] of Object.entries(config.providers)) {
+		for (const [providerName, providerConfig] of Object.entries(
+			config.providers,
+		)) {
 			const modelDefs = providerConfig.models ?? [];
 			if (modelDefs.length === 0) continue; // Override-only, no custom models
 
@@ -488,7 +573,12 @@ export class ModelRegistry {
 
 				// Provider baseUrl is required when custom models are defined.
 				// Individual models can override it with modelDef.baseUrl.
-				const defaultCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+				const defaultCost = {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+				};
 				models.push({
 					id: modelDef.id,
 					name: modelDef.name ?? modelDef.id,
@@ -565,7 +655,11 @@ export class ModelRegistry {
 		});
 	}
 
-	private storeModelHeaders(providerName: string, modelId: string, headers?: Record<string, string>): void {
+	private storeModelHeaders(
+		providerName: string,
+		modelId: string,
+		headers?: Record<string, string>,
+	): void {
 		const key = this.getModelRequestKey(providerName, modelId);
 		if (!headers || Object.keys(headers).length === 0) {
 			this.modelRequestHeaders.delete(key);
@@ -580,16 +674,27 @@ export class ModelRegistry {
 	async getApiKeyAndHeaders(model: Model<Api>): Promise<ResolvedRequestAuth> {
 		try {
 			const providerConfig = this.providerRequestConfigs.get(model.provider);
-			const apiKeyFromAuthStorage = await this.authStorage.getApiKey(model.provider, { includeFallback: false });
+			const apiKeyFromAuthStorage = await this.authStorage.getApiKey(
+				model.provider,
+				{ includeFallback: false },
+			);
 			const apiKey =
 				apiKeyFromAuthStorage ??
 				(providerConfig?.apiKey
-					? resolveConfigValueOrThrow(providerConfig.apiKey, `API key for provider "${model.provider}"`)
+					? resolveConfigValueOrThrow(
+							providerConfig.apiKey,
+							`API key for provider "${model.provider}"`,
+						)
 					: undefined);
 
-			const providerHeaders = resolveHeadersOrThrow(providerConfig?.headers, `provider "${model.provider}"`);
+			const providerHeaders = resolveHeadersOrThrow(
+				providerConfig?.headers,
+				`provider "${model.provider}"`,
+			);
 			const modelHeaders = resolveHeadersOrThrow(
-				this.modelRequestHeaders.get(this.getModelRequestKey(model.provider, model.id)),
+				this.modelRequestHeaders.get(
+					this.getModelRequestKey(model.provider, model.id),
+				),
 				`model "${model.provider}/${model.id}"`,
 			);
 
@@ -600,7 +705,10 @@ export class ModelRegistry {
 
 			if (providerConfig?.authHeader) {
 				if (!apiKey) {
-					return { ok: false, error: `No API key found for "${model.provider}"` };
+					return {
+						ok: false,
+						error: `No API key found for "${model.provider}"`,
+					};
 				}
 				headers = { ...headers, Authorization: `Bearer ${apiKey}` };
 			}
@@ -608,7 +716,8 @@ export class ModelRegistry {
 			return {
 				ok: true,
 				apiKey,
-				headers: headers && Object.keys(headers).length > 0 ? headers : undefined,
+				headers:
+					headers && Object.keys(headers).length > 0 ? headers : undefined,
 			};
 		} catch (error) {
 			return {
@@ -622,13 +731,17 @@ export class ModelRegistry {
 	 * Get API key for a provider.
 	 */
 	async getApiKeyForProvider(provider: string): Promise<string | undefined> {
-		const apiKey = await this.authStorage.getApiKey(provider, { includeFallback: false });
+		const apiKey = await this.authStorage.getApiKey(provider, {
+			includeFallback: false,
+		});
 		if (apiKey !== undefined) {
 			return apiKey;
 		}
 
 		const providerApiKey = this.providerRequestConfigs.get(provider)?.apiKey;
-		return providerApiKey ? resolveConfigValueUncached(providerApiKey) : undefined;
+		return providerApiKey
+			? resolveConfigValueUncached(providerApiKey)
+			: undefined;
 	}
 
 	/**
@@ -667,9 +780,14 @@ export class ModelRegistry {
 		this.refresh();
 	}
 
-	private validateProviderConfig(providerName: string, config: ProviderConfigInput): void {
+	private validateProviderConfig(
+		providerName: string,
+		config: ProviderConfigInput,
+	): void {
 		if (config.streamSimple && !config.api) {
-			throw new Error(`Provider ${providerName}: "api" is required when registering streamSimple.`);
+			throw new Error(
+				`Provider ${providerName}: "api" is required when registering streamSimple.`,
+			);
 		}
 
 		if (!config.models || config.models.length === 0) {
@@ -677,21 +795,30 @@ export class ModelRegistry {
 		}
 
 		if (!config.baseUrl) {
-			throw new Error(`Provider ${providerName}: "baseUrl" is required when defining models.`);
+			throw new Error(
+				`Provider ${providerName}: "baseUrl" is required when defining models.`,
+			);
 		}
 		if (!config.apiKey && !config.oauth) {
-			throw new Error(`Provider ${providerName}: "apiKey" or "oauth" is required when defining models.`);
+			throw new Error(
+				`Provider ${providerName}: "apiKey" or "oauth" is required when defining models.`,
+			);
 		}
 
 		for (const modelDef of config.models) {
 			const api = modelDef.api || config.api;
 			if (!api) {
-				throw new Error(`Provider ${providerName}, model ${modelDef.id}: no "api" specified.`);
+				throw new Error(
+					`Provider ${providerName}, model ${modelDef.id}: no "api" specified.`,
+				);
 			}
 		}
 	}
 
-	private applyProviderConfig(providerName: string, config: ProviderConfigInput): void {
+	private applyProviderConfig(
+		providerName: string,
+		config: ProviderConfigInput,
+	): void {
 		// Register OAuth provider if provided
 		if (config.oauth) {
 			// Ensure the OAuth provider ID matches the provider name
@@ -707,7 +834,8 @@ export class ModelRegistry {
 			registerApiProvider(
 				{
 					api: config.api!,
-					stream: (model, context, options) => streamSimple(model, context, options as SimpleStreamOptions),
+					stream: (model, context, options) =>
+						streamSimple(model, context, options as SimpleStreamOptions),
 					streamSimple,
 				},
 				`provider:${providerName}`,
@@ -768,7 +896,11 @@ export interface ProviderConfigInput {
 	baseUrl?: string;
 	apiKey?: string;
 	api?: Api;
-	streamSimple?: (model: Model<Api>, context: Context, options?: SimpleStreamOptions) => AssistantMessageEventStream;
+	streamSimple?: (
+		model: Model<Api>,
+		context: Context,
+		options?: SimpleStreamOptions,
+	) => AssistantMessageEventStream;
 	headers?: Record<string, string>;
 	authHeader?: boolean;
 	/** OAuth provider for /login support */
@@ -780,7 +912,12 @@ export interface ProviderConfigInput {
 		baseUrl?: string;
 		reasoning: boolean;
 		input: ("text" | "image")[];
-		cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+		cost: {
+			input: number;
+			output: number;
+			cacheRead: number;
+			cacheWrite: number;
+		};
 		contextWindow: number;
 		maxTokens: number;
 		headers?: Record<string, string>;

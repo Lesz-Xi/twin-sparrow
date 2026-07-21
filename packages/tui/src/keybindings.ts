@@ -53,7 +53,10 @@ export type KeybindingsConfig = Record<string, KeyId | KeyId[] | undefined>;
 
 export const TUI_KEYBINDINGS = {
 	"tui.editor.cursorUp": { defaultKeys: "up", description: "Move cursor up" },
-	"tui.editor.cursorDown": { defaultKeys: "down", description: "Move cursor down" },
+	"tui.editor.cursorDown": {
+		defaultKeys: "down",
+		description: "Move cursor down",
+	},
 	"tui.editor.cursorLeft": {
 		defaultKeys: ["left", "ctrl+b"],
 		description: "Move cursor left",
@@ -115,18 +118,30 @@ export const TUI_KEYBINDINGS = {
 	"tui.editor.yank": { defaultKeys: "ctrl+y", description: "Yank" },
 	"tui.editor.yankPop": { defaultKeys: "alt+y", description: "Yank pop" },
 	"tui.editor.undo": { defaultKeys: "ctrl+-", description: "Undo" },
-	"tui.input.newLine": { defaultKeys: "shift+enter", description: "Insert newline" },
+	"tui.input.newLine": {
+		defaultKeys: "shift+enter",
+		description: "Insert newline",
+	},
 	"tui.input.submit": { defaultKeys: "enter", description: "Submit input" },
 	"tui.input.tab": { defaultKeys: "tab", description: "Tab / autocomplete" },
 	"tui.input.copy": { defaultKeys: "ctrl+c", description: "Copy selection" },
 	"tui.select.up": { defaultKeys: "up", description: "Move selection up" },
-	"tui.select.down": { defaultKeys: "down", description: "Move selection down" },
-	"tui.select.pageUp": { defaultKeys: "pageUp", description: "Selection page up" },
+	"tui.select.down": {
+		defaultKeys: "down",
+		description: "Move selection down",
+	},
+	"tui.select.pageUp": {
+		defaultKeys: "pageUp",
+		description: "Selection page up",
+	},
 	"tui.select.pageDown": {
 		defaultKeys: "pageDown",
 		description: "Selection page down",
 	},
-	"tui.select.confirm": { defaultKeys: "enter", description: "Confirm selection" },
+	"tui.select.confirm": {
+		defaultKeys: "enter",
+		description: "Confirm selection",
+	},
 	"tui.select.cancel": {
 		defaultKeys: ["escape", "ctrl+c"],
 		description: "Cancel selection",
@@ -158,7 +173,10 @@ export class KeybindingsManager {
 	private keysById = new Map<Keybinding, KeyId[]>();
 	private conflicts: KeybindingConflict[] = [];
 
-	constructor(definitions: KeybindingDefinitions, userBindings: KeybindingsConfig = {}) {
+	constructor(
+		definitions: KeybindingDefinitions,
+		userBindings: KeybindingsConfig = {},
+	) {
 		this.definitions = definitions;
 		this.userBindings = userBindings;
 		this.rebuild();
@@ -186,7 +204,10 @@ export class KeybindingsManager {
 
 		for (const [id, definition] of Object.entries(this.definitions)) {
 			const userKeys = this.userBindings[id];
-			const keys = userKeys === undefined ? normalizeKeys(definition.defaultKeys) : normalizeKeys(userKeys);
+			const keys =
+				userKeys === undefined
+					? normalizeKeys(definition.defaultKeys)
+					: normalizeKeys(userKeys);
 			this.keysById.set(id as Keybinding, keys);
 		}
 	}
@@ -208,7 +229,10 @@ export class KeybindingsManager {
 	}
 
 	getConflicts(): KeybindingConflict[] {
-		return this.conflicts.map((conflict) => ({ ...conflict, keybindings: [...conflict.keybindings] }));
+		return this.conflicts.map((conflict) => ({
+			...conflict,
+			keybindings: [...conflict.keybindings],
+		}));
 	}
 
 	setUserBindings(userBindings: KeybindingsConfig): void {

@@ -1,7 +1,12 @@
 import { marked, type Token } from "marked";
 import { isImageLine } from "../terminal-image.js";
 import type { Component } from "../tui.js";
-import { applyBackgroundToLine, sliceByColumn, visibleWidth, wrapTextWithAnsi } from "../utils.js";
+import {
+	applyBackgroundToLine,
+	sliceByColumn,
+	visibleWidth,
+	wrapTextWithAnsi,
+} from "../utils.js";
 
 /**
  * Default text styling for markdown content.
@@ -91,7 +96,11 @@ export class Markdown implements Component {
 
 	render(width: number): string[] {
 		// Check cache
-		if (this.cachedLines && this.cachedText === this.text && this.cachedWidth === width) {
+		if (
+			this.cachedLines &&
+			this.cachedText === this.text &&
+			this.cachedWidth === width
+		) {
 			return this.cachedLines;
 		}
 
@@ -159,7 +168,9 @@ export class Markdown implements Component {
 			}
 
 			contentLines.push(
-				visibleWidth(renderedLine) > width ? sliceByColumn(renderedLine, 0, width, true) : renderedLine,
+				visibleWidth(renderedLine) > width
+					? sliceByColumn(renderedLine, 0, width, true)
+					: renderedLine,
 			);
 		}
 
@@ -167,7 +178,9 @@ export class Markdown implements Component {
 		const emptyLine = " ".repeat(width);
 		const emptyLines: string[] = [];
 		for (let i = 0; i < this.paddingY; i++) {
-			const line = bgFn ? applyBackgroundToLine(emptyLine, width, bgFn) : emptyLine;
+			const line = bgFn
+				? applyBackgroundToLine(emptyLine, width, bgFn)
+				: emptyLine;
 			emptyLines.push(line);
 		}
 
@@ -247,7 +260,8 @@ export class Markdown implements Component {
 		}
 
 		const sentinelIndex = styled.indexOf(sentinel);
-		this.defaultStylePrefix = sentinelIndex >= 0 ? styled.slice(0, sentinelIndex) : "";
+		this.defaultStylePrefix =
+			sentinelIndex >= 0 ? styled.slice(0, sentinelIndex) : "";
 		return this.defaultStylePrefix;
 	}
 
@@ -265,7 +279,11 @@ export class Markdown implements Component {
 		};
 	}
 
-	private renderCodeBlock(text: string, width: number, lang?: string): string[] {
+	private renderCodeBlock(
+		text: string,
+		width: number,
+		lang?: string,
+	): string[] {
 		const indent = this.theme.codeBlockIndent ?? "  ";
 		const lines: string[] = [];
 		const language = lang?.trim();
@@ -315,9 +333,11 @@ export class Markdown implements Component {
 				// the default text style.
 				let headingStyleFn: (text: string) => string;
 				if (headingLevel === 1) {
-					headingStyleFn = (text: string) => this.theme.heading(this.theme.bold(this.theme.underline(text)));
+					headingStyleFn = (text: string) =>
+						this.theme.heading(this.theme.bold(this.theme.underline(text)));
 				} else {
-					headingStyleFn = (text: string) => this.theme.heading(this.theme.bold(text));
+					headingStyleFn = (text: string) =>
+						this.theme.heading(this.theme.bold(text));
 				}
 
 				const headingStyleContext: InlineStyleContext = {
@@ -325,8 +345,14 @@ export class Markdown implements Component {
 					stylePrefix: this.getStylePrefix(headingStyleFn),
 				};
 
-				const headingText = this.renderInlineTokens(token.tokens || [], headingStyleContext);
-				const styledHeading = headingLevel >= 3 ? headingStyleFn(headingPrefix) + headingText : headingText;
+				const headingText = this.renderInlineTokens(
+					token.tokens || [],
+					headingStyleContext,
+				);
+				const styledHeading =
+					headingLevel >= 3
+						? headingStyleFn(headingPrefix) + headingText
+						: headingText;
 				lines.push(styledHeading);
 				if (nextTokenType && nextTokenType !== "space") {
 					lines.push(""); // Add spacing after headings (unless space token follows)
@@ -335,10 +361,17 @@ export class Markdown implements Component {
 			}
 
 			case "paragraph": {
-				const paragraphText = this.renderInlineTokens(token.tokens || [], styleContext);
+				const paragraphText = this.renderInlineTokens(
+					token.tokens || [],
+					styleContext,
+				);
 				lines.push(paragraphText);
 				// Don't add spacing if next token is space or list
-				if (nextTokenType && nextTokenType !== "list" && nextTokenType !== "space") {
+				if (
+					nextTokenType &&
+					nextTokenType !== "list" &&
+					nextTokenType !== "space"
+				) {
 					lines.push("");
 				}
 				break;
@@ -361,19 +394,28 @@ export class Markdown implements Component {
 			}
 
 			case "table": {
-				const tableLines = this.renderTable(token as any, width, nextTokenType, styleContext);
+				const tableLines = this.renderTable(
+					token as any,
+					width,
+					nextTokenType,
+					styleContext,
+				);
 				lines.push(...tableLines);
 				break;
 			}
 
 			case "blockquote": {
-				const quoteStyle = (text: string) => this.theme.quote(this.theme.italic(text));
+				const quoteStyle = (text: string) =>
+					this.theme.quote(this.theme.italic(text));
 				const quoteStylePrefix = this.getStylePrefix(quoteStyle);
 				const applyQuoteStyle = (line: string): string => {
 					if (!quoteStylePrefix) {
 						return quoteStyle(line);
 					}
-					const lineWithReappliedStyle = line.replace(/\x1b\[0m/g, `\x1b[0m${quoteStylePrefix}`);
+					const lineWithReappliedStyle = line.replace(
+						/\x1b\[0m/g,
+						`\x1b[0m${quoteStylePrefix}`,
+					);
 					return quoteStyle(lineWithReappliedStyle);
 				};
 
@@ -393,12 +435,20 @@ export class Markdown implements Component {
 					const quoteToken = quoteTokens[i];
 					const nextQuoteToken = quoteTokens[i + 1];
 					renderedQuoteLines.push(
-						...this.renderToken(quoteToken, quoteContentWidth, nextQuoteToken?.type, quoteInlineStyleContext),
+						...this.renderToken(
+							quoteToken,
+							quoteContentWidth,
+							nextQuoteToken?.type,
+							quoteInlineStyleContext,
+						),
 					);
 				}
 
 				// Avoid rendering an extra empty quote line before the outer blockquote spacing.
-				while (renderedQuoteLines.length > 0 && renderedQuoteLines[renderedQuoteLines.length - 1] === "") {
+				while (
+					renderedQuoteLines.length > 0 &&
+					renderedQuoteLines[renderedQuoteLines.length - 1] === ""
+				) {
 					renderedQuoteLines.pop();
 				}
 
@@ -444,9 +494,13 @@ export class Markdown implements Component {
 		return lines;
 	}
 
-	private renderInlineTokens(tokens: Token[], styleContext?: InlineStyleContext): string {
+	private renderInlineTokens(
+		tokens: Token[],
+		styleContext?: InlineStyleContext,
+	): string {
 		let result = "";
-		const resolvedStyleContext = styleContext ?? this.getDefaultInlineStyleContext();
+		const resolvedStyleContext =
+			styleContext ?? this.getDefaultInlineStyleContext();
 		const { applyText, stylePrefix } = resolvedStyleContext;
 		const applyTextWithNewlines = (text: string): string => {
 			const segments: string[] = text.split("\n");
@@ -458,7 +512,10 @@ export class Markdown implements Component {
 				case "text":
 					// Text tokens in list items can have nested tokens for inline formatting
 					if (token.tokens && token.tokens.length > 0) {
-						result += this.renderInlineTokens(token.tokens, resolvedStyleContext);
+						result += this.renderInlineTokens(
+							token.tokens,
+							resolvedStyleContext,
+						);
 					} else {
 						result += applyTextWithNewlines(token.text);
 					}
@@ -466,17 +523,26 @@ export class Markdown implements Component {
 
 				case "paragraph":
 					// Paragraph tokens contain nested inline tokens
-					result += this.renderInlineTokens(token.tokens || [], resolvedStyleContext);
+					result += this.renderInlineTokens(
+						token.tokens || [],
+						resolvedStyleContext,
+					);
 					break;
 
 				case "strong": {
-					const boldContent = this.renderInlineTokens(token.tokens || [], resolvedStyleContext);
+					const boldContent = this.renderInlineTokens(
+						token.tokens || [],
+						resolvedStyleContext,
+					);
 					result += this.theme.bold(boldContent) + stylePrefix;
 					break;
 				}
 
 				case "em": {
-					const italicContent = this.renderInlineTokens(token.tokens || [], resolvedStyleContext);
+					const italicContent = this.renderInlineTokens(
+						token.tokens || [],
+						resolvedStyleContext,
+					);
 					result += this.theme.italic(italicContent) + stylePrefix;
 					break;
 				}
@@ -486,14 +552,20 @@ export class Markdown implements Component {
 					break;
 
 				case "link": {
-					const linkText = this.renderInlineTokens(token.tokens || [], resolvedStyleContext);
+					const linkText = this.renderInlineTokens(
+						token.tokens || [],
+						resolvedStyleContext,
+					);
 					// If link text matches href, only show the link once
 					// Compare raw text (token.text) not styled text (linkText) since linkText has ANSI codes
 					// For mailto: links, strip the prefix before comparing (autolinked emails have
 					// text="foo@bar.com" but href="mailto:foo@bar.com")
-					const hrefForComparison = token.href.startsWith("mailto:") ? token.href.slice(7) : token.href;
+					const hrefForComparison = token.href.startsWith("mailto:")
+						? token.href.slice(7)
+						: token.href;
 					if (token.text === token.href || token.text === hrefForComparison) {
-						result += this.theme.link(this.theme.underline(linkText)) + stylePrefix;
+						result +=
+							this.theme.link(this.theme.underline(linkText)) + stylePrefix;
 					} else {
 						result +=
 							this.theme.link(this.theme.underline(linkText)) +
@@ -508,7 +580,10 @@ export class Markdown implements Component {
 					break;
 
 				case "del": {
-					const delContent = this.renderInlineTokens(token.tokens || [], resolvedStyleContext);
+					const delContent = this.renderInlineTokens(
+						token.tokens || [],
+						resolvedStyleContext,
+					);
 					result += this.theme.strikethrough(delContent) + stylePrefix;
 					break;
 				}
@@ -553,7 +628,11 @@ export class Markdown implements Component {
 			const bullet = token.ordered ? `${startNumber + i}. ` : "- ";
 
 			// Process item tokens to handle nested lists
-			const itemLines = this.renderListItem(item.tokens || [], depth, styleContext);
+			const itemLines = this.renderListItem(
+				item.tokens || [],
+				depth,
+				styleContext,
+			);
 
 			if (itemLines.length > 0) {
 				// First line - check if it's a nested list
@@ -594,14 +673,22 @@ export class Markdown implements Component {
 	 * Render list item tokens, handling nested lists
 	 * Returns lines WITHOUT the parent indent (renderList will add it)
 	 */
-	private renderListItem(tokens: Token[], parentDepth: number, styleContext?: InlineStyleContext): string[] {
+	private renderListItem(
+		tokens: Token[],
+		parentDepth: number,
+		styleContext?: InlineStyleContext,
+	): string[] {
 		const lines: string[] = [];
 
 		for (const token of tokens) {
 			if (token.type === "list") {
 				// Nested list - render with one additional indent level
 				// These lines will have their own indent, so we just add them as-is
-				const nestedLines = this.renderList(token as any, parentDepth + 1, styleContext);
+				const nestedLines = this.renderList(
+					token as any,
+					parentDepth + 1,
+					styleContext,
+				);
 				lines.push(...nestedLines);
 			} else if (token.type === "text") {
 				// Text content (may have inline tokens)
@@ -616,7 +703,13 @@ export class Markdown implements Component {
 				lines.push(text);
 			} else if (token.type === "code") {
 				// Code block in list item
-				lines.push(...this.renderCodeBlock(token.text, Number.MAX_SAFE_INTEGER, token.lang));
+				lines.push(
+					...this.renderCodeBlock(
+						token.text,
+						Number.MAX_SAFE_INTEGER,
+						token.lang,
+					),
+				);
 			} else {
 				// Other token types - try to render as inline
 				const text = this.renderInlineTokens([token], styleContext);
@@ -677,7 +770,9 @@ export class Markdown implements Component {
 		const availableForCells = availableWidth - borderOverhead;
 		if (availableForCells < numCols) {
 			// Too narrow to render a stable table. Fall back to raw markdown.
-			const fallbackLines = token.raw ? wrapTextWithAnsi(token.raw, availableWidth) : [];
+			const fallbackLines = token.raw
+				? wrapTextWithAnsi(token.raw, availableWidth)
+				: [];
 			if (nextTokenType && nextTokenType !== "space") {
 				fallbackLines.push("");
 			}
@@ -690,14 +785,26 @@ export class Markdown implements Component {
 		const naturalWidths: number[] = [];
 		const minWordWidths: number[] = [];
 		for (let i = 0; i < numCols; i++) {
-			const headerText = this.renderInlineTokens(token.header[i].tokens || [], styleContext);
+			const headerText = this.renderInlineTokens(
+				token.header[i].tokens || [],
+				styleContext,
+			);
 			naturalWidths[i] = visibleWidth(headerText);
-			minWordWidths[i] = Math.max(1, this.getLongestWordWidth(headerText, maxUnbrokenWordWidth));
+			minWordWidths[i] = Math.max(
+				1,
+				this.getLongestWordWidth(headerText, maxUnbrokenWordWidth),
+			);
 		}
 		for (const row of token.rows) {
 			for (let i = 0; i < row.length; i++) {
-				const cellText = this.renderInlineTokens(row[i].tokens || [], styleContext);
-				naturalWidths[i] = Math.max(naturalWidths[i] || 0, visibleWidth(cellText));
+				const cellText = this.renderInlineTokens(
+					row[i].tokens || [],
+					styleContext,
+				);
+				naturalWidths[i] = Math.max(
+					naturalWidths[i] || 0,
+					visibleWidth(cellText),
+				);
 				minWordWidths[i] = Math.max(
 					minWordWidths[i] || 1,
 					this.getLongestWordWidth(cellText, maxUnbrokenWordWidth),
@@ -713,10 +820,15 @@ export class Markdown implements Component {
 			const remaining = availableForCells - numCols;
 
 			if (remaining > 0) {
-				const totalWeight = minWordWidths.reduce((total, width) => total + Math.max(0, width - 1), 0);
+				const totalWeight = minWordWidths.reduce(
+					(total, width) => total + Math.max(0, width - 1),
+					0,
+				);
 				const growth = minWordWidths.map((width) => {
 					const weight = Math.max(0, width - 1);
-					return totalWeight > 0 ? Math.floor((weight / totalWeight) * remaining) : 0;
+					return totalWeight > 0
+						? Math.floor((weight / totalWeight) * remaining)
+						: 0;
 				});
 
 				for (let i = 0; i < numCols; i++) {
@@ -735,12 +847,15 @@ export class Markdown implements Component {
 		}
 
 		// Calculate column widths that fit within available width
-		const totalNaturalWidth = naturalWidths.reduce((a, b) => a + b, 0) + borderOverhead;
+		const totalNaturalWidth =
+			naturalWidths.reduce((a, b) => a + b, 0) + borderOverhead;
 		let columnWidths: number[];
 
 		if (totalNaturalWidth <= availableWidth) {
 			// Everything fits naturally
-			columnWidths = naturalWidths.map((width, index) => Math.max(width, minColumnWidths[index]));
+			columnWidths = naturalWidths.map((width, index) =>
+				Math.max(width, minColumnWidths[index]),
+			);
 		} else {
 			// Need to shrink columns to fit
 			const totalGrowPotential = naturalWidths.reduce((total, width, index) => {
@@ -789,7 +904,9 @@ export class Markdown implements Component {
 		for (let lineIdx = 0; lineIdx < headerLineCount; lineIdx++) {
 			const rowParts = headerCellLines.map((cellLines, colIdx) => {
 				const text = cellLines[lineIdx] || "";
-				const padded = text + " ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text)));
+				const padded =
+					text +
+					" ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text)));
 				return this.theme.bold(padded);
 			});
 			lines.push(`│ ${rowParts.join(" │ ")} │`);
@@ -812,7 +929,10 @@ export class Markdown implements Component {
 			for (let lineIdx = 0; lineIdx < rowLineCount; lineIdx++) {
 				const rowParts = rowCellLines.map((cellLines, colIdx) => {
 					const text = cellLines[lineIdx] || "";
-					return text + " ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text)));
+					return (
+						text +
+						" ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text)))
+					);
 				});
 				lines.push(`│ ${rowParts.join(" │ ")} │`);
 			}

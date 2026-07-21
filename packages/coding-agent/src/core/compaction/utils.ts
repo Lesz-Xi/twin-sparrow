@@ -30,7 +30,10 @@ export function createFileOps(): FileOperations {
 /**
  * Extract file operations from tool calls in an assistant message.
  */
-export function extractFileOpsFromMessage(message: AgentMessage, fileOps: FileOperations): void {
+export function extractFileOpsFromMessage(
+	message: AgentMessage,
+	fileOps: FileOperations,
+): void {
 	if (message.role !== "assistant") return;
 	if (!("content" in message) || !Array.isArray(message.content)) return;
 
@@ -63,7 +66,10 @@ export function extractFileOpsFromMessage(message: AgentMessage, fileOps: FileOp
  * Compute final file lists from file operations.
  * Returns readFiles (files only read, not modified) and modifiedFiles.
  */
-export function computeFileLists(fileOps: FileOperations): { readFiles: string[]; modifiedFiles: string[] } {
+export function computeFileLists(fileOps: FileOperations): {
+	readFiles: string[];
+	modifiedFiles: string[];
+} {
 	const modified = new Set([...fileOps.edited, ...fileOps.written]);
 	const readOnly = [...fileOps.read].filter((f) => !modified.has(f)).sort();
 	const modifiedFiles = [...modified].sort();
@@ -73,13 +79,18 @@ export function computeFileLists(fileOps: FileOperations): { readFiles: string[]
 /**
  * Format file operations as XML tags for summary.
  */
-export function formatFileOperations(readFiles: string[], modifiedFiles: string[]): string {
+export function formatFileOperations(
+	readFiles: string[],
+	modifiedFiles: string[],
+): string {
 	const sections: string[] = [];
 	if (readFiles.length > 0) {
 		sections.push(`<read-files>\n${readFiles.join("\n")}\n</read-files>`);
 	}
 	if (modifiedFiles.length > 0) {
-		sections.push(`<modified-files>\n${modifiedFiles.join("\n")}\n</modified-files>`);
+		sections.push(
+			`<modified-files>\n${modifiedFiles.join("\n")}\n</modified-files>`,
+		);
 	}
 	if (sections.length === 0) return "";
 	return `\n\n${sections.join("\n\n")}`;
@@ -95,10 +106,15 @@ function normalizeClaimSummaryText(value: string, maxLength = 120): string {
 
 export function formatProofObligationSummary(messages: AgentMessage[]): string {
 	const claims = messages.flatMap((message) => {
-		if (message.role !== "custom" || message.customType !== PROOF_OBLIGATION_EVALUATION_CUSTOM_TYPE) {
+		if (
+			message.role !== "custom" ||
+			message.customType !== PROOF_OBLIGATION_EVALUATION_CUSTOM_TYPE
+		) {
 			return [];
 		}
-		return isProofObligationEvaluationDetails(message.details) ? [message.details] : [];
+		return isProofObligationEvaluationDetails(message.details)
+			? [message.details]
+			: [];
 	});
 
 	if (claims.length === 0) {
@@ -106,7 +122,10 @@ export function formatProofObligationSummary(messages: AgentMessage[]): string {
 	}
 
 	const unresolvedClaims = claims.filter(
-		(claim) => claim.blockedBy.length > 0 || claim.unresolvedBy.length > 0 || !claim.memoryEligible,
+		(claim) =>
+			claim.blockedBy.length > 0 ||
+			claim.unresolvedBy.length > 0 ||
+			!claim.memoryEligible,
 	);
 	const lines = [
 		"## Claim State",
@@ -117,10 +136,20 @@ export function formatProofObligationSummary(messages: AgentMessage[]): string {
 	];
 
 	for (const claim of unresolvedClaims.slice(0, 5)) {
-		const blocked = claim.blockedBy.length > 0 ? ` | blocked: ${claim.blockedBy.join(", ")}` : "";
-		const unresolved = claim.unresolvedBy.length > 0 ? ` | unresolved: ${claim.unresolvedBy.join(", ")}` : "";
-		const memory = claim.memoryEligible ? ` | memory: ${claim.memoryScope}` : " | memory: gated";
-		lines.push(`- ${normalizeClaimSummaryText(claim.text)} [${claim.status}]${blocked}${unresolved}${memory}`);
+		const blocked =
+			claim.blockedBy.length > 0
+				? ` | blocked: ${claim.blockedBy.join(", ")}`
+				: "";
+		const unresolved =
+			claim.unresolvedBy.length > 0
+				? ` | unresolved: ${claim.unresolvedBy.join(", ")}`
+				: "";
+		const memory = claim.memoryEligible
+			? ` | memory: ${claim.memoryScope}`
+			: " | memory: gated";
+		lines.push(
+			`- ${normalizeClaimSummaryText(claim.text)} [${claim.status}]${blocked}${unresolved}${memory}`,
+		);
 	}
 
 	return `\n\n${lines.join("\n")}`;
@@ -160,7 +189,9 @@ export function serializeConversation(messages: Message[]): string {
 				typeof msg.content === "string"
 					? msg.content
 					: msg.content
-							.filter((c): c is { type: "text"; text: string } => c.type === "text")
+							.filter(
+								(c): c is { type: "text"; text: string } => c.type === "text",
+							)
 							.map((c) => c.text)
 							.join("");
 			if (content) parts.push(`[Chief]: ${content}`);
@@ -198,7 +229,9 @@ export function serializeConversation(messages: Message[]): string {
 				.map((c) => c.text)
 				.join("");
 			if (content) {
-				parts.push(`[Tool result]: ${truncateForSummary(content, TOOL_RESULT_MAX_CHARS)}`);
+				parts.push(
+					`[Tool result]: ${truncateForSummary(content, TOOL_RESULT_MAX_CHARS)}`,
+				);
 			}
 		}
 	}

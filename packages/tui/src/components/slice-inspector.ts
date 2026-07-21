@@ -20,12 +20,12 @@ export class SliceInspector implements Component {
 		_tui: TUI,
 		private onFork: (command: string) => void,
 	) {
-			this.list = new SelectList([], 10, {
-				selectedPrefix: (t) => `→ ${t}`,
-				selectedText: (t) => `\x1b[1;36m${t}\x1b[0m`, // Cyan bold
-				description: (t) => `\x1b[90m${t}\x1b[0m`, // Gray
-				scrollInfo: (t) => `\x1b[90m${t}\x1b[0m`, // Gray
-				noMatch: (t) => `\x1b[31m${t}\x1b[0m`, // Red
+		this.list = new SelectList([], 10, {
+			selectedPrefix: (t) => `→ ${t}`,
+			selectedText: (t) => `\x1b[1;36m${t}\x1b[0m`, // Cyan bold
+			description: (t) => `\x1b[90m${t}\x1b[0m`, // Gray
+			scrollInfo: (t) => `\x1b[90m${t}\x1b[0m`, // Gray
+			noMatch: (t) => `\x1b[31m${t}\x1b[0m`, // Red
 		});
 
 		this.list.onSelect = (item: SelectItem) => {

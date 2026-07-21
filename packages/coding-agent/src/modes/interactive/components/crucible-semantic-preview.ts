@@ -5,7 +5,11 @@ import type {
 	CausalNodeComponentOptions,
 	EpistemicStateSummaryComponentOptions,
 } from "./crucible-semantic-ui.js";
-import { CausalEdgeComponent, CausalNodeComponent, EpistemicStateSummaryComponent } from "./crucible-semantic-ui.js";
+import {
+	CausalEdgeComponent,
+	CausalNodeComponent,
+	EpistemicStateSummaryComponent,
+} from "./crucible-semantic-ui.js";
 
 export interface CrucibleSemanticPreviewOptions {
 	title?: string;
@@ -25,7 +29,10 @@ export class CrucibleSemanticPreviewComponent implements Component {
 	) {
 		this.nodeComponent = new CausalNodeComponent(options.node, theme);
 		this.edgeComponent = new CausalEdgeComponent(options.edge, theme);
-		this.summaryComponent = new EpistemicStateSummaryComponent(options.summary, theme);
+		this.summaryComponent = new EpistemicStateSummaryComponent(
+			options.summary,
+			theme,
+		);
 	}
 
 	invalidate(): void {
@@ -40,10 +47,19 @@ export class CrucibleSemanticPreviewComponent implements Component {
 		const title = this.options.title ?? "Crucible Semantic Preview";
 		const header = `${this.theme.fg("borderAccent", "┌")}${border}${this.theme.fg("borderAccent", "┐")}`;
 		const footer = `${this.theme.fg("borderAccent", "└")}${border}${this.theme.fg("borderAccent", "┘")}`;
-		const titleLine = this.wrapLine(`${this.theme.fg("accent", this.theme.bold(title))}`, innerWidth);
-		const summaryLines = this.summaryComponent.render(innerWidth).map((line) => this.wrapLine(line, innerWidth));
-		const nodeLines = this.nodeComponent.render(innerWidth).map((line) => this.wrapLine(line, innerWidth));
-		const edgeLines = this.edgeComponent.render(innerWidth).map((line) => this.wrapLine(line, innerWidth));
+		const titleLine = this.wrapLine(
+			`${this.theme.fg("accent", this.theme.bold(title))}`,
+			innerWidth,
+		);
+		const summaryLines = this.summaryComponent
+			.render(innerWidth)
+			.map((line) => this.wrapLine(line, innerWidth));
+		const nodeLines = this.nodeComponent
+			.render(innerWidth)
+			.map((line) => this.wrapLine(line, innerWidth));
+		const edgeLines = this.edgeComponent
+			.render(innerWidth)
+			.map((line) => this.wrapLine(line, innerWidth));
 
 		return [
 			header,

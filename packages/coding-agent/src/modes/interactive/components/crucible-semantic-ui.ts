@@ -59,13 +59,19 @@ export class CausalNodeComponent implements Component {
 
 	render(width: number): string[] {
 		const visualState = getNodeVisualState(this.options);
-		const supportState = getSupportState(this.options.epistemic, this.options.provenance);
+		const supportState = getSupportState(
+			this.options.epistemic,
+			this.options.provenance,
+		);
 		const tokenSet = getEpistemicTokenSetFromOverlays({
 			base: this.options.epistemic.base,
 			overlays: this.options.epistemic.overlays,
 			supportState,
 		});
-		const [leftBorder, rightBorder] = getBorderPair(visualState.borderToken, this.options.failureClassification);
+		const [leftBorder, rightBorder] = getBorderPair(
+			visualState.borderToken,
+			this.options.failureClassification,
+		);
 		const badgeText = formatBadges([
 			...visualState.badgeKeys,
 			...getFailureCueBadges(this.options.failureClassification),
@@ -95,8 +101,12 @@ export class CausalEdgeComponent implements Component {
 	render(width: number): string[] {
 		const visualState = getEdgeVisualState(this.options);
 		const lineColor = resolveStrokeColor(visualState.strokeToken);
-		const markers = [...visualState.markerKeys, ...getFailureCueMarkers(this.options.failureClassification)];
-		const markerText = markers.length > 0 ? ` ${formatMarkerKeys(markers)}` : "";
+		const markers = [
+			...visualState.markerKeys,
+			...getFailureCueMarkers(this.options.failureClassification),
+		];
+		const markerText =
+			markers.length > 0 ? ` ${formatMarkerKeys(markers)}` : "";
 		const line = `${this.theme.fg(lineColor, this.options.label)}${markerText}`;
 		return [truncateToWidth(line, Math.max(1, width))];
 	}
@@ -113,8 +123,13 @@ export class EpistemicStateSummaryComponent implements Component {
 	}
 
 	render(width: number): string[] {
-		const highestOverlay = getHighestPriorityOverlay(this.options.epistemic.overlays);
-		const supportState = getSupportState(this.options.epistemic, this.options.provenance);
+		const highestOverlay = getHighestPriorityOverlay(
+			this.options.epistemic.overlays,
+		);
+		const supportState = getSupportState(
+			this.options.epistemic,
+			this.options.provenance,
+		);
 		const badges = [
 			...getEpistemicBadges({
 				epistemic: this.options.epistemic,
@@ -124,15 +139,23 @@ export class EpistemicStateSummaryComponent implements Component {
 			}),
 			...getFailureCueBadges(this.options.failureClassification),
 		];
-		const primary = highestOverlay ? toTitleLabel(highestOverlay) : toTitleLabel(this.options.epistemic.base);
-		const support = this.theme.fg(resolveSupportColor(supportState), toTitleLabel(supportState));
+		const primary = highestOverlay
+			? toTitleLabel(highestOverlay)
+			: toTitleLabel(this.options.epistemic.base);
+		const support = this.theme.fg(
+			resolveSupportColor(supportState),
+			toTitleLabel(supportState),
+		);
 		const badgeText = formatBadges(badges);
 		const line = `${this.theme.fg("muted", "State:")} ${this.theme.fg("text", primary)} ${this.theme.fg("dim", "·")} ${support}${badgeText ? ` ${badgeText}` : ""}`;
 		return [truncateToWidth(line, Math.max(1, width))];
 	}
 }
 
-function getBorderPair(borderToken: string, failureClassification?: FailureClassification): readonly [string, string] {
+function getBorderPair(
+	borderToken: string,
+	failureClassification?: FailureClassification,
+): readonly [string, string] {
 	if (isEnvironmentBoundFailure(failureClassification)) {
 		return ["{", "}"] as const;
 	}
@@ -159,7 +182,9 @@ function formatMarkerKeys(markers: readonly string[]): string {
 	return markers.map((marker) => `[${toTitleLabel(marker)}]`).join(" ");
 }
 
-function getFailureCueBadges(failureClassification?: FailureClassification): string[] {
+function getFailureCueBadges(
+	failureClassification?: FailureClassification,
+): string[] {
 	if (isEnvironmentBoundFailure(failureClassification)) {
 		return ["environment"];
 	}
@@ -169,22 +194,38 @@ function getFailureCueBadges(failureClassification?: FailureClassification): str
 	return [];
 }
 
-function getFailureCueMarkers(failureClassification?: FailureClassification): string[] {
+function getFailureCueMarkers(
+	failureClassification?: FailureClassification,
+): string[] {
 	return getFailureCueBadges(failureClassification);
 }
 
-function isEnvironmentBoundFailure(failureClassification?: FailureClassification): boolean {
-	return failureClassification === "missing-dependency" || failureClassification === "module-resolution";
+function isEnvironmentBoundFailure(
+	failureClassification?: FailureClassification,
+): boolean {
+	return (
+		failureClassification === "missing-dependency" ||
+		failureClassification === "module-resolution"
+	);
 }
 
-function isVerificationFailure(failureClassification?: FailureClassification): boolean {
-	return failureClassification !== undefined && !isEnvironmentBoundFailure(failureClassification);
+function isVerificationFailure(
+	failureClassification?: FailureClassification,
+): boolean {
+	return (
+		failureClassification !== undefined &&
+		!isEnvironmentBoundFailure(failureClassification)
+	);
 }
 
 function toTitleLabel(value: string): string {
 	return value
 		.split(/[-_]/g)
-		.map((segment) => (segment.length > 0 ? `${segment.charAt(0).toUpperCase()}${segment.slice(1)}` : segment))
+		.map((segment) =>
+			segment.length > 0
+				? `${segment.charAt(0).toUpperCase()}${segment.slice(1)}`
+				: segment,
+		)
 		.join(" ");
 }
 
@@ -204,7 +245,11 @@ function resolveBorderColor(borderToken: string): ThemeColor {
 	return "borderAccent";
 }
 
-function colorizeBorder(theme: Theme, borderToken: string, value: string): string {
+function colorizeBorder(
+	theme: Theme,
+	borderToken: string,
+	value: string,
+): string {
 	return theme.fg(resolveBorderColor(borderToken), value);
 }
 

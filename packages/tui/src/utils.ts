@@ -29,8 +29,10 @@ function couldBeEmoji(segment: string): boolean {
 }
 
 // Regexes for character classification (same as string-width library)
-const zeroWidthRegex = /^(?:\p{Default_Ignorable_Code_Point}|\p{Control}|\p{Mark}|\p{Surrogate})+$/v;
-const leadingNonPrintingRegex = /^[\p{Default_Ignorable_Code_Point}\p{Control}\p{Format}\p{Mark}\p{Surrogate}]+/v;
+const zeroWidthRegex =
+	/^(?:\p{Default_Ignorable_Code_Point}|\p{Control}|\p{Mark}|\p{Surrogate})+$/v;
+const leadingNonPrintingRegex =
+	/^[\p{Default_Ignorable_Code_Point}\p{Control}\p{Format}\p{Mark}\p{Surrogate}]+/v;
 const rgiEmojiRegex = /^\p{RGI_Emoji}$/v;
 
 // Cache for non-ASCII strings
@@ -47,7 +49,10 @@ function isPrintableAscii(str: string): boolean {
 	return true;
 }
 
-function truncateFragmentToWidth(text: string, maxWidth: number): { text: string; width: number } {
+function truncateFragmentToWidth(
+	text: string,
+	maxWidth: number,
+): { text: string; width: number } {
 	if (maxWidth <= 0 || text.length === 0) {
 		return { text: "", width: 0 };
 	}
@@ -145,7 +150,9 @@ function finalizeTruncatedResult(
 		result = `${prefix}${reset}`;
 	}
 
-	return pad ? result + " ".repeat(Math.max(0, maxWidth - visibleWidth)) : result;
+	return pad
+		? result + " ".repeat(Math.max(0, maxWidth - visibleWidth))
+		: result;
 }
 
 /**
@@ -256,7 +263,10 @@ export function visibleWidth(str: string): number {
 /**
  * Extract ANSI escape sequences from a string at the given position.
  */
-export function extractAnsiCode(str: string, pos: number): { code: string; length: number } | null {
+export function extractAnsiCode(
+	str: string,
+	pos: number,
+): { code: string; length: number } | null {
 	if (pos >= str.length || str[pos] !== "\x1b") return null;
 
 	const next = str[pos + 1];
@@ -265,7 +275,8 @@ export function extractAnsiCode(str: string, pos: number): { code: string; lengt
 	if (next === "[") {
 		let j = pos + 2;
 		while (j < str.length && !/[mGKHJ]/.test(str[j]!)) j++;
-		if (j < str.length) return { code: str.substring(pos, j + 1), length: j + 1 - pos };
+		if (j < str.length)
+			return { code: str.substring(pos, j + 1), length: j + 1 - pos };
 		return null;
 	}
 
@@ -274,8 +285,10 @@ export function extractAnsiCode(str: string, pos: number): { code: string; lengt
 	if (next === "]") {
 		let j = pos + 2;
 		while (j < str.length) {
-			if (str[j] === "\x07") return { code: str.substring(pos, j + 1), length: j + 1 - pos };
-			if (str[j] === "\x1b" && str[j + 1] === "\\") return { code: str.substring(pos, j + 2), length: j + 2 - pos };
+			if (str[j] === "\x07")
+				return { code: str.substring(pos, j + 1), length: j + 1 - pos };
+			if (str[j] === "\x1b" && str[j + 1] === "\\")
+				return { code: str.substring(pos, j + 2), length: j + 2 - pos };
 			j++;
 		}
 		return null;
@@ -286,8 +299,10 @@ export function extractAnsiCode(str: string, pos: number): { code: string; lengt
 	if (next === "_") {
 		let j = pos + 2;
 		while (j < str.length) {
-			if (str[j] === "\x07") return { code: str.substring(pos, j + 1), length: j + 1 - pos };
-			if (str[j] === "\x1b" && str[j + 1] === "\\") return { code: str.substring(pos, j + 2), length: j + 2 - pos };
+			if (str[j] === "\x07")
+				return { code: str.substring(pos, j + 1), length: j + 1 - pos };
+			if (str[j] === "\x1b" && str[j + 1] === "\\")
+				return { code: str.substring(pos, j + 2), length: j + 2 - pos };
 			j++;
 		}
 		return null;
@@ -693,7 +708,11 @@ export function isPunctuationChar(char: string): boolean {
 	return PUNCTUATION_REGEX.test(char);
 }
 
-function breakLongWord(word: string, width: number, tracker: AnsiCodeTracker): string[] {
+function breakLongWord(
+	word: string,
+	width: number,
+	tracker: AnsiCodeTracker,
+): string[] {
 	const lines: string[] = [];
 	let currentLine = tracker.getActiveCodes();
 	let currentWidth = 0;
@@ -770,7 +789,11 @@ function breakLongWord(word: string, width: number, tracker: AnsiCodeTracker): s
  * @param bgFn - Background color function
  * @returns Line with background applied and padded to width
  */
-export function applyBackgroundToLine(line: string, width: number, bgFn: (text: string) => string): string {
+export function applyBackgroundToLine(
+	line: string,
+	width: number,
+	bgFn: (text: string) => string,
+): string {
 	// Calculate padding needed
 	const visibleLen = visibleWidth(line);
 	const paddingNeeded = Math.max(0, width - visibleLen);
@@ -817,7 +840,14 @@ export function truncateToWidth(
 		if (clippedEllipsis.width === 0) {
 			return pad ? " ".repeat(maxWidth) : "";
 		}
-		return finalizeTruncatedResult("", 0, clippedEllipsis.text, clippedEllipsis.width, maxWidth, pad);
+		return finalizeTruncatedResult(
+			"",
+			0,
+			clippedEllipsis.text,
+			clippedEllipsis.width,
+			maxWidth,
+			pad,
+		);
 	}
 
 	if (isPrintableAscii(text)) {
@@ -825,7 +855,14 @@ export function truncateToWidth(
 			return pad ? text + " ".repeat(maxWidth - text.length) : text;
 		}
 		const targetWidth = maxWidth - ellipsisWidth;
-		return finalizeTruncatedResult(text.slice(0, targetWidth), targetWidth, ellipsis, ellipsisWidth, maxWidth, pad);
+		return finalizeTruncatedResult(
+			text.slice(0, targetWidth),
+			targetWidth,
+			ellipsis,
+			ellipsisWidth,
+			maxWidth,
+			pad,
+		);
 	}
 
 	const targetWidth = maxWidth - ellipsisWidth;
@@ -927,14 +964,26 @@ export function truncateToWidth(
 		return pad ? text + " ".repeat(Math.max(0, maxWidth - visibleSoFar)) : text;
 	}
 
-	return finalizeTruncatedResult(result, keptWidth, ellipsis, ellipsisWidth, maxWidth, pad);
+	return finalizeTruncatedResult(
+		result,
+		keptWidth,
+		ellipsis,
+		ellipsisWidth,
+		maxWidth,
+		pad,
+	);
 }
 
 /**
  * Extract a range of visible columns from a line. Handles ANSI codes and wide chars.
  * @param strict - If true, exclude wide chars at boundary that would extend past the range
  */
-export function sliceByColumn(line: string, startCol: number, length: number, strict = false): string {
+export function sliceByColumn(
+	line: string,
+	startCol: number,
+	length: number,
+	strict = false,
+): string {
 	return sliceWithWidth(line, startCol, length, strict).text;
 }
 
@@ -1022,7 +1071,11 @@ export function extractSegments(
 			// Include ANSI codes in their respective segments
 			if (currentCol < beforeEnd) {
 				pendingAnsiBefore += ansi.code;
-			} else if (currentCol >= afterStart && currentCol < afterEnd && afterStarted) {
+			} else if (
+				currentCol >= afterStart &&
+				currentCol < afterEnd &&
+				afterStarted
+			) {
 				// Only include after we've started "after" (styling already prepended)
 				after += ansi.code;
 			}
@@ -1058,7 +1111,8 @@ export function extractSegments(
 
 			currentCol += w;
 			// Early exit: done with "before" only, or done with both segments
-			if (afterLen <= 0 ? currentCol >= beforeEnd : currentCol >= afterEnd) break;
+			if (afterLen <= 0 ? currentCol >= beforeEnd : currentCol >= afterEnd)
+				break;
 		}
 		i = textEnd;
 		if (afterLen <= 0 ? currentCol >= beforeEnd : currentCol >= afterEnd) break;

@@ -1,4 +1,8 @@
-import type { AdmissionStatus, SubagentRole, SubagentRunSummary } from "./types.js";
+import type {
+	AdmissionStatus,
+	SubagentRole,
+	SubagentRunSummary,
+} from "./types.js";
 
 export interface DelegationRunInput {
 	readonly role: SubagentRole;
@@ -11,10 +15,14 @@ export interface DelegationRunInput {
 
 function normalizeLine(text: string, maxLength = 180): string {
 	const normalized = text.replace(/\s+/g, " ").trim();
-	return normalized.length > maxLength ? `${normalized.slice(0, maxLength - 3)}...` : normalized;
+	return normalized.length > maxLength
+		? `${normalized.slice(0, maxLength - 3)}...`
+		: normalized;
 }
 
-export function createDelegationRunSummary(input: DelegationRunInput): SubagentRunSummary {
+export function createDelegationRunSummary(
+	input: DelegationRunInput,
+): SubagentRunSummary {
 	const label = normalizeLine(input.label, 180);
 	const boundary = normalizeLine(input.boundary, 180);
 	const outputContract = normalizeLine(input.outputContract, 180);
@@ -28,6 +36,9 @@ export function createDelegationRunSummary(input: DelegationRunInput): SubagentR
 	};
 }
 
-export function updateDelegationRunStatus(run: SubagentRunSummary, status: AdmissionStatus): SubagentRunSummary {
+export function updateDelegationRunStatus(
+	run: SubagentRunSummary,
+	status: AdmissionStatus,
+): SubagentRunSummary {
 	return { ...run, status };
 }

@@ -1,7 +1,13 @@
 import { getEpistemicBadges } from "./badges.js";
 import { getHighestPriorityOverlay, hasOverlay } from "./precedence.js";
 import { getSupportState } from "./support-state.js";
-import type { CompareContext, DeltaSummary, EpistemicState, NodeVisualState, ProvenanceSummary } from "./types.js";
+import type {
+	CompareContext,
+	DeltaSummary,
+	EpistemicState,
+	NodeVisualState,
+	ProvenanceSummary,
+} from "./types.js";
 
 export function getNodeVisualState(input: {
 	epistemic: EpistemicState;
@@ -17,15 +23,24 @@ export function getNodeVisualState(input: {
 		fillToken: getFillToken(epistemic.base, compare),
 		borderToken: getBorderToken(highestOverlay, supportState, compare),
 		ringToken: getRingToken(epistemic),
-		badgeKeys: getEpistemicBadges({ epistemic, provenance, delta, compact: true }),
+		badgeKeys: getEpistemicBadges({
+			epistemic,
+			provenance,
+			delta,
+			compact: true,
+		}),
 		iconKey: getIconKey(epistemic, supportState),
 		pathEmphasis: getPathEmphasis(epistemic, delta, compare),
 		motionPreset: getMotionPreset(epistemic, compare),
 	};
 }
 
-function getFillToken(base: EpistemicState["base"], compare?: CompareContext): string {
-	const compareSuffix = compare?.mode === "actual-vs-counterfactual" ? ".compare" : "";
+function getFillToken(
+	base: EpistemicState["base"],
+	compare?: CompareContext,
+): string {
+	const compareSuffix =
+		compare?.mode === "actual-vs-counterfactual" ? ".compare" : "";
 	switch (base) {
 		case "observed":
 			return `crucible.node.fill.grounded${compareSuffix}`;
@@ -47,7 +62,9 @@ function getBorderToken(
 		case "counterfactual":
 			return "crucible.node.border.counterfactual";
 		case "uncertain":
-			return supportState === "conflicted" ? "crucible.node.border.conflict" : "crucible.node.border.caution";
+			return supportState === "conflicted"
+				? "crucible.node.border.conflict"
+				: "crucible.node.border.caution";
 	}
 
 	if (supportState === "conflicted") {
@@ -75,7 +92,10 @@ function getRingToken(epistemic: EpistemicState): string | undefined {
 	return undefined;
 }
 
-function getIconKey(epistemic: EpistemicState, supportState: ReturnType<typeof getSupportState>): string | undefined {
+function getIconKey(
+	epistemic: EpistemicState,
+	supportState: ReturnType<typeof getSupportState>,
+): string | undefined {
 	if (supportState === "conflicted") {
 		return "conflict";
 	}
@@ -115,14 +135,20 @@ function getPathEmphasis(
 	return "none";
 }
 
-function getMotionPreset(epistemic: EpistemicState, compare?: CompareContext): NodeVisualState["motionPreset"] {
+function getMotionPreset(
+	epistemic: EpistemicState,
+	compare?: CompareContext,
+): NodeVisualState["motionPreset"] {
 	if (hasOverlay(epistemic.overlays, "intervened")) {
 		return "preview";
 	}
 	if (compare?.mode !== undefined && compare.mode !== "none") {
 		return "compare";
 	}
-	if (hasOverlay(epistemic.overlays, "selected") || hasOverlay(epistemic.overlays, "focused")) {
+	if (
+		hasOverlay(epistemic.overlays, "selected") ||
+		hasOverlay(epistemic.overlays, "focused")
+	) {
 		return "focus";
 	}
 	return "none";

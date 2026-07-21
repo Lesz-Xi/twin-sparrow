@@ -79,10 +79,16 @@ function getAliases(): Record<string, string> {
 	const packageIndex = path.resolve(__dirname, "../..", "index.js");
 
 	const typeboxEntry = require.resolve("@sinclair/typebox");
-	const typeboxRoot = typeboxEntry.replace(/[\\/]build[\\/]cjs[\\/]index\.js$/, "");
+	const typeboxRoot = typeboxEntry.replace(
+		/[\\/]build[\\/]cjs[\\/]index\.js$/,
+		"",
+	);
 
 	const packagesRoot = path.resolve(__dirname, "../../../../");
-	const resolveWorkspaceOrImport = (workspaceRelativePath: string, specifier: string): string => {
+	const resolveWorkspaceOrImport = (
+		workspaceRelativePath: string,
+		specifier: string,
+	): string => {
 		const workspacePath = path.join(packagesRoot, workspaceRelativePath);
 		if (fs.existsSync(workspacePath)) {
 			return workspacePath;
@@ -90,18 +96,35 @@ function getAliases(): Record<string, string> {
 		return resolveImportPath(specifier);
 	};
 
-	const mcpSdkClientEntry = resolveImportPath("@modelcontextprotocol/sdk/client/index.js");
+	const mcpSdkClientEntry = resolveImportPath(
+		"@modelcontextprotocol/sdk/client/index.js",
+	);
 	const mcpSdkRootDir = path.dirname(path.dirname(mcpSdkClientEntry));
 
 	const mcpAlias = (suffix: string) => `${mcpSdkRootDir}/${suffix}`;
 
 	_aliases = {
 		"@twin-sparrow/coding-agent": packageIndex,
-		"@twin-sparrow/coding-agent/hardening": path.resolve(__dirname, "../hardening/index.js"),
-		"@twin-sparrow/agent": resolveWorkspaceOrImport("agent/dist/index.js", "@twin-sparrow/agent"),
-		"@twin-sparrow/tui": resolveWorkspaceOrImport("tui/dist/index.js", "@twin-sparrow/tui"),
-		"@twin-sparrow/ai": resolveWorkspaceOrImport("ai/dist/index.js", "@twin-sparrow/ai"),
-		"@twin-sparrow/ai/oauth": resolveWorkspaceOrImport("ai/dist/oauth.js", "@twin-sparrow/ai/oauth"),
+		"@twin-sparrow/coding-agent/hardening": path.resolve(
+			__dirname,
+			"../hardening/index.js",
+		),
+		"@twin-sparrow/agent": resolveWorkspaceOrImport(
+			"agent/dist/index.js",
+			"@twin-sparrow/agent",
+		),
+		"@twin-sparrow/tui": resolveWorkspaceOrImport(
+			"tui/dist/index.js",
+			"@twin-sparrow/tui",
+		),
+		"@twin-sparrow/ai": resolveWorkspaceOrImport(
+			"ai/dist/index.js",
+			"@twin-sparrow/ai",
+		),
+		"@twin-sparrow/ai/oauth": resolveWorkspaceOrImport(
+			"ai/dist/oauth.js",
+			"@twin-sparrow/ai/oauth",
+		),
 		"@sinclair/typebox": typeboxRoot,
 		// External SDK used by extensions (mcp-bridge.ts)
 		"@modelcontextprotocol/sdk/client/index.js": mcpAlias("client/index.js"),
@@ -145,7 +168,9 @@ type HandlerFn = (...args: unknown[]) => Promise<unknown>;
  */
 export function createExtensionRuntime(): ExtensionRuntime {
 	const notInitialized = () => {
-		throw new Error("Extension runtime not initialized. Action methods cannot be called during extension loading.");
+		throw new Error(
+			"Extension runtime not initialized. Action methods cannot be called during extension loading.",
+		);
 	};
 
 	const runtime: ExtensionRuntime = {
@@ -161,7 +186,8 @@ export function createExtensionRuntime(): ExtensionRuntime {
 		// registerTool() is valid during extension load; refresh is only needed post-bind.
 		refreshTools: () => {},
 		getCommands: notInitialized,
-		setModel: () => Promise.reject(new Error("Extension runtime not initialized")),
+		setModel: () =>
+			Promise.reject(new Error("Extension runtime not initialized")),
 		getThinkingLevel: notInitialized,
 		setThinkingLevel: notInitialized,
 		flagValues: new Map(),
@@ -169,10 +195,15 @@ export function createExtensionRuntime(): ExtensionRuntime {
 		// Pre-bind: queue registrations so bindCore() can flush them once the
 		// model registry is available. bindCore() replaces both with direct calls.
 		registerProvider: (name, config, extensionPath = "<unknown>") => {
-			runtime.pendingProviderRegistrations.push({ name, config, extensionPath });
+			runtime.pendingProviderRegistrations.push({
+				name,
+				config,
+				extensionPath,
+			});
 		},
 		unregisterProvider: (name) => {
-			runtime.pendingProviderRegistrations = runtime.pendingProviderRegistrations.filter((r) => r.name !== name);
+			runtime.pendingProviderRegistrations =
+				runtime.pendingProviderRegistrations.filter((r) => r.name !== name);
 		},
 	};
 
@@ -206,7 +237,10 @@ function createExtensionAPI(
 			runtime.refreshTools();
 		},
 
-		registerCommand(name: string, options: Omit<RegisteredCommand, "name" | "sourceInfo">): void {
+		registerCommand(
+			name: string,
+			options: Omit<RegisteredCommand, "name" | "sourceInfo">,
+		): void {
 			extension.commands.set(name, {
 				name,
 				sourceInfo: extension.sourceInfo,
@@ -218,23 +252,40 @@ function createExtensionAPI(
 			shortcut: KeyId,
 			options: {
 				description?: string;
-				handler: (ctx: import("./types.js").ExtensionContext) => Promise<void> | void;
+				handler: (
+					ctx: import("./types.js").ExtensionContext,
+				) => Promise<void> | void;
 			},
 		): void {
-			extension.shortcuts.set(shortcut, { shortcut, extensionPath: extension.path, ...options });
+			extension.shortcuts.set(shortcut, {
+				shortcut,
+				extensionPath: extension.path,
+				...options,
+			});
 		},
 
 		registerFlag(
 			name: string,
-			options: { description?: string; type: "boolean" | "string"; default?: boolean | string },
+			options: {
+				description?: string;
+				type: "boolean" | "string";
+				default?: boolean | string;
+			},
 		): void {
-			extension.flags.set(name, { name, extensionPath: extension.path, ...options });
+			extension.flags.set(name, {
+				name,
+				extensionPath: extension.path,
+				...options,
+			});
 			if (options.default !== undefined && !runtime.flagValues.has(name)) {
 				runtime.flagValues.set(name, options.default);
 			}
 		},
 
-		registerMessageRenderer<T>(customType: string, renderer: MessageRenderer<T>): void {
+		registerMessageRenderer<T>(
+			customType: string,
+			renderer: MessageRenderer<T>,
+		): void {
 			extension.messageRenderers.set(customType, renderer as MessageRenderer);
 		},
 
@@ -315,20 +366,27 @@ function createExtensionAPI(
 	return api;
 }
 
-function buildJitiAliasMap(options?: ExtensionLoaderOptions): Record<string, string> {
+function buildJitiAliasMap(
+	options?: ExtensionLoaderOptions,
+): Record<string, string> {
 	return {
 		...getAliases(),
 		...(options?.alias ?? {}),
 	};
 }
 
-async function loadExtensionModule(extensionPath: string, options?: ExtensionLoaderOptions) {
+async function loadExtensionModule(
+	extensionPath: string,
+	options?: ExtensionLoaderOptions,
+) {
 	const jiti = createJiti(import.meta.url, {
 		moduleCache: false,
 		// In Bun binary: use virtualModules for bundled packages (no filesystem resolution)
 		// Also disable tryNative so jiti handles ALL imports (not just the entry point)
 		// In Node.js/dev: use aliases to resolve to node_modules paths, optionally overridden for tests
-		...(isBunBinary ? { virtualModules: VIRTUAL_MODULES, tryNative: false } : { alias: buildJitiAliasMap(options) }),
+		...(isBunBinary
+			? { virtualModules: VIRTUAL_MODULES, tryNative: false }
+			: { alias: buildJitiAliasMap(options) }),
 	});
 
 	const module = await jiti.import(extensionPath, { default: true });
@@ -339,12 +397,17 @@ async function loadExtensionModule(extensionPath: string, options?: ExtensionLoa
 /**
  * Create an Extension object with empty collections.
  */
-function createExtension(extensionPath: string, resolvedPath: string): Extension {
+function createExtension(
+	extensionPath: string,
+	resolvedPath: string,
+): Extension {
 	const source =
 		extensionPath.startsWith("<") && extensionPath.endsWith(">")
 			? extensionPath.slice(1, -1).split(":")[0] || "temporary"
 			: "local";
-	const baseDir = extensionPath.startsWith("<") ? undefined : path.dirname(resolvedPath);
+	const baseDir = extensionPath.startsWith("<")
+		? undefined
+		: path.dirname(resolvedPath);
 
 	return {
 		path: extensionPath,
@@ -371,7 +434,10 @@ async function loadExtension(
 	try {
 		const factory = await loadExtensionModule(resolvedPath, options);
 		if (!factory) {
-			return { extension: null, error: `Extension does not export a valid factory function: ${extensionPath}` };
+			return {
+				extension: null,
+				error: `Extension does not export a valid factory function: ${extensionPath}`,
+			};
 		}
 
 		const extension = createExtension(extensionPath, resolvedPath);
@@ -416,7 +482,13 @@ export async function loadExtensions(
 	const runtime = createExtensionRuntime();
 
 	for (const extPath of paths) {
-		const { extension, error } = await loadExtension(extPath, cwd, resolvedEventBus, runtime, options);
+		const { extension, error } = await loadExtension(
+			extPath,
+			cwd,
+			resolvedEventBus,
+			runtime,
+			options,
+		);
 
 		if (error) {
 			errors.push({ path: extPath, error });
@@ -524,7 +596,10 @@ function discoverExtensionsInDir(dir: string): string[] {
 			const entryPath = path.join(dir, entry.name);
 
 			// 1. Direct files: *.ts or *.js
-			if ((entry.isFile() || entry.isSymbolicLink()) && isExtensionFile(entry.name)) {
+			if (
+				(entry.isFile() || entry.isSymbolicLink()) &&
+				isExtensionFile(entry.name)
+			) {
 				discovered.push(entryPath);
 				continue;
 			}

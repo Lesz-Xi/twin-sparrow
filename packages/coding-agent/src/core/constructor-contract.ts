@@ -27,15 +27,27 @@ function dedupeOrderedStrings(values: readonly string[]): string[] {
 	return Array.from(new Set(values));
 }
 
-function dedupeOrderedScaleAnchors(values: readonly ScaleAnchorKind[]): ScaleAnchorKind[] {
+function dedupeOrderedScaleAnchors(
+	values: readonly ScaleAnchorKind[],
+): ScaleAnchorKind[] {
 	return Array.from(new Set(values));
 }
 
-export function mergeConstructorContracts(contracts: readonly ConstructorContract[]): ConstructorContract {
+export function mergeConstructorContracts(
+	contracts: readonly ConstructorContract[],
+): ConstructorContract {
 	return {
-		possibleTransformations: dedupeOrderedStrings(contracts.flatMap((contract) => contract.possibleTransformations)),
-		refusedTransformations: dedupeOrderedStrings(contracts.flatMap((contract) => contract.refusedTransformations)),
-		scaleAnchors: dedupeOrderedScaleAnchors(contracts.flatMap((contract) => contract.scaleAnchors)),
-		verificationSignals: dedupeOrderedStrings(contracts.flatMap((contract) => contract.verificationSignals)),
+		possibleTransformations: dedupeOrderedStrings(
+			contracts.flatMap((contract) => contract.possibleTransformations),
+		),
+		refusedTransformations: dedupeOrderedStrings(
+			contracts.flatMap((contract) => contract.refusedTransformations),
+		),
+		scaleAnchors: dedupeOrderedScaleAnchors(
+			contracts.flatMap((contract) => contract.scaleAnchors),
+		),
+		verificationSignals: dedupeOrderedStrings(
+			contracts.flatMap((contract) => contract.verificationSignals),
+		),
 	};
 }

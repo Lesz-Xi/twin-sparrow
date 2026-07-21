@@ -14,9 +14,15 @@ import {
 	createCompactionSummaryMessage,
 	createCustomMessage,
 } from "../messages.js";
-import type { ReadonlySessionManager, SessionEntry } from "../session-manager.js";
+import type {
+	ReadonlySessionManager,
+	SessionEntry,
+} from "../session-manager.js";
 import { estimateTokens } from "./compaction.js";
-import { inferCompanionSummaryFrame, prependCompanionFrame } from "./companion-summary-style.js";
+import {
+	inferCompanionSummaryFrame,
+	prependCompanionFrame,
+} from "./companion-summary-style.js";
 import {
 	computeFileLists,
 	createFileOps,
@@ -153,13 +159,27 @@ function getMessageFromEntry(entry: SessionEntry): AgentMessage | undefined {
 			return entry.message;
 
 		case "custom_message":
-			return createCustomMessage(entry.customType, entry.content, entry.display, entry.details, entry.timestamp);
+			return createCustomMessage(
+				entry.customType,
+				entry.content,
+				entry.display,
+				entry.details,
+				entry.timestamp,
+			);
 
 		case "branch_summary":
-			return createBranchSummaryMessage(entry.summary, entry.fromId, entry.timestamp);
+			return createBranchSummaryMessage(
+				entry.summary,
+				entry.fromId,
+				entry.timestamp,
+			);
 
 		case "compaction":
-			return createCompactionSummaryMessage(entry.summary, entry.tokensBefore, entry.timestamp);
+			return createCompactionSummaryMessage(
+				entry.summary,
+				entry.tokensBefore,
+				entry.timestamp,
+			);
 
 		// These don't contribute to conversation content
 		case "thinking_level_change":
@@ -184,7 +204,10 @@ function getMessageFromEntry(entry: SessionEntry): AgentMessage | undefined {
  * @param entries - Entries in chronological order
  * @param tokenBudget - Maximum tokens to include (0 = no limit)
  */
-export function prepareBranchEntries(entries: SessionEntry[], tokenBudget: number = 0): BranchPreparation {
+export function prepareBranchEntries(
+	entries: SessionEntry[],
+	tokenBudget: number = 0,
+): BranchPreparation {
 	const messages: AgentMessage[] = [];
 	const fileOps = createFileOps();
 	let totalTokens = 0;
@@ -287,7 +310,15 @@ export async function generateBranchSummary(
 	entries: SessionEntry[],
 	options: GenerateBranchSummaryOptions,
 ): Promise<BranchSummaryResult> {
-	const { model, apiKey, headers, signal, customInstructions, replaceInstructions, reserveTokens = 16384 } = options;
+	const {
+		model,
+		apiKey,
+		headers,
+		signal,
+		customInstructions,
+		replaceInstructions,
+		reserveTokens = 16384,
+	} = options;
 
 	// Token budget = context window minus reserved space for prompt + response
 	const contextWindow = model.contextWindow || 128000;
@@ -329,7 +360,10 @@ export async function generateBranchSummary(
 	// Call LLM for summarization
 	const response = await completeSimple(
 		model,
-		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
+		{
+			systemPrompt: SUMMARIZATION_SYSTEM_PROMPT,
+			messages: summarizationMessages,
+		},
 		{ apiKey, headers, signal, maxTokens: 2048 },
 	);
 
@@ -347,7 +381,10 @@ export async function generateBranchSummary(
 		.join("\n");
 
 	// Prepend preamble to provide context about the branch summary
-	summary = prependCompanionFrame(BRANCH_SUMMARY_PREAMBLE + summary, companionFrame);
+	summary = prependCompanionFrame(
+		BRANCH_SUMMARY_PREAMBLE + summary,
+		companionFrame,
+	);
 
 	// Compute file lists and append deterministic continuity capsules
 	const { readFiles, modifiedFiles } = computeFileLists(fileOps);

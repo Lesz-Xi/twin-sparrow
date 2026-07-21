@@ -93,7 +93,8 @@ export class ModelSelectorComponent extends Container implements Focusable {
 			this.scopeHintText = new Text(this.getScopeHintText(), 0, 0);
 			this.addChild(this.scopeHintText);
 		} else {
-			const hintText = "Only showing models with configured API keys (see README for details)";
+			const hintText =
+				"Only showing models with configured API keys (see README for details)";
 			this.addChild(new Text(theme.fg("warning", hintText), 0, 0));
 		}
 		this.addChild(new Spacer(1));
@@ -159,13 +160,17 @@ export class ModelSelectorComponent extends Container implements Focusable {
 			this.scopedModelItems = [];
 			this.activeModels = [];
 			this.filteredModels = [];
-			this.errorMessage = error instanceof Error ? error.message : String(error);
+			this.errorMessage =
+				error instanceof Error ? error.message : String(error);
 			return;
 		}
 
 		this.allModels = this.sortModels(models);
 		this.scopedModels = this.scopedModels.map((scoped) => {
-			const refreshed = this.modelRegistry.find(scoped.model.provider, scoped.model.id);
+			const refreshed = this.modelRegistry.find(
+				scoped.model.provider,
+				scoped.model.id,
+			);
 			return refreshed ? { ...scoped, model: refreshed } : scoped;
 		});
 		this.scopedModelItems = this.sortModels(
@@ -175,9 +180,13 @@ export class ModelSelectorComponent extends Container implements Focusable {
 				model: scoped.model,
 			})),
 		);
-		this.activeModels = this.scope === "scoped" ? this.scopedModelItems : this.allModels;
+		this.activeModels =
+			this.scope === "scoped" ? this.scopedModelItems : this.allModels;
 		this.filteredModels = this.activeModels;
-		this.selectedIndex = Math.min(this.selectedIndex, Math.max(0, this.filteredModels.length - 1));
+		this.selectedIndex = Math.min(
+			this.selectedIndex,
+			Math.max(0, this.filteredModels.length - 1),
+		);
 	}
 
 	private sortModels(models: ModelItem[]): ModelItem[] {
@@ -194,19 +203,28 @@ export class ModelSelectorComponent extends Container implements Focusable {
 	}
 
 	private getScopeText(): string {
-		const allText = this.scope === "all" ? theme.fg("accent", "all") : theme.fg("muted", "all");
-		const scopedText = this.scope === "scoped" ? theme.fg("accent", "scoped") : theme.fg("muted", "scoped");
+		const allText =
+			this.scope === "all"
+				? theme.fg("accent", "all")
+				: theme.fg("muted", "all");
+		const scopedText =
+			this.scope === "scoped"
+				? theme.fg("accent", "scoped")
+				: theme.fg("muted", "scoped");
 		return `${theme.fg("muted", "Scope: ")}${allText}${theme.fg("muted", " | ")}${scopedText}`;
 	}
 
 	private getScopeHintText(): string {
-		return keyHint("tui.input.tab", "scope") + theme.fg("muted", " (all/scoped)");
+		return (
+			keyHint("tui.input.tab", "scope") + theme.fg("muted", " (all/scoped)")
+		);
 	}
 
 	private setScope(scope: ModelScope): void {
 		if (this.scope === scope) return;
 		this.scope = scope;
-		this.activeModels = this.scope === "scoped" ? this.scopedModelItems : this.allModels;
+		this.activeModels =
+			this.scope === "scoped" ? this.scopedModelItems : this.allModels;
 		this.selectedIndex = 0;
 		this.filterModels(this.searchInput.getValue());
 		if (this.scopeText) {
@@ -219,10 +237,14 @@ export class ModelSelectorComponent extends Container implements Focusable {
 			? fuzzyFilter(
 					this.activeModels,
 					query,
-					({ id, provider }) => `${id} ${provider} ${provider}/${id} ${provider} ${id}`,
+					({ id, provider }) =>
+						`${id} ${provider} ${provider}/${id} ${provider} ${id}`,
 				)
 			: this.activeModels;
-		this.selectedIndex = Math.min(this.selectedIndex, Math.max(0, this.filteredModels.length - 1));
+		this.selectedIndex = Math.min(
+			this.selectedIndex,
+			Math.max(0, this.filteredModels.length - 1),
+		);
 		this.updateList();
 	}
 
@@ -232,9 +254,15 @@ export class ModelSelectorComponent extends Container implements Focusable {
 		const maxVisible = 10;
 		const startIndex = Math.max(
 			0,
-			Math.min(this.selectedIndex - Math.floor(maxVisible / 2), this.filteredModels.length - maxVisible),
+			Math.min(
+				this.selectedIndex - Math.floor(maxVisible / 2),
+				this.filteredModels.length - maxVisible,
+			),
 		);
-		const endIndex = Math.min(startIndex + maxVisible, this.filteredModels.length);
+		const endIndex = Math.min(
+			startIndex + maxVisible,
+			this.filteredModels.length,
+		);
 
 		// Show visible slice of filtered models
 		for (let i = startIndex; i < endIndex; i++) {
@@ -269,11 +297,19 @@ export class ModelSelectorComponent extends Container implements Focusable {
 				this.listContainer.addChild(new Text(theme.fg("error", line), 0, 0));
 			}
 		} else if (this.filteredModels.length === 0) {
-			this.listContainer.addChild(new Text(theme.fg("muted", "  No matching models"), 0, 0));
+			this.listContainer.addChild(
+				new Text(theme.fg("muted", "  No matching models"), 0, 0),
+			);
 		} else {
 			const selected = this.filteredModels[this.selectedIndex];
 			this.listContainer.addChild(new Spacer(1));
-			this.listContainer.addChild(new Text(theme.fg("muted", `  Model Name: ${selected.model.name}`), 0, 0));
+			this.listContainer.addChild(
+				new Text(
+					theme.fg("muted", `  Model Name: ${selected.model.name}`),
+					0,
+					0,
+				),
+			);
 		}
 	}
 
@@ -292,13 +328,19 @@ export class ModelSelectorComponent extends Container implements Focusable {
 		// Up arrow - wrap to bottom when at top
 		if (kb.matches(keyData, "tui.select.up")) {
 			if (this.filteredModels.length === 0) return;
-			this.selectedIndex = this.selectedIndex === 0 ? this.filteredModels.length - 1 : this.selectedIndex - 1;
+			this.selectedIndex =
+				this.selectedIndex === 0
+					? this.filteredModels.length - 1
+					: this.selectedIndex - 1;
 			this.updateList();
 		}
 		// Down arrow - wrap to top when at bottom
 		else if (kb.matches(keyData, "tui.select.down")) {
 			if (this.filteredModels.length === 0) return;
-			this.selectedIndex = this.selectedIndex === this.filteredModels.length - 1 ? 0 : this.selectedIndex + 1;
+			this.selectedIndex =
+				this.selectedIndex === this.filteredModels.length - 1
+					? 0
+					: this.selectedIndex + 1;
 			this.updateList();
 		}
 		// Enter

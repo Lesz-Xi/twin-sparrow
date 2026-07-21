@@ -5,7 +5,9 @@ export type ParsedHandoffCommand = {
 
 const HANDOFF_COMMAND_PATTERN = /^\/handoff(?::([a-z-]+))?(?:\s+([\s\S]*))?$/i;
 
-export function parseHandoffCommand(text: string): ParsedHandoffCommand | { error: string } | null {
+export function parseHandoffCommand(
+	text: string,
+): ParsedHandoffCommand | { error: string } | null {
 	const trimmed = text.trim();
 	const match = HANDOFF_COMMAND_PATTERN.exec(trimmed);
 	if (!match) {
@@ -15,7 +17,8 @@ export function parseHandoffCommand(text: string): ParsedHandoffCommand | { erro
 	const rawMode = match[1]?.trim().toLowerCase();
 	if (rawMode) {
 		return {
-			error: "Unsupported /handoff mode. Supported form: /handoff <what is being transferred>",
+			error:
+				"Unsupported /handoff mode. Supported form: /handoff <what is being transferred>",
 		};
 	}
 

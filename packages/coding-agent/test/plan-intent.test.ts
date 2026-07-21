@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { formatAutonomyPosturePromptSection } from "../src/core/autonomy-posture.js";
 import {
 	isConversationalUserTurn,
 	shouldCaptureAsPlan,
+	shouldKeepPlanApertureSticky,
 	shouldRouteTurnToPlanAperture,
 	userTurnLooksPlanWorthy,
 } from "../src/modes/interactive/plan-intent.js";
-import { formatAutonomyPosturePromptSection } from "../src/core/autonomy-posture.js";
 
 describe("isConversationalUserTurn", () => {
 	it("treats greetings as conversational", () => {
@@ -169,6 +170,72 @@ describe("plan posture prompt", () => {
 		expect(section).toBeDefined();
 		expect(section).toMatch(/casual conversation|greetings/i);
 		expect(section).toMatch(/normal chat/i);
-		expect(section).not.toMatch(/^Design and structure first\. Prefer a single structured plan/m);
+		expect(section).not.toMatch(
+			/^Design and structure first\. Prefer a single structured plan/m,
+		);
+	});
+});
+
+describe("shouldKeepPlanApertureSticky", () => {
+	const base = {
+		handleOpen: false,
+		streamingActive: false,
+		agentTurnLive: false,
+		bodyQualifiesAsPlan: false,
+		dismissedThisTurn: false,
+		hasSubstantiveBody: false,
+	};
+
+	it("never sticks after Chief dismisses", () => {
+		expect(
+			shouldKeepPlanApertureSticky({
+				...base,
+				handleOpen: true,
+				bodyQualifiesAsPlan: true,
+				dismissedThisTurn: true,
+			}),
+		).toBe(false);
+	});
+
+	it("sticks when body qualifies as plan", () => {
+		expect(
+			shouldKeepPlanApertureSticky({
+				...base,
+				bodyQualifiesAsPlan: true,
+			}),
+		).toBe(true);
+	});
+
+	it("sticks while exclusive handle is open (even mid-tool)", () => {
+		expect(
+			shouldKeepPlanApertureSticky({
+				...base,
+				handleOpen: true,
+				agentTurnLive: true,
+			}),
+		).toBe(true);
+	});
+
+	it("sticks through live tool phases before first open", () => {
+		// Prevents: stream open-ish → close on short message_end → Working → reopen
+		expect(
+			shouldKeepPlanApertureSticky({
+				...base,
+				streamingActive: true,
+				agentTurnLive: true,
+			}),
+		).toBe(true);
+	});
+
+	it("releases when turn is dead and body is not a plan", () => {
+		expect(
+			shouldKeepPlanApertureSticky({
+				...base,
+				streamingActive: true,
+				agentTurnLive: false,
+				bodyQualifiesAsPlan: false,
+				handleOpen: false,
+			}),
+		).toBe(false);
 	});
 });

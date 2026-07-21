@@ -10,17 +10,28 @@ import type { ImageContent } from "@twin-sparrow/ai";
 import type { SessionStats } from "../../core/agent-session.js";
 import type { BashResult } from "../../core/bash-executor.js";
 import type { CompactionResult } from "../../core/compaction/index.js";
-import type { RuntimeClaimQuery, RuntimeClaimState } from "../../core/proof-obligations/index.js";
+import type {
+	RuntimeClaimQuery,
+	RuntimeClaimState,
+} from "../../core/proof-obligations/index.js";
 import type { WorkingState } from "../../core/working-state.js";
 import { attachJsonlLineReader, serializeJsonLine } from "./jsonl.js";
-import type { RpcCommand, RpcResponse, RpcSessionState, RpcSlashCommand, RpcStreamEvent } from "./rpc-types.js";
+import type {
+	RpcCommand,
+	RpcResponse,
+	RpcSessionState,
+	RpcSlashCommand,
+	RpcStreamEvent,
+} from "./rpc-types.js";
 
 // ============================================================================
 // Types
 // ============================================================================
 
 /** Distributive Omit that works with union types */
-type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
+type DistributiveOmit<T, K extends keyof T> = T extends unknown
+	? Omit<T, K>
+	: never;
 
 /** RpcCommand without the id field (for internal send) */
 type RpcCommandBody = DistributiveOmit<RpcCommand, "id">;
@@ -57,8 +68,10 @@ export class RpcClient {
 	private process: ChildProcess | null = null;
 	private stopReadingStdout: (() => void) | null = null;
 	private eventListeners: RpcEventListener[] = [];
-	private pendingRequests: Map<string, { resolve: (response: RpcResponse) => void; reject: (error: Error) => void }> =
-		new Map();
+	private pendingRequests: Map<
+		string,
+		{ resolve: (response: RpcResponse) => void; reject: (error: Error) => void }
+	> = new Map();
 	private requestId = 0;
 	private stderr = "";
 
@@ -98,15 +111,20 @@ export class RpcClient {
 		});
 
 		// Set up strict JSONL reader for stdout.
-		this.stopReadingStdout = attachJsonlLineReader(this.process.stdout!, (line) => {
-			this.handleLine(line);
-		});
+		this.stopReadingStdout = attachJsonlLineReader(
+			this.process.stdout!,
+			(line) => {
+				this.handleLine(line);
+			},
+		);
 
 		// Wait a moment for process to initialize
 		await new Promise((resolve) => setTimeout(resolve, 100));
 
 		if (this.process.exitCode !== null) {
-			throw new Error(`Agent process exited immediately with code ${this.process.exitCode}. Stderr: ${this.stderr}`);
+			throw new Error(
+				`Agent process exited immediately with code ${this.process.exitCode}. Stderr: ${this.stderr}`,
+			);
 		}
 	}
 
@@ -236,15 +254,21 @@ export class RpcClient {
 	/**
 	 * Get structured runtime claims with optional filtering.
 	 */
-	async getRuntimeClaims(query?: RuntimeClaimQuery): Promise<RuntimeClaimState[]> {
+	async getRuntimeClaims(
+		query?: RuntimeClaimQuery,
+	): Promise<RuntimeClaimState[]> {
 		const response = await this.send({ type: "get_runtime_claims", query });
-		return this.getData<{ runtimeClaims: RuntimeClaimState[] }>(response).runtimeClaims;
+		return this.getData<{ runtimeClaims: RuntimeClaimState[] }>(response)
+			.runtimeClaims;
 	}
 
 	/**
 	 * Set model by provider and ID.
 	 */
-	async setModel(provider: string, modelId: string): Promise<{ provider: string; id: string }> {
+	async setModel(
+		provider: string,
+		modelId: string,
+	): Promise<{ provider: string; id: string }> {
 		const response = await this.send({ type: "set_model", provider, modelId });
 		return this.getData(response);
 	}
@@ -410,7 +434,11 @@ export class RpcClient {
 		return new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {
 				unsubscribe();
-				reject(new Error(`Timeout waiting for agent to become idle. Stderr: ${this.stderr}`));
+				reject(
+					new Error(
+						`Timeout waiting for agent to become idle. Stderr: ${this.stderr}`,
+					),
+				);
 			}, timeout);
 
 			const unsubscribe = this.onEvent((event) => {
@@ -468,7 +496,11 @@ export class RpcClient {
 			const data = JSON.parse(line);
 
 			// Check if it's a response to a pending request
-			if (data.type === "response" && data.id && this.pendingRequests.has(data.id)) {
+			if (
+				data.type === "response" &&
+				data.id &&
+				this.pendingRequests.has(data.id)
+			) {
 				const pending = this.pendingRequests.get(data.id)!;
 				this.pendingRequests.delete(data.id);
 				pending.resolve(data as RpcResponse);
@@ -497,7 +529,11 @@ export class RpcClient {
 
 			const timeout = setTimeout(() => {
 				this.pendingRequests.delete(id);
-				reject(new Error(`Timeout waiting for response to ${command.type}. Stderr: ${this.stderr}`));
+				reject(
+					new Error(
+						`Timeout waiting for response to ${command.type}. Stderr: ${this.stderr}`,
+					),
+				);
 			}, 30000);
 
 			this.pendingRequests.set(id, {
@@ -517,12 +553,18 @@ export class RpcClient {
 
 	private getData<T>(response: RpcResponse): T {
 		if (!response.success) {
-			const errorResponse = response as Extract<RpcResponse, { success: false }>;
+			const errorResponse = response as Extract<
+				RpcResponse,
+				{ success: false }
+			>;
 			throw new Error(errorResponse.error);
 		}
 		// Type assertion: we trust response.data matches T based on the command sent.
 		// This is safe because each public method specifies the correct T for its command.
-		const successResponse = response as Extract<RpcResponse, { success: true; data: unknown }>;
+		const successResponse = response as Extract<
+			RpcResponse,
+			{ success: true; data: unknown }
+		>;
 		return successResponse.data as T;
 	}
 }

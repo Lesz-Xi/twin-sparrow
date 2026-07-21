@@ -14,8 +14,15 @@ import {
 	createCompactionSummaryMessage,
 	createCustomMessage,
 } from "../messages.js";
-import { buildSessionContext, type CompactionEntry, type SessionEntry } from "../session-manager.js";
-import { inferCompanionSummaryFrame, prependCompanionFrame } from "./companion-summary-style.js";
+import {
+	buildSessionContext,
+	type CompactionEntry,
+	type SessionEntry,
+} from "../session-manager.js";
+import {
+	inferCompanionSummaryFrame,
+	prependCompanionFrame,
+} from "./companion-summary-style.js";
 import {
 	computeFileLists,
 	createFileOps,
@@ -83,18 +90,34 @@ function getMessageFromEntry(entry: SessionEntry): AgentMessage | undefined {
 		return entry.message;
 	}
 	if (entry.type === "custom_message") {
-		return createCustomMessage(entry.customType, entry.content, entry.display, entry.details, entry.timestamp);
+		return createCustomMessage(
+			entry.customType,
+			entry.content,
+			entry.display,
+			entry.details,
+			entry.timestamp,
+		);
 	}
 	if (entry.type === "branch_summary") {
-		return createBranchSummaryMessage(entry.summary, entry.fromId, entry.timestamp);
+		return createBranchSummaryMessage(
+			entry.summary,
+			entry.fromId,
+			entry.timestamp,
+		);
 	}
 	if (entry.type === "compaction") {
-		return createCompactionSummaryMessage(entry.summary, entry.tokensBefore, entry.timestamp);
+		return createCompactionSummaryMessage(
+			entry.summary,
+			entry.tokensBefore,
+			entry.timestamp,
+		);
 	}
 	return undefined;
 }
 
-function getMessageFromEntryForCompaction(entry: SessionEntry): AgentMessage | undefined {
+function getMessageFromEntryForCompaction(
+	entry: SessionEntry,
+): AgentMessage | undefined {
 	if (entry.type === "compaction") {
 		return undefined;
 	}
@@ -135,7 +158,10 @@ export const DEFAULT_COMPACTION_SETTINGS: CompactionSettings = {
  * Uses the native totalTokens field when available, falls back to computing from components.
  */
 export function calculateContextTokens(usage: Usage): number {
-	return usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
+	return (
+		usage.totalTokens ||
+		usage.input + usage.output + usage.cacheRead + usage.cacheWrite
+	);
 }
 
 /**
@@ -145,7 +171,11 @@ export function calculateContextTokens(usage: Usage): number {
 function getAssistantUsage(msg: AgentMessage): Usage | undefined {
 	if (msg.role === "assistant" && "usage" in msg) {
 		const assistantMsg = msg as AssistantMessage;
-		if (assistantMsg.stopReason !== "aborted" && assistantMsg.stopReason !== "error" && assistantMsg.usage) {
+		if (
+			assistantMsg.stopReason !== "aborted" &&
+			assistantMsg.stopReason !== "error" &&
+			assistantMsg.usage
+		) {
 			return assistantMsg.usage;
 		}
 	}
@@ -155,7 +185,9 @@ function getAssistantUsage(msg: AgentMessage): Usage | undefined {
 /**
  * Find the last non-aborted assistant message usage from session entries.
  */
-export function getLastAssistantUsage(entries: SessionEntry[]): Usage | undefined {
+export function getLastAssistantUsage(
+	entries: SessionEntry[],
+): Usage | undefined {
 	for (let i = entries.length - 1; i >= 0; i--) {
 		const entry = entries[i];
 		if (entry.type === "message") {
@@ -173,7 +205,9 @@ export interface ContextUsageEstimate {
 	lastUsageIndex: number | null;
 }
 
-function getLastAssistantUsageInfo(messages: AgentMessage[]): { usage: Usage; index: number } | undefined {
+function getLastAssistantUsageInfo(
+	messages: AgentMessage[],
+): { usage: Usage; index: number } | undefined {
 	for (let i = messages.length - 1; i >= 0; i--) {
 		const usage = getAssistantUsage(messages[i]);
 		if (usage) return { usage, index: i };
@@ -185,7 +219,9 @@ function getLastAssistantUsageInfo(messages: AgentMessage[]): { usage: Usage; in
  * Estimate context tokens from messages, using the last assistant usage when available.
  * If there are messages after the last usage, estimate their tokens with estimateTokens.
  */
-export function estimateContextTokens(messages: AgentMessage[]): ContextUsageEstimate {
+export function estimateContextTokens(
+	messages: AgentMessage[],
+): ContextUsageEstimate {
 	const usageInfo = getLastAssistantUsageInfo(messages);
 
 	if (!usageInfo) {
@@ -218,7 +254,11 @@ export function estimateContextTokens(messages: AgentMessage[]): ContextUsageEst
 /**
  * Check if compaction should trigger based on context usage.
  */
-export function shouldCompact(contextTokens: number, contextWindow: number, settings: CompactionSettings): boolean {
+export function shouldCompact(
+	contextTokens: number,
+	contextWindow: number,
+	settings: CompactionSettings,
+): boolean {
 	if (!settings.enabled) return false;
 	return contextTokens > contextWindow - settings.reserveTokens;
 }
@@ -236,7 +276,9 @@ export function estimateTokens(message: AgentMessage): number {
 
 	switch (message.role) {
 		case "user": {
-			const content = (message as { content: string | Array<{ type: string; text?: string }> }).content;
+			const content = (
+				message as { content: string | Array<{ type: string; text?: string }> }
+			).content;
 			if (typeof content === "string") {
 				chars = content.length;
 			} else if (Array.isArray(content)) {
@@ -298,7 +340,11 @@ export function estimateTokens(message: AgentMessage): number {
  * and will be kept.
  * BashExecutionMessage is treated like a user message (user-initiated context).
  */
-function findValidCutPoints(entries: SessionEntry[], startIndex: number, endIndex: number): number[] {
+function findValidCutPoints(
+	entries: SessionEntry[],
+	startIndex: number,
+	endIndex: number,
+): number[] {
 	const cutPoints: number[] = [];
 	for (let i = startIndex; i < endIndex; i++) {
 		const entry = entries[i];
@@ -343,7 +389,11 @@ function findValidCutPoints(entries: SessionEntry[], startIndex: number, endInde
  * Returns -1 if no turn start found before the index.
  * BashExecutionMessage is treated like a user message for turn boundaries.
  */
-export function findTurnStartIndex(entries: SessionEntry[], entryIndex: number, startIndex: number): number {
+export function findTurnStartIndex(
+	entries: SessionEntry[],
+	entryIndex: number,
+	startIndex: number,
+): number {
 	for (let i = entryIndex; i >= startIndex; i--) {
 		const entry = entries[i];
 		// branch_summary and custom_message are user-role messages, can start a turn
@@ -394,7 +444,11 @@ export function findCutPoint(
 	const cutPoints = findValidCutPoints(entries, startIndex, endIndex);
 
 	if (cutPoints.length === 0) {
-		return { firstKeptEntryIndex: startIndex, turnStartIndex: -1, isSplitTurn: false };
+		return {
+			firstKeptEntryIndex: startIndex,
+			turnStartIndex: -1,
+			isSplitTurn: false,
+		};
 	}
 
 	// Walk backwards from newest, accumulating estimated message sizes
@@ -439,8 +493,11 @@ export function findCutPoint(
 
 	// Determine if this is a split turn
 	const cutEntry = entries[cutIndex];
-	const isUserMessage = cutEntry.type === "message" && cutEntry.message.role === "user";
-	const turnStartIndex = isUserMessage ? -1 : findTurnStartIndex(entries, cutIndex, startIndex);
+	const isUserMessage =
+		cutEntry.type === "message" && cutEntry.message.role === "user";
+	const turnStartIndex = isUserMessage
+		? -1
+		: findTurnStartIndex(entries, cutIndex, startIndex);
 
 	return {
 		firstKeptEntryIndex: cutIndex,
@@ -546,7 +603,9 @@ export async function generateSummary(
 	const companionFrame = inferCompanionSummaryFrame(currentMessages);
 
 	// Use update prompt if we have a previous summary, otherwise initial prompt
-	let basePrompt = previousSummary ? UPDATE_SUMMARIZATION_PROMPT : SUMMARIZATION_PROMPT;
+	let basePrompt = previousSummary
+		? UPDATE_SUMMARIZATION_PROMPT
+		: SUMMARIZATION_PROMPT;
 	basePrompt = `${basePrompt}\n\nCompanion framing: ${companionFrame.promptInstruction}`;
 	if (customInstructions) {
 		basePrompt = `${basePrompt}\n\nAdditional focus: ${customInstructions}`;
@@ -578,12 +637,17 @@ export async function generateSummary(
 
 	const response = await completeSimple(
 		model,
-		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
+		{
+			systemPrompt: SUMMARIZATION_SYSTEM_PROMPT,
+			messages: summarizationMessages,
+		},
 		completionOptions,
 	);
 
 	if (response.stopReason === "error") {
-		throw new Error(`Summarization failed: ${response.errorMessage || "Unknown error"}`);
+		throw new Error(
+			`Summarization failed: ${response.errorMessage || "Unknown error"}`,
+		);
 	}
 
 	const textContent = response.content
@@ -620,7 +684,10 @@ export function prepareCompaction(
 	pathEntries: SessionEntry[],
 	settings: CompactionSettings,
 ): CompactionPreparation | undefined {
-	if (pathEntries.length > 0 && pathEntries[pathEntries.length - 1].type === "compaction") {
+	if (
+		pathEntries.length > 0 &&
+		pathEntries[pathEntries.length - 1].type === "compaction"
+	) {
 		return undefined;
 	}
 
@@ -637,14 +704,24 @@ export function prepareCompaction(
 	if (prevCompactionIndex >= 0) {
 		const prevCompaction = pathEntries[prevCompactionIndex] as CompactionEntry;
 		previousSummary = prevCompaction.summary;
-		const firstKeptEntryIndex = pathEntries.findIndex((entry) => entry.id === prevCompaction.firstKeptEntryId);
-		boundaryStart = firstKeptEntryIndex >= 0 ? firstKeptEntryIndex : prevCompactionIndex + 1;
+		const firstKeptEntryIndex = pathEntries.findIndex(
+			(entry) => entry.id === prevCompaction.firstKeptEntryId,
+		);
+		boundaryStart =
+			firstKeptEntryIndex >= 0 ? firstKeptEntryIndex : prevCompactionIndex + 1;
 	}
 	const boundaryEnd = pathEntries.length;
 
-	const tokensBefore = estimateContextTokens(buildSessionContext(pathEntries).messages).tokens;
+	const tokensBefore = estimateContextTokens(
+		buildSessionContext(pathEntries).messages,
+	).tokens;
 
-	const cutPoint = findCutPoint(pathEntries, boundaryStart, boundaryEnd, settings.keepRecentTokens);
+	const cutPoint = findCutPoint(
+		pathEntries,
+		boundaryStart,
+		boundaryEnd,
+		settings.keepRecentTokens,
+	);
 
 	// Get UUID of first kept entry
 	const firstKeptEntry = pathEntries[cutPoint.firstKeptEntryIndex];
@@ -653,7 +730,9 @@ export function prepareCompaction(
 	}
 	const firstKeptEntryId = firstKeptEntry.id;
 
-	const historyEnd = cutPoint.isSplitTurn ? cutPoint.turnStartIndex : cutPoint.firstKeptEntryIndex;
+	const historyEnd = cutPoint.isSplitTurn
+		? cutPoint.turnStartIndex
+		: cutPoint.firstKeptEntryIndex;
 
 	// Messages to summarize (will be discarded after summary)
 	const messagesToSummarize: AgentMessage[] = [];
@@ -665,14 +744,22 @@ export function prepareCompaction(
 	// Messages for turn prefix summary (if splitting a turn)
 	const turnPrefixMessages: AgentMessage[] = [];
 	if (cutPoint.isSplitTurn) {
-		for (let i = cutPoint.turnStartIndex; i < cutPoint.firstKeptEntryIndex; i++) {
+		for (
+			let i = cutPoint.turnStartIndex;
+			i < cutPoint.firstKeptEntryIndex;
+			i++
+		) {
 			const msg = getMessageFromEntryForCompaction(pathEntries[i]);
 			if (msg) turnPrefixMessages.push(msg);
 		}
 	}
 
 	// Extract file operations from messages and previous compaction
-	const fileOps = extractFileOperations(messagesToSummarize, pathEntries, prevCompactionIndex);
+	const fileOps = extractFileOperations(
+		messagesToSummarize,
+		pathEntries,
+		prevCompactionIndex,
+	);
 
 	// Also extract file ops from turn prefix if splitting
 	if (cutPoint.isSplitTurn) {
@@ -756,7 +843,14 @@ export async function compact(
 						previousSummary,
 					)
 				: Promise.resolve("No prior history."),
-			generateTurnPrefixSummary(turnPrefixMessages, model, settings.reserveTokens, apiKey, headers, signal),
+			generateTurnPrefixSummary(
+				turnPrefixMessages,
+				model,
+				settings.reserveTokens,
+				apiKey,
+				headers,
+				signal,
+			),
 		]);
 		// Merge into single summary
 		summary = `${historyResult}\n\n---\n\n**Turn Context (split turn):**\n\n${turnPrefixResult}`;
@@ -776,11 +870,16 @@ export async function compact(
 
 	// Compute file lists and append deterministic continuity capsules
 	const { readFiles, modifiedFiles } = computeFileLists(fileOps);
-	summary += formatProofObligationSummary([...messagesToSummarize, ...turnPrefixMessages]);
+	summary += formatProofObligationSummary([
+		...messagesToSummarize,
+		...turnPrefixMessages,
+	]);
 	summary += formatFileOperations(readFiles, modifiedFiles);
 
 	if (!firstKeptEntryId) {
-		throw new Error("First kept entry has no UUID - session may need migration");
+		throw new Error(
+			"First kept entry has no UUID - session may need migration",
+		);
 	}
 
 	return {
@@ -817,12 +916,17 @@ async function generateTurnPrefixSummary(
 
 	const response = await completeSimple(
 		model,
-		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
+		{
+			systemPrompt: SUMMARIZATION_SYSTEM_PROMPT,
+			messages: summarizationMessages,
+		},
 		{ maxTokens, signal, apiKey, headers },
 	);
 
 	if (response.stopReason === "error") {
-		throw new Error(`Turn prefix summarization failed: ${response.errorMessage || "Unknown error"}`);
+		throw new Error(
+			`Turn prefix summarization failed: ${response.errorMessage || "Unknown error"}`,
+		);
 	}
 
 	return prependCompanionFrame(

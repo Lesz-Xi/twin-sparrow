@@ -27,7 +27,14 @@ import {
 	MAX_TOUCHED_FILES,
 	truncateField,
 } from "./task-memory.js";
-import type { CheckpointArtifact, CompletedStep, TaskMemory, TaskPhase, TurnOutput, TurnToolResult } from "./types.js";
+import type {
+	CheckpointArtifact,
+	CompletedStep,
+	TaskMemory,
+	TaskPhase,
+	TurnOutput,
+	TurnToolResult,
+} from "./types.js";
 
 // ============================================================================
 // Objective extraction
@@ -40,11 +47,23 @@ import type { CheckpointArtifact, CompletedStep, TaskMemory, TaskPhase, TurnOutp
 const OBJECTIVE_CAPTURE = "([\\w][\\w\\s.,:/()'\"-]{5,140})";
 
 const OBJECTIVE_PATTERNS: RegExp[] = [
-	new RegExp(`(?:next[,\\s]+(?:I(?:'ll)?|we(?:'ll)?)\\s+(?:will\\s+)?)${OBJECTIVE_CAPTURE}`, "i"),
-	new RegExp(`(?:now\\s+(?:I(?:'ll)?|I will|we(?:'ll)?|we will)\\s+)${OBJECTIVE_CAPTURE}`, "i"),
+	new RegExp(
+		`(?:next[,\\s]+(?:I(?:'ll)?|we(?:'ll)?)\\s+(?:will\\s+)?)${OBJECTIVE_CAPTURE}`,
+		"i",
+	),
+	new RegExp(
+		`(?:now\\s+(?:I(?:'ll)?|I will|we(?:'ll)?|we will)\\s+)${OBJECTIVE_CAPTURE}`,
+		"i",
+	),
 	new RegExp(`(?:step\\s+\\d+[:\\s]+)${OBJECTIVE_CAPTURE}`, "i"),
-	new RegExp(`(?:my\\s+(?:next\\s+)?(?:objective|goal|target)[:\\s]+)${OBJECTIVE_CAPTURE}`, "i"),
-	new RegExp(`(?:(?:I(?:'ll| will)|we(?:'ll| will)) now\\s+)${OBJECTIVE_CAPTURE}`, "i"),
+	new RegExp(
+		`(?:my\\s+(?:next\\s+)?(?:objective|goal|target)[:\\s]+)${OBJECTIVE_CAPTURE}`,
+		"i",
+	),
+	new RegExp(
+		`(?:(?:I(?:'ll| will)|we(?:'ll| will)) now\\s+)${OBJECTIVE_CAPTURE}`,
+		"i",
+	),
 	new RegExp(
 		`(?:(?:I am going to|we are going to|I'm going to|we're going to|I'm now going to|we're now going to)\\s+)${OBJECTIVE_CAPTURE}`,
 		"i",
@@ -105,13 +124,20 @@ function isLowSignalObjective(value: string | null | undefined): boolean {
 		return true;
 	}
 	const normalized = normalizeObjectiveText(value);
-	return LOW_SIGNAL_OBJECTIVE_TEXTS.has(normalized) || isContinuitySensitiveMetaQuestion(normalized);
+	return (
+		LOW_SIGNAL_OBJECTIVE_TEXTS.has(normalized) ||
+		isContinuitySensitiveMetaQuestion(normalized)
+	);
 }
 
-function formatObjectiveFiles(files: TaskMemory["touchedFiles"]): string | null {
+function formatObjectiveFiles(
+	files: TaskMemory["touchedFiles"],
+): string | null {
 	const labels = [...files.modified, ...files.read]
 		.map((filePath) => filePath.split(/[/\\]/).at(-1) ?? filePath)
-		.filter((label, index, arr) => label.length > 0 && arr.indexOf(label) === index)
+		.filter(
+			(label, index, arr) => label.length > 0 && arr.indexOf(label) === index,
+		)
 		.slice(0, 3);
 	if (labels.length === 0) {
 		return null;
@@ -146,12 +172,18 @@ function deriveObjective(
 	}
 	const fileSummary = formatObjectiveFiles(touchedFiles);
 	if (fileSummary) {
-		return truncateField(`Continue the active ${memory.taskPhase} thread in ${fileSummary}.`, MAX_OBJECTIVE_CHARS);
+		return truncateField(
+			`Continue the active ${memory.taskPhase} thread in ${fileSummary}.`,
+			MAX_OBJECTIVE_CHARS,
+		);
 	}
 	if (!isLowSignalObjective(memory.originalGoal)) {
 		return truncateField(memory.originalGoal, MAX_OBJECTIVE_CHARS);
 	}
-	return truncateField(`Continue the active ${memory.taskPhase} thread.`, MAX_OBJECTIVE_CHARS);
+	return truncateField(
+		`Continue the active ${memory.taskPhase} thread.`,
+		MAX_OBJECTIVE_CHARS,
+	);
 }
 
 // ============================================================================
@@ -171,7 +203,10 @@ function extractFacts(text: string): string[] {
 	for (const pattern of FACT_PATTERNS) {
 		const m = text.match(pattern);
 		if (m?.[1]) {
-			const fact = truncateField(m[1].replace(/[.!?\n].*$/s, ""), MAX_ITEM_CHARS);
+			const fact = truncateField(
+				m[1].replace(/[.!?\n].*$/s, ""),
+				MAX_ITEM_CHARS,
+			);
 			if (fact.length >= 10) facts.push(fact);
 		}
 	}
@@ -219,7 +254,10 @@ function extractOpenItems(text: string): string[] {
 	for (const pattern of OPEN_ITEM_PATTERNS) {
 		const m = text.match(pattern);
 		if (m?.[1]) {
-			const item = truncateField(m[1].replace(/[.!?\n].*$/s, ""), MAX_ITEM_CHARS);
+			const item = truncateField(
+				m[1].replace(/[.!?\n].*$/s, ""),
+				MAX_ITEM_CHARS,
+			);
 			if (item.length >= 10) items.push(item);
 		}
 	}
@@ -240,7 +278,9 @@ function inferPhase(text: string, currentPhase: TaskPhase): TaskPhase {
 
 	// "done" signals — only from current executing/verifying state
 	if (
-		(lower.includes("all done") || lower.includes("task complete") || lower.includes("all steps complete")) &&
+		(lower.includes("all done") ||
+			lower.includes("task complete") ||
+			lower.includes("all steps complete")) &&
 		(currentPhase === "executing" || currentPhase === "verifying")
 	) {
 		return "done";
@@ -248,7 +288,9 @@ function inferPhase(text: string, currentPhase: TaskPhase): TaskPhase {
 
 	// "verifying" signals — from executing
 	if (
-		(lower.includes("let me verify") || lower.includes("let me test") || lower.includes("checking the result")) &&
+		(lower.includes("let me verify") ||
+			lower.includes("let me test") ||
+			lower.includes("checking the result")) &&
 		currentPhase === "executing"
 	) {
 		return "verifying";
@@ -281,7 +323,9 @@ function extractTouchedFiles(
 	const modified = new Set(existing.modified);
 
 	for (const result of toolResults) {
-		const path = (result.args.path ?? result.args.file_path) as string | undefined;
+		const path = (result.args.path ?? result.args.file_path) as
+			| string
+			| undefined;
 		if (!path || typeof path !== "string") continue;
 
 		if (result.toolName === "read") {
@@ -306,17 +350,26 @@ function extractTouchedFiles(
  * Build a new CompletedStep entry from the tool results of this turn.
  * Returns null if there were no tool calls (nothing to record).
  */
-function buildCompletedStep(toolResults: TurnToolResult[], turnIndex: number): CompletedStep | null {
+function buildCompletedStep(
+	toolResults: TurnToolResult[],
+	turnIndex: number,
+): CompletedStep | null {
 	if (toolResults.length === 0) return null;
 
 	const successful = toolResults.filter((r) => !r.isError);
 	const failed = toolResults.filter((r) => r.isError);
 
 	const outcome: CompletedStep["outcome"] =
-		failed.length === 0 ? "success" : successful.length > 0 ? "partial" : "failed";
+		failed.length === 0
+			? "success"
+			: successful.length > 0
+				? "partial"
+				: "failed";
 
 	// Summarize the tool calls (at most 3 tool names)
-	const toolNames = [...new Set(toolResults.slice(0, 3).map((r) => r.toolName))].join(", ");
+	const toolNames = [
+		...new Set(toolResults.slice(0, 3).map((r) => r.toolName)),
+	].join(", ");
 	const summary = truncateField(`[${toolNames}]`, MAX_ITEM_CHARS);
 
 	return { turn: turnIndex, summary, outcome };
@@ -344,14 +397,22 @@ function buildCheckpointArtifact(
 			[
 				newStep?.summary,
 				...turn.toolResults.slice(0, 3).map((result) => {
-					const path = (result.args.path ?? result.args.file_path) as string | undefined;
+					const path = (result.args.path ?? result.args.file_path) as
+						| string
+						| undefined;
 					return path ? `${result.toolName}: ${path}` : result.toolName;
 				}),
 			].filter((value): value is string => Boolean(value?.trim())),
 		),
 		whatLearned: facts.slice(Math.max(0, facts.length - 3), facts.length),
-		unresolved: openItems.slice(Math.max(0, openItems.length - 3), openItems.length),
-		activeFiles: unique([...touchedFiles.modified, ...touchedFiles.read]).slice(0, MAX_TOUCHED_FILES),
+		unresolved: openItems.slice(
+			Math.max(0, openItems.length - 3),
+			openItems.length,
+		),
+		activeFiles: unique([...touchedFiles.modified, ...touchedFiles.read]).slice(
+			0,
+			MAX_TOUCHED_FILES,
+		),
 		nextMove: objective,
 		suppressIfTrivial: true,
 	});
@@ -398,7 +459,10 @@ function buildCompanionUpdate(
 		};
 	}
 
-	const decision = routeAssistantCompanion(normalized, current.companionOrientation);
+	const decision = routeAssistantCompanion(
+		normalized,
+		current.companionOrientation,
+	);
 	const companionName = formatCompanionOrientation(decision.orientation);
 	const companionRationale = truncateField(
 		decision.preservedContinuity
@@ -428,15 +492,21 @@ export function updateMemory(memory: TaskMemory, turn: TurnOutput): TaskMemory {
 
 	// Append new items, deduplicate by string equality, then evict oldest
 	const mergedFacts = evict(
-		[...memory.establishedFacts, ...newFacts].filter((v, i, arr) => arr.indexOf(v) === i),
+		[...memory.establishedFacts, ...newFacts].filter(
+			(v, i, arr) => arr.indexOf(v) === i,
+		),
 		MAX_FACTS,
 	);
 	const mergedHyps = evict(
-		[...memory.eliminatedHypotheses, ...newHyps].filter((v, i, arr) => arr.indexOf(v) === i),
+		[...memory.eliminatedHypotheses, ...newHyps].filter(
+			(v, i, arr) => arr.indexOf(v) === i,
+		),
 		MAX_HYPOTHESES,
 	);
 	const mergedOpen = evict(
-		[...memory.openItems, ...newOpenItems].filter((v, i, arr) => arr.indexOf(v) === i),
+		[...memory.openItems, ...newOpenItems].filter(
+			(v, i, arr) => arr.indexOf(v) === i,
+		),
 		MAX_OPEN_ITEMS,
 	);
 
@@ -445,10 +515,17 @@ export function updateMemory(memory: TaskMemory, turn: TurnOutput): TaskMemory {
 		? evict([...memory.completedSteps, newStep], MAX_COMPLETED_STEPS)
 		: memory.completedSteps;
 
-	const touchedFiles = extractTouchedFiles(turn.toolResults, memory.touchedFiles);
+	const touchedFiles = extractTouchedFiles(
+		turn.toolResults,
+		memory.touchedFiles,
+	);
 	const taskPhase = inferPhase(turn.assistantText, memory.taskPhase);
 	const companionUpdate = buildCompanionUpdate(turn.assistantText, memory);
-	const newObjective = deriveObjective(memory, touchedFiles, extractedObjective);
+	const newObjective = deriveObjective(
+		memory,
+		touchedFiles,
+		extractedObjective,
+	);
 	const checkpoint = buildCheckpointArtifact(
 		memory,
 		turn,
@@ -501,8 +578,10 @@ export function computeMemoryDelta(before: TaskMemory, after: TaskMemory) {
 		objectiveChanged: after.currentObjective !== before.currentObjective,
 		factsAdded: after.establishedFacts.length - before.establishedFacts.length,
 		stepsAdded: after.completedSteps.length - before.completedSteps.length,
-		hypothesesRejected: after.eliminatedHypotheses.length - before.eliminatedHypotheses.length,
-		completedStepsAdded: after.completedSteps.length - before.completedSteps.length,
+		hypothesesRejected:
+			after.eliminatedHypotheses.length - before.eliminatedHypotheses.length,
+		completedStepsAdded:
+			after.completedSteps.length - before.completedSteps.length,
 		openItemsDelta: after.openItems.length - before.openItems.length,
 	};
 }

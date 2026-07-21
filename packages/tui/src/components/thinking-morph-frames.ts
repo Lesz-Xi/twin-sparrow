@@ -45,7 +45,10 @@ function padFrameToWidth(frame: string, width: number): string {
 }
 
 function normalizeFrames(frames: readonly string[]): readonly string[] {
-	const maxWidth = frames.reduce((max, frame) => Math.max(max, visibleWidth(frame)), 0);
+	const maxWidth = frames.reduce(
+		(max, frame) => Math.max(max, visibleWidth(frame)),
+		0,
+	);
 	return frames.map((frame) => padFrameToWidth(frame, maxWidth));
 }
 
@@ -53,4 +56,5 @@ function normalizeFrames(frames: readonly string[]): readonly string[] {
  * Fixed visual-width thinking morph frames for the agent Working loader.
  * Width is normalized so the status label does not jitter horizontally.
  */
-export const THINKING_MORPH_FRAMES: readonly string[] = normalizeFrames(THINKING_MORPH_RAW);
+export const THINKING_MORPH_FRAMES: readonly string[] =
+	normalizeFrames(THINKING_MORPH_RAW);

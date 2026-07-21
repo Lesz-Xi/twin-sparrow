@@ -16,7 +16,10 @@ export interface SettingItem {
 	/** If provided, Enter/Space cycles through these values */
 	values?: string[];
 	/** If provided, Enter opens this submenu. Receives current value and done callback. */
-	submenu?: (currentValue: string, done: (selectedValue?: string) => void) => Component;
+	submenu?: (
+		currentValue: string,
+		done: (selectedValue?: string) => void,
+	) => Component;
 }
 
 export interface SettingsListTheme {
@@ -45,6 +48,9 @@ export class SettingsList implements Component {
 	// Submenu state
 	private submenuComponent: Component | null = null;
 	private submenuItemIndex: number | null = null;
+
+	/** Up/down rewrites the visible window — TUI must force-clear, not soft-diff. */
+	readonly requiresStructuralRender = true;
 
 	constructor(
 		items: SettingItem[],
@@ -105,7 +111,9 @@ export class SettingsList implements Component {
 
 		const displayItems = this.searchEnabled ? this.filteredItems : this.items;
 		if (displayItems.length === 0) {
-			lines.push(truncateToWidth(this.theme.hint("  No matching settings"), width));
+			lines.push(
+				truncateToWidth(this.theme.hint("  No matching settings"), width),
+			);
 			this.addHintLine(lines, width);
 			return lines;
 		}
@@ -113,12 +121,21 @@ export class SettingsList implements Component {
 		// Calculate visible range with scrolling
 		const startIndex = Math.max(
 			0,
-			Math.min(this.selectedIndex - Math.floor(this.maxVisible / 2), displayItems.length - this.maxVisible),
+			Math.min(
+				this.selectedIndex - Math.floor(this.maxVisible / 2),
+				displayItems.length - this.maxVisible,
+			),
 		);
-		const endIndex = Math.min(startIndex + this.maxVisible, displayItems.length);
+		const endIndex = Math.min(
+			startIndex + this.maxVisible,
+			displayItems.length,
+		);
 
 		// Calculate max label width for alignment
-		const maxLabelWidth = Math.min(30, Math.max(...this.items.map((item) => visibleWidth(item.label))));
+		const maxLabelWidth = Math.min(
+			30,
+			Math.max(...this.items.map((item) => visibleWidth(item.label))),
+		);
 
 		// Render visible items
 		for (let i = startIndex; i < endIndex; i++) {
@@ -130,7 +147,9 @@ export class SettingsList implements Component {
 			const prefixWidth = visibleWidth(prefix);
 
 			// Pad label to align values
-			const labelPadded = item.label + " ".repeat(Math.max(0, maxLabelWidth - visibleWidth(item.label)));
+			const labelPadded =
+				item.label +
+				" ".repeat(Math.max(0, maxLabelWidth - visibleWidth(item.label)));
 			const labelText = this.theme.label(labelPadded, isSelected);
 
 			// Calculate space for value
@@ -138,9 +157,14 @@ export class SettingsList implements Component {
 			const usedWidth = prefixWidth + maxLabelWidth + visibleWidth(separator);
 			const valueMaxWidth = width - usedWidth - 2;
 
-			const valueText = this.theme.value(truncateToWidth(item.currentValue, valueMaxWidth, ""), isSelected);
+			const valueText = this.theme.value(
+				truncateToWidth(item.currentValue, valueMaxWidth, ""),
+				isSelected,
+			);
 
-			lines.push(truncateToWidth(prefix + labelText + separator + valueText, width));
+			lines.push(
+				truncateToWidth(prefix + labelText + separator + valueText, width),
+			);
 		}
 
 		// Add scroll indicator if needed
@@ -178,10 +202,16 @@ export class SettingsList implements Component {
 		const displayItems = this.searchEnabled ? this.filteredItems : this.items;
 		if (kb.matches(data, "tui.select.up")) {
 			if (displayItems.length === 0) return;
-			this.selectedIndex = this.selectedIndex === 0 ? displayItems.length - 1 : this.selectedIndex - 1;
+			this.selectedIndex =
+				this.selectedIndex === 0
+					? displayItems.length - 1
+					: this.selectedIndex - 1;
 		} else if (kb.matches(data, "tui.select.down")) {
 			if (displayItems.length === 0) return;
-			this.selectedIndex = this.selectedIndex === displayItems.length - 1 ? 0 : this.selectedIndex + 1;
+			this.selectedIndex =
+				this.selectedIndex === displayItems.length - 1
+					? 0
+					: this.selectedIndex + 1;
 		} else if (kb.matches(data, "tui.select.confirm") || data === " ") {
 			this.activateItem();
 		} else if (kb.matches(data, "tui.select.cancel")) {
@@ -197,19 +227,24 @@ export class SettingsList implements Component {
 	}
 
 	private activateItem(): void {
-		const item = this.searchEnabled ? this.filteredItems[this.selectedIndex] : this.items[this.selectedIndex];
+		const item = this.searchEnabled
+			? this.filteredItems[this.selectedIndex]
+			: this.items[this.selectedIndex];
 		if (!item) return;
 
 		if (item.submenu) {
 			// Open submenu, passing current value so it can pre-select correctly
 			this.submenuItemIndex = this.selectedIndex;
-			this.submenuComponent = item.submenu(item.currentValue, (selectedValue?: string) => {
-				if (selectedValue !== undefined) {
-					item.currentValue = selectedValue;
-					this.onChange(item.id, selectedValue);
-				}
-				this.closeSubmenu();
-			});
+			this.submenuComponent = item.submenu(
+				item.currentValue,
+				(selectedValue?: string) => {
+					if (selectedValue !== undefined) {
+						item.currentValue = selectedValue;
+						this.onChange(item.id, selectedValue);
+					}
+					this.closeSubmenu();
+				},
+			);
 		} else if (item.values && item.values.length > 0) {
 			// Cycle through values
 			const currentIndex = item.values.indexOf(item.currentValue);

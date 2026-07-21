@@ -43,6 +43,8 @@ export const TWIN_LAYOUT: TwinLayoutDoctrine = {
 	},
 };
 
-export function getTwinPanelPadding(density: TwinDensity = "balanced"): TwinPanelPadding {
+export function getTwinPanelPadding(
+	density: TwinDensity = "balanced",
+): TwinPanelPadding {
 	return TWIN_LAYOUT.spacing.panel[density];
 }

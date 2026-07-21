@@ -1,9 +1,14 @@
 import type { SessionEntry } from "../session-manager.js";
-import { type LearnSkillFromSessionResult, learnSkillFromSessionEntries } from "./sessionLearning.js";
+import {
+	type LearnSkillFromSessionResult,
+	learnSkillFromSessionEntries,
+} from "./sessionLearning.js";
 import type { SkillLoopStore } from "./skillStore.js";
 
 export const LEARN_SKILL_FROM_SESSION_COMMAND = "learn-skill-from-session";
-export const LEARN_SKILL_FROM_SESSION_ALIASES: readonly string[] = ["learn-skill"];
+export const LEARN_SKILL_FROM_SESSION_ALIASES: readonly string[] = [
+	"learn-skill",
+];
 
 export interface LearnSkillFromSessionCommandOptions {
 	readonly now?: string;
@@ -36,7 +41,10 @@ function tokenizeCommand(text: string): readonly string[] {
 }
 
 function commandNameMatches(name: string): boolean {
-	return name === LEARN_SKILL_FROM_SESSION_COMMAND || LEARN_SKILL_FROM_SESSION_ALIASES.includes(name);
+	return (
+		name === LEARN_SKILL_FROM_SESSION_COMMAND ||
+		LEARN_SKILL_FROM_SESSION_ALIASES.includes(name)
+	);
 }
 
 function helpText(): string {
@@ -48,7 +56,13 @@ function helpText(): string {
 }
 
 function invalidText(reason: string): string {
-	return ["Cannot run /learn-skill-from-session.", "", reason, "", helpText()].join("\n");
+	return [
+		"Cannot run /learn-skill-from-session.",
+		"",
+		reason,
+		"",
+		helpText(),
+	].join("\n");
 }
 
 function parseCommand(
@@ -83,14 +97,16 @@ function parseCommand(
 			case "--start-entry-id":
 			case "--start": {
 				const value = tokens[index + 1];
-				if (!value || value.startsWith("--")) return { kind: "invalid", reason: `${token} requires an entry ID.` };
+				if (!value || value.startsWith("--"))
+					return { kind: "invalid", reason: `${token} requires an entry ID.` };
 				startEntryId = value;
 				index += 1;
 				break;
 			}
 			case "--task-id": {
 				const value = tokens[index + 1];
-				if (!value || value.startsWith("--")) return { kind: "invalid", reason: "--task-id requires a task ID." };
+				if (!value || value.startsWith("--"))
+					return { kind: "invalid", reason: "--task-id requires a task ID." };
 				taskId = value;
 				index += 1;
 				break;
@@ -106,9 +122,17 @@ function parseCommand(
 function formatLearningResult(result: LearnSkillFromSessionResult): string {
 	switch (result.status) {
 		case "no-trace":
-			return [`No learned skill candidate created.`, "", `Reason: ${result.reason}`].join("\n");
+			return [
+				`No learned skill candidate created.`,
+				"",
+				`Reason: ${result.reason}`,
+			].join("\n");
 		case "skipped":
-			return [`No learned skill candidate created.`, "", `Reason: ${result.reason}`].join("\n");
+			return [
+				`No learned skill candidate created.`,
+				"",
+				`Reason: ${result.reason}`,
+			].join("\n");
 		case "dry-run":
 			return [
 				"Learned skill dry-run generated.",
@@ -124,7 +148,9 @@ function formatLearningResult(result: LearnSkillFromSessionResult): string {
 				"Learned skill rejected.",
 				"",
 				`Name: ${result.draft.name}`,
-				...result.validation.issues.map((issue) => `- ${issue.severity}: ${issue.code} — ${issue.message}`),
+				...result.validation.issues.map(
+					(issue) => `- ${issue.severity}: ${issue.code} — ${issue.message}`,
+				),
 			].join("\n");
 		case "saved":
 			return [
@@ -145,8 +171,14 @@ export async function runLearnSkillFromSessionCommand(
 ): Promise<LearnSkillFromSessionCommandResult> {
 	const parsed = parseCommand(text);
 	if (parsed.kind === "not-command") return { handled: false };
-	if (parsed.kind === "help") return { handled: true, status: "help", output: helpText() };
-	if (parsed.kind === "invalid") return { handled: true, status: "invalid", output: invalidText(parsed.reason) };
+	if (parsed.kind === "help")
+		return { handled: true, status: "help", output: helpText() };
+	if (parsed.kind === "invalid")
+		return {
+			handled: true,
+			status: "invalid",
+			output: invalidText(parsed.reason),
+		};
 
 	const result = await learnSkillFromSessionEntries(entries, store, {
 		mode: parsed.command.mode,

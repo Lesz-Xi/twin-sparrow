@@ -7,9 +7,15 @@ export type ParsedTwinCommand = {
 };
 
 const TWIN_COMMAND_PATTERN = /^\/twin(?::([a-z-]+))?(?:\s+([\s\S]*))?$/i;
-const SUPPORTED_TWIN_COMMAND_MODES = new Set<TwinCommandMode | "default">(["default", "explore", "act"]);
+const SUPPORTED_TWIN_COMMAND_MODES = new Set<TwinCommandMode | "default">([
+	"default",
+	"explore",
+	"act",
+]);
 
-export function parseTwinCommand(text: string): ParsedTwinCommand | { error: string } | null {
+export function parseTwinCommand(
+	text: string,
+): ParsedTwinCommand | { error: string } | null {
 	const trimmed = text.trim();
 	const match = TWIN_COMMAND_PATTERN.exec(trimmed);
 	if (!match) {
@@ -17,9 +23,12 @@ export function parseTwinCommand(text: string): ParsedTwinCommand | { error: str
 	}
 
 	const rawMode = match[1]?.trim().toLowerCase() ?? "default";
-	if (!SUPPORTED_TWIN_COMMAND_MODES.has(rawMode as TwinCommandMode | "default")) {
+	if (
+		!SUPPORTED_TWIN_COMMAND_MODES.has(rawMode as TwinCommandMode | "default")
+	) {
 		return {
-			error: "Unsupported /twin mode. Supported modes: /twin, /twin:explore, /twin:act",
+			error:
+				"Unsupported /twin mode. Supported modes: /twin, /twin:explore, /twin:act",
 		};
 	}
 
@@ -31,7 +40,10 @@ export function parseTwinCommand(text: string): ParsedTwinCommand | { error: str
 	};
 }
 
-export function buildTwinCommandPrompt(input: { mode: TwinCommandMode; subject: string }): string {
+export function buildTwinCommandPrompt(input: {
+	mode: TwinCommandMode;
+	subject: string;
+}): string {
 	const emphasis =
 		input.mode === "explore"
 			? "Weight Solaris more heavily, but still include a real Atoman section and a decisive synthesis."

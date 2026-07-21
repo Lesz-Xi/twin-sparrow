@@ -1,5 +1,9 @@
 import type { StructuredJournalNotebookCandidate } from "../hardening/journal-writer.js";
-import type { AdmissionStatus, ApprovalState, CreativeLoopSummary } from "./types.js";
+import type {
+	AdmissionStatus,
+	ApprovalState,
+	CreativeLoopSummary,
+} from "./types.js";
 
 export interface CreativeLoopCandidateInput {
 	readonly intention: string;
@@ -30,7 +34,9 @@ function slugify(value: string): string {
 	return slug.length > 0 ? slug : "candidate";
 }
 
-function statusForApprovalState(approvalState: ApprovalState | undefined): AdmissionStatus | undefined {
+function statusForApprovalState(
+	approvalState: ApprovalState | undefined,
+): AdmissionStatus | undefined {
 	switch (approvalState) {
 		case "required":
 			return "requires_approval";
@@ -47,7 +53,9 @@ function statusForApprovalState(approvalState: ApprovalState | undefined): Admis
 	}
 }
 
-function approvalStateForStatus(status: AdmissionStatus | undefined): ApprovalState {
+function approvalStateForStatus(
+	status: AdmissionStatus | undefined,
+): ApprovalState {
 	switch (status) {
 		case "verified":
 			return "approved";
@@ -64,15 +72,30 @@ function approvalStateForStatus(status: AdmissionStatus | undefined): ApprovalSt
 	}
 }
 
-export function createCreativeLoopSummary(input: CreativeLoopCandidateInput): CreativeLoopSummary {
-	const intention = normalizeText(input.intention, "Review creative loop candidate");
-	const approvalState = input.approvalState ?? approvalStateForStatus(input.status);
+export function createCreativeLoopSummary(
+	input: CreativeLoopCandidateInput,
+): CreativeLoopSummary {
+	const intention = normalizeText(
+		input.intention,
+		"Review creative loop candidate",
+	);
+	const approvalState =
+		input.approvalState ?? approvalStateForStatus(input.status);
 	return {
 		id: `creative-loop:${slugify(intention)}:${input.createdAt}`,
 		intention,
-		critiqueSignal: normalizeText(input.critiqueSignal, "creative/taste signal requires review"),
-		tasteCandidate: normalizeText(input.tasteCandidate, "No durable taste rule proposed yet."),
-		status: input.status ?? statusForApprovalState(approvalState) ?? "requires_approval",
+		critiqueSignal: normalizeText(
+			input.critiqueSignal,
+			"creative/taste signal requires review",
+		),
+		tasteCandidate: normalizeText(
+			input.tasteCandidate,
+			"No durable taste rule proposed yet.",
+		),
+		status:
+			input.status ??
+			statusForApprovalState(approvalState) ??
+			"requires_approval",
 		approvalState,
 		...(input.note ? { note: normalizeText(input.note, input.note) } : {}),
 	};
@@ -91,8 +114,15 @@ export function createCreativeLoopSummaryFromNotebookCandidate(
 	});
 }
 
-export function updateCreativeLoopStatus(loop: CreativeLoopSummary, status: AdmissionStatus): CreativeLoopSummary {
-	return { ...loop, status, approvalState: loop.approvalState ?? approvalStateForStatus(status) };
+export function updateCreativeLoopStatus(
+	loop: CreativeLoopSummary,
+	status: AdmissionStatus,
+): CreativeLoopSummary {
+	return {
+		...loop,
+		status,
+		approvalState: loop.approvalState ?? approvalStateForStatus(status),
+	};
 }
 
 export function updateCreativeLoopApproval(

@@ -3,8 +3,8 @@
  */
 import {
 	type Component,
-	type TUI,
 	matchesKey,
+	type TUI,
 	truncateToWidth,
 	visibleWidth,
 } from "@twin-sparrow/tui";
@@ -91,15 +91,15 @@ export class HelpCardComponent implements Component {
 			return;
 		}
 		// Pane navigation — crest chevrons
-		if (
-			data === ">" ||
-			matchesKey(data, "right") ||
-			matchesKey(data, "tab")
-		) {
+		if (data === ">" || matchesKey(data, "right") || matchesKey(data, "tab")) {
 			this.setPane("skills");
 			return;
 		}
-		if (data === "<" || matchesKey(data, "left") || matchesKey(data, "shift+tab")) {
+		if (
+			data === "<" ||
+			matchesKey(data, "left") ||
+			matchesKey(data, "shift+tab")
+		) {
 			this.setPane("shortcuts");
 			return;
 		}
@@ -111,11 +111,11 @@ export class HelpCardComponent implements Component {
 			this.scrollBy(1);
 			return;
 		}
-		if (matchesKey(data, "pageup")) {
+		if (matchesKey(data, "pageUp")) {
 			this.scrollBy(-Math.max(1, this.lastBodyBudget - 1));
 			return;
 		}
-		if (matchesKey(data, "pagedown")) {
+		if (matchesKey(data, "pageDown")) {
 			this.scrollBy(Math.max(1, this.lastBodyBudget - 1));
 			return;
 		}
@@ -208,7 +208,11 @@ export class HelpCardComponent implements Component {
 		return this.cardContentLine(cardWidth, title);
 	}
 
-	private vScrollBar(bodyBudget: number, total: number, offset: number): string[] {
+	private vScrollBar(
+		bodyBudget: number,
+		total: number,
+		offset: number,
+	): string[] {
 		if (total <= bodyBudget) {
 			return Array.from({ length: bodyBudget }, () => theme.fg("dim", " "));
 		}
@@ -223,7 +227,10 @@ export class HelpCardComponent implements Component {
 		for (let i = 0; i < bodyBudget; i++) {
 			const onThumb = i >= thumbStart && i < thumbStart + thumbSize;
 			cells.push(
-				theme.fg(onThumb ? "muted" : "dim", onThumb ? SCROLLBAR_THUMB : SCROLLBAR_TRACK),
+				theme.fg(
+					onThumb ? "muted" : "dim",
+					onThumb ? SCROLLBAR_THUMB : SCROLLBAR_TRACK,
+				),
 			);
 		}
 		return cells;
@@ -251,8 +258,14 @@ export class HelpCardComponent implements Component {
 
 		const cardWidth = Math.max(44, Math.floor(frameWidth * CARD_WIDTH_RATIO));
 		const sidePad = Math.max(1, Math.floor((frameWidth - cardWidth) / 2));
-		const topMargin = Math.max(1, Math.floor(frameHeight * VERTICAL_MARGIN_RATIO));
-		const bottomMargin = Math.max(1, Math.floor(frameHeight * VERTICAL_MARGIN_RATIO));
+		const topMargin = Math.max(
+			1,
+			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
+		);
+		const bottomMargin = Math.max(
+			1,
+			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
+		);
 
 		// Chrome rows: top, crest, header, blank, body…, blank, actions, bottom
 		const chromeFixed = 1 + 1 + 1 + 1 + 1 + 1 + 1;
@@ -312,8 +325,7 @@ export class HelpCardComponent implements Component {
 				const textW = Math.max(1, cardWidth - 3);
 				const clipped = truncateToWidth(body, textW, "…", true);
 				const pad = Math.max(0, textW - visibleWidth(clipped));
-				const row =
-					`${theme.fg("dim", "│")}${clipped}${" ".repeat(pad)}${scrollCells[i]}${theme.fg("dim", "│")}`;
+				const row = `${theme.fg("dim", "│")}${clipped}${" ".repeat(pad)}${scrollCells[i]}${theme.fg("dim", "│")}`;
 				cardLines.push(row);
 			} else {
 				cardLines.push(this.cardContentLine(cardWidth, body || " "));

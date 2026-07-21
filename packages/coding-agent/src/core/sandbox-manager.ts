@@ -39,8 +39,12 @@ export class SandboxManager {
 		this.sandboxRoot = path.join(projectRoot, ".twin-sparrow", "sandbox");
 	}
 
-	async createSession(filesOrOptions: string[] | CreateSandboxSessionOptions = []): Promise<SandboxSession> {
-		const options = Array.isArray(filesOrOptions) ? { files: filesOrOptions } : filesOrOptions;
+	async createSession(
+		filesOrOptions: string[] | CreateSandboxSessionOptions = [],
+	): Promise<SandboxSession> {
+		const options = Array.isArray(filesOrOptions)
+			? { files: filesOrOptions }
+			: filesOrOptions;
 		const sessionId = randomUUID();
 		const sessionDir = path.join(this.sandboxRoot, sessionId);
 		const requestedFiles = Array.from(new Set(options.files ?? [])).sort();
@@ -87,7 +91,11 @@ export class SandboxManager {
 		}
 	}
 
-	async writeToSandbox(session: SandboxSession, filePath: string, content: string): Promise<void> {
+	async writeToSandbox(
+		session: SandboxSession,
+		filePath: string,
+		content: string,
+	): Promise<void> {
 		const targetPath = path.join(session.root, filePath);
 		await fs.mkdir(path.dirname(targetPath), { recursive: true });
 		await fs.writeFile(targetPath, content);
@@ -109,7 +117,12 @@ export class SandboxManager {
 
 		if (includePaths.length > 0) {
 			for (const includePath of includePaths) {
-				await this.copyIncludedPath(targetRoot, includePath, excludePaths, includePath);
+				await this.copyIncludedPath(
+					targetRoot,
+					includePath,
+					excludePaths,
+					includePath,
+				);
 			}
 			return;
 		}
@@ -126,13 +139,21 @@ export class SandboxManager {
 		const sourceDir = path.join(this.projectRoot, relativeDir);
 		const entries = await fs.readdir(sourceDir, { withFileTypes: true });
 		for (const entry of entries) {
-			const relativePath = relativeDir ? path.posix.join(relativeDir, entry.name) : entry.name;
+			const relativePath = relativeDir
+				? path.posix.join(relativeDir, entry.name)
+				: entry.name;
 			if (this.isExcluded(relativePath, excludePaths, allowedRoot)) {
 				continue;
 			}
 			const sourcePath = path.join(this.projectRoot, relativePath);
 			const targetPath = path.join(targetRoot, relativePath);
-			await this.copyResolvedEntry(sourcePath, targetPath, relativePath, excludePaths, allowedRoot);
+			await this.copyResolvedEntry(
+				sourcePath,
+				targetPath,
+				relativePath,
+				excludePaths,
+				allowedRoot,
+			);
 		}
 	}
 
@@ -147,7 +168,10 @@ export class SandboxManager {
 		if (stats.isSymbolicLink()) {
 			const linkTarget = await fs.readlink(sourcePath);
 
-			if (!path.isAbsolute(linkTarget) && relativePath.startsWith("node_modules/.bin/")) {
+			if (
+				!path.isAbsolute(linkTarget) &&
+				relativePath.startsWith("node_modules/.bin/")
+			) {
 				await this.writeBinWrapper(targetPath, linkTarget);
 				return;
 			}
@@ -168,7 +192,13 @@ export class SandboxManager {
 			const resolvedPath = await fs.realpath(sourcePath);
 			const resolvedStats = await fs.stat(resolvedPath);
 			if (resolvedStats.isDirectory()) {
-				await this.copyDirectoryFromResolvedPath(resolvedPath, targetPath, relativePath, excludePaths, allowedRoot);
+				await this.copyDirectoryFromResolvedPath(
+					resolvedPath,
+					targetPath,
+					relativePath,
+					excludePaths,
+					allowedRoot,
+				);
 				return;
 			}
 			if (resolvedStats.isFile()) {
@@ -178,7 +208,13 @@ export class SandboxManager {
 			return;
 		}
 		if (stats.isDirectory()) {
-			await this.copyDirectoryFromResolvedPath(sourcePath, targetPath, relativePath, excludePaths, allowedRoot);
+			await this.copyDirectoryFromResolvedPath(
+				sourcePath,
+				targetPath,
+				relativePath,
+				excludePaths,
+				allowedRoot,
+			);
 			return;
 		}
 		if (!stats.isFile()) {
@@ -197,7 +233,9 @@ export class SandboxManager {
 	): Promise<void> {
 		const entries = await fs.readdir(sourceDir, { withFileTypes: true });
 		for (const entry of entries) {
-			const logicalRelativePath = logicalRelativeDir ? path.posix.join(logicalRelativeDir, entry.name) : entry.name;
+			const logicalRelativePath = logicalRelativeDir
+				? path.posix.join(logicalRelativeDir, entry.name)
+				: entry.name;
 			if (this.isExcluded(logicalRelativePath, excludePaths, allowedRoot)) {
 				continue;
 			}
@@ -231,7 +269,10 @@ export class SandboxManager {
 		}
 	}
 
-	private async writeBinWrapper(targetPath: string, linkTarget: string): Promise<void> {
+	private async writeBinWrapper(
+		targetPath: string,
+		linkTarget: string,
+	): Promise<void> {
 		await fs.mkdir(path.dirname(targetPath), { recursive: true });
 		const normalizedTarget = linkTarget.replace(/\\/g, "/");
 		const content = `#!/bin/sh
@@ -250,18 +291,34 @@ exec "$basedir/${normalizedTarget}" "$@"
 		const sourcePath = path.join(this.projectRoot, includePath);
 		const targetPath = path.join(targetRoot, includePath);
 		try {
-			await this.copyResolvedEntry(sourcePath, targetPath, includePath, excludePaths, allowedRoot ?? includePath);
+			await this.copyResolvedEntry(
+				sourcePath,
+				targetPath,
+				includePath,
+				excludePaths,
+				allowedRoot ?? includePath,
+			);
 		} catch {
 			// Optional include path missing in source tree; ignore.
 		}
 	}
 
-	private isExcluded(relativePath: string, excludePaths: Set<string>, allowedRoot?: string): boolean {
-		if (allowedRoot && (relativePath === allowedRoot || relativePath.startsWith(`${allowedRoot}/`))) {
+	private isExcluded(
+		relativePath: string,
+		excludePaths: Set<string>,
+		allowedRoot?: string,
+	): boolean {
+		if (
+			allowedRoot &&
+			(relativePath === allowedRoot ||
+				relativePath.startsWith(`${allowedRoot}/`))
+		) {
 			return false;
 		}
 		return Array.from(excludePaths).some(
-			(excludedPath) => relativePath === excludedPath || relativePath.startsWith(`${excludedPath}/`),
+			(excludedPath) =>
+				relativePath === excludedPath ||
+				relativePath.startsWith(`${excludedPath}/`),
 		);
 	}
 }

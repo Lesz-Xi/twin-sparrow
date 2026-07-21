@@ -1,9 +1,25 @@
 import type { TextContent } from "@twin-sparrow/ai";
-import { type MemoryCandidate, memoryItemsFromWorkingState, retrieveMemory } from "./memory/index.js";
-import { DEFAULT_RUNTIME_BUDGET_POLICY, type StateCarryForwardPolicy } from "./tools/runtime-budget-policy.js";
+import {
+	type MemoryCandidate,
+	memoryItemsFromWorkingState,
+	retrieveMemory,
+} from "./memory/index.js";
+import {
+	DEFAULT_RUNTIME_BUDGET_POLICY,
+	type StateCarryForwardPolicy,
+} from "./tools/runtime-budget-policy.js";
 
-export type WorkingStateTaskType = "analysis" | "implementation" | "debug" | "review" | "docs";
-export type WorkingStateFileStatus = "reading" | "editing" | "verifying" | "done";
+export type WorkingStateTaskType =
+	| "analysis"
+	| "implementation"
+	| "debug"
+	| "review"
+	| "docs";
+export type WorkingStateFileStatus =
+	| "reading"
+	| "editing"
+	| "verifying"
+	| "done";
 
 export interface WorkingStateReadRegion {
 	start: number;
@@ -93,7 +109,11 @@ function inferTaskType(prompt: string): WorkingStateTaskType {
 	if (/\b(debug|fix|broken|error|failing|regression)\b/.test(text)) {
 		return "debug";
 	}
-	if (/\b(review|audit|assess|critique|analyze architecture|reason about)\b/.test(text)) {
+	if (
+		/\b(review|audit|assess|critique|analyze architecture|reason about)\b/.test(
+			text,
+		)
+	) {
 		return "review";
 	}
 	if (/\b(doc|readme|documentation|changelog|write up)\b/.test(text)) {
@@ -158,7 +178,9 @@ function isLowSignalUserPrompt(value: string): boolean {
 }
 
 function isContinuationPrompt(value: string): boolean {
-	return /^(continue|go on|keep going|yes|yep|okay|ok|do it|lets do it|let's do it|proceed)\b/i.test(value);
+	return /^(continue|go on|keep going|yes|yep|okay|ok|do it|lets do it|let's do it|proceed)\b/i.test(
+		value,
+	);
 }
 
 function extractCheckpointPreferredNextStep(text: string | undefined): string {
@@ -166,13 +188,19 @@ function extractCheckpointPreferredNextStep(text: string | undefined): string {
 		return "";
 	}
 
-	const memoryObjectiveMatch = text.match(/(?:^|\n)Memory Objective\s*:\s*(.+)$/im);
-	const memoryObjective = memoryObjectiveMatch ? normalizeLine(memoryObjectiveMatch[1]) : "";
+	const memoryObjectiveMatch = text.match(
+		/(?:^|\n)Memory Objective\s*:\s*(.+)$/im,
+	);
+	const memoryObjective = memoryObjectiveMatch
+		? normalizeLine(memoryObjectiveMatch[1])
+		: "";
 	if (shouldPromoteTaskSignal(memoryObjective)) {
 		return memoryObjective;
 	}
 
-	const selectionMatch = text.match(/(?:^|\n)Selection:\s*\n((?:\s*- .*\n?)*)/im);
+	const selectionMatch = text.match(
+		/(?:^|\n)Selection:\s*\n((?:\s*- .*\n?)*)/im,
+	);
 	if (selectionMatch) {
 		const selectionLines = selectionMatch[1]
 			.split("\n")
@@ -180,7 +208,9 @@ function extractCheckpointPreferredNextStep(text: string | undefined): string {
 			.filter(Boolean);
 		for (const line of selectionLines) {
 			const checkpointMatch = line.match(/^checkpoint\s*:\s*(.+)$/i);
-			const checkpointNextStep = checkpointMatch ? normalizeLine(checkpointMatch[1]) : "";
+			const checkpointNextStep = checkpointMatch
+				? normalizeLine(checkpointMatch[1])
+				: "";
 			if (shouldPromoteTaskSignal(checkpointNextStep)) {
 				return checkpointNextStep;
 			}
@@ -209,8 +239,14 @@ export function isContinuitySensitiveMetaQuestion(value: string): boolean {
 	].some((pattern) => pattern.test(normalized));
 }
 
-export function shouldPromoteTaskSignal(value: string | undefined): value is string {
-	return Boolean(value && !isLowSignalUserPrompt(value) && !isContinuitySensitiveMetaQuestion(value));
+export function shouldPromoteTaskSignal(
+	value: string | undefined,
+): value is string {
+	return Boolean(
+		value &&
+			!isLowSignalUserPrompt(value) &&
+			!isContinuitySensitiveMetaQuestion(value),
+	);
 }
 
 type ContinuitySignalSource = "assistant" | "bash" | "mcp" | "summary";
@@ -246,15 +282,30 @@ function noteBlockedTaskSignal(next: WorkingState, sourceLabel: string): void {
 	);
 }
 
-function maybeSetGoal(next: WorkingState, goal: string | undefined, sourceType: ContinuitySignalSource): void {
-	if (!canSourceMutateTaskCapsule(sourceType) || !shouldPromoteTaskSignal(goal) || next.goal) {
+function maybeSetGoal(
+	next: WorkingState,
+	goal: string | undefined,
+	sourceType: ContinuitySignalSource,
+): void {
+	if (
+		!canSourceMutateTaskCapsule(sourceType) ||
+		!shouldPromoteTaskSignal(goal) ||
+		next.goal
+	) {
 		return;
 	}
 	next.goal = goal;
 }
 
-function maybeSetNextStep(next: WorkingState, nextStep: string | undefined, sourceType: ContinuitySignalSource): void {
-	if (!canSourceMutateTaskCapsule(sourceType) || !shouldPromoteTaskSignal(nextStep)) {
+function maybeSetNextStep(
+	next: WorkingState,
+	nextStep: string | undefined,
+	sourceType: ContinuitySignalSource,
+): void {
+	if (
+		!canSourceMutateTaskCapsule(sourceType) ||
+		!shouldPromoteTaskSignal(nextStep)
+	) {
 		return;
 	}
 	next.nextStep = nextStep;
@@ -265,7 +316,10 @@ function maybeAddPendingAction(
 	action: string | undefined,
 	sourceType: ContinuitySignalSource,
 ): void {
-	if (!canSourceMutateTaskCapsule(sourceType) || !shouldPromoteTaskSignal(action)) {
+	if (
+		!canSourceMutateTaskCapsule(sourceType) ||
+		!shouldPromoteTaskSignal(action)
+	) {
 		return;
 	}
 	uniquePush(next.pendingActions, action);
@@ -275,7 +329,10 @@ function createEmptyVerification(): WorkingStateVerification {
 	return { required: [], completed: [] };
 }
 
-export function createWorkingState(goal = "", taskType?: WorkingStateTaskType): WorkingState {
+export function createWorkingState(
+	goal = "",
+	taskType?: WorkingStateTaskType,
+): WorkingState {
 	const normalizedGoal = normalizeLine(goal);
 	return {
 		goal: normalizedGoal,
@@ -308,7 +365,9 @@ export function cloneWorkingState(state: WorkingState): WorkingState {
 			completed: [...state.verification.completed],
 		},
 		artifacts: {
-			rawOutputs: state.artifacts.rawOutputs.map((artifact) => ({ ...artifact })),
+			rawOutputs: state.artifacts.rawOutputs.map((artifact) => ({
+				...artifact,
+			})),
 		},
 		nextStep: state.nextStep,
 	};
@@ -318,7 +377,11 @@ function pruneList(list: string[], limit: number): string[] {
 	return list.slice(Math.max(0, list.length - limit));
 }
 
-function updateFileEntry(state: WorkingState, path: string, updater: (entry: WorkingStateActiveFile) => void): void {
+function updateFileEntry(
+	state: WorkingState,
+	path: string,
+	updater: (entry: WorkingStateActiveFile) => void,
+): void {
 	const normalizedPath = normalizeLine(path, 260);
 	if (!normalizedPath) return;
 	let entry = state.activeFiles.find((file) => file.path === normalizedPath);
@@ -335,7 +398,10 @@ function updateFileEntry(state: WorkingState, path: string, updater: (entry: Wor
 
 function markVerificationCompleted(next: WorkingState, label: string): void {
 	uniquePush(next.verification.completed, label);
-	removeValue(next.verification.required, label.replace(/^Verified /, "Verify "));
+	removeValue(
+		next.verification.required,
+		label.replace(/^Verified /, "Verify "),
+	);
 	removeValue(next.pendingActions, label.replace(/^Verified /, "Verify "));
 }
 
@@ -372,10 +438,14 @@ function normalizePathToken(token: string): string {
 function extractPathReferences(text: string | undefined): string[] {
 	if (!text) return [];
 	const matches = text.match(/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+/g) ?? [];
-	return Array.from(new Set(matches.map((match) => normalizePathToken(match)).filter(Boolean))).slice(0, 8);
+	return Array.from(
+		new Set(matches.map((match) => normalizePathToken(match)).filter(Boolean)),
+	).slice(0, 8);
 }
 
-function parseStructuredObservations(text: string | undefined): StructuredObservations {
+function parseStructuredObservations(
+	text: string | undefined,
+): StructuredObservations {
 	const observations = createStructuredObservations();
 	if (!text) return observations;
 
@@ -415,7 +485,9 @@ function parseStructuredObservations(text: string | undefined): StructuredObserv
 			continue;
 		}
 
-		const verificationSectionMatch = listValue.match(/^(required|completed)\s*:\s*(.+)$/i);
+		const verificationSectionMatch = listValue.match(
+			/^(required|completed)\s*:\s*(.+)$/i,
+		);
 		if (verificationSectionMatch) {
 			const [, kind, value] = verificationSectionMatch;
 			(kind.toLowerCase() === "required"
@@ -436,18 +508,36 @@ function parseStructuredObservations(text: string | undefined): StructuredObserv
 				observations.goal = normalizedValue;
 			} else if (normalizedLabel === "current") {
 				observations.facts.push(normalizedValue);
-			} else if (normalizedLabel === "next step" || normalizedLabel === "next steps") {
+			} else if (
+				normalizedLabel === "next step" ||
+				normalizedLabel === "next steps"
+			) {
 				observations.nextStep = normalizedValue;
-			} else if (normalizedLabel === "open question" || normalizedLabel === "question") {
-				observations.questions.push(`${sentenceCase(label)}: ${normalizedValue}`);
-			} else if (normalizedLabel === "pending action" || normalizedLabel === "action") {
+			} else if (
+				normalizedLabel === "open question" ||
+				normalizedLabel === "question"
+			) {
+				observations.questions.push(
+					`${sentenceCase(label)}: ${normalizedValue}`,
+				);
+			} else if (
+				normalizedLabel === "pending action" ||
+				normalizedLabel === "action"
+			) {
 				observations.pendingActions.push(normalizedValue);
-			} else if (normalizedLabel === "fact" || normalizedLabel === "established fact") {
+			} else if (
+				normalizedLabel === "fact" ||
+				normalizedLabel === "established fact"
+			) {
 				observations.facts.push(normalizedValue);
 			} else if (normalizedLabel === "verified") {
-				observations.completedVerification.push(`Verified ${normalizedValue.replace(/^Verified\s+/i, "")}`);
+				observations.completedVerification.push(
+					`Verified ${normalizedValue.replace(/^Verified\s+/i, "")}`,
+				);
 			} else if (normalizedLabel === "verify") {
-				observations.requiredVerification.push(`Verify ${normalizedValue.replace(/^Verify\s+/i, "")}`);
+				observations.requiredVerification.push(
+					`Verify ${normalizedValue.replace(/^Verify\s+/i, "")}`,
+				);
 			} else {
 				for (const path of normalizedValue.split(/\s*,\s*/)) {
 					const normalizedPath = normalizePathToken(path);
@@ -474,7 +564,12 @@ function parseStructuredObservations(text: string | undefined): StructuredObserv
 			continue;
 		}
 
-		if (!section && !listValue.includes(":") && /[.!?]$/.test(listValue) && !/^what\s+/i.test(listValue)) {
+		if (
+			!section &&
+			!listValue.includes(":") &&
+			/[.!?]$/.test(listValue) &&
+			!/^what\s+/i.test(listValue)
+		) {
 			observations.facts.push(listValue);
 		}
 	}
@@ -485,14 +580,23 @@ function parseStructuredObservations(text: string | undefined): StructuredObserv
 
 	observations.facts = Array.from(new Set(observations.facts));
 	observations.questions = Array.from(new Set(observations.questions));
-	observations.pendingActions = Array.from(new Set(observations.pendingActions));
-	observations.requiredVerification = Array.from(new Set(observations.requiredVerification));
-	observations.completedVerification = Array.from(new Set(observations.completedVerification));
+	observations.pendingActions = Array.from(
+		new Set(observations.pendingActions),
+	);
+	observations.requiredVerification = Array.from(
+		new Set(observations.requiredVerification),
+	);
+	observations.completedVerification = Array.from(
+		new Set(observations.completedVerification),
+	);
 	observations.activeFiles = Array.from(new Set(observations.activeFiles));
 	return observations;
 }
 
-function extractInterestingLines(text: string | undefined, limit = 3): string[] {
+function extractInterestingLines(
+	text: string | undefined,
+	limit = 3,
+): string[] {
 	if (!text) return [];
 	const lines = text
 		.split("\n")
@@ -505,7 +609,9 @@ function extractInterestingLines(text: string | undefined, limit = 3): string[] 
 		),
 	);
 	if (prioritized.length > 0) {
-		return prioritized.slice(0, limit).map((line) => normalizeLine(stripListMarker(line)));
+		return prioritized
+			.slice(0, limit)
+			.map((line) => normalizeLine(stripListMarker(line)));
 	}
 
 	const scored = lines.filter((line) =>
@@ -514,13 +620,21 @@ function extractInterestingLines(text: string | undefined, limit = 3): string[] 
 		),
 	);
 
-	return (scored.length > 0 ? scored : lines).slice(0, limit).map((line) => normalizeLine(line));
+	return (scored.length > 0 ? scored : lines)
+		.slice(0, limit)
+		.map((line) => normalizeLine(line));
 }
 
-function inferVerificationOutcome(text: string | undefined): "success" | "failure" | "unknown" {
+function inferVerificationOutcome(
+	text: string | undefined,
+): "success" | "failure" | "unknown" {
 	if (!text) return "unknown";
 	const normalized = text.toLowerCase();
-	if (/(\bfailed\b|\berror\b|\bexception\b|command exited with code|\bwarning\b)/.test(normalized)) {
+	if (
+		/(\bfailed\b|\berror\b|\bexception\b|command exited with code|\bwarning\b)/.test(
+			normalized,
+		)
+	) {
 		return "failure";
 	}
 	if (
@@ -533,7 +647,10 @@ function inferVerificationOutcome(text: string | undefined): "success" | "failur
 	return "unknown";
 }
 
-function noteVerificationAgainstTouchedFiles(next: WorkingState, text: string | undefined): void {
+function noteVerificationAgainstTouchedFiles(
+	next: WorkingState,
+	text: string | undefined,
+): void {
 	const outcome = inferVerificationOutcome(text);
 	if (outcome !== "success") {
 		return;
@@ -547,7 +664,10 @@ function noteVerificationAgainstTouchedFiles(next: WorkingState, text: string | 
 	}
 }
 
-function buildMcpResultCapsule(_toolName: string, text: string | undefined): string[] {
+function buildMcpResultCapsule(
+	_toolName: string,
+	text: string | undefined,
+): string[] {
 	if (!text) {
 		return [];
 	}
@@ -613,7 +733,10 @@ function noteObservationsFromText(
 		uniquePush(next.establishedFacts, `${sentenceCase(sourceLabel)}: ${fact}`);
 	}
 	for (const question of structured.questions) {
-		uniqueUnshift(next.openQuestions, `${sentenceCase(sourceLabel)}: ${question}`);
+		uniqueUnshift(
+			next.openQuestions,
+			`${sentenceCase(sourceLabel)}: ${question}`,
+		);
 	}
 	for (const action of structured.pendingActions) {
 		maybeAddPendingAction(next, action, sourceType);
@@ -639,7 +762,9 @@ function noteObservationsFromText(
 		isEvidenceOnlyContributor(sourceType) &&
 		(shouldPromoteTaskSignal(structured.goal) ||
 			shouldPromoteTaskSignal(structured.nextStep) ||
-			structured.pendingActions.some((action) => shouldPromoteTaskSignal(action)))
+			structured.pendingActions.some((action) =>
+				shouldPromoteTaskSignal(action),
+			))
 	) {
 		noteBlockedTaskSignal(next, sourceLabel);
 	}
@@ -652,21 +777,35 @@ function noteObservationsFromText(
 		structured.completedVerification.length === 0
 	) {
 		for (const line of extractInterestingLines(text)) {
-			if (/(question|blocked|unable|missing|error|failed|warning)/i.test(line)) {
-				uniqueUnshift(next.openQuestions, `${sentenceCase(sourceLabel)}: ${line}`);
+			if (
+				/(question|blocked|unable|missing|error|failed|warning)/i.test(line)
+			) {
+				uniqueUnshift(
+					next.openQuestions,
+					`${sentenceCase(sourceLabel)}: ${line}`,
+				);
 			} else {
-				uniquePush(next.establishedFacts, `${sentenceCase(sourceLabel)}: ${line}`);
+				uniquePush(
+					next.establishedFacts,
+					`${sentenceCase(sourceLabel)}: ${line}`,
+				);
 			}
 		}
 	}
 }
 
-export function noteUserPrompt(state: WorkingState, prompt: string): WorkingState {
+export function noteUserPrompt(
+	state: WorkingState,
+	prompt: string,
+): WorkingState {
 	const next = cloneWorkingState(state);
 	const normalizedPrompt = normalizeLine(prompt);
 	if (!normalizedPrompt) return next;
 	if (isContinuitySensitiveMetaQuestion(normalizedPrompt)) {
-		uniquePush(next.establishedFacts, `Chief asked for task-state reconstruction: ${normalizedPrompt}`);
+		uniquePush(
+			next.establishedFacts,
+			`Chief asked for task-state reconstruction: ${normalizedPrompt}`,
+		);
 		return next;
 	}
 	if (!next.goal && !isLowSignalUserPrompt(normalizedPrompt)) {
@@ -690,13 +829,17 @@ export function noteReadActivity(
 	const next = cloneWorkingState(state);
 	if (!input.path) return next;
 	const start = Math.max(1, input.offset ?? 1);
-	const end = input.limit !== undefined ? start + Math.max(0, input.limit - 1) : start;
+	const end =
+		input.limit !== undefined ? start + Math.max(0, input.limit - 1) : start;
 	updateFileEntry(next, input.path, (entry) => {
 		entry.status = "reading";
 		entry.lastReadRegions.push({ start, end });
 		entry.lastReadRegions = entry.lastReadRegions.slice(-3);
 	});
-	uniquePush(next.establishedFacts, `Read ${input.path}${end > start ? `:${start}-${end}` : `:${start}`}`);
+	uniquePush(
+		next.establishedFacts,
+		`Read ${input.path}${end > start ? `:${start}-${end}` : `:${start}`}`,
+	);
 	return next;
 }
 
@@ -708,7 +851,9 @@ export function noteEditActivity(
 	if (!input.path) return next;
 	const count = input.edits?.length ?? 0;
 	const summary =
-		count > 0 ? `Edited ${input.path} (${count} block${count === 1 ? "" : "s"})` : `Edited ${input.path}`;
+		count > 0
+			? `Edited ${input.path} (${count} block${count === 1 ? "" : "s"})`
+			: `Edited ${input.path}`;
 	updateFileEntry(next, input.path, (entry) => {
 		entry.status = "verifying";
 		entry.lastChangeSummary = summary;
@@ -723,7 +868,10 @@ export function noteEditActivity(
 	return next;
 }
 
-export function noteWriteActivity(state: WorkingState, input: { path?: string }): WorkingState {
+export function noteWriteActivity(
+	state: WorkingState,
+	input: { path?: string },
+): WorkingState {
 	const next = cloneWorkingState(state);
 	if (!input.path) return next;
 	const summary = `Wrote ${input.path}`;
@@ -749,7 +897,9 @@ export function noteBashActivity(
 	const next = cloneWorkingState(state);
 	const command = normalizeLine(input.command, 180);
 	if (!command) return next;
-	const summaryBase = result.isError ? `Bash command failed: ${command}` : `Ran bash: ${command}`;
+	const summaryBase = result.isError
+		? `Bash command failed: ${command}`
+		: `Ran bash: ${command}`;
 	uniquePush(next.establishedFacts, summaryBase);
 	if (result.fullOutputPath) {
 		next.artifacts.rawOutputs.push({
@@ -760,23 +910,35 @@ export function noteBashActivity(
 		next.artifacts.rawOutputs = next.artifacts.rawOutputs.slice(-6);
 	}
 
-	const isVerificationCommand = /\b(check|lint|typecheck|tsc|pytest|vitest|test)\b/i.test(command);
+	const isVerificationCommand =
+		/\b(check|lint|typecheck|tsc|pytest|vitest|test)\b/i.test(command);
 	if (isVerificationCommand) {
 		const verificationLabel = `Verification via bash: ${command}`;
-		const outcome = result.isError ? "failure" : inferVerificationOutcome(result.text);
+		const outcome = result.isError
+			? "failure"
+			: inferVerificationOutcome(result.text);
 		if (outcome === "success") {
 			uniquePush(next.verification.completed, verificationLabel);
 			noteVerificationAgainstTouchedFiles(next, result.text);
 			uniquePush(next.establishedFacts, `Verification passed for ${command}`);
-			if (!next.nextStep || /inspect verification result/i.test(next.nextStep)) {
+			if (
+				!next.nextStep ||
+				/inspect verification result/i.test(next.nextStep)
+			) {
 				next.nextStep = "Continue with the next implementation step";
 			}
 		} else if (outcome === "failure" || result.isError) {
 			uniqueUnshift(next.openQuestions, `Verification failed for ${command}`);
-			uniquePush(next.pendingActions, `Fix verification failures from ${command}`);
+			uniquePush(
+				next.pendingActions,
+				`Fix verification failures from ${command}`,
+			);
 			next.nextStep = `Fix verification failures from ${command}`;
 		} else {
-			uniquePush(next.pendingActions, `Inspect verification result for ${command}`);
+			uniquePush(
+				next.pendingActions,
+				`Inspect verification result for ${command}`,
+			);
 			if (!result.isError) {
 				next.nextStep = `Inspect verification result for ${command}`;
 			}
@@ -819,11 +981,16 @@ export function noteMcpActivity(
 	return next;
 }
 
-export function noteAssistantOutput(state: WorkingState, text: string): WorkingState {
+export function noteAssistantOutput(
+	state: WorkingState,
+	text: string,
+): WorkingState {
 	const next = cloneWorkingState(state);
 	noteObservationsFromText(next, text, "assistant", "assistant");
 
-	const nextStepMatch = text.match(/(?:^|\n)(?:next step|next steps|recommended next move)\s*:\s*(.+)$/im);
+	const nextStepMatch = text.match(
+		/(?:^|\n)(?:next step|next steps|recommended next move)\s*:\s*(.+)$/im,
+	);
 	const nextStep = nextStepMatch ? normalizeLine(nextStepMatch[1]) : "";
 	if (shouldPromoteTaskSignal(nextStep)) {
 		next.nextStep = nextStep;
@@ -832,7 +999,11 @@ export function noteAssistantOutput(state: WorkingState, text: string): WorkingS
 	return next;
 }
 
-export function noteSummaryContext(state: WorkingState, summary: string, kind: "compaction" | "branch"): WorkingState {
+export function noteSummaryContext(
+	state: WorkingState,
+	summary: string,
+	kind: "compaction" | "branch",
+): WorkingState {
 	const next = cloneWorkingState(state);
 	uniquePush(next.establishedFacts, `${sentenceCase(kind)} summary available`);
 	noteObservationsFromText(next, summary, `${kind} summary`, "summary");
@@ -843,17 +1014,24 @@ export function noteSummaryContext(state: WorkingState, summary: string, kind: "
 		next.goal = goal;
 	}
 	const checkpointNextStep = extractCheckpointPreferredNextStep(summary);
-	const explicitNextStepMatch = summary.match(/(?:^|\n)(?:Next Step|Next Steps)\s*:\s*(.+)$/im);
+	const explicitNextStepMatch = summary.match(
+		/(?:^|\n)(?:Next Step|Next Steps)\s*:\s*(.+)$/im,
+	);
 	const fallbackCurrentMatch = summary.match(/(?:^|\n)Current\s*:\s*(.+)$/im);
 	const nextStepMatch = explicitNextStepMatch ?? fallbackCurrentMatch;
-	const nextStep = checkpointNextStep || (nextStepMatch ? normalizeLine(nextStepMatch[1]) : "");
+	const nextStep =
+		checkpointNextStep ||
+		(nextStepMatch ? normalizeLine(nextStepMatch[1]) : "");
 	if (shouldPromoteTaskSignal(nextStep)) {
 		next.nextStep = nextStep;
 	}
 	return next;
 }
 
-export function noteAssistantError(state: WorkingState, errorMessage: string): WorkingState {
+export function noteAssistantError(
+	state: WorkingState,
+	errorMessage: string,
+): WorkingState {
 	const next = cloneWorkingState(state);
 	uniquePush(next.openQuestions, errorMessage);
 	return next;
@@ -864,15 +1042,34 @@ export function finalizeWorkingState(
 	policy: StateCarryForwardPolicy = DEFAULT_RUNTIME_BUDGET_POLICY.state,
 ): WorkingState {
 	const next = cloneWorkingState(state);
-	next.establishedFacts = pruneList(next.establishedFacts, policy.carryForwardFactsLimit);
-	next.openQuestions = pruneList(next.openQuestions, policy.carryForwardQuestionsLimit);
-	next.pendingActions = pruneList(next.pendingActions, policy.carryForwardQuestionsLimit);
-	next.verification.required = pruneList(next.verification.required, policy.carryForwardQuestionsLimit);
-	next.verification.completed = pruneList(next.verification.completed, policy.carryForwardQuestionsLimit);
+	next.establishedFacts = pruneList(
+		next.establishedFacts,
+		policy.carryForwardFactsLimit,
+	);
+	next.openQuestions = pruneList(
+		next.openQuestions,
+		policy.carryForwardQuestionsLimit,
+	);
+	next.pendingActions = pruneList(
+		next.pendingActions,
+		policy.carryForwardQuestionsLimit,
+	);
+	next.verification.required = pruneList(
+		next.verification.required,
+		policy.carryForwardQuestionsLimit,
+	);
+	next.verification.completed = pruneList(
+		next.verification.completed,
+		policy.carryForwardQuestionsLimit,
+	);
 	next.activeFiles = next.activeFiles.slice(-6);
 	next.artifacts.rawOutputs = next.artifacts.rawOutputs.slice(-6);
 	if (policy.requireSingleNextStep) {
-		next.nextStep = normalizeLine(next.nextStep || next.pendingActions[next.pendingActions.length - 1] || next.goal);
+		next.nextStep = normalizeLine(
+			next.nextStep ||
+				next.pendingActions[next.pendingActions.length - 1] ||
+				next.goal,
+		);
 	}
 	return next;
 }
@@ -896,7 +1093,10 @@ function extractMessageText(content: unknown, separator = " "): string {
 		return content
 			.filter(
 				(part): part is TextContent =>
-					typeof part === "object" && part !== null && "type" in part && part.type === "text",
+					typeof part === "object" &&
+					part !== null &&
+					"type" in part &&
+					part.type === "text",
 			)
 			.map((part) => part.text)
 			.join(separator);
@@ -909,7 +1109,9 @@ function extractCanonicalTaskSignalFromAssistant(text: string): string {
 	return normalizeLine(structured.nextStep || structured.goal || "");
 }
 
-export function findLastUserGoal(messages: Array<{ role: string; content?: unknown }>): string {
+export function findLastUserGoal(
+	messages: Array<{ role: string; content?: unknown }>,
+): string {
 	for (let i = messages.length - 1; i >= 0; i--) {
 		const message = messages[i];
 		if (message.role === "user") {
@@ -920,7 +1122,9 @@ export function findLastUserGoal(messages: Array<{ role: string; content?: unkno
 			continue;
 		}
 		if (message.role === "assistant") {
-			const canonicalSignal = extractCanonicalTaskSignalFromAssistant(extractMessageText(message.content, "\n"));
+			const canonicalSignal = extractCanonicalTaskSignalFromAssistant(
+				extractMessageText(message.content, "\n"),
+			);
 			if (canonicalSignal && shouldPromoteTaskSignal(canonicalSignal)) {
 				return canonicalSignal;
 			}
@@ -936,9 +1140,15 @@ export function rebuildWorkingStateFromMessages(
 	for (const message of messages) {
 		if (message.role === "user") {
 			state = noteUserPrompt(state, extractMessageText(message.content));
-		} else if (message.role === "compactionSummary" && typeof message.summary === "string") {
+		} else if (
+			message.role === "compactionSummary" &&
+			typeof message.summary === "string"
+		) {
 			state = noteSummaryContext(state, message.summary, "compaction");
-		} else if (message.role === "branchSummary" && typeof message.summary === "string") {
+		} else if (
+			message.role === "branchSummary" &&
+			typeof message.summary === "string"
+		) {
 			state = noteSummaryContext(state, message.summary, "branch");
 		} else if (message.role === "assistant") {
 			const text = extractMessageText(message.content, "\n");
@@ -950,7 +1160,9 @@ export function rebuildWorkingStateFromMessages(
 	return state;
 }
 
-function formatRuntimeClaimSection(runtimeClaims: readonly WorkingStateRuntimeClaimView[]): string[] {
+function formatRuntimeClaimSection(
+	runtimeClaims: readonly WorkingStateRuntimeClaimView[],
+): string[] {
 	if (runtimeClaims.length === 0) {
 		return [];
 	}
@@ -958,8 +1170,12 @@ function formatRuntimeClaimSection(runtimeClaims: readonly WorkingStateRuntimeCl
 	const unresolvedClaims = runtimeClaims.filter(
 		(claim) => claim.blockedBy.length > 0 || claim.unresolvedBy.length > 0,
 	);
-	const memoryEligibleCount = runtimeClaims.filter((claim) => claim.memoryEligible).length;
-	const durableCount = runtimeClaims.filter((claim) => claim.memoryScope === "durable").length;
+	const memoryEligibleCount = runtimeClaims.filter(
+		(claim) => claim.memoryEligible,
+	).length;
+	const durableCount = runtimeClaims.filter(
+		(claim) => claim.memoryScope === "durable",
+	).length;
 	const lines = [
 		"Runtime Claims:",
 		`- tracked: ${runtimeClaims.length}`,
@@ -970,16 +1186,26 @@ function formatRuntimeClaimSection(runtimeClaims: readonly WorkingStateRuntimeCl
 	if (unresolvedClaims.length > 0) {
 		lines.push(`- unresolved: ${unresolvedClaims.length}`);
 		for (const claim of unresolvedClaims.slice(0, 3)) {
-			const blocked = claim.blockedBy.length > 0 ? ` | blocked: ${claim.blockedBy.join(", ")}` : "";
-			const unresolved = claim.unresolvedBy.length > 0 ? ` | unresolved: ${claim.unresolvedBy.join(", ")}` : "";
-			lines.push(`- ${normalizeLine(claim.text, 120)} [${claim.status}]${blocked}${unresolved}`);
+			const blocked =
+				claim.blockedBy.length > 0
+					? ` | blocked: ${claim.blockedBy.join(", ")}`
+					: "";
+			const unresolved =
+				claim.unresolvedBy.length > 0
+					? ` | unresolved: ${claim.unresolvedBy.join(", ")}`
+					: "";
+			lines.push(
+				`- ${normalizeLine(claim.text, 120)} [${claim.status}]${blocked}${unresolved}`,
+			);
 		}
 	}
 
 	return lines;
 }
 
-function renderContinueTaskSelection(candidates: readonly MemoryCandidate[]): string[] {
+function renderContinueTaskSelection(
+	candidates: readonly MemoryCandidate[],
+): string[] {
 	if (candidates.length === 0) {
 		return ["Continue-Task Selection:", "- No typed memory items selected."];
 	}
@@ -1005,7 +1231,9 @@ function renderContinueTaskSelection(candidates: readonly MemoryCandidate[]): st
 									: candidate.item.kind === "doctrine_anchor"
 										? `${candidate.item.path}: ${candidate.item.summary}`
 										: candidate.item.query;
-		lines.push(`- ${candidate.item.kind}: ${normalizeLine(preview, 160)} [score ${candidate.score}]`);
+		lines.push(
+			`- ${candidate.item.kind}: ${normalizeLine(preview, 160)} [score ${candidate.score}]`,
+		);
 	}
 	return lines;
 }
@@ -1017,13 +1245,27 @@ export function formatWorkingStateForSystemPrompt(
 ): string {
 	const finalized = finalizeWorkingState(state, policy);
 	const runtimeClaimLines = formatRuntimeClaimSection(runtimeClaims);
-	const retrieval = retrieveMemory(memoryItemsFromWorkingState({ state: finalized }), "continue-task", {
-		query: [finalized.goal, finalized.nextStep, ...finalized.pendingActions.slice(-2)].filter(Boolean).join("\n"),
-		activePaths: finalized.activeFiles.map((file) => file.path),
-		maxItems: 8,
-	});
+	const retrieval = retrieveMemory(
+		memoryItemsFromWorkingState({ state: finalized }),
+		"continue-task",
+		{
+			query: [
+				finalized.goal,
+				finalized.nextStep,
+				...finalized.pendingActions.slice(-2),
+			]
+				.filter(Boolean)
+				.join("\n"),
+			activePaths: finalized.activeFiles.map((file) => file.path),
+			maxItems: 8,
+		},
+	);
 	const retrievalLines = renderContinueTaskSelection(retrieval.items);
-	if (!isWorkingStateMeaningful(finalized) && runtimeClaimLines.length === 0 && retrieval.items.length === 0) {
+	if (
+		!isWorkingStateMeaningful(finalized) &&
+		runtimeClaimLines.length === 0 &&
+		retrieval.items.length === 0
+	) {
 		return "";
 	}
 
@@ -1037,10 +1279,18 @@ export function formatWorkingStateForSystemPrompt(
 		lines.push("Active Files:");
 		for (const file of finalized.activeFiles) {
 			const regionSummary = file.lastReadRegions
-				.map((region) => (region.start === region.end ? `${region.start}` : `${region.start}-${region.end}`))
+				.map((region) =>
+					region.start === region.end
+						? `${region.start}`
+						: `${region.start}-${region.end}`,
+				)
 				.join(", ");
-			const suffix = file.lastChangeSummary ? ` | ${file.lastChangeSummary}` : "";
-			lines.push(`- ${file.path} [${file.status}]${regionSummary ? ` lines ${regionSummary}` : ""}${suffix}`);
+			const suffix = file.lastChangeSummary
+				? ` | ${file.lastChangeSummary}`
+				: "";
+			lines.push(
+				`- ${file.path} [${file.status}]${regionSummary ? ` lines ${regionSummary}` : ""}${suffix}`,
+			);
 		}
 	}
 
@@ -1065,7 +1315,10 @@ export function formatWorkingStateForSystemPrompt(
 		}
 	}
 
-	if (finalized.verification.required.length > 0 || finalized.verification.completed.length > 0) {
+	if (
+		finalized.verification.required.length > 0 ||
+		finalized.verification.completed.length > 0
+	) {
 		lines.push("Verification:");
 		for (const item of finalized.verification.required) {
 			lines.push(`- required: ${item}`);
@@ -1075,10 +1328,15 @@ export function formatWorkingStateForSystemPrompt(
 		}
 	}
 
-	if (finalized.artifacts.rawOutputs.length > 0 && policy.alwaysStoreRawOutputByReference) {
+	if (
+		finalized.artifacts.rawOutputs.length > 0 &&
+		policy.alwaysStoreRawOutputByReference
+	) {
 		lines.push("Artifacts:");
 		for (const artifact of finalized.artifacts.rawOutputs) {
-			lines.push(`- ${artifact.source}: ${artifact.summary} -> ${artifact.location}`);
+			lines.push(
+				`- ${artifact.source}: ${artifact.summary} -> ${artifact.location}`,
+			);
 		}
 	}
 

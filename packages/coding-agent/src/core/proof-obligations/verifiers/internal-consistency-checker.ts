@@ -17,7 +17,13 @@ function normalizeClaimText(text: string): string {
 function buildResult(
 	result: Pick<
 		ObligationEvaluationResult,
-		"obligationId" | "obligationType" | "required" | "verifierTarget" | "decision" | "rationale" | "evidenceRefs"
+		| "obligationId"
+		| "obligationType"
+		| "required"
+		| "verifierTarget"
+		| "decision"
+		| "rationale"
+		| "evidenceRefs"
 	>,
 ): ObligationEvaluationResult {
 	return {
@@ -28,8 +34,10 @@ function buildResult(
 
 function isDirectNegationPair(left: string, right: string): boolean {
 	for (const prefix of NEGATION_PREFIXES) {
-		if (left.startsWith(prefix) && left.slice(prefix.length) === right) return true;
-		if (right.startsWith(prefix) && right.slice(prefix.length) === left) return true;
+		if (left.startsWith(prefix) && left.slice(prefix.length) === right)
+			return true;
+		if (right.startsWith(prefix) && right.slice(prefix.length) === left)
+			return true;
 	}
 	return false;
 }
@@ -37,17 +45,23 @@ function isDirectNegationPair(left: string, right: string): boolean {
 export class InternalConsistencyChecker implements ObligationVerifier {
 	readonly target = "internal-consistency-checker" as const;
 
-	evaluate({ claim, obligation, acceptedClaims }: ObligationVerifierContext): ObligationEvaluationResult {
+	evaluate({
+		claim,
+		obligation,
+		acceptedClaims,
+	}: ObligationVerifierContext): ObligationEvaluationResult {
 		const normalizedClaim = normalizeClaimText(claim.text);
-		const conflictingClaim = acceptedClaims.find((acceptedClaim: (typeof acceptedClaims)[number]) => {
-			if (acceptedClaim.claimId === claim.claimId) return false;
-			if (acceptedClaim.status === "rejected") return false;
-			const normalizedAcceptedClaim = normalizeClaimText(acceptedClaim.text);
-			return (
-				normalizedAcceptedClaim === normalizedClaim ||
-				isDirectNegationPair(normalizedAcceptedClaim, normalizedClaim)
-			);
-		});
+		const conflictingClaim = acceptedClaims.find(
+			(acceptedClaim: (typeof acceptedClaims)[number]) => {
+				if (acceptedClaim.claimId === claim.claimId) return false;
+				if (acceptedClaim.status === "rejected") return false;
+				const normalizedAcceptedClaim = normalizeClaimText(acceptedClaim.text);
+				return (
+					normalizedAcceptedClaim === normalizedClaim ||
+					isDirectNegationPair(normalizedAcceptedClaim, normalizedClaim)
+				);
+			},
+		);
 
 		if (!conflictingClaim) {
 			return buildResult({
@@ -56,7 +70,8 @@ export class InternalConsistencyChecker implements ObligationVerifier {
 				required: obligation.required,
 				verifierTarget: obligation.verifierTarget,
 				decision: "pass",
-				rationale: "No direct contradiction found in accepted local structured claims.",
+				rationale:
+					"No direct contradiction found in accepted local structured claims.",
 				evidenceRefs: [],
 			});
 		}

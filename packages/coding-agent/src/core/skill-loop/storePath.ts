@@ -1,7 +1,13 @@
 import { join } from "node:path";
-import { FileSkillLoopStore, type FileSkillLoopStoreOptions } from "./skillStore.js";
+import {
+	FileSkillLoopStore,
+	type FileSkillLoopStoreOptions,
+} from "./skillStore.js";
 
-export const SKILL_LOOP_STORE_RELATIVE_PATH = ["skill-loop", "learned-skills.json"] as const;
+export const SKILL_LOOP_STORE_RELATIVE_PATH = [
+	"skill-loop",
+	"learned-skills.json",
+] as const;
 
 export function resolveSkillLoopStorePath(agentDir: string): string {
 	return join(agentDir, ...SKILL_LOOP_STORE_RELATIVE_PATH);

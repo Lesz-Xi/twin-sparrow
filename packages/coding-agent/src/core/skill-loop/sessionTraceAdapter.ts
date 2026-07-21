@@ -29,11 +29,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isToolCallBlock(value: unknown): value is ToolCallBlock {
 	return (
-		isRecord(value) && value.type === "toolCall" && typeof value.id === "string" && typeof value.name === "string"
+		isRecord(value) &&
+		value.type === "toolCall" &&
+		typeof value.id === "string" &&
+		typeof value.name === "string"
 	);
 }
 
-function isToolResultMessage(message: AgentMessage): message is AgentMessage & ToolResultMessage {
+function isToolResultMessage(
+	message: AgentMessage,
+): message is AgentMessage & ToolResultMessage {
 	return (
 		message.role === "toolResult" &&
 		"toolCallId" in message &&
@@ -61,7 +66,9 @@ function summarizeUnknown(value: unknown, maxLength = 240): string | undefined {
 	const text = typeof value === "string" ? value : JSON.stringify(value);
 	const normalized = text.replace(/\s+/g, " ").trim();
 	if (!normalized) return undefined;
-	return normalized.length <= maxLength ? normalized : `${normalized.slice(0, maxLength - 3)}...`;
+	return normalized.length <= maxLength
+		? normalized
+		: `${normalized.slice(0, maxLength - 3)}...`;
 }
 
 function messageText(message: AgentMessage): string {
@@ -72,11 +79,19 @@ function timestampFromEntry(entry: SessionEntry): string {
 	return entry.timestamp;
 }
 
-function timestampFromToolResult(message: ToolResultMessage, fallback: string): string {
-	return typeof message.timestamp === "number" ? new Date(message.timestamp).toISOString() : fallback;
+function timestampFromToolResult(
+	message: ToolResultMessage,
+	fallback: string,
+): string {
+	return typeof message.timestamp === "number"
+		? new Date(message.timestamp).toISOString()
+		: fallback;
 }
 
-function findStartIndex(entries: readonly SessionEntry[], options: SessionTaskTraceOptions): number {
+function findStartIndex(
+	entries: readonly SessionEntry[],
+	options: SessionTaskTraceOptions,
+): number {
 	if (options.startEntryId) {
 		return entries.findIndex((entry) => entry.id === options.startEntryId);
 	}
@@ -91,8 +106,15 @@ function findStartIndex(entries: readonly SessionEntry[], options: SessionTaskTr
 	return -1;
 }
 
-function extractAssistantToolCalls(message: AgentMessage, fallbackTimestamp: string): readonly ToolCallTrace[] {
-	if (message.role !== "assistant" || !("content" in message) || !Array.isArray(message.content)) {
+function extractAssistantToolCalls(
+	message: AgentMessage,
+	fallbackTimestamp: string,
+): readonly ToolCallTrace[] {
+	if (
+		message.role !== "assistant" ||
+		!("content" in message) ||
+		!Array.isArray(message.content)
+	) {
 		return [];
 	}
 
@@ -115,11 +137,15 @@ function mergeToolResult(
 	message: ToolResultMessage,
 	fallbackTimestamp: string,
 ): readonly ToolCallTrace[] {
-	const index = toolCalls.findIndex((toolCall) => toolCall.id === message.toolCallId);
+	const index = toolCalls.findIndex(
+		(toolCall) => toolCall.id === message.toolCallId,
+	);
 	const updated: ToolCallTrace = {
 		id: message.toolCallId,
 		name: message.toolName,
-		outputSummary: summarizeUnknown(extractTextContent(message.content) || message.content),
+		outputSummary: summarizeUnknown(
+			extractTextContent(message.content) || message.content,
+		),
 		status: message.isError === true ? "failed" : "success",
 		createdAt: timestampFromToolResult(message, fallbackTimestamp),
 	};
@@ -144,9 +170,13 @@ function inferOutcome(
 	segment: readonly SessionEntry[],
 	toolCalls: readonly ToolCallTrace[],
 ): TaskExecutionTrace["outcome"] {
-	const lastMessage = [...segment].reverse().find((entry) => entry.type === "message")?.message;
-	if (lastMessage?.role === "assistant" && messageText(lastMessage).trim()) return "completed";
-	if (toolCalls.some((toolCall) => toolCall.status === "failed")) return "failed";
+	const lastMessage = [...segment]
+		.reverse()
+		.find((entry) => entry.type === "message")?.message;
+	if (lastMessage?.role === "assistant" && messageText(lastMessage).trim())
+		return "completed";
+	if (toolCalls.some((toolCall) => toolCall.status === "failed"))
+		return "failed";
 	return toolCalls.length > 0 ? "partial" : "completed";
 }
 
@@ -159,26 +189,40 @@ export function createTaskExecutionTraceFromSessionEntries(
 
 	const segment = entries.slice(startIndex);
 	const firstEntry = segment[0];
-	if (!firstEntry || firstEntry.type !== "message" || firstEntry.message.role !== "user") {
+	if (
+		!firstEntry ||
+		firstEntry.type !== "message" ||
+		firstEntry.message.role !== "user"
+	) {
 		return undefined;
 	}
 
 	let toolCalls: readonly ToolCallTrace[] = [];
-	const userMessages = segment.filter((entry) => entry.type === "message" && entry.message.role === "user");
+	const userMessages = segment.filter(
+		(entry) => entry.type === "message" && entry.message.role === "user",
+	);
 
 	for (const entry of segment) {
 		if (entry.type !== "message") continue;
 		const fallbackTimestamp = timestampFromEntry(entry);
 		if (entry.message.role === "assistant") {
-			toolCalls = [...toolCalls, ...extractAssistantToolCalls(entry.message, fallbackTimestamp)];
+			toolCalls = [
+				...toolCalls,
+				...extractAssistantToolCalls(entry.message, fallbackTimestamp),
+			];
 		} else if (isToolResultMessage(entry.message)) {
 			toolCalls = mergeToolResult(toolCalls, entry.message, fallbackTimestamp);
 		}
 	}
 
-	const failedToolIndex = toolCalls.findIndex((toolCall) => toolCall.status === "failed");
+	const failedToolIndex = toolCalls.findIndex(
+		(toolCall) => toolCall.status === "failed",
+	);
 	const recoveredFromError =
-		failedToolIndex >= 0 && toolCalls.slice(failedToolIndex + 1).some((toolCall) => toolCall.status === "success");
+		failedToolIndex >= 0 &&
+		toolCalls
+			.slice(failedToolIndex + 1)
+			.some((toolCall) => toolCall.status === "success");
 
 	return {
 		id: options.taskId ?? firstEntry.id,

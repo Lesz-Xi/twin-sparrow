@@ -70,7 +70,9 @@ function normalizeLine(value: string | undefined, maxLength = 500): string {
 	return `${normalized.slice(0, maxLength - 3)}...`;
 }
 
-function normalizeList(values: readonly string[] | undefined): readonly string[] {
+function normalizeList(
+	values: readonly string[] | undefined,
+): readonly string[] {
 	const seen = new Set<string>();
 	const result: string[] = [];
 	for (const value of values ?? []) {
@@ -84,7 +86,10 @@ function normalizeList(values: readonly string[] | undefined): readonly string[]
 	return result;
 }
 
-function normalizeMaxTurns(value: number | undefined, fallback: number): number {
+function normalizeMaxTurns(
+	value: number | undefined,
+	fallback: number,
+): number {
 	const candidate = Math.floor(value ?? fallback);
 	return candidate > 0 ? candidate : fallback;
 }
@@ -94,7 +99,9 @@ function normalizeReason(value: string | undefined): string {
 }
 
 function renderCriteria(criteria: readonly string[]): string {
-	return criteria.map((criterion, index) => `- ${index + 1}. ${criterion}`).join("\n");
+	return criteria
+		.map((criterion, index) => `- ${index + 1}. ${criterion}`)
+		.join("\n");
 }
 
 function renderEvidence(state: StandingGoalState): string {
@@ -111,18 +118,26 @@ function renderEvidence(state: StandingGoalState): string {
 }
 
 function renderJudgeState(state: StandingGoalState): string {
-	const lines = [`- Last verdict: ${state.lastVerdict ?? "none"}`, `- Last reason: ${state.lastReason ?? "none"}`];
+	const lines = [
+		`- Last verdict: ${state.lastVerdict ?? "none"}`,
+		`- Last reason: ${state.lastReason ?? "none"}`,
+	];
 	if (state.nextMove) {
 		lines.push(`- Next move: ${state.nextMove}`);
 	}
 	return lines.join("\n");
 }
 
-function trimStoredEvidence(evidence: readonly StandingGoalState["evidence"][number][]): StandingGoalState["evidence"] {
+function trimStoredEvidence(
+	evidence: readonly StandingGoalState["evidence"][number][],
+): StandingGoalState["evidence"] {
 	return evidence.slice(-MAX_STORED_GOAL_EVIDENCE_ITEMS);
 }
 
-function applyTemplate(template: string, replacements: Readonly<Record<string, string>>): string {
+function applyTemplate(
+	template: string,
+	replacements: Readonly<Record<string, string>>,
+): string {
 	let result = template;
 	for (const [key, value] of Object.entries(replacements)) {
 		result = result.replaceAll(`{${key}}`, value);
@@ -140,7 +155,10 @@ export class GoalManager {
 
 	constructor(options: GoalManagerOptions) {
 		this.sessionId = options.sessionId;
-		this.defaultMaxTurns = normalizeMaxTurns(options.defaultMaxTurns, DEFAULT_GOAL_MAX_TURNS);
+		this.defaultMaxTurns = normalizeMaxTurns(
+			options.defaultMaxTurns,
+			DEFAULT_GOAL_MAX_TURNS,
+		);
 		this.maxConsecutiveParseFailures = normalizeMaxTurns(
 			options.maxConsecutiveParseFailures,
 			DEFAULT_GOAL_MAX_CONSECUTIVE_PARSE_FAILURES,
@@ -200,8 +218,14 @@ export class GoalManager {
 		return this._state;
 	}
 
-	resume(options: { resetBudget?: boolean } = {}): StandingGoalState | undefined {
-		if (!this._state || this._state.status === "cleared" || this._state.status === "done") {
+	resume(
+		options: { resetBudget?: boolean } = {},
+	): StandingGoalState | undefined {
+		if (
+			!this._state ||
+			this._state.status === "cleared" ||
+			this._state.status === "done"
+		) {
 			return undefined;
 		}
 		this._state = {
@@ -265,7 +289,9 @@ export class GoalManager {
 		const removed = this._state.criteria[index];
 		this._state = {
 			...this._state,
-			criteria: this._state.criteria.filter((_, candidateIndex) => candidateIndex !== index),
+			criteria: this._state.criteria.filter(
+				(_, candidateIndex) => candidateIndex !== index,
+			),
 			updatedAt: this.now(),
 		};
 		return removed;
@@ -321,8 +347,12 @@ export class GoalManager {
 			return "No active goal. Set one with /goal <text>.";
 		}
 		const turns = `${state.turnsUsed}/${state.maxTurns} turns`;
-		const criteria = state.criteria.length > 0 ? `, ${state.criteria.length} criteria` : "";
-		const constraints = state.constraints.length > 0 ? `, ${state.constraints.length} constraints` : "";
+		const criteria =
+			state.criteria.length > 0 ? `, ${state.criteria.length} criteria` : "";
+		const constraints =
+			state.constraints.length > 0
+				? `, ${state.constraints.length} constraints`
+				: "";
 		const paused = state.pausedReason ? ` — ${state.pausedReason}` : "";
 		if (state.status === "active") {
 			return `⊙ Goal (active, ${turns}${criteria}${constraints}): ${state.goal}`;
@@ -354,7 +384,10 @@ export class GoalManager {
 
 		const reason = normalizeReason(result.reason);
 		const verdict: GoalJudgeVerdict = result.verdict;
-		const evidence = trimStoredEvidence([...state.evidence, ...(result.evidence ?? [])]);
+		const evidence = trimStoredEvidence([
+			...state.evidence,
+			...(result.evidence ?? []),
+		]);
 		const nextMove = normalizeLine(result.nextMove) || state.nextMove;
 		if (verdict === "skipped") {
 			this._state = {
@@ -366,10 +399,19 @@ export class GoalManager {
 				evidence,
 				updatedAt: this.now(),
 			};
-			return this.decision("active", false, undefined, verdict, reason, `⊙ Goal unchanged: ${reason}`);
+			return this.decision(
+				"active",
+				false,
+				undefined,
+				verdict,
+				reason,
+				`⊙ Goal unchanged: ${reason}`,
+			);
 		}
 
-		const consecutiveParseFailures = result.parseFailed ? state.consecutiveParseFailures + 1 : 0;
+		const consecutiveParseFailures = result.parseFailed
+			? state.consecutiveParseFailures + 1
+			: 0;
 		const nextBase: StandingGoalState = {
 			...state,
 			turnsUsed: state.turnsUsed + 1,
@@ -383,24 +425,52 @@ export class GoalManager {
 
 		if (verdict === "done") {
 			this._state = { ...nextBase, status: "done" };
-			return this.decision("done", false, undefined, verdict, reason, `✓ Goal achieved: ${reason}`);
+			return this.decision(
+				"done",
+				false,
+				undefined,
+				verdict,
+				reason,
+				`✓ Goal achieved: ${reason}`,
+			);
 		}
 
 		if (verdict === "blocked") {
 			this._state = { ...nextBase, status: "blocked", pausedReason: reason };
-			return this.decision("blocked", false, undefined, verdict, reason, `⊘ Goal blocked: ${reason}`);
+			return this.decision(
+				"blocked",
+				false,
+				undefined,
+				verdict,
+				reason,
+				`⊘ Goal blocked: ${reason}`,
+			);
 		}
 
 		if (consecutiveParseFailures >= this.maxConsecutiveParseFailures) {
 			const pausedReason = `judge returned unparseable output ${consecutiveParseFailures} turns in a row`;
 			this._state = { ...nextBase, status: "paused", pausedReason };
-			return this.decision("paused", false, undefined, verdict, reason, `⏸ Goal paused — ${pausedReason}.`);
+			return this.decision(
+				"paused",
+				false,
+				undefined,
+				verdict,
+				reason,
+				`⏸ Goal paused — ${pausedReason}.`,
+			);
 		}
 
 		if (nextBase.turnsUsed >= nextBase.maxTurns) {
 			const pausedReason = `turn budget exhausted (${nextBase.turnsUsed}/${nextBase.maxTurns})`;
 			this._state = { ...nextBase, status: "paused", pausedReason };
-			return this.decision("paused", false, undefined, verdict, reason, `⏸ Goal paused — ${pausedReason}.`);
+			return this.decision(
+				"paused",
+				false,
+				undefined,
+				verdict,
+				reason,
+				`⏸ Goal paused — ${pausedReason}.`,
+			);
 		}
 
 		this._state = nextBase;
@@ -426,7 +496,10 @@ export class GoalManager {
 			evidence: renderEvidence(state),
 		};
 		if (state.criteria.length > 0) {
-			return applyTemplate(CONTINUATION_PROMPT_WITH_CRITERIA_TEMPLATE, replacements);
+			return applyTemplate(
+				CONTINUATION_PROMPT_WITH_CRITERIA_TEMPLATE,
+				replacements,
+			);
 		}
 		return applyTemplate(CONTINUATION_PROMPT_TEMPLATE, replacements);
 	}
@@ -439,6 +512,13 @@ export class GoalManager {
 		reason: string,
 		message: string,
 	): GoalDecision {
-		return { status, shouldContinue, continuationPrompt, verdict, reason, message };
+		return {
+			status,
+			shouldContinue,
+			continuationPrompt,
+			verdict,
+			reason,
+			message,
+		};
 	}
 }

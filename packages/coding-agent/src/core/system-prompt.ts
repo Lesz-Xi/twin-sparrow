@@ -25,7 +25,9 @@ export interface BuildSystemPromptOptions {
 }
 
 /** Build the system prompt with tools, guidelines, and context */
-export function buildSystemPrompt(options: BuildSystemPromptOptions = {}): string {
+export function buildSystemPrompt(
+	options: BuildSystemPromptOptions = {},
+): string {
 	const {
 		customPrompt,
 		selectedTools,
@@ -63,7 +65,8 @@ export function buildSystemPrompt(options: BuildSystemPromptOptions = {}): strin
 		}
 
 		// Append skills section (only if read tool is available)
-		const customPromptHasRead = !selectedTools || selectedTools.includes("read");
+		const customPromptHasRead =
+			!selectedTools || selectedTools.includes("read");
 		if (customPromptHasRead && skills.length > 0) {
 			prompt += formatSkillsForPrompt(skills);
 		}
@@ -85,7 +88,11 @@ export function buildSystemPrompt(options: BuildSystemPromptOptions = {}): strin
 	const tools = selectedTools || ["read", "bash", "edit", "write"];
 	const visibleTools = tools.filter((name) => !!toolSnippets?.[name]);
 	const toolsList =
-		visibleTools.length > 0 ? visibleTools.map((name) => `- ${name}: ${toolSnippets![name]}`).join("\n") : "(none)";
+		visibleTools.length > 0
+			? visibleTools
+					.map((name) => `- ${name}: ${toolSnippets![name]}`)
+					.join("\n")
+			: "(none)";
 
 	// Build guidelines based on which tools are actually available
 	const guidelinesList: string[] = [];
@@ -108,7 +115,9 @@ export function buildSystemPrompt(options: BuildSystemPromptOptions = {}): strin
 	if (hasBash && !hasGrep && !hasFind && !hasLs) {
 		addGuideline("Use bash for file operations like ls, rg, find");
 	} else if (hasBash && (hasGrep || hasFind || hasLs)) {
-		addGuideline("Prefer grep/find/ls tools over bash for file exploration (faster, respects .gitignore)");
+		addGuideline(
+			"Prefer grep/find/ls tools over bash for file exploration (faster, respects .gitignore)",
+		);
 	}
 
 	for (const guideline of promptGuidelines ?? []) {

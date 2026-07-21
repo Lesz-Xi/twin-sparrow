@@ -77,17 +77,20 @@ export function substituteArgs(content: string, args: string[]): string {
 
 	// Replace ${@:start} or ${@:start:length} with sliced args (bash-style)
 	// Process BEFORE simple $@ to avoid conflicts
-	result = result.replace(/\$\{@:(\d+)(?::(\d+))?\}/g, (_, startStr, lengthStr) => {
-		let start = parseInt(startStr, 10) - 1; // Convert to 0-indexed (user provides 1-indexed)
-		// Treat 0 as 1 (bash convention: args start at 1)
-		if (start < 0) start = 0;
+	result = result.replace(
+		/\$\{@:(\d+)(?::(\d+))?\}/g,
+		(_, startStr, lengthStr) => {
+			let start = parseInt(startStr, 10) - 1; // Convert to 0-indexed (user provides 1-indexed)
+			// Treat 0 as 1 (bash convention: args start at 1)
+			if (start < 0) start = 0;
 
-		if (lengthStr) {
-			const length = parseInt(lengthStr, 10);
-			return args.slice(start, start + length).join(" ");
-		}
-		return args.slice(start).join(" ");
-	});
+			if (lengthStr) {
+				const length = parseInt(lengthStr, 10);
+				return args.slice(start, start + length).join(" ");
+			}
+			return args.slice(start).join(" ");
+		},
+	);
 
 	// Pre-compute all args joined (optimization)
 	const allArgs = args.join(" ");
@@ -101,10 +104,14 @@ export function substituteArgs(content: string, args: string[]): string {
 	return result;
 }
 
-function loadTemplateFromFile(filePath: string, sourceInfo: SourceInfo): PromptTemplate | null {
+function loadTemplateFromFile(
+	filePath: string,
+	sourceInfo: SourceInfo,
+): PromptTemplate | null {
 	try {
 		const rawContent = readFileSync(filePath, "utf-8");
-		const { frontmatter, body } = parseFrontmatter<Record<string, string>>(rawContent);
+		const { frontmatter, body } =
+			parseFrontmatter<Record<string, string>>(rawContent);
 
 		const name = basename(filePath).replace(/\.md$/, "");
 
@@ -138,7 +145,10 @@ function loadTemplateFromFile(filePath: string, sourceInfo: SourceInfo): PromptT
 /**
  * Scan a directory for .md files (non-recursive) and load them as prompt templates.
  */
-function loadTemplatesFromDir(dir: string, getSourceInfo: (filePath: string) => SourceInfo): PromptTemplate[] {
+function loadTemplatesFromDir(
+	dir: string,
+	getSourceInfo: (filePath: string) => SourceInfo,
+): PromptTemplate[] {
 	const templates: PromptTemplate[] = [];
 
 	if (!existsSync(dir)) {
@@ -164,7 +174,10 @@ function loadTemplatesFromDir(dir: string, getSourceInfo: (filePath: string) => 
 			}
 
 			if (isFile && entry.name.endsWith(".md")) {
-				const template = loadTemplateFromFile(fullPath, getSourceInfo(fullPath));
+				const template = loadTemplateFromFile(
+					fullPath,
+					getSourceInfo(fullPath),
+				);
 				if (template) {
 					templates.push(template);
 				}
@@ -207,7 +220,9 @@ function resolvePromptPath(p: string, cwd: string): string {
  * 2. Project: cwd/{CONFIG_DIR_NAME}/prompts/
  * 3. Explicit prompt paths
  */
-export function loadPromptTemplates(options: LoadPromptTemplatesOptions = {}): PromptTemplate[] {
+export function loadPromptTemplates(
+	options: LoadPromptTemplatesOptions = {},
+): PromptTemplate[] {
 	const resolvedCwd = options.cwd ?? process.cwd();
 	const resolvedAgentDir = options.agentDir ?? getPromptsDir();
 	const promptPaths = options.promptPaths ?? [];
@@ -215,7 +230,9 @@ export function loadPromptTemplates(options: LoadPromptTemplatesOptions = {}): P
 
 	const templates: PromptTemplate[] = [];
 
-	const globalPromptsDir = options.agentDir ? join(options.agentDir, "prompts") : resolvedAgentDir;
+	const globalPromptsDir = options.agentDir
+		? join(options.agentDir, "prompts")
+		: resolvedAgentDir;
 	const projectPromptsDir = resolve(resolvedCwd, CONFIG_DIR_NAME, "prompts");
 
 	const isUnderPath = (target: string, root: string): boolean => {
@@ -223,7 +240,9 @@ export function loadPromptTemplates(options: LoadPromptTemplatesOptions = {}): P
 		if (target === normalizedRoot) {
 			return true;
 		}
-		const prefix = normalizedRoot.endsWith(sep) ? normalizedRoot : `${normalizedRoot}${sep}`;
+		const prefix = normalizedRoot.endsWith(sep)
+			? normalizedRoot
+			: `${normalizedRoot}${sep}`;
 		return target.startsWith(prefix);
 	};
 
@@ -244,7 +263,9 @@ export function loadPromptTemplates(options: LoadPromptTemplatesOptions = {}): P
 		}
 		return createSyntheticSourceInfo(resolvedPath, {
 			source: "local",
-			baseDir: statSync(resolvedPath).isDirectory() ? resolvedPath : dirname(resolvedPath),
+			baseDir: statSync(resolvedPath).isDirectory()
+				? resolvedPath
+				: dirname(resolvedPath),
 		});
 	};
 
@@ -265,7 +286,10 @@ export function loadPromptTemplates(options: LoadPromptTemplatesOptions = {}): P
 			if (stats.isDirectory()) {
 				templates.push(...loadTemplatesFromDir(resolvedPath, getSourceInfo));
 			} else if (stats.isFile() && resolvedPath.endsWith(".md")) {
-				const template = loadTemplateFromFile(resolvedPath, getSourceInfo(resolvedPath));
+				const template = loadTemplateFromFile(
+					resolvedPath,
+					getSourceInfo(resolvedPath),
+				);
 				if (template) {
 					templates.push(template);
 				}
@@ -282,11 +306,15 @@ export function loadPromptTemplates(options: LoadPromptTemplatesOptions = {}): P
  * Expand a prompt template if it matches a template name.
  * Returns the expanded content or the original text if not a template.
  */
-export function expandPromptTemplate(text: string, templates: PromptTemplate[]): string {
+export function expandPromptTemplate(
+	text: string,
+	templates: PromptTemplate[],
+): string {
 	if (!text.startsWith("/")) return text;
 
 	const spaceIndex = text.indexOf(" ");
-	const templateName = spaceIndex === -1 ? text.slice(1) : text.slice(1, spaceIndex);
+	const templateName =
+		spaceIndex === -1 ? text.slice(1) : text.slice(1, spaceIndex);
 	const argsString = spaceIndex === -1 ? "" : text.slice(spaceIndex + 1);
 
 	const template = templates.find((t) => t.name === templateName);

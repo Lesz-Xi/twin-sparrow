@@ -32,11 +32,20 @@ export function getInterventionVisualState(input: {
 		effectTone: getEffectTone(predictedEffects),
 		actionState: getActionState(mode, hasPreview, canApply),
 		motionPreset: getMotionPreset(mode, compare),
-		copyOrder: ["target", "definition", "assumptions", "predicted-effects", "compare-controls", "execution"],
+		copyOrder: [
+			"target",
+			"definition",
+			"assumptions",
+			"predicted-effects",
+			"compare-controls",
+			"execution",
+		],
 	};
 }
 
-function getHeaderTone(mode: InterventionMode): InterventionVisualState["headerTone"] {
+function getHeaderTone(
+	mode: InterventionMode,
+): InterventionVisualState["headerTone"] {
 	switch (mode) {
 		case "preview":
 			return "preview";
@@ -78,7 +87,10 @@ function getActionState(
 	return "disabled";
 }
 
-function getMotionPreset(mode: InterventionMode, compare: CompareContext): InterventionVisualState["motionPreset"] {
+function getMotionPreset(
+	mode: InterventionMode,
+	compare: CompareContext,
+): InterventionVisualState["motionPreset"] {
 	if (mode === "applied") {
 		return "apply";
 	}

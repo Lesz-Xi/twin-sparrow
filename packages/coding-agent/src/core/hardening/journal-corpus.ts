@@ -26,7 +26,9 @@ import type { JournalCorpus, JournalCorpusEntry } from "./types.js";
  * back to a single inline YAML-like block for legacy entries.
  */
 export function extractYamlBlocks(content: string): string[] {
-	const fencedBlocks = [...content.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]);
+	const fencedBlocks = [...content.matchAll(/```yaml\n([\s\S]*?)```/g)].map(
+		(match) => match[1],
+	);
 	if (fencedBlocks.length > 0) {
 		return fencedBlocks;
 	}
@@ -47,7 +49,11 @@ export function extractYamlBlocks(content: string): string[] {
 
 		if (!inStructured) {
 			// Detect start of structured block (top-level key)
-			if (/^[a-z_]+:\s*(.*)$/.test(trimmed) && !trimmed.includes("|") && !trimmed.startsWith("#")) {
+			if (
+				/^[a-z_]+:\s*(.*)$/.test(trimmed) &&
+				!trimmed.includes("|") &&
+				!trimmed.startsWith("#")
+			) {
 				inStructured = true;
 				yamlLines.push(line);
 			}
@@ -60,7 +66,9 @@ export function extractYamlBlocks(content: string): string[] {
 			trimmed === "" ||
 			trimmed.startsWith("# ") ||
 			(trimmed.startsWith(">") && !trimmed.includes(":")) ||
-			(trimmed.startsWith("- ") && !/^\s+-\s+/.test(line) && yamlLines.length > 5)
+			(trimmed.startsWith("- ") &&
+				!/^\s+-\s+/.test(line) &&
+				yamlLines.length > 5)
 		) {
 			// Check if we're still in a list
 			if (trimmed === "" || trimmed.startsWith("#")) {
@@ -121,7 +129,9 @@ export function parseSimpleYaml(yaml: string): Record<string, unknown> {
 		return trimmed;
 	}
 
-	function parseBlock(startIndent: number): Record<string, unknown> | unknown[] {
+	function parseBlock(
+		startIndent: number,
+	): Record<string, unknown> | unknown[] {
 		const items: unknown[] = [];
 		let isArray = false;
 
@@ -140,7 +150,11 @@ export function parseSimpleYaml(yaml: string): Record<string, unknown> {
 
 				if (isArray) {
 					const rest = m[2].trim();
-					if (rest.includes(":") && !rest.startsWith('"') && !rest.startsWith("'")) {
+					if (
+						rest.includes(":") &&
+						!rest.startsWith('"') &&
+						!rest.startsWith("'")
+					) {
 						// Object in array
 						i++;
 						const obj = parseBlock(indent + 2);
@@ -312,13 +326,20 @@ export function scanJournalDir(journalDir: string): JournalCorpus {
 /**
  * Filter corpus entries by workstream keyword (case-insensitive substring match).
  */
-export function filterByWorkstream(corpus: JournalCorpus, keyword: string): JournalCorpusEntry[] {
+export function filterByWorkstream(
+	corpus: JournalCorpus,
+	keyword: string,
+): JournalCorpusEntry[] {
 	const lower = keyword.toLowerCase();
 	return corpus.entries.filter((e) => {
 		if (!e.entry) return false;
-		const ws = getNestedString(e.entry, "workstream_state", "active_workstream") || "";
-		const project = getNestedString(e.entry, "session_header", "primary_project") || "";
-		return ws.toLowerCase().includes(lower) || project.toLowerCase().includes(lower);
+		const ws =
+			getNestedString(e.entry, "workstream_state", "active_workstream") || "";
+		const project =
+			getNestedString(e.entry, "session_header", "primary_project") || "";
+		return (
+			ws.toLowerCase().includes(lower) || project.toLowerCase().includes(lower)
+		);
 	});
 }
 
@@ -335,7 +356,10 @@ export function filterByDateSince(
 /**
  * Get all entries from the most recent N days.
  */
-export function filterRecent(corpus: JournalCorpus, days: number): JournalCorpusEntry[] {
+export function filterRecent(
+	corpus: JournalCorpus,
+	days: number,
+): JournalCorpusEntry[] {
 	const now = new Date();
 	now.setDate(now.getDate() - days);
 	const cutoff = now.toISOString().slice(0, 10);
@@ -345,7 +369,10 @@ export function filterRecent(corpus: JournalCorpus, days: number): JournalCorpus
 /**
  * Safely extract a nested string value from a parsed journal entry.
  */
-function getNestedString(obj: Record<string, unknown>, ...keys: string[]): string | null {
+function getNestedString(
+	obj: Record<string, unknown>,
+	...keys: string[]
+): string | null {
 	let current: unknown = obj;
 	for (const key of keys) {
 		if (!current || typeof current !== "object") return null;

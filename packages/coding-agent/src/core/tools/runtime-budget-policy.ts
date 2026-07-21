@@ -132,19 +132,27 @@ export const DEFAULT_RUNTIME_BUDGET_POLICY: RuntimeBudgetPolicy = {
 	},
 };
 
-export function resolveReadBudgetPolicy(overrides?: Partial<ReadBudgetPolicy>): ReadBudgetPolicy {
+export function resolveReadBudgetPolicy(
+	overrides?: Partial<ReadBudgetPolicy>,
+): ReadBudgetPolicy {
 	return { ...DEFAULT_RUNTIME_BUDGET_POLICY.read, ...overrides };
 }
 
-export function resolveBashBudgetPolicy(overrides?: Partial<BashBudgetPolicy>): BashBudgetPolicy {
+export function resolveBashBudgetPolicy(
+	overrides?: Partial<BashBudgetPolicy>,
+): BashBudgetPolicy {
 	return { ...DEFAULT_RUNTIME_BUDGET_POLICY.bash, ...overrides };
 }
 
-export function resolveWakeUpBudgetPolicy(overrides?: Partial<WakeUpBudgetPolicy>): WakeUpBudgetPolicy {
+export function resolveWakeUpBudgetPolicy(
+	overrides?: Partial<WakeUpBudgetPolicy>,
+): WakeUpBudgetPolicy {
 	return { ...DEFAULT_RUNTIME_BUDGET_POLICY.wakeUp, ...overrides };
 }
 
-export function resolveSkillBudgetPolicy(overrides?: Partial<SkillBudgetPolicy>): SkillBudgetPolicy {
+export function resolveSkillBudgetPolicy(
+	overrides?: Partial<SkillBudgetPolicy>,
+): SkillBudgetPolicy {
 	return { ...DEFAULT_RUNTIME_BUDGET_POLICY.skills, ...overrides };
 }
 
@@ -154,7 +162,9 @@ export function resolvePromptOverlayBudgetPolicy(
 	return { ...DEFAULT_RUNTIME_BUDGET_POLICY.overlays, ...overrides };
 }
 
-export function resolveMcpBudgetPolicy(overrides?: Partial<McpBudgetPolicy>): McpBudgetPolicy {
+export function resolveMcpBudgetPolicy(
+	overrides?: Partial<McpBudgetPolicy>,
+): McpBudgetPolicy {
 	return { ...DEFAULT_RUNTIME_BUDGET_POLICY.mcp, ...overrides };
 }
 
@@ -165,11 +175,15 @@ export function formatReadBudgetGuidelines(policy: ReadBudgetPolicy): string[] {
 	];
 
 	if (policy.requireJustificationForFullRead) {
-		guidelines.push("Do not read an entire large file unless the task truly requires full-file context.");
+		guidelines.push(
+			"Do not read an entire large file unless the task truly requires full-file context.",
+		);
 	}
 
 	if (policy.rereadChangedRegionsOnly) {
-		guidelines.push("After edits, reread only the changed region unless full-file verification is necessary.");
+		guidelines.push(
+			"After edits, reread only the changed region unless full-file verification is necessary.",
+		);
 	}
 
 	return guidelines;
@@ -182,7 +196,9 @@ export function formatBashBudgetGuidelines(policy: BashBudgetPolicy): string[] {
 	];
 
 	if (policy.requireIntent) {
-		guidelines.push("Prefer purpose-built commands with bounded output over open-ended logs or full transcripts.");
+		guidelines.push(
+			"Prefer purpose-built commands with bounded output over open-ended logs or full transcripts.",
+		);
 	}
 
 	if (policy.summarizeLargeOutput) {
@@ -200,14 +216,18 @@ export function formatBashBudgetGuidelines(policy: BashBudgetPolicy): string[] {
 	return guidelines;
 }
 
-export function formatWakeUpBudgetGuidelines(policy: WakeUpBudgetPolicy): string[] {
+export function formatWakeUpBudgetGuidelines(
+	policy: WakeUpBudgetPolicy,
+): string[] {
 	const guidelines = [
 		`Keep the wake-up doctrine capsule within about ${policy.maxDoctrineTokens} tokens, with at most about ${policy.maxSupplementalDoctrineTokens} tokens reserved for broader doctrine summaries, and the continuity context within about ${policy.maxContextTokens} tokens.`,
 		"Carry forward the smallest structured state that can recover the active thread.",
 	];
 
 	if (!policy.includeJournalHistory) {
-		guidelines.push("Do not include journal history in the default wake-up payload.");
+		guidelines.push(
+			"Do not include journal history in the default wake-up payload.",
+		);
 	}
 	if (!policy.includeSessionResidue) {
 		guidelines.push(
@@ -215,7 +235,9 @@ export function formatWakeUpBudgetGuidelines(policy: WakeUpBudgetPolicy): string
 		);
 	}
 	if (!policy.includeHardeningSummaries) {
-		guidelines.push("Do not include hardening-log summaries in the default wake-up payload.");
+		guidelines.push(
+			"Do not include hardening-log summaries in the default wake-up payload.",
+		);
 	}
 	if (policy.includeCompanionContinuity) {
 		guidelines.push(
@@ -231,7 +253,9 @@ export function formatWakeUpBudgetGuidelines(policy: WakeUpBudgetPolicy): string
 	return guidelines;
 }
 
-export function formatSkillBudgetGuidelines(policy: SkillBudgetPolicy): string[] {
+export function formatSkillBudgetGuidelines(
+	policy: SkillBudgetPolicy,
+): string[] {
 	const guidelines = [
 		`Keep the skill manifest within about ${policy.maxManifestTokens} tokens and the active skill slice within about ${policy.maxSliceTokens} tokens.`,
 	];
@@ -250,7 +274,9 @@ export function formatSkillBudgetGuidelines(policy: SkillBudgetPolicy): string[]
 	return guidelines;
 }
 
-export function formatPromptOverlayBudgetGuidelines(policy: PromptOverlayBudgetPolicy): string[] {
+export function formatPromptOverlayBudgetGuidelines(
+	policy: PromptOverlayBudgetPolicy,
+): string[] {
 	return [
 		`Keep the persona overlay within about ${policy.maxPersonaTokens} tokens, hierarchy header within about ${policy.maxHierarchyTokens} tokens, memory injection within about ${policy.maxMemoryTokens} tokens, and companion overlay within about ${policy.maxCompanionTokens} tokens.`,
 		"Treat overlays as activation capsules, not doctrine replay.",
@@ -265,7 +291,9 @@ export function formatMcpBudgetGuidelines(policy: McpBudgetPolicy): string[] {
 	];
 
 	if (policy.exaUseHighlightsFirst) {
-		guidelines.push("Prefer highlights-first Exa retrieval before requesting full extracted text.");
+		guidelines.push(
+			"Prefer highlights-first Exa retrieval before requesting full extracted text.",
+		);
 	}
 	if (!policy.exaIncludeSummaryByDefault) {
 		guidelines.push(
@@ -278,7 +306,9 @@ export function formatMcpBudgetGuidelines(policy: McpBudgetPolicy): string[] {
 		);
 	}
 	if (policy.masaRequireVerificationTier) {
-		guidelines.push("Treat MASA as a verification-tier source rather than a default hot-path preload.");
+		guidelines.push(
+			"Treat MASA as a verification-tier source rather than a default hot-path preload.",
+		);
 	}
 
 	return guidelines;

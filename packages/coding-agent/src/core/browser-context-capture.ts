@@ -35,9 +35,14 @@ export interface BrowserWebContentFetchOutput {
 	readonly error?: string;
 }
 
-export type BrowserWebContentFetch = (input: BrowserWebContentFetchInput) => Promise<BrowserWebContentFetchOutput>;
+export type BrowserWebContentFetch = (
+	input: BrowserWebContentFetchInput,
+) => Promise<BrowserWebContentFetchOutput>;
 
-export type BrowserContextCaptureAction = "capture_screenshot" | "do_not_capture" | "ask_user";
+export type BrowserContextCaptureAction =
+	| "capture_screenshot"
+	| "do_not_capture"
+	| "ask_user";
 
 export interface BrowserContextCaptureDecision {
 	readonly action: BrowserContextCaptureAction;
@@ -52,8 +57,15 @@ export interface BrowserContextCapturePolicy {
 	readonly blockedDomains: readonly string[];
 }
 
-export type BrowserSourceEvidenceStatus = "available" | "missing" | "failed" | "blocked";
-export type BrowserSourceEvidenceKind = "article_body" | "transcript" | "visible_dom_text";
+export type BrowserSourceEvidenceStatus =
+	| "available"
+	| "missing"
+	| "failed"
+	| "blocked";
+export type BrowserSourceEvidenceKind =
+	| "article_body"
+	| "transcript"
+	| "visible_dom_text";
 
 export interface BrowserSourceEvidence {
 	readonly status: BrowserSourceEvidenceStatus;
@@ -120,7 +132,10 @@ const CURIOSITY_MARKERS: readonly RegExp[] = [
 
 const MAX_SOURCE_PROMPT_CHARS = 16_000;
 const EXA_CONTENTS_ENDPOINT = "https://api.exa.ai/contents";
-const EXA_API_KEY_ENV_KEYS = ["TWIN_SPARROW_EXA_API_KEY", "EXA_API_KEY"] as const;
+const EXA_API_KEY_ENV_KEYS = [
+	"TWIN_SPARROW_EXA_API_KEY",
+	"EXA_API_KEY",
+] as const;
 
 function parseHost(url: string): string | undefined {
 	try {
@@ -143,7 +158,9 @@ function firstCuriosityMarker(text: string): string | undefined {
 	return undefined;
 }
 
-function sourceTextForPrompt(source: BrowserSourceEvidence): string | undefined {
+function sourceTextForPrompt(
+	source: BrowserSourceEvidence,
+): string | undefined {
 	if (source.status !== "available" || !source.text) return undefined;
 	return source.text.length > MAX_SOURCE_PROMPT_CHARS
 		? `${source.text.slice(0, MAX_SOURCE_PROMPT_CHARS)}\n[Source text truncated to ${MAX_SOURCE_PROMPT_CHARS} chars]`
@@ -168,7 +185,9 @@ function resolveExaApiKey(): string | undefined {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-	return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+	return value && typeof value === "object"
+		? (value as Record<string, unknown>)
+		: undefined;
 }
 
 function firstExaResult(value: unknown): Record<string, unknown> | undefined {
@@ -178,10 +197,16 @@ function firstExaResult(value: unknown): Record<string, unknown> | undefined {
 	return asRecord(results[0]);
 }
 
-export async function fetchExaUrlContent(input: BrowserWebContentFetchInput): Promise<BrowserWebContentFetchOutput> {
+export async function fetchExaUrlContent(
+	input: BrowserWebContentFetchInput,
+): Promise<BrowserWebContentFetchOutput> {
 	const url = input.url.trim();
 	if (!isHttpUrl(url)) {
-		return { ok: false, text: "", error: "URL fetch fallback requires an http(s) URL." };
+		return {
+			ok: false,
+			text: "",
+			error: "URL fetch fallback requires an http(s) URL.",
+		};
 	}
 
 	const apiKey = resolveExaApiKey();
@@ -189,7 +214,8 @@ export async function fetchExaUrlContent(input: BrowserWebContentFetchInput): Pr
 		return {
 			ok: false,
 			text: "",
-			error: "Exa URL fetch fallback is unavailable because EXA_API_KEY or TWIN_SPARROW_EXA_API_KEY is not set.",
+			error:
+				"Exa URL fetch fallback is unavailable because EXA_API_KEY or TWIN_SPARROW_EXA_API_KEY is not set.",
 		};
 	}
 
@@ -216,13 +242,21 @@ export async function fetchExaUrlContent(input: BrowserWebContentFetchInput): Pr
 			signal: controller.signal,
 		});
 		if (!response.ok) {
-			return { ok: false, text: "", error: `Exa URL fetch fallback failed with HTTP ${response.status}.` };
+			return {
+				ok: false,
+				text: "",
+				error: `Exa URL fetch fallback failed with HTTP ${response.status}.`,
+			};
 		}
 		const payload: unknown = await response.json();
 		const result = firstExaResult(payload);
 		const text = typeof result?.text === "string" ? result.text.trim() : "";
 		if (!text) {
-			return { ok: false, text: "", error: "Exa URL fetch fallback returned no text." };
+			return {
+				ok: false,
+				text: "",
+				error: "Exa URL fetch fallback returned no text.",
+			};
 		}
 		const returnedUrl = typeof result?.url === "string" ? result.url : url;
 		const title = typeof result?.title === "string" ? result.title : undefined;
@@ -232,7 +266,8 @@ export async function fetchExaUrlContent(input: BrowserWebContentFetchInput): Pr
 			url: returnedUrl,
 			title,
 			charCount: text.length,
-			truncated: text.length >= (input.maxCharacters ?? MAX_SOURCE_PROMPT_CHARS),
+			truncated:
+				text.length >= (input.maxCharacters ?? MAX_SOURCE_PROMPT_CHARS),
 			extractionMethod: "exa_contents_url_fetch",
 		};
 	} catch (error) {
@@ -256,7 +291,11 @@ function isGroundingComplete(input: {
 	readonly screenshotError?: string;
 	readonly source?: BrowserSourceEvidence;
 }): boolean {
-	return input.decision.action === "capture_screenshot" && !input.screenshotError && isSourceAvailable(input.source);
+	return (
+		input.decision.action === "capture_screenshot" &&
+		!input.screenshotError &&
+		isSourceAvailable(input.source)
+	);
 }
 
 export function evaluateBrowserContextCapture(input: {
@@ -267,7 +306,10 @@ export function evaluateBrowserContextCapture(input: {
 }): BrowserContextCaptureDecision {
 	const policy = input.policy ?? DEFAULT_CAPTURE_POLICY;
 	if (!policy.screenshotOnCuriosityMarker) {
-		return { action: "do_not_capture", reason: "screenshot_on_curiosity_marker_disabled" };
+		return {
+			action: "do_not_capture",
+			reason: "screenshot_on_curiosity_marker_disabled",
+		};
 	}
 	const context = input.sidecarContext;
 	if (!context) {
@@ -279,29 +321,56 @@ export function evaluateBrowserContextCapture(input: {
 	}
 	const host = parseHost(context.url);
 	if (!host) {
-		return { action: "do_not_capture", reason: "sidecar_url_unparseable", marker };
+		return {
+			action: "do_not_capture",
+			reason: "sidecar_url_unparseable",
+			marker,
+		};
 	}
 	if (policy.blockedDomains.some((domain) => domainMatches(host, domain))) {
-		return { action: "ask_user", reason: "curiosity_marker_on_sensitive_surface", marker, host };
+		return {
+			action: "ask_user",
+			reason: "curiosity_marker_on_sensitive_surface",
+			marker,
+			host,
+		};
 	}
 	if (!policy.allowedDomains.some((domain) => domainMatches(host, domain))) {
-		return { action: "ask_user", reason: "curiosity_marker_on_unlisted_surface", marker, host };
+		return {
+			action: "ask_user",
+			reason: "curiosity_marker_on_unlisted_surface",
+			marker,
+			host,
+		};
 	}
-	return { action: "capture_screenshot", reason: "curiosity_marker_on_allowed_browser_surface", marker, host };
+	return {
+		action: "capture_screenshot",
+		reason: "curiosity_marker_on_allowed_browser_surface",
+		marker,
+		host,
+	};
 }
 
-function formatSourceStatus(source: BrowserSourceEvidence | undefined): readonly string[] {
+function formatSourceStatus(
+	source: BrowserSourceEvidence | undefined,
+): readonly string[] {
 	if (!source) {
 		return ["Source status: not read — browser source extraction did not run."];
 	}
 	if (source.status === "blocked") {
-		return [`Source status: blocked — ${source.error ?? "permission required before reading this browser surface"}`];
+		return [
+			`Source status: blocked — ${source.error ?? "permission required before reading this browser surface"}`,
+		];
 	}
 	if (source.status === "missing") {
-		return [`Source status: missing — ${source.error ?? "article body or transcript unavailable"}`];
+		return [
+			`Source status: missing — ${source.error ?? "article body or transcript unavailable"}`,
+		];
 	}
 	if (source.status === "failed") {
-		return [`Source status: failed — ${source.error ?? "article body or transcript extraction failed"}`];
+		return [
+			`Source status: failed — ${source.error ?? "article body or transcript extraction failed"}`,
+		];
 	}
 
 	const isUrlFetch = source.extractionMethod === "exa_contents_url_fetch";
@@ -313,7 +382,9 @@ function formatSourceStatus(source: BrowserSourceEvidence | undefined): readonly
 				]
 			: []),
 		...(typeof source.charCount === "number"
-			? [`Source characters: ${source.charCount}${source.truncated ? " before truncation" : ""}`]
+			? [
+					`Source characters: ${source.charCount}${source.truncated ? " before truncation" : ""}`,
+				]
 			: []),
 	];
 	const text = sourceTextForPrompt(source);
@@ -350,7 +421,9 @@ function formatAutoCapturePromptText(input: {
 			"Instruction: ask one concise permission question before using browser screenshot or source extraction for this page.",
 		);
 	} else if (input.autoCaptureDisabled) {
-		lines.push("Screenshot status: not captured — browser harness auto-capture is disabled or unavailable.");
+		lines.push(
+			"Screenshot status: not captured — browser harness auto-capture is disabled or unavailable.",
+		);
 	} else if (input.screenshotError) {
 		lines.push(`Screenshot status: failed — ${input.screenshotError}`);
 	} else {
@@ -359,7 +432,11 @@ function formatAutoCapturePromptText(input: {
 	lines.push(...formatSourceStatus(input.source));
 
 	if (
-		!isGroundingComplete({ decision: input.decision, screenshotError: input.screenshotError, source: input.source })
+		!isGroundingComplete({
+			decision: input.decision,
+			screenshotError: input.screenshotError,
+			source: input.source,
+		})
 	) {
 		lines.push(
 			"HARD STOP: Browser source grounding is incomplete. Do not answer substantively from title, URL, screenshot-only evidence, or metadata alone.",
@@ -400,11 +477,13 @@ async function readBrowserSourceEvidence(input: {
 		return {
 			status: input.context.error ? "failed" : "missing",
 			kind: "transcript",
-			error: input.context.error ?? "YouTube transcript is loading or unavailable.",
+			error:
+				input.context.error ?? "YouTube transcript is loading or unavailable.",
 		};
 	}
 
-	const captureSourceText = input.captureSourceText ?? captureBrowserHarnessSourceText;
+	const captureSourceText =
+		input.captureSourceText ?? captureBrowserHarnessSourceText;
 	const source = await captureSourceText({
 		cwd: input.cwd,
 		signal: input.signal,
@@ -423,7 +502,8 @@ async function readBrowserSourceEvidence(input: {
 	}
 
 	const sourceError =
-		source.error ?? "No article body, transcript, or visible DOM text was extracted from the active browser page.";
+		source.error ??
+		"No article body, transcript, or visible DOM text was extracted from the active browser page.";
 	if (input.context.type === "article" && isHttpUrl(input.context.url)) {
 		const fetchUrlContent = input.fetchUrlContent ?? fetchExaUrlContent;
 		const fetched = await fetchUrlContent({
@@ -505,7 +585,12 @@ export async function maybeBuildBrowserAutoCaptureMessage(input: {
 		};
 		const text: TextContent = {
 			type: "text",
-			text: formatAutoCapturePromptText({ decision, context, source, autoCaptureDisabled: true }),
+			text: formatAutoCapturePromptText({
+				decision,
+				context,
+				source,
+				autoCaptureDisabled: true,
+			}),
 		};
 		return {
 			message: {
@@ -521,7 +606,8 @@ export async function maybeBuildBrowserAutoCaptureMessage(input: {
 		};
 	}
 
-	const captureScreenshot = input.captureScreenshot ?? captureBrowserHarnessScreenshot;
+	const captureScreenshot =
+		input.captureScreenshot ?? captureBrowserHarnessScreenshot;
 	const capture = await captureScreenshot({
 		cwd: input.cwd,
 		signal: input.signal,
@@ -545,7 +631,9 @@ export async function maybeBuildBrowserAutoCaptureMessage(input: {
 			source,
 		}),
 	};
-	const content: (TextContent | ImageContent)[] = capture.image ? [text, capture.image] : [text];
+	const content: (TextContent | ImageContent)[] = capture.image
+		? [text, capture.image]
+		: [text];
 	return {
 		message: {
 			role: "custom",

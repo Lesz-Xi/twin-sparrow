@@ -1,8 +1,13 @@
-import type { Transport } from "@twin-sparrow/ai";
+import type { ThinkingLevel, Transport } from "@twin-sparrow/ai";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import lockfile from "proper-lockfile";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.js";
+import {
+	DEFAULT_FOCUS_MODE,
+	type FocusMode,
+	normalizeFocusMode,
+} from "./focus-mode-context.js";
 
 export interface CompactionSettings {
 	enabled?: boolean; // default: true
@@ -32,11 +37,38 @@ export interface ImageSettings {
 	blockImages?: boolean; // default: false - when true, prevents all images from being sent to LLM providers
 }
 
+/**
+ * Per-model token/thinking overrides. Read by the SDK and session when
+ * resolving a model's effective limits. Currently produced as a no-op stub
+ * (see getActiveTokenProfileForModel).
+ */
+export interface TokenProfile {
+	maxTokens?: number;
+	defaultThinkingLevel?: ThinkingLevel;
+}
+
 export interface ThinkingBudgetsSettings {
 	minimal?: number;
 	low?: number;
 	medium?: number;
 	high?: number;
+}
+
+/**
+ * Adaptive low-thinking-budget policy. Restored from the pre-corruption
+ * definition (recovered from session history); shape is load-bearing for
+ * thinking-budget-policy.ts (`policy?.low?.allowed` / `.default`).
+ */
+export interface ThinkingBudgetPolicySettings {
+	low?: {
+		mode?: "fixed" | "adaptive-bounded";
+		default?: 3000 | 4000 | 5000 | 8000;
+		allowed?: Array<3000 | 4000 | 5000 | 8000>;
+		autoEscalateOnSkill?: boolean;
+		autoEscalateOnRetry?: boolean;
+		autoEscalateOnMultiFile?: boolean;
+		autoEscalateOnToolChain?: boolean;
+	};
 }
 
 export interface MarkdownSettings {
@@ -64,7 +96,13 @@ export interface Settings {
 	lastChangelogVersion?: string;
 	defaultProvider?: string;
 	defaultModel?: string;
-	defaultThinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+	defaultThinkingLevel?:
+		| "off"
+		| "minimal"
+		| "low"
+		| "medium"
+		| "high"
+		| "xhigh";
 	transport?: TransportSetting; // default: "sse"
 	steeringMode?: "all" | "one-at-a-time";
 	followUpMode?: "all" | "one-at-a-time";
@@ -88,9 +126,14 @@ export interface Settings {
 	images?: ImageSettings;
 	enabledModels?: string[]; // Model patterns for cycling (same format as --models CLI flag)
 	doubleEscapeAction?: "fork" | "tree" | "none"; // Action for double-escape with empty editor (default: "tree")
-	treeFilterMode?: "default" | "no-tools" | "user-only" | "labeled-only" | "all"; // Default filter when opening /tree
+	treeFilterMode?:
+		| "default"
+		| "no-tools"
+		| "user-only"
+		| "labeled-only"
+		| "all"; // Default filter when opening /tree
 	thinkingBudgets?: ThinkingBudgetsSettings; // Custom token budgets for thinking levels
-	thinkingBudgetPolicy?: unknown;
+	thinkingBudgetPolicy?: ThinkingBudgetPolicySettings;
 	focusMode?: string;
 	/** Autonomy posture ladder: default | plan | auto | always-approve */
 	autonomyPosture?: string;
@@ -122,7 +165,10 @@ function deepMergeSettings(base: Settings, overrides: Settings): Settings {
 			baseValue !== null &&
 			!Array.isArray(baseValue)
 		) {
-			(result as Record<string, unknown>)[key] = { ...baseValue, ...overrideValue };
+			(result as Record<string, unknown>)[key] = {
+				...baseValue,
+				...overrideValue,
+			};
 		} else {
 			// For primitives and arrays, override value wins
 			(result as Record<string, unknown>)[key] = overrideValue;
@@ -135,7 +181,10 @@ function deepMergeSettings(base: Settings, overrides: Settings): Settings {
 export type SettingsScope = "global" | "project";
 
 export interface SettingsStorage {
-	withLock(scope: SettingsScope, fn: (current: string | undefined) => string | undefined): void;
+	withLock(
+		scope: SettingsScope,
+		fn: (current: string | undefined) => string | undefined,
+	): void;
 }
 
 export interface SettingsError {
@@ -179,8 +228,12 @@ export class FileSettingsStorage implements SettingsStorage {
 		throw (lastError as Error) ?? new Error("Failed to acquire settings lock");
 	}
 
-	withLock(scope: SettingsScope, fn: (current: string | undefined) => string | undefined): void {
-		const path = scope === "global" ? this.globalSettingsPath : this.projectSettingsPath;
+	withLock(
+		scope: SettingsScope,
+		fn: (current: string | undefined) => string | undefined,
+	): void {
+		const path =
+			scope === "global" ? this.globalSettingsPath : this.projectSettingsPath;
 		const dir = dirname(path);
 
 		let release: (() => void) | undefined;
@@ -214,7 +267,10 @@ export class InMemorySettingsStorage implements SettingsStorage {
 	private global: string | undefined;
 	private project: string | undefined;
 
-	withLock(scope: SettingsScope, fn: (current: string | undefined) => string | undefined): void {
+	withLock(
+		scope: SettingsScope,
+		fn: (current: string | undefined) => string | undefined,
+	): void {
 		const current = scope === "global" ? this.global : this.project;
 		const next = fn(current);
 		if (next !== undefined) {
@@ -255,11 +311,17 @@ export class SettingsManager {
 		this.globalSettingsLoadError = globalLoadError;
 		this.projectSettingsLoadError = projectLoadError;
 		this.errors = [...initialErrors];
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.settings = deepMergeSettings(
+			this.globalSettings,
+			this.projectSettings,
+		);
 	}
 
 	/** Create a SettingsManager that loads from files */
-	static create(cwd: string = process.cwd(), agentDir: string = getAgentDir()): SettingsManager {
+	static create(
+		cwd: string = process.cwd(),
+		agentDir: string = getAgentDir(),
+	): SettingsManager {
 		const storage = new FileSettingsStorage(cwd, agentDir);
 		return SettingsManager.fromStorage(storage);
 	}
@@ -292,7 +354,10 @@ export class SettingsManager {
 		return new SettingsManager(storage, settings, {});
 	}
 
-	private static loadFromStorage(storage: SettingsStorage, scope: SettingsScope): Settings {
+	private static loadFromStorage(
+		storage: SettingsStorage,
+		scope: SettingsScope,
+	): Settings {
 		let content: string | undefined;
 		storage.withLock(scope, (current) => {
 			content = current;
@@ -311,7 +376,10 @@ export class SettingsManager {
 		scope: SettingsScope,
 	): { settings: Settings; error: Error | null } {
 		try {
-			return { settings: SettingsManager.loadFromStorage(storage, scope), error: null };
+			return {
+				settings: SettingsManager.loadFromStorage(storage, scope),
+				error: null,
+			};
 		} catch (error) {
 			return { settings: {}, error: error as Error };
 		}
@@ -326,7 +394,10 @@ export class SettingsManager {
 		}
 
 		// Migrate legacy websockets boolean -> transport enum
-		if (!("transport" in settings) && typeof settings.websockets === "boolean") {
+		if (
+			!("transport" in settings) &&
+			typeof settings.websockets === "boolean"
+		) {
 			settings.transport = settings.websockets ? "websocket" : "sse";
 			delete settings.websockets;
 		}
@@ -342,10 +413,16 @@ export class SettingsManager {
 				enableSkillCommands?: boolean;
 				customDirectories?: unknown;
 			};
-			if (skillsSettings.enableSkillCommands !== undefined && settings.enableSkillCommands === undefined) {
+			if (
+				skillsSettings.enableSkillCommands !== undefined &&
+				settings.enableSkillCommands === undefined
+			) {
 				settings.enableSkillCommands = skillsSettings.enableSkillCommands;
 			}
-			if (Array.isArray(skillsSettings.customDirectories) && skillsSettings.customDirectories.length > 0) {
+			if (
+				Array.isArray(skillsSettings.customDirectories) &&
+				skillsSettings.customDirectories.length > 0
+			) {
 				settings.skills = skillsSettings.customDirectories;
 			} else {
 				delete settings.skills;
@@ -365,7 +442,10 @@ export class SettingsManager {
 
 	async reload(): Promise<void> {
 		await this.writeQueue;
-		const globalLoad = SettingsManager.tryLoadFromStorage(this.storage, "global");
+		const globalLoad = SettingsManager.tryLoadFromStorage(
+			this.storage,
+			"global",
+		);
 		if (!globalLoad.error) {
 			this.globalSettings = globalLoad.settings;
 			this.globalSettingsLoadError = null;
@@ -379,7 +459,10 @@ export class SettingsManager {
 		this.modifiedProjectFields.clear();
 		this.modifiedProjectNestedFields.clear();
 
-		const projectLoad = SettingsManager.tryLoadFromStorage(this.storage, "project");
+		const projectLoad = SettingsManager.tryLoadFromStorage(
+			this.storage,
+			"project",
+		);
 		if (!projectLoad.error) {
 			this.projectSettings = projectLoad.settings;
 			this.projectSettingsLoadError = null;
@@ -388,7 +471,10 @@ export class SettingsManager {
 			this.recordError("project", projectLoad.error);
 		}
 
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.settings = deepMergeSettings(
+			this.globalSettings,
+			this.projectSettings,
+		);
 	}
 
 	/** Apply additional overrides on top of current settings */
@@ -419,7 +505,8 @@ export class SettingsManager {
 	}
 
 	private recordError(scope: SettingsScope, error: unknown): void {
-		const normalizedError = error instanceof Error ? error : new Error(String(error));
+		const normalizedError =
+			error instanceof Error ? error : new Error(String(error));
 		this.errors.push({ scope, error: normalizedError });
 	}
 
@@ -445,7 +532,9 @@ export class SettingsManager {
 			});
 	}
 
-	private cloneModifiedNestedFields(source: Map<keyof Settings, Set<string>>): Map<keyof Settings, Set<string>> {
+	private cloneModifiedNestedFields(
+		source: Map<keyof Settings, Set<string>>,
+	): Map<keyof Settings, Set<string>> {
 		const snapshot = new Map<keyof Settings, Set<string>>();
 		for (const [key, value] of source.entries()) {
 			snapshot.set(key, new Set(value));
@@ -461,14 +550,21 @@ export class SettingsManager {
 	): void {
 		this.storage.withLock(scope, (current) => {
 			const currentFileSettings = current
-				? SettingsManager.migrateSettings(JSON.parse(current) as Record<string, unknown>)
+				? SettingsManager.migrateSettings(
+						JSON.parse(current) as Record<string, unknown>,
+					)
 				: {};
 			const mergedSettings: Settings = { ...currentFileSettings };
 			for (const field of modifiedFields) {
 				const value = snapshotSettings[field];
-				if (modifiedNestedFields.has(field) && typeof value === "object" && value !== null) {
+				if (
+					modifiedNestedFields.has(field) &&
+					typeof value === "object" &&
+					value !== null
+				) {
 					const nestedModified = modifiedNestedFields.get(field)!;
-					const baseNested = (currentFileSettings[field] as Record<string, unknown>) ?? {};
+					const baseNested =
+						(currentFileSettings[field] as Record<string, unknown>) ?? {};
 					const inMemoryNested = value as Record<string, unknown>;
 					const mergedNested = { ...baseNested };
 					for (const nestedKey of nestedModified) {
@@ -485,7 +581,10 @@ export class SettingsManager {
 	}
 
 	private save(): void {
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.settings = deepMergeSettings(
+			this.globalSettings,
+			this.projectSettings,
+		);
 
 		if (this.globalSettingsLoadError) {
 			return;
@@ -493,16 +592,26 @@ export class SettingsManager {
 
 		const snapshotGlobalSettings = structuredClone(this.globalSettings);
 		const modifiedFields = new Set(this.modifiedFields);
-		const modifiedNestedFields = this.cloneModifiedNestedFields(this.modifiedNestedFields);
+		const modifiedNestedFields = this.cloneModifiedNestedFields(
+			this.modifiedNestedFields,
+		);
 
 		this.enqueueWrite("global", () => {
-			this.persistScopedSettings("global", snapshotGlobalSettings, modifiedFields, modifiedNestedFields);
+			this.persistScopedSettings(
+				"global",
+				snapshotGlobalSettings,
+				modifiedFields,
+				modifiedNestedFields,
+			);
 		});
 	}
 
 	private saveProjectSettings(settings: Settings): void {
 		this.projectSettings = structuredClone(settings);
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.settings = deepMergeSettings(
+			this.globalSettings,
+			this.projectSettings,
+		);
 
 		if (this.projectSettingsLoadError) {
 			return;
@@ -510,9 +619,16 @@ export class SettingsManager {
 
 		const snapshotProjectSettings = structuredClone(this.projectSettings);
 		const modifiedFields = new Set(this.modifiedProjectFields);
-		const modifiedNestedFields = this.cloneModifiedNestedFields(this.modifiedProjectNestedFields);
+		const modifiedNestedFields = this.cloneModifiedNestedFields(
+			this.modifiedProjectNestedFields,
+		);
 		this.enqueueWrite("project", () => {
-			this.persistScopedSettings("project", snapshotProjectSettings, modifiedFields, modifiedNestedFields);
+			this.persistScopedSettings(
+				"project",
+				snapshotProjectSettings,
+				modifiedFields,
+				modifiedNestedFields,
+			);
 		});
 	}
 
@@ -598,11 +714,20 @@ export class SettingsManager {
 		this.save();
 	}
 
-	getDefaultThinkingLevel(): "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | undefined {
+	getDefaultThinkingLevel():
+		| "off"
+		| "minimal"
+		| "low"
+		| "medium"
+		| "high"
+		| "xhigh"
+		| undefined {
 		return this.settings.defaultThinkingLevel;
 	}
 
-	setDefaultThinkingLevel(level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh"): void {
+	setDefaultThinkingLevel(
+		level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh",
+	): void {
 		this.globalSettings.defaultThinkingLevel = level;
 		this.markModified("defaultThinkingLevel");
 		this.save();
@@ -639,7 +764,11 @@ export class SettingsManager {
 		return this.settings.compaction?.keepRecentTokens ?? 20000;
 	}
 
-	getCompactionSettings(): { enabled: boolean; reserveTokens: number; keepRecentTokens: number } {
+	getCompactionSettings(): {
+		enabled: boolean;
+		reserveTokens: number;
+		keepRecentTokens: number;
+	} {
 		return {
 			enabled: this.getCompactionEnabled(),
 			reserveTokens: this.getCompactionReserveTokens(),
@@ -671,7 +800,12 @@ export class SettingsManager {
 		this.save();
 	}
 
-	getRetrySettings(): { enabled: boolean; maxRetries: number; baseDelayMs: number; maxDelayMs: number } {
+	getRetrySettings(): {
+		enabled: boolean;
+		maxRetries: number;
+		baseDelayMs: number;
+		maxDelayMs: number;
+	} {
 		return {
 			enabled: this.getRetryEnabled(),
 			maxRetries: this.settings.retry?.maxRetries ?? 3,
@@ -839,15 +973,15 @@ export class SettingsManager {
 		return this.settings.thinkingBudgets;
 	}
 
-	getThinkingBudgetPolicy(): unknown {
+	getThinkingBudgetPolicy(): ThinkingBudgetPolicySettings | undefined {
 		return this.settings.thinkingBudgetPolicy;
 	}
 
-	getFocusMode(): string {
-		return this.settings.focusMode ?? "ship";
+	getFocusMode(): FocusMode {
+		return normalizeFocusMode(this.settings.focusMode) ?? DEFAULT_FOCUS_MODE;
 	}
 
-	setFocusMode(mode: string): void {
+	setFocusMode(mode: FocusMode): void {
 		this.globalSettings.focusMode = mode;
 		this.markModified("focusMode");
 		this.save();
@@ -863,11 +997,20 @@ export class SettingsManager {
 		this.save();
 	}
 
-	getActiveTokenProfileForModel(): undefined {
+	/**
+	 * Per-model token profile. The feature is currently an inert no-op
+	 * (getter returns undefined, apply passes the model through unchanged);
+	 * the signature matches the call sites so a real profile can be slotted in
+	 * later without touching callers.
+	 */
+	getActiveTokenProfileForModel(_model: unknown): TokenProfile | undefined {
 		return undefined;
 	}
 
-	applyTokenProfileToModel<TModel>(model: TModel): TModel {
+	applyTokenProfileToModel<TModel>(
+		model: TModel,
+		_profile?: TokenProfile,
+	): TModel {
 		return model;
 	}
 
@@ -947,20 +1090,29 @@ export class SettingsManager {
 		this.save();
 	}
 
-	getTreeFilterMode(): "default" | "no-tools" | "user-only" | "labeled-only" | "all" {
+	getTreeFilterMode():
+		| "default"
+		| "no-tools"
+		| "user-only"
+		| "labeled-only"
+		| "all" {
 		const mode = this.settings.treeFilterMode;
 		const valid = ["default", "no-tools", "user-only", "labeled-only", "all"];
 		return mode && valid.includes(mode) ? mode : "default";
 	}
 
-	setTreeFilterMode(mode: "default" | "no-tools" | "user-only" | "labeled-only" | "all"): void {
+	setTreeFilterMode(
+		mode: "default" | "no-tools" | "user-only" | "labeled-only" | "all",
+	): void {
 		this.globalSettings.treeFilterMode = mode;
 		this.markModified("treeFilterMode");
 		this.save();
 	}
 
 	getShowHardwareCursor(): boolean {
-		return this.settings.showHardwareCursor ?? process.env.PI_HARDWARE_CURSOR === "1";
+		return (
+			this.settings.showHardwareCursor ?? process.env.PI_HARDWARE_CURSOR === "1"
+		);
 	}
 
 	setShowHardwareCursor(enabled: boolean): void {
@@ -974,7 +1126,10 @@ export class SettingsManager {
 	}
 
 	setEditorPaddingX(padding: number): void {
-		this.globalSettings.editorPaddingX = Math.max(0, Math.min(3, Math.floor(padding)));
+		this.globalSettings.editorPaddingX = Math.max(
+			0,
+			Math.min(3, Math.floor(padding)),
+		);
 		this.markModified("editorPaddingX");
 		this.save();
 	}
@@ -984,7 +1139,10 @@ export class SettingsManager {
 	}
 
 	setAutocompleteMaxVisible(maxVisible: number): void {
-		this.globalSettings.autocompleteMaxVisible = Math.max(3, Math.min(20, Math.floor(maxVisible)));
+		this.globalSettings.autocompleteMaxVisible = Math.max(
+			3,
+			Math.min(20, Math.floor(maxVisible)),
+		);
 		this.markModified("autocompleteMaxVisible");
 		this.save();
 	}

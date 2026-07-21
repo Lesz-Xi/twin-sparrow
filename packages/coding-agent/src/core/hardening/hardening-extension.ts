@@ -56,11 +56,21 @@ import {
 import { countTextTokens, enforceTokenBudget } from "./../token-budget.js";
 import { DEFAULT_RUNTIME_BUDGET_POLICY } from "./../tools/runtime-budget-policy.js";
 import { findLastUserGoal, shouldPromoteTaskSignal } from "../working-state.js";
-import { buildDecisionTraces, filterAttentionNeeded } from "./decision-delta.js";
+import {
+	buildDecisionTraces,
+	filterAttentionNeeded,
+} from "./decision-delta.js";
 import { HardeningLogger, NullLogger } from "./hardening-logger.js";
-import { buildHierarchyHeader, buildMinimalHeader, validateHeaderBudget } from "./hierarchy-header.js";
+import {
+	buildHierarchyHeader,
+	buildMinimalHeader,
+	validateHeaderBudget,
+} from "./hierarchy-header.js";
 import { scanJournalDir } from "./journal-corpus.js";
-import { appendStructuredJournalEntry, type StructuredJournalNotebookCandidate } from "./journal-writer.js";
+import {
+	appendStructuredJournalEntry,
+	type StructuredJournalNotebookCandidate,
+} from "./journal-writer.js";
 import { computeMemoryDelta, updateMemory } from "./memory-updater.js";
 import { PersonaHeader } from "./persona-header.js";
 import { generateReasoningPriorBlock } from "./premise-injector.js";
@@ -77,7 +87,13 @@ import {
 	validateMemory,
 } from "./task-memory.js";
 import { extractReasoningPremises } from "./truth-engine.js";
-import type { ClassifierContext, HardeningConfig, StepType, TaskMemory, TurnToolResult } from "./types.js";
+import type {
+	ClassifierContext,
+	HardeningConfig,
+	StepType,
+	TaskMemory,
+	TurnToolResult,
+} from "./types.js";
 
 // ============================================================================
 // Default config
@@ -103,7 +119,9 @@ export const DEFAULT_HARDENING_CONFIG: HardeningConfig = {
  * Merge a partial config over the defaults.
  * Per-model overrides (modelOverrides) are applied at runtime, not here.
  */
-export function resolveConfig(partial?: Partial<HardeningConfig>): HardeningConfig {
+export function resolveConfig(
+	partial?: Partial<HardeningConfig>,
+): HardeningConfig {
 	return { ...DEFAULT_HARDENING_CONFIG, ...partial };
 }
 
@@ -117,7 +135,9 @@ export function resolveConfig(partial?: Partial<HardeningConfig>): HardeningConf
  *   <name>skill-name</name>
  *   <location>/path/to/SKILL.md</location>
  */
-export function parseSkillsFromSystemPrompt(systemPrompt: string): Array<{ name: string; location: string }> {
+export function parseSkillsFromSystemPrompt(
+	systemPrompt: string,
+): Array<{ name: string; location: string }> {
 	const skills: Array<{ name: string; location: string }> = [];
 
 	// Match <skill> blocks containing <name> and <location>
@@ -147,7 +167,9 @@ export function parseSkillsFromSystemPrompt(systemPrompt: string): Array<{ name:
  * Skill content is injected into messages via parseSkillBlock() in agent-session.ts:
  *   <skill name="expert-engineer" location="...">...</skill>
  */
-export function detectActiveSkillFromMessages(messages: { role: string; content: unknown }[]): string | null {
+export function detectActiveSkillFromMessages(
+	messages: { role: string; content: unknown }[],
+): string | null {
 	const skillRe = /<skill name="([^"]+)"/;
 	// Walk messages from newest to oldest to find the most recent skill load
 	for (let i = messages.length - 1; i >= 0; i--) {
@@ -211,15 +233,24 @@ function makeUserMessage(text: string): {
 }
 
 export function preferredTaskMemoryPrompt(
-	memory: Pick<TaskMemory, "currentObjective" | "originalGoal" | "recentCheckpoints">,
+	memory: Pick<
+		TaskMemory,
+		"currentObjective" | "originalGoal" | "recentCheckpoints"
+	>,
 ): string {
-	return memory.recentCheckpoints.at(-1)?.nextMove || memory.currentObjective || memory.originalGoal;
+	return (
+		memory.recentCheckpoints.at(-1)?.nextMove ||
+		memory.currentObjective ||
+		memory.originalGoal
+	);
 }
 
 function buildCognitiveInjection(
 	cognitiveCore: CognitiveCore,
 	userPrompt: string,
-	workingState: ExtensionContext["getWorkingState"] extends () => infer T ? T : never,
+	workingState: ExtensionContext["getWorkingState"] extends () => infer T
+		? T
+		: never,
 	taskMemory: TaskMemory,
 ): string | null {
 	const state = cognitiveCore.buildState({
@@ -251,7 +282,10 @@ function buildCognitiveInjection(
 	if (state.options.length > 0) {
 		lines.push("Options:");
 		for (const option of state.options.slice(0, 3)) {
-			const blocked = option.blockedBy.length > 0 ? ` | blocked by: ${option.blockedBy.join(", ")}` : "";
+			const blocked =
+				option.blockedBy.length > 0
+					? ` | blocked by: ${option.blockedBy.join(", ")}`
+					: "";
 			lines.push(`- ${option.title} [${option.kind}]${blocked}`);
 		}
 	}
@@ -264,7 +298,10 @@ function buildCognitiveInjection(
 	return lines.join("\n");
 }
 
-function findLatestUserPrompt(messages: readonly { role: string; content?: unknown }[], fallback: string): string {
+function findLatestUserPrompt(
+	messages: readonly { role: string; content?: unknown }[],
+	fallback: string,
+): string {
 	for (let index = messages.length - 1; index >= 0; index -= 1) {
 		const message = messages[index];
 		if (message.role !== "user") {
@@ -293,7 +330,12 @@ function defaultCompanionRootDir(): string {
 	return join(homedir(), ".twin-sparrow", "agent", "companion", "memory");
 }
 
-export function enforceOverlayTokenBudget(text: string, maxTokens: number, label: string, modelId?: string): string {
+export function enforceOverlayTokenBudget(
+	text: string,
+	maxTokens: number,
+	label: string,
+	modelId?: string,
+): string {
 	return enforceTokenBudget(text, maxTokens, {
 		modelId,
 		truncationNotice: `\n[${label} clipped to stay within ${maxTokens} tokens]`,
@@ -305,7 +347,10 @@ export function buildCompanionInjection(
 	config: Pick<HardeningConfig, "companionRootDir">,
 	options: { orientation?: CompanionOrientation; rationale?: string } = {},
 ): string | null {
-	const store = CompanionStore.forWorkspace(config.companionRootDir ?? defaultCompanionRootDir(), cwd);
+	const store = CompanionStore.forWorkspace(
+		config.companionRootDir ?? defaultCompanionRootDir(),
+		cwd,
+	);
 	const records = store.readObjects();
 	const authorizations = store.readAuthorizations();
 	if (records.length === 0 && authorizations.length === 0) {
@@ -381,7 +426,11 @@ function extractAssistantText(message: unknown): string {
 
 	return content
 		.filter((c): c is { type: string; text: string } => {
-			return typeof c === "object" && c !== null && (c as { type: string }).type === "text";
+			return (
+				typeof c === "object" &&
+				c !== null &&
+				(c as { type: string }).type === "text"
+			);
 		})
 		.map((c) => c.text)
 		.join("\n");
@@ -401,31 +450,53 @@ function memoryItemReferencesClaim(item: string, claimText: string): boolean {
 	if (normalizedItem.length < 12 || normalizedClaim.length < 12) {
 		return false;
 	}
-	return normalizedClaim.includes(normalizedItem) || normalizedItem.includes(normalizedClaim);
+	return (
+		normalizedClaim.includes(normalizedItem) ||
+		normalizedItem.includes(normalizedClaim)
+	);
 }
 
-function buildClaimFactSummary(claim: ProofObligationEvaluationDetails): string {
-	return truncateField(`Claim[${claim.status}/${claim.memoryScope}]: ${claim.text}`, MAX_ITEM_CHARS);
+function buildClaimFactSummary(
+	claim: ProofObligationEvaluationDetails,
+): string {
+	return truncateField(
+		`Claim[${claim.status}/${claim.memoryScope}]: ${claim.text}`,
+		MAX_ITEM_CHARS,
+	);
 }
 
-function buildClaimOpenItemSummary(claim: ProofObligationEvaluationDetails): string {
+function buildClaimOpenItemSummary(
+	claim: ProofObligationEvaluationDetails,
+): string {
 	const qualifier =
 		claim.blockedBy.length > 0
 			? `blocked:${claim.blockedBy.join(",")}`
 			: claim.unresolvedBy.length > 0
 				? `unresolved:${claim.unresolvedBy.join(",")}`
 				: "memory-gated";
-	return truncateField(`Claim[${claim.status}] ${qualifier}: ${claim.text}`, MAX_ITEM_CHARS);
+	return truncateField(
+		`Claim[${claim.status}] ${qualifier}: ${claim.text}`,
+		MAX_ITEM_CHARS,
+	);
 }
 
 export function collectProofObligationEvaluations(
-	entries: ReadonlyArray<{ type: string; customType?: string; details?: unknown }>,
+	entries: ReadonlyArray<{
+		type: string;
+		customType?: string;
+		details?: unknown;
+	}>,
 ): ProofObligationEvaluationDetails[] {
 	return entries.flatMap((entry) => {
-		if (entry.type !== "custom_message" || entry.customType !== PROOF_OBLIGATION_EVALUATION_CUSTOM_TYPE) {
+		if (
+			entry.type !== "custom_message" ||
+			entry.customType !== PROOF_OBLIGATION_EVALUATION_CUSTOM_TYPE
+		) {
 			return [];
 		}
-		return isProofObligationEvaluationDetails(entry.details) ? [entry.details] : [];
+		return isProofObligationEvaluationDetails(entry.details)
+			? [entry.details]
+			: [];
 	});
 }
 
@@ -438,13 +509,21 @@ export function reconcileMemoryWithProofObligationClaims(
 	}
 
 	const unresolvedClaims = claims.filter(
-		(claim) => claim.blockedBy.length > 0 || claim.unresolvedBy.length > 0 || !claim.memoryEligible,
+		(claim) =>
+			claim.blockedBy.length > 0 ||
+			claim.unresolvedBy.length > 0 ||
+			!claim.memoryEligible,
 	);
 	const promotableClaims = claims.filter((claim) => claim.memoryEligible);
 	const establishedFacts = memory.establishedFacts.filter(
-		(fact) => !unresolvedClaims.some((claim) => memoryItemReferencesClaim(fact, claim.text)),
+		(fact) =>
+			!unresolvedClaims.some((claim) =>
+				memoryItemReferencesClaim(fact, claim.text),
+			),
 	);
-	const openItems = memory.openItems.filter((item) => !item.startsWith("Claim["));
+	const openItems = memory.openItems.filter(
+		(item) => !item.startsWith("Claim["),
+	);
 
 	for (const claim of promotableClaims) {
 		const summary = buildClaimFactSummary(claim);
@@ -476,7 +555,9 @@ export function reconcileMemoryWithProofObligationClaims(
  * @param config - Partial config merged over DEFAULT_HARDENING_CONFIG.
  * @returns ExtensionFactory function for pi.registerExtension() or direct use.
  */
-export function createHardeningExtension(config?: Partial<HardeningConfig>): ExtensionFactory {
+export function createHardeningExtension(
+	config?: Partial<HardeningConfig>,
+): ExtensionFactory {
 	return (pi: ExtensionAPI): void => {
 		const cfg = resolveConfig(config);
 
@@ -529,7 +610,9 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 
 				const block = generateReasoningPriorBlock(premises, attentionDecisions);
 
-				const hasRealContent = block.split("\n").some((l) => l.startsWith("• "));
+				const hasRealContent = block
+					.split("\n")
+					.some((l) => l.startsWith("• "));
 				if (!hasRealContent) {
 					journalPriorBlock = "";
 					return "";
@@ -559,10 +642,22 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 			if (!ctx.appendEntry) {
 				return;
 			}
-			const existingSnapshot = restoreAdmissionCreativeLoopSnapshot(ctx.sessionManager.getBranch());
-			const loop = createCreativeLoopSummaryFromNotebookCandidate(candidate, Date.now());
-			const loops = [loop, ...(existingSnapshot?.loops.filter((item) => item.id !== loop.id) ?? [])].slice(0, 6);
-			ctx.appendEntry(ADMISSION_CREATIVE_LOOP_CUSTOM_TYPE, createAdmissionCreativeLoopSnapshot(loops));
+			const existingSnapshot = restoreAdmissionCreativeLoopSnapshot(
+				ctx.sessionManager.getBranch(),
+			);
+			const loop = createCreativeLoopSummaryFromNotebookCandidate(
+				candidate,
+				Date.now(),
+			);
+			const loops = [
+				loop,
+				...(existingSnapshot?.loops.filter((item) => item.id !== loop.id) ??
+					[]),
+			].slice(0, 6);
+			ctx.appendEntry(
+				ADMISSION_CREATIVE_LOOP_CUSTOM_TYPE,
+				createAdmissionCreativeLoopSnapshot(loops),
+			);
 		}
 
 		function writeStructuredJournal(
@@ -602,89 +697,114 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 		pi.on("session_compact", (_event: SessionCompactEvent, ctx): void => {
 			compactionJustRan = true;
 			try {
-				writeStructuredJournal(ctx, { persistNotebookCandidateToAdmission: true });
+				writeStructuredJournal(ctx, {
+					persistNotebookCandidateToAdmission: true,
+				});
 			} catch (error) {
 				if (cfg.logLevel !== "off") {
-					console.error(`[hardening] structured journal write failed during compaction: ${error}`);
+					console.error(
+						`[hardening] structured journal write failed during compaction: ${error}`,
+					);
 				}
 			}
 			if (cfg.logLevel === "debug") {
-				console.error("[hardening] compaction detected — persona re-anchor on next turn");
+				console.error(
+					"[hardening] compaction detected — persona re-anchor on next turn",
+				);
 			}
 		});
 
 		// ── Hook 1: before_agent_start ────────────────────────────────────
-		pi.on("before_agent_start", async (event: BeforeAgentStartEvent): Promise<void> => {
-			// 1a. Set up logger
-			const sessionId = crypto.randomUUID();
-			logger = cfg.logLevel !== "off" ? new HardeningLogger(sessionId, true) : new NullLogger();
-			sessionStartedAt = new Date().toISOString();
-			toolUsage = {
-				fileReads: 0,
-				fileWrites: 0,
-				fileEdits: 0,
-				bashCommands: 0,
-				webQueries: 0,
-				other: new Set<string>(),
-			};
+		pi.on(
+			"before_agent_start",
+			async (event: BeforeAgentStartEvent): Promise<void> => {
+				// 1a. Set up logger
+				const sessionId = crypto.randomUUID();
+				logger =
+					cfg.logLevel !== "off"
+						? new HardeningLogger(sessionId, true)
+						: new NullLogger();
+				sessionStartedAt = new Date().toISOString();
+				toolUsage = {
+					fileReads: 0,
+					fileWrites: 0,
+					fileEdits: 0,
+					bashCommands: 0,
+					webQueries: 0,
+					other: new Set<string>(),
+				};
 
-			// 1b. Parse skills from system prompt and pre-load slicers
-			slicers = new Map();
-			const skillDefs = parseSkillsFromSystemPrompt(event.systemPrompt);
-			for (const { name, location } of skillDefs) {
+				// 1b. Parse skills from system prompt and pre-load slicers
+				slicers = new Map();
+				const skillDefs = parseSkillsFromSystemPrompt(event.systemPrompt);
+				for (const { name, location } of skillDefs) {
+					try {
+						const raw = readFileSync(location, "utf-8");
+						slicers.set(name, new SkillSlicer(name, raw));
+						if (cfg.logLevel === "debug") {
+							console.error(
+								`[hardening] loaded slicer for "${name}" (${slicers.get(name)!.sectionCount} sections)`,
+							);
+						}
+					} catch (err) {
+						// Skill file unreadable — skip gracefully
+						if (cfg.logLevel !== "off") {
+							console.error(
+								`[hardening] could not load skill "${name}" from ${location}: ${err}`,
+							);
+						}
+					}
+				}
+
+				// 1c. Detect which skill is already active (from loaded messages, if any)
+				activeSkillName = null; // will be determined per-turn from messages
+
+				// 1d. Initialise task memory only if it's a real new task signal.
+				// Meta-questions and low-signal continuations preserve current memory.
+				if (shouldPromoteTaskSignal(event.prompt)) {
+					memory = initTaskMemory(event.prompt, null, null);
+				}
+
+				// 1e. Initialise kinship provider
+				kinshipProvider = new KinshipContextProvider({
+					projectRoot:
+						event.systemPrompt.match(/Current working directory: (.*)/)?.[1] ??
+						process.cwd(),
+					maxTotalKin: 5,
+					maxTokens: 200,
+				});
+
+				// 1f. Parse persona file and cache rules (fail-safe)
+				const personaPath = join(
+					homedir(),
+					".twin-sparrow",
+					"agent",
+					"APPEND_SYSTEM.md",
+				);
 				try {
-					const raw = readFileSync(location, "utf-8");
-					slicers.set(name, new SkillSlicer(name, raw));
+					const raw = readFileSync(personaPath, "utf-8");
+					persona = PersonaHeader.fromString(raw);
 					if (cfg.logLevel === "debug") {
 						console.error(
-							`[hardening] loaded slicer for "${name}" (${slicers.get(name)!.sectionCount} sections)`,
+							`[hardening] loaded persona: ${persona.ruleCount} rules, hash=${persona.fileHash}`,
 						);
 					}
-				} catch (err) {
-					// Skill file unreadable — skip gracefully
+				} catch {
+					persona = PersonaHeader.createFallback();
 					if (cfg.logLevel !== "off") {
-						console.error(`[hardening] could not load skill "${name}" from ${location}: ${err}`);
+						console.error(
+							`[hardening] could not load persona from ${personaPath}, using fallback`,
+						);
 					}
 				}
-			}
 
-			// 1c. Detect which skill is already active (from loaded messages, if any)
-			activeSkillName = null; // will be determined per-turn from messages
-
-			// 1d. Initialise task memory only if it's a real new task signal.
-			// Meta-questions and low-signal continuations preserve current memory.
-			if (shouldPromoteTaskSignal(event.prompt)) {
-				memory = initTaskMemory(event.prompt, null, null);
-			}
-
-			// 1e. Initialise kinship provider
-			kinshipProvider = new KinshipContextProvider({
-				projectRoot: event.systemPrompt.match(/Current working directory: (.*)/)?.[1] ?? process.cwd(),
-				maxTotalKin: 5,
-				maxTokens: 200,
-			});
-
-			// 1f. Parse persona file and cache rules (fail-safe)
-			const personaPath = join(homedir(), ".twin-sparrow", "agent", "APPEND_SYSTEM.md");
-			try {
-				const raw = readFileSync(personaPath, "utf-8");
-				persona = PersonaHeader.fromString(raw);
 				if (cfg.logLevel === "debug") {
-					console.error(`[hardening] loaded persona: ${persona.ruleCount} rules, hash=${persona.fileHash}`);
+					console.error(
+						`[hardening] initialised — ${slicers.size} slicer(s), task ${memory?.taskId.slice(0, 8) ?? "(none)"}`,
+					);
 				}
-			} catch {
-				persona = PersonaHeader.createFallback();
-				if (cfg.logLevel !== "off") {
-					console.error(`[hardening] could not load persona from ${personaPath}, using fallback`);
-				}
-			}
-
-			if (cfg.logLevel === "debug") {
-				console.error(
-					`[hardening] initialised — ${slicers.size} slicer(s), task ${memory?.taskId.slice(0, 8) ?? "(none)"}`,
-				);
-			}
-		});
+			},
+		);
 
 		// ── Hook 2: tool_result (collect args for memory updater) ─────────
 		pi.on("tool_result", (event: ToolResultEvent): void => {
@@ -702,7 +822,10 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 					toolUsage.bashCommands += 1;
 					break;
 				default:
-					if (event.toolName.startsWith("exa-") || event.toolName.startsWith("masa-")) {
+					if (
+						event.toolName.startsWith("exa-") ||
+						event.toolName.startsWith("masa-")
+					) {
 						toolUsage.webQueries += 1;
 					} else {
 						toolUsage.other.add(event.toolName);
@@ -736,240 +859,334 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 		});
 
 		// ── Hook 3: context (inject hardening context before each LLM call)
-		pi.on("context", async (event: ContextEvent, ctx: ExtensionContext): Promise<ContextEventResult> => {
-			// 3-pre. Restore memory from history if null (e.g. after reload)
-			if (!memory) {
-				const historicalGoal = findLastUserGoal(event.messages as Array<{ role: string; content?: unknown }>);
-				if (historicalGoal) {
-					memory = initTaskMemory(historicalGoal, null, null);
-				}
-			}
-
-			if (!memory) return {};
-
-			const originalMessages = event.messages;
-
-			// 3a. Detect active skill from message history
-			const detectedSkill = detectActiveSkillFromMessages(originalMessages as { role: string; content: unknown }[]);
-			if (detectedSkill !== activeSkillName) {
-				activeSkillName = detectedSkill;
-				// Update memory's activeRole when skill changes
-				if (memory && detectedSkill !== memory.activeSkill) {
-					// Rebuild memory with new skill (immutable fields update only at task start,
-					// so we track active skill separately and use it for slice/header only)
-				}
-			}
-
-			// 3b. Classify current step type
-			const recentText = originalMessages.slice(-3).map((m) => {
-				const c = (m as { content: unknown }).content;
-				return typeof c === "string" ? c : JSON.stringify(c);
-			});
-
-			const classifierCtx: ClassifierContext = {
-				recentMessages: recentText,
-				lastToolExitCode,
-				activeSkillName: activeSkillName ?? undefined,
-			};
-			currentStepType = classifyStepForSkill(classifierCtx);
-
-			// 3c. Build injections
-			const injected: Array<{ role: "user"; content: string; timestamp: number }> = [];
-			let injectedTokens = 0;
-			const slicer = activeSkillName ? slicers.get(activeSkillName) : undefined;
-			const activeSlice = resolveActiveSkillSlice(slicer, currentStepType, cfg.maxSliceTokens, ctx.model?.id);
-
-			// Injection order: [reasoning priors] [persona] [header] [memory] [slice]
-
-			// 3c-0. Reasoning Priors — journal synthesis engine (Phase 9)
-			// Injected FIRST to shape all downstream reasoning
-			const priorBlock = getReasoningPriorBlock();
-			if (priorBlock) {
-				injected.push(makeUserMessage(priorBlock));
-				injectedTokens += estimateTokens(priorBlock);
-			}
-
-			// 3c-i. Persona contract — highest attention weight after priors
-			if (cfg.personaHeader && persona) {
-				const personaText = persona.generate({
-					turnIndex: memory.turnIndex,
-					compactionJustRan,
-					lastToolErrored,
-					activeSkill: activeSkillName,
-					activeRole: activeSlice?.sectionHeading ?? null,
-				});
-				const personaBudgetError = PersonaHeader.validateBudget(personaText);
-				const personaTokenCount = countTextTokens(personaText, { modelId: ctx.model?.id }).tokens;
-				const boundedPersonaText =
-					personaBudgetError || personaTokenCount > DEFAULT_OVERLAY_BUDGETS.maxPersonaTokens
-						? enforceOverlayTokenBudget(
-								personaText,
-								DEFAULT_OVERLAY_BUDGETS.maxPersonaTokens,
-								"Persona overlay",
-								ctx.model?.id,
-							)
-						: personaText;
-				injected.push(makeUserMessage(PersonaHeader.formatForInjection(boundedPersonaText)));
-				injectedTokens += countTextTokens(boundedPersonaText, { modelId: ctx.model?.id }).tokens;
-				if (personaBudgetError && cfg.logLevel === "debug") {
-					console.error(`[hardening] ${personaBudgetError}; clipped persona overlay before injection`);
-				}
-				// Reset transient flags
-				compactionJustRan = false;
-				lastToolErrored = false;
-			}
-
-			if (cfg.hierarchyHeader) {
-				const headerOptions = {
-					skillName: activeSkillName,
-					roleName: activeSlice?.sectionHeading ?? null,
-					turnIndex: memory.turnIndex,
-				};
-				const headerText = activeSkillName
-					? buildHierarchyHeader(headerOptions)
-					: buildMinimalHeader(memory.turnIndex);
-				const headerBudgetError = activeSkillName ? validateHeaderBudget(headerOptions) : null;
-				const headerTokenCount = countTextTokens(headerText, { modelId: ctx.model?.id }).tokens;
-				const boundedHeaderText =
-					headerBudgetError || headerTokenCount > DEFAULT_OVERLAY_BUDGETS.maxHierarchyTokens
-						? enforceOverlayTokenBudget(
-								headerText,
-								DEFAULT_OVERLAY_BUDGETS.maxHierarchyTokens,
-								"Hierarchy header",
-								ctx.model?.id,
-							)
-						: headerText;
-
-				injected.push(makeUserMessage(boundedHeaderText));
-				injectedTokens += countTextTokens(boundedHeaderText, { modelId: ctx.model?.id }).tokens;
-				if (headerBudgetError && cfg.logLevel === "debug") {
-					console.error(`[hardening] ${headerBudgetError}; clipped hierarchy header before injection`);
-				}
-			}
-
-			if (cfg.memoryInjection) {
-				const memText = serializeMemory(memory);
-				const memoryBudgetError = checkMemoryBudget(memory);
-				const memoryTokenCount = countTextTokens(memText, { modelId: ctx.model?.id }).tokens;
-				const boundedMemoryText =
-					memoryBudgetError || memoryTokenCount > cfg.maxMemoryTokens
-						? enforceOverlayTokenBudget(memText, cfg.maxMemoryTokens, "Task memory", ctx.model?.id)
-						: memText;
-				injected.push(makeUserMessage(boundedMemoryText));
-				injectedTokens += countTextTokens(boundedMemoryText, { modelId: ctx.model?.id }).tokens;
-				if (memoryBudgetError && cfg.logLevel === "debug") {
-					console.error(`[hardening] ${memoryBudgetError}; clipped task memory before injection`);
-				}
-
-				const cognitiveText = buildCognitiveInjection(
-					cognitiveCore,
-					findLatestUserPrompt(
-						originalMessages as Array<{ role: string; content?: unknown }>,
-						preferredTaskMemoryPrompt(memory),
-					),
-					ctx.getWorkingState(),
-					memory,
-				);
-				if (cognitiveText) {
-					const maxCognitiveTokens = Math.max(180, Math.min(320, Math.floor(cfg.maxMemoryTokens * 0.65)));
-					const cognitiveTokenCount = countTextTokens(cognitiveText, { modelId: ctx.model?.id }).tokens;
-					const boundedCognitiveText =
-						cognitiveTokenCount > maxCognitiveTokens
-							? enforceOverlayTokenBudget(cognitiveText, maxCognitiveTokens, "Cognitive snapshot", ctx.model?.id)
-							: cognitiveText;
-					injected.push(makeUserMessage(boundedCognitiveText));
-					injectedTokens += countTextTokens(boundedCognitiveText, { modelId: ctx.model?.id }).tokens;
-					if (boundedCognitiveText !== cognitiveText && cfg.logLevel === "debug") {
-						console.error("[hardening] clipped cognitive snapshot before injection");
+		pi.on(
+			"context",
+			async (
+				event: ContextEvent,
+				ctx: ExtensionContext,
+			): Promise<ContextEventResult> => {
+				// 3-pre. Restore memory from history if null (e.g. after reload)
+				if (!memory) {
+					const historicalGoal = findLastUserGoal(
+						event.messages as Array<{ role: string; content?: unknown }>,
+					);
+					if (historicalGoal) {
+						memory = initTaskMemory(historicalGoal, null, null);
 					}
 				}
-			}
 
-			if (cfg.companionInjection) {
-				try {
-					const companionOrientation = resolveCompanionOrientationFromMessages(
-						originalMessages as Array<{ role: string; content?: unknown }>,
-						memory.companionOrientation,
+				if (!memory) return {};
+
+				const originalMessages = event.messages;
+
+				// 3a. Detect active skill from message history
+				const detectedSkill = detectActiveSkillFromMessages(
+					originalMessages as { role: string; content: unknown }[],
+				);
+				if (detectedSkill !== activeSkillName) {
+					activeSkillName = detectedSkill;
+					// Update memory's activeRole when skill changes
+					if (memory && detectedSkill !== memory.activeSkill) {
+						// Rebuild memory with new skill (immutable fields update only at task start,
+						// so we track active skill separately and use it for slice/header only)
+					}
+				}
+
+				// 3b. Classify current step type
+				const recentText = originalMessages.slice(-3).map((m) => {
+					const c = (m as { content: unknown }).content;
+					return typeof c === "string" ? c : JSON.stringify(c);
+				});
+
+				const classifierCtx: ClassifierContext = {
+					recentMessages: recentText,
+					lastToolExitCode,
+					activeSkillName: activeSkillName ?? undefined,
+				};
+				currentStepType = classifyStepForSkill(classifierCtx);
+
+				// 3c. Build injections
+				const injected: Array<{
+					role: "user";
+					content: string;
+					timestamp: number;
+				}> = [];
+				let injectedTokens = 0;
+				const slicer = activeSkillName
+					? slicers.get(activeSkillName)
+					: undefined;
+				const activeSlice = resolveActiveSkillSlice(
+					slicer,
+					currentStepType,
+					cfg.maxSliceTokens,
+					ctx.model?.id,
+				);
+
+				// Injection order: [reasoning priors] [persona] [header] [memory] [slice]
+
+				// 3c-0. Reasoning Priors — journal synthesis engine (Phase 9)
+				// Injected FIRST to shape all downstream reasoning
+				const priorBlock = getReasoningPriorBlock();
+				if (priorBlock) {
+					injected.push(makeUserMessage(priorBlock));
+					injectedTokens += estimateTokens(priorBlock);
+				}
+
+				// 3c-i. Persona contract — highest attention weight after priors
+				if (cfg.personaHeader && persona) {
+					const personaText = persona.generate({
+						turnIndex: memory.turnIndex,
+						compactionJustRan,
+						lastToolErrored,
+						activeSkill: activeSkillName,
+						activeRole: activeSlice?.sectionHeading ?? null,
+					});
+					const personaBudgetError = PersonaHeader.validateBudget(personaText);
+					const personaTokenCount = countTextTokens(personaText, {
+						modelId: ctx.model?.id,
+					}).tokens;
+					const boundedPersonaText =
+						personaBudgetError ||
+						personaTokenCount > DEFAULT_OVERLAY_BUDGETS.maxPersonaTokens
+							? enforceOverlayTokenBudget(
+									personaText,
+									DEFAULT_OVERLAY_BUDGETS.maxPersonaTokens,
+									"Persona overlay",
+									ctx.model?.id,
+								)
+							: personaText;
+					injected.push(
+						makeUserMessage(
+							PersonaHeader.formatForInjection(boundedPersonaText),
+						),
 					);
-					const companionText = buildCompanionInjection(ctx.cwd, cfg, companionOrientation);
-					if (companionText) {
-						const companionTokenCount = countTextTokens(companionText, { modelId: ctx.model?.id }).tokens;
-						const boundedCompanionText =
-							companionTokenCount > DEFAULT_OVERLAY_BUDGETS.maxCompanionTokens
+					injectedTokens += countTextTokens(boundedPersonaText, {
+						modelId: ctx.model?.id,
+					}).tokens;
+					if (personaBudgetError && cfg.logLevel === "debug") {
+						console.error(
+							`[hardening] ${personaBudgetError}; clipped persona overlay before injection`,
+						);
+					}
+					// Reset transient flags
+					compactionJustRan = false;
+					lastToolErrored = false;
+				}
+
+				if (cfg.hierarchyHeader) {
+					const headerOptions = {
+						skillName: activeSkillName,
+						roleName: activeSlice?.sectionHeading ?? null,
+						turnIndex: memory.turnIndex,
+					};
+					const headerText = activeSkillName
+						? buildHierarchyHeader(headerOptions)
+						: buildMinimalHeader(memory.turnIndex);
+					const headerBudgetError = activeSkillName
+						? validateHeaderBudget(headerOptions)
+						: null;
+					const headerTokenCount = countTextTokens(headerText, {
+						modelId: ctx.model?.id,
+					}).tokens;
+					const boundedHeaderText =
+						headerBudgetError ||
+						headerTokenCount > DEFAULT_OVERLAY_BUDGETS.maxHierarchyTokens
+							? enforceOverlayTokenBudget(
+									headerText,
+									DEFAULT_OVERLAY_BUDGETS.maxHierarchyTokens,
+									"Hierarchy header",
+									ctx.model?.id,
+								)
+							: headerText;
+
+					injected.push(makeUserMessage(boundedHeaderText));
+					injectedTokens += countTextTokens(boundedHeaderText, {
+						modelId: ctx.model?.id,
+					}).tokens;
+					if (headerBudgetError && cfg.logLevel === "debug") {
+						console.error(
+							`[hardening] ${headerBudgetError}; clipped hierarchy header before injection`,
+						);
+					}
+				}
+
+				if (cfg.memoryInjection) {
+					const memText = serializeMemory(memory);
+					const memoryBudgetError = checkMemoryBudget(memory);
+					const memoryTokenCount = countTextTokens(memText, {
+						modelId: ctx.model?.id,
+					}).tokens;
+					const boundedMemoryText =
+						memoryBudgetError || memoryTokenCount > cfg.maxMemoryTokens
+							? enforceOverlayTokenBudget(
+									memText,
+									cfg.maxMemoryTokens,
+									"Task memory",
+									ctx.model?.id,
+								)
+							: memText;
+					injected.push(makeUserMessage(boundedMemoryText));
+					injectedTokens += countTextTokens(boundedMemoryText, {
+						modelId: ctx.model?.id,
+					}).tokens;
+					if (memoryBudgetError && cfg.logLevel === "debug") {
+						console.error(
+							`[hardening] ${memoryBudgetError}; clipped task memory before injection`,
+						);
+					}
+
+					const cognitiveText = buildCognitiveInjection(
+						cognitiveCore,
+						findLatestUserPrompt(
+							originalMessages as Array<{ role: string; content?: unknown }>,
+							preferredTaskMemoryPrompt(memory),
+						),
+						ctx.getWorkingState(),
+						memory,
+					);
+					if (cognitiveText) {
+						const maxCognitiveTokens = Math.max(
+							180,
+							Math.min(320, Math.floor(cfg.maxMemoryTokens * 0.65)),
+						);
+						const cognitiveTokenCount = countTextTokens(cognitiveText, {
+							modelId: ctx.model?.id,
+						}).tokens;
+						const boundedCognitiveText =
+							cognitiveTokenCount > maxCognitiveTokens
 								? enforceOverlayTokenBudget(
-										companionText,
-										DEFAULT_OVERLAY_BUDGETS.maxCompanionTokens,
-										"Companion overlay",
+										cognitiveText,
+										maxCognitiveTokens,
+										"Cognitive snapshot",
 										ctx.model?.id,
 									)
-								: companionText;
-						injected.push(makeUserMessage(boundedCompanionText));
-						injectedTokens += countTextTokens(boundedCompanionText, { modelId: ctx.model?.id }).tokens;
-						if (boundedCompanionText !== companionText && cfg.logLevel === "debug") {
-							console.error("[hardening] clipped companion overlay before injection");
+								: cognitiveText;
+						injected.push(makeUserMessage(boundedCognitiveText));
+						injectedTokens += countTextTokens(boundedCognitiveText, {
+							modelId: ctx.model?.id,
+						}).tokens;
+						if (
+							boundedCognitiveText !== cognitiveText &&
+							cfg.logLevel === "debug"
+						) {
+							console.error(
+								"[hardening] clipped cognitive snapshot before injection",
+							);
 						}
 					}
-				} catch (error) {
-					if (cfg.logLevel === "debug") {
-						console.error(`[hardening] companion injection failed: ${error}`);
+				}
+
+				if (cfg.companionInjection) {
+					try {
+						const companionOrientation =
+							resolveCompanionOrientationFromMessages(
+								originalMessages as Array<{ role: string; content?: unknown }>,
+								memory.companionOrientation,
+							);
+						const companionText = buildCompanionInjection(
+							ctx.cwd,
+							cfg,
+							companionOrientation,
+						);
+						if (companionText) {
+							const companionTokenCount = countTextTokens(companionText, {
+								modelId: ctx.model?.id,
+							}).tokens;
+							const boundedCompanionText =
+								companionTokenCount > DEFAULT_OVERLAY_BUDGETS.maxCompanionTokens
+									? enforceOverlayTokenBudget(
+											companionText,
+											DEFAULT_OVERLAY_BUDGETS.maxCompanionTokens,
+											"Companion overlay",
+											ctx.model?.id,
+										)
+									: companionText;
+							injected.push(makeUserMessage(boundedCompanionText));
+							injectedTokens += countTextTokens(boundedCompanionText, {
+								modelId: ctx.model?.id,
+							}).tokens;
+							if (
+								boundedCompanionText !== companionText &&
+								cfg.logLevel === "debug"
+							) {
+								console.error(
+									"[hardening] clipped companion overlay before injection",
+								);
+							}
+						}
+					} catch (error) {
+						if (cfg.logLevel === "debug") {
+							console.error(`[hardening] companion injection failed: ${error}`);
+						}
 					}
 				}
-			}
 
-			if (cfg.kinshipInjection && kinshipProvider) {
-				try {
-					const kinshipText = await kinshipProvider.buildContext(ctx.getWorkingState());
-					if (kinshipText) {
-						injected.push(makeUserMessage(kinshipText));
-						injectedTokens += countTextTokens(kinshipText, { modelId: ctx.model?.id }).tokens;
-					}
-				} catch (error) {
-					if (cfg.logLevel === "debug") {
-						console.error(`[hardening] kinship injection failed: ${error}`);
+				if (cfg.kinshipInjection && kinshipProvider) {
+					try {
+						const kinshipText = await kinshipProvider.buildContext(
+							ctx.getWorkingState(),
+						);
+						if (kinshipText) {
+							injected.push(makeUserMessage(kinshipText));
+							injectedTokens += countTextTokens(kinshipText, {
+								modelId: ctx.model?.id,
+							}).tokens;
+						}
+					} catch (error) {
+						if (cfg.logLevel === "debug") {
+							console.error(`[hardening] kinship injection failed: ${error}`);
+						}
 					}
 				}
-			}
 
-			if (cfg.skillSlice && activeSkillName && activeSlice) {
-				const sliceText = SkillSlicer.formatSliceForInjection(activeSlice);
-				injected.push(makeUserMessage(sliceText));
-				injectedTokens += countTextTokens(sliceText, { modelId: ctx.model?.id }).tokens;
-			}
+				if (cfg.skillSlice && activeSkillName && activeSlice) {
+					const sliceText = SkillSlicer.formatSliceForInjection(activeSlice);
+					injected.push(makeUserMessage(sliceText));
+					injectedTokens += countTextTokens(sliceText, {
+						modelId: ctx.model?.id,
+					}).tokens;
+				}
 
-			if (cfg.logLevel === "debug") {
-				console.error(
-					`[hardening] turn ${memory.turnIndex} — skill="${activeSkillName ?? "none"}" ` +
-						`step="${currentStepType}" slice="${activeSlice?.sectionHeading ?? "none"}" ` +
-						`+${injectedTokens}tok`,
-				);
-			}
+				if (cfg.logLevel === "debug") {
+					console.error(
+						`[hardening] turn ${memory.turnIndex} — skill="${activeSkillName ?? "none"}" ` +
+							`step="${currentStepType}" slice="${activeSlice?.sectionHeading ?? "none"}" ` +
+							`+${injectedTokens}tok`,
+					);
+				}
 
-			if (injected.length === 0) return {};
+				if (injected.length === 0) return {};
 
-			return {
-				messages: [...(injected as unknown as typeof originalMessages), ...originalMessages],
-			};
-		});
+				return {
+					messages: [
+						...(injected as unknown as typeof originalMessages),
+						...originalMessages,
+					],
+				};
+			},
+		);
 
 		// ── Hook 4: turn_end (update memory, write log) ───────────────────
 		pi.on("turn_end", (event: TurnEndEvent, ctx): void => {
 			if (!memory) return;
 
 			const assistantText = extractAssistantText(event.message);
-			const runtimeClaimDetails: ProofObligationEvaluationDetails[] = ctx.getRuntimeClaims().map((claim) => ({
-				claimId: claim.claimId,
-				text: claim.text,
-				kind: claim.kind,
-				domain: claim.domain,
-				status: claim.status,
-				statusReason: claim.statusReason,
-				blockedBy: claim.blockedBy,
-				unresolvedBy: claim.unresolvedBy,
-				memoryEligible: claim.memoryEligible,
-				memoryScope: claim.memoryScope,
-				createdAt: claim.createdAt,
-				updatedAt: claim.updatedAt,
-			}));
+			const runtimeClaimDetails: ProofObligationEvaluationDetails[] = ctx
+				.getRuntimeClaims()
+				.map((claim) => ({
+					claimId: claim.claimId,
+					text: claim.text,
+					kind: claim.kind,
+					domain: claim.domain,
+					status: claim.status,
+					statusReason: claim.statusReason,
+					blockedBy: claim.blockedBy,
+					unresolvedBy: claim.unresolvedBy,
+					memoryEligible: claim.memoryEligible,
+					memoryScope: claim.memoryScope,
+					createdAt: claim.createdAt,
+					updatedAt: claim.updatedAt,
+				}));
 
 			// 4a. Update memory (if enabled)
 			if (cfg.memoryUpdateMode === "heuristic") {
@@ -991,8 +1208,13 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 						turn: event.turnIndex,
 						stepType: currentStepType,
 						sliceSection: (() => {
-							const slicer = activeSkillName ? slicers.get(activeSkillName) : undefined;
-							return slicer?.getSlice(currentStepType, cfg.maxSliceTokens)?.sectionHeading ?? null;
+							const slicer = activeSkillName
+								? slicers.get(activeSkillName)
+								: undefined;
+							return (
+								slicer?.getSlice(currentStepType, cfg.maxSliceTokens)
+									?.sectionHeading ?? null
+							);
 						})(),
 						injectedTokens: 0, // set at context time; we log 0 here as delta only
 						memoryDelta: delta,
@@ -1003,7 +1225,9 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 					memory = candidate;
 				} else {
 					if (cfg.logLevel !== "off") {
-						console.error(`[hardening] memory update rejected (turn ${event.turnIndex}): ${errors.join(", ")}`);
+						console.error(
+							`[hardening] memory update rejected (turn ${event.turnIndex}): ${errors.join(", ")}`,
+						);
 					}
 					// Preserve existing memory — just bump turnIndex
 					memory = { ...memory, turnIndex: event.turnIndex + 1 };
@@ -1031,7 +1255,10 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 						taskMemory: memory,
 					});
 					promoteCognitiveStateToCompanionMemory({
-						store: CompanionStore.forWorkspace(cfg.companionRootDir ?? defaultCompanionRootDir(), ctx.cwd),
+						store: CompanionStore.forWorkspace(
+							cfg.companionRootDir ?? defaultCompanionRootDir(),
+							ctx.cwd,
+						),
 						state: cognitiveState,
 						workspaceName: basename(ctx.cwd),
 						sessionId: ctx.sessionManager.getSessionId(),
@@ -1054,7 +1281,9 @@ export function createHardeningExtension(config?: Partial<HardeningConfig>): Ext
 				writeStructuredJournal(ctx);
 			} catch (error) {
 				if (cfg.logLevel !== "off") {
-					console.error(`[hardening] structured journal write failed: ${error}`);
+					console.error(
+						`[hardening] structured journal write failed: ${error}`,
+					);
 				}
 			}
 		});

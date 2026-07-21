@@ -20,7 +20,8 @@
 		"toolPendingBg": "#242422",
 		"toolSuccessBg": "#253025",
 		"toolErrorBg": "#342525",
-		"customMsgBg": "#30302d"
+		"customMsgBg": "#30302d",
+		"sage": "#AFB9A7"
 	},
 	"colors": {
 		"accent": "accent",
@@ -34,7 +35,6 @@
 		"dim": "dimInk",
 		"text": "ink",
 		"thinkingText": "mutedInk",
-
 		"selectedBg": "selected",
 		"editorSurfaceBg": "userInputBg",
 		"userMessageBg": "cardSoft",
@@ -47,7 +47,6 @@
 		"toolErrorBg": "toolErrorBg",
 		"toolTitle": "ink",
 		"toolOutput": "mutedInk",
-
 		"mdHeading": "accent",
 		"mdLink": "accent",
 		"mdLinkUrl": "mutedInk",
@@ -58,11 +57,9 @@
 		"mdQuoteBorder": "accentSoft",
 		"mdHr": "hairline",
 		"mdListBullet": "success",
-
 		"toolDiffAdded": "success",
 		"toolDiffRemoved": "error",
 		"toolDiffContext": "mutedInk",
-
 		"syntaxComment": "#8f8b84",
 		"syntaxKeyword": "accent",
 		"syntaxFunction": "#ead999",
@@ -72,15 +69,15 @@
 		"syntaxType": "#ead999",
 		"syntaxOperator": "ink",
 		"syntaxPunctuation": "ink",
-
 		"thinkingOff": "hairline",
 		"thinkingMinimal": "dimInk",
 		"thinkingLow": "accentSoft",
 		"thinkingMedium": "accent",
 		"thinkingHigh": "ink",
 		"thinkingXhigh": "#fff0a8",
-
-		"bashMode": "success"
+		"bashMode": "success",
+		"iconAccent": "sage",
+		"railLine": "hairline"
 	},
 	"export": {
 		"pageBg": "page",

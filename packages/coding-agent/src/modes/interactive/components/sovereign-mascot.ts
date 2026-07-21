@@ -1,7 +1,12 @@
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { type Component, getCapabilities, Image, visibleWidth } from "@twin-sparrow/tui";
+import {
+	type Component,
+	getCapabilities,
+	Image,
+	visibleWidth,
+} from "@twin-sparrow/tui";
 import { getPackageDir } from "../../../config.js";
 import { theme } from "../theme/theme.js";
 
@@ -27,7 +32,9 @@ type RasterSource = {
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-	return (typeof value === "object" && value !== null) || typeof value === "function";
+	return (
+		(typeof value === "object" && value !== null) || typeof value === "function"
+	);
 }
 
 function getPhotonModule(): PhotonModuleLike | undefined {
@@ -108,11 +115,45 @@ export class SovereignMascotComponent implements Component {
 			// Prefer the startup-sized asset. The original PNG is much larger than the
 			// banner needs, and Aurelian/xterm pays image-plane cost even when the TUI
 			// avoids re-sending the payload during scroll-only renders.
-			join(packageDir, "src", "modes", "interactive", "assets", "ASCII-TWIN-startup.png"),
-			join(packageDir, "dist", "modes", "interactive", "assets", "ASCII-TWIN-startup.png"),
-			join(packageDir, "modes", "interactive", "assets", "ASCII-TWIN-startup.png"),
-			join(packageDir, "src", "modes", "interactive", "assets", "ASCII-TWIN.png"),
-			join(packageDir, "dist", "modes", "interactive", "assets", "ASCII-TWIN.png"),
+			join(
+				packageDir,
+				"src",
+				"modes",
+				"interactive",
+				"assets",
+				"ASCII-TWIN-startup.png",
+			),
+			join(
+				packageDir,
+				"dist",
+				"modes",
+				"interactive",
+				"assets",
+				"ASCII-TWIN-startup.png",
+			),
+			join(
+				packageDir,
+				"modes",
+				"interactive",
+				"assets",
+				"ASCII-TWIN-startup.png",
+			),
+			join(
+				packageDir,
+				"src",
+				"modes",
+				"interactive",
+				"assets",
+				"ASCII-TWIN.png",
+			),
+			join(
+				packageDir,
+				"dist",
+				"modes",
+				"interactive",
+				"assets",
+				"ASCII-TWIN.png",
+			),
 			join(packageDir, "modes", "interactive", "assets", "ASCII-TWIN.png"),
 			join(packageDir, "../../ASCII-TWIN.png"),
 			join(packageDir, "../ASCII-TWIN.png"),
@@ -149,16 +190,26 @@ export class SovereignMascotComponent implements Component {
 		const imagePath = this.resolveAssetPath();
 
 		// Initialize Typography lines first to ensure we always have content.
-		this.typographyLines = SovereignMascotComponent.TYPOGRAPHY_MASCOT.map((line) => theme.fg("accent", line));
+		this.typographyLines = SovereignMascotComponent.TYPOGRAPHY_MASCOT.map(
+			(line) => theme.fg("accent", line),
+		);
 
-		if (imagePath && (!this.allowImage || !shouldUseInlineStartupImage() || !caps.images)) {
+		if (
+			imagePath &&
+			(!this.allowImage || !shouldUseInlineStartupImage() || !caps.images)
+		) {
 			this.rasterSource = this.loadRasterSource(imagePath);
 		}
 
-		// Attempt to load PNG as a real terminal image. In Aurelian embedded mode this is
-		// the primary path: the TUI emits the PNG and keeps the image payload available
-		// for viewport redraws while still reserving stable rows for the banner.
-		if (this.allowImage && shouldUseInlineStartupImage() && caps.images && imagePath) {
+		// Standalone image terminals only. Aurelian embedded defaults to images:null
+		// (raster/text banner) unless AURELIAN_TERMINAL_IMAGES opts into Kitty/iTerm —
+		// dual-owning a host image plane with TUI full-clears causes mascot flicker.
+		if (
+			this.allowImage &&
+			shouldUseInlineStartupImage() &&
+			caps.images &&
+			imagePath
+		) {
 			try {
 				const data = fs.readFileSync(imagePath).toString("base64");
 				this.image = new Image(
@@ -184,7 +235,9 @@ export class SovereignMascotComponent implements Component {
 		// the original PNG visible as the host-retained image plane.
 		if (this.image) {
 			const imageLines = this.renderInlineImageLines(width);
-			const hasVisibleContent = imageLines.some((line) => line.trim().length > 0);
+			const hasVisibleContent = imageLines.some(
+				(line) => line.trim().length > 0,
+			);
 
 			if (hasVisibleContent || imageLines.length > 0) {
 				return this.centerImageLines(imageLines, width);
@@ -215,7 +268,8 @@ export class SovereignMascotComponent implements Component {
 	 */
 	prepareForTerminalResize(): void {
 		const cols =
-			typeof process !== "undefined" && typeof process.stdout?.columns === "number"
+			typeof process !== "undefined" &&
+			typeof process.stdout?.columns === "number"
 				? process.stdout.columns
 				: 80;
 		const imageBudget = this.imageCellBudget(cols);
@@ -262,7 +316,9 @@ export class SovereignMascotComponent implements Component {
 		this.managedAurelianInlineImageRows = Math.max(1, lines.length);
 		this.managedAurelianInlineImageWidth = imageBudget;
 		this.managedAurelianInlineImageLines = lines;
-		this.emittedManagedAurelianInlineImage = lines.some((line) => line.trim().length > 0);
+		this.emittedManagedAurelianInlineImage = lines.some(
+			(line) => line.trim().length > 0,
+		);
 		return lines;
 	}
 
@@ -277,7 +333,10 @@ export class SovereignMascotComponent implements Component {
 		if (cached) return cached;
 
 		const dotColumns = targetWidth * 2;
-		const targetRows = Math.max(1, Math.ceil((source.height * dotColumns) / (source.width * 4)));
+		const targetRows = Math.max(
+			1,
+			Math.ceil((source.height * dotColumns) / (source.width * 4)),
+		);
 		const rawLines: string[] = [];
 		for (let row = 0; row < targetRows; row++) {
 			let line = "";
@@ -291,7 +350,9 @@ export class SovereignMascotComponent implements Component {
 						);
 						const sourceY = Math.min(
 							source.height - 1,
-							Math.floor(((row * 4 + dotY + 0.5) / (targetRows * 4)) * source.height),
+							Math.floor(
+								((row * 4 + dotY + 0.5) / (targetRows * 4)) * source.height,
+							),
 						);
 						if (this.isInk(source, sourceX, sourceY)) {
 							mask |= SovereignMascotComponent.brailleBit(dotX, dotY);
@@ -324,7 +385,9 @@ export class SovereignMascotComponent implements Component {
 		const alpha = source.pixels[offset + 3] ?? 0;
 		const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
 		const opacity = alpha / 255;
-		return opacity * (1 - luminance) >= SovereignMascotComponent.RASTER_INK_THRESHOLD;
+		return (
+			opacity * (1 - luminance) >= SovereignMascotComponent.RASTER_INK_THRESHOLD
+		);
 	}
 
 	private trimBlankLines(lines: string[]): string[] {
@@ -336,19 +399,40 @@ export class SovereignMascotComponent implements Component {
 	}
 
 	private centerImageLines(lines: string[], width: number): string[] {
-		const outerPadding = Math.max(0, Math.floor((width - SovereignMascotComponent.IMAGE_WIDTH_CELLS) / 2));
-		const trailingPadding = Math.max(0, width - outerPadding - SovereignMascotComponent.IMAGE_WIDTH_CELLS);
-		return lines.map((line) => `${" ".repeat(outerPadding)}${line}${" ".repeat(trailingPadding)}`);
+		const outerPadding = Math.max(
+			0,
+			Math.floor((width - SovereignMascotComponent.IMAGE_WIDTH_CELLS) / 2),
+		);
+		const trailingPadding = Math.max(
+			0,
+			width - outerPadding - SovereignMascotComponent.IMAGE_WIDTH_CELLS,
+		);
+		return lines.map(
+			(line) =>
+				`${" ".repeat(outerPadding)}${line}${" ".repeat(trailingPadding)}`,
+		);
 	}
 
-	private centerTextBlock(lines: string[], width: number, blockWidth?: number): string[] {
-		const contentWidth = blockWidth ?? lines.reduce((max, line) => Math.max(max, visibleWidth(line)), 0);
+	private centerTextBlock(
+		lines: string[],
+		width: number,
+		blockWidth?: number,
+	): string[] {
+		const contentWidth =
+			blockWidth ??
+			lines.reduce((max, line) => Math.max(max, visibleWidth(line)), 0);
 		const outerPadding = Math.max(0, Math.floor((width - contentWidth) / 2));
 
 		return lines.map((line) => {
-			const innerPadding = Math.max(0, Math.floor((contentWidth - visibleWidth(line)) / 2));
+			const innerPadding = Math.max(
+				0,
+				Math.floor((contentWidth - visibleWidth(line)) / 2),
+			);
 			const totalLeftPadding = outerPadding + innerPadding;
-			const trailingPadding = Math.max(0, width - totalLeftPadding - visibleWidth(line));
+			const trailingPadding = Math.max(
+				0,
+				width - totalLeftPadding - visibleWidth(line),
+			);
 			return `${" ".repeat(totalLeftPadding)}${line}${" ".repeat(trailingPadding)}`;
 		});
 	}

@@ -67,7 +67,11 @@ export class Box implements Component {
 		this.cache = undefined;
 	}
 
-	private matchCache(width: number, childLines: string[], bgSample: string | undefined): boolean {
+	private matchCache(
+		width: number,
+		childLines: string[],
+		bgSample: string | undefined,
+	): boolean {
 		const cache = this.cache;
 		return (
 			!!cache &&

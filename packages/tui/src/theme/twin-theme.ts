@@ -1,11 +1,22 @@
 import chalk from "chalk";
 
-export type TwinTerminalTone = "default" | "muted" | "accent" | "success" | "warning" | "danger" | "inverse";
+export type TwinTerminalTone =
+	| "default"
+	| "muted"
+	| "accent"
+	| "success"
+	| "warning"
+	| "danger"
+	| "inverse";
 export type TwinTerminalSurface = "base" | "panel" | "sunken" | "elevated";
 export type TwinStyle = (text: string) => string;
 
-export type TwinTerminalTextPalette = Readonly<Record<TwinTerminalTone, TwinStyle>>;
-export type TwinTerminalBackgroundPalette = Readonly<Record<TwinTerminalSurface, TwinStyle>>;
+export type TwinTerminalTextPalette = Readonly<
+	Record<TwinTerminalTone, TwinStyle>
+>;
+export type TwinTerminalBackgroundPalette = Readonly<
+	Record<TwinTerminalSurface, TwinStyle>
+>;
 
 export interface TwinTerminalPalette {
 	readonly foreground: string;

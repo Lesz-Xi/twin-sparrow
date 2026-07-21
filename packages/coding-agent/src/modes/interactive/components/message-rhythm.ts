@@ -1,4 +1,7 @@
-import { DEFAULT_FOCUS_MODE, type FocusMode } from "../../../core/focus-mode-context.js";
+import {
+	DEFAULT_FOCUS_MODE,
+	type FocusMode,
+} from "../../../core/focus-mode-context.js";
 
 export type TranscriptSurfaceKind =
 	| "userPrompt"
@@ -101,7 +104,9 @@ const SHIP_MESSAGE_RHYTHM: MessageRhythm = {
 	},
 };
 
-export const TRANSCRIPT_SURFACE_RHYTHMS: Readonly<Record<TranscriptFocusMode, MessageRhythm>> = {
+export const TRANSCRIPT_SURFACE_RHYTHMS: Readonly<
+	Record<TranscriptFocusMode, MessageRhythm>
+> = {
 	craft: {
 		...SHIP_MESSAGE_RHYTHM,
 		assistant: {
@@ -190,27 +195,37 @@ export const TRANSCRIPT_SURFACE_RHYTHMS: Readonly<Record<TranscriptFocusMode, Me
 	},
 };
 
-export const DEFAULT_TRANSCRIPT_FOCUS_MODE: TranscriptFocusMode = DEFAULT_FOCUS_MODE;
+export const DEFAULT_TRANSCRIPT_FOCUS_MODE: TranscriptFocusMode =
+	DEFAULT_FOCUS_MODE;
 
-let currentTranscriptFocusMode: TranscriptFocusMode = DEFAULT_TRANSCRIPT_FOCUS_MODE;
+let currentTranscriptFocusMode: TranscriptFocusMode =
+	DEFAULT_TRANSCRIPT_FOCUS_MODE;
 
-export function resolveMessageRhythm(mode: TranscriptFocusMode = DEFAULT_TRANSCRIPT_FOCUS_MODE): MessageRhythm {
+export function resolveMessageRhythm(
+	mode: TranscriptFocusMode = DEFAULT_TRANSCRIPT_FOCUS_MODE,
+): MessageRhythm {
 	return TRANSCRIPT_SURFACE_RHYTHMS[mode];
 }
 
-export let MESSAGE_RHYTHM: MessageRhythm = resolveMessageRhythm(currentTranscriptFocusMode);
+export let MESSAGE_RHYTHM: MessageRhythm = resolveMessageRhythm(
+	currentTranscriptFocusMode,
+);
 
 export function getTranscriptFocusMode(): TranscriptFocusMode {
 	return currentTranscriptFocusMode;
 }
 
-export function setTranscriptFocusMode(mode: TranscriptFocusMode): MessageRhythm {
+export function setTranscriptFocusMode(
+	mode: TranscriptFocusMode,
+): MessageRhythm {
 	currentTranscriptFocusMode = mode;
 	MESSAGE_RHYTHM = resolveMessageRhythm(mode);
 	return MESSAGE_RHYTHM;
 }
 
-export function formatTranscriptFocusModeStatus(mode: TranscriptFocusMode = currentTranscriptFocusMode): string {
+export function formatTranscriptFocusModeStatus(
+	mode: TranscriptFocusMode = currentTranscriptFocusMode,
+): string {
 	return `focus: ${mode}`;
 }
 
@@ -220,8 +235,13 @@ export function assistantLeadingRows(hasVisibleContent: boolean): number {
 		: MESSAGE_RHYTHM.assistant.toolOnlyLeadingRows;
 }
 
-export function toolTraceSummaryToToolsRows(hasTraceSummary: boolean, toolCount: number): number {
-	return hasTraceSummary && toolCount > 0 ? MESSAGE_RHYTHM.toolTrace.summaryToToolsRows : 0;
+export function toolTraceSummaryToToolsRows(
+	hasTraceSummary: boolean,
+	toolCount: number,
+): number {
+	return hasTraceSummary && toolCount > 0
+		? MESSAGE_RHYTHM.toolTrace.summaryToToolsRows
+		: 0;
 }
 
 export function blankRhythmRows(count: number): string[] {
@@ -237,7 +257,11 @@ export function footerSignalSeparator(): string {
 }
 
 export function appendRhythmSectionBreak(lines: string[]): void {
-	if (MESSAGE_RHYTHM.section.betweenRows === 0 || lines.length === 0 || lines[lines.length - 1] === "") {
+	if (
+		MESSAGE_RHYTHM.section.betweenRows === 0 ||
+		lines.length === 0 ||
+		lines[lines.length - 1] === ""
+	) {
 		return;
 	}
 

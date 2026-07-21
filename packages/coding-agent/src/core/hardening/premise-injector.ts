@@ -62,7 +62,10 @@ function estimateTokens(text: string): number {
  * @param decisions - Active decision traces (from DecisionDelta)
  * @returns Injection string, or empty string if nothing to inject
  */
-export function generateReasoningPriorBlock(premises: ReasonPremise[], decisions: DecisionTrace[]): string {
+export function generateReasoningPriorBlock(
+	premises: ReasonPremise[],
+	decisions: DecisionTrace[],
+): string {
 	const parts: string[] = [];
 
 	// Header
@@ -86,7 +89,9 @@ export function generateReasoningPriorBlock(premises: ReasonPremise[], decisions
 			// Truncate to fit
 			const available = charBudget - 3; // leave room for "…)"
 			if (available > 15) {
-				premiseLines.push(`• ${label}: ${p.truth.slice(0, available)}…) (${recurrency})`);
+				premiseLines.push(
+					`• ${label}: ${p.truth.slice(0, available)}…) (${recurrency})`,
+				);
 			}
 			break;
 		}
@@ -98,8 +103,13 @@ export function generateReasoningPriorBlock(premises: ReasonPremise[], decisions
 	}
 
 	// --- Findings (validated findings from premises) ---
-	const findings = premises.filter((p) => p.originSection === "validated_finding");
-	if (findings.length > 0 && parts.join("\n").length < MAX_INJECTION_CHARS - BUDGET_FINDINGS) {
+	const findings = premises.filter(
+		(p) => p.originSection === "validated_finding",
+	);
+	if (
+		findings.length > 0 &&
+		parts.join("\n").length < MAX_INJECTION_CHARS - BUDGET_FINDINGS
+	) {
 		parts.push("Findings:");
 		for (const f of findings.slice(0, 2)) {
 			parts.push(`• ${f.truth.slice(0, 70)}${f.truth.length > 70 ? "…" : ""}`);
@@ -107,7 +117,9 @@ export function generateReasoningPriorBlock(premises: ReasonPremise[], decisions
 	}
 
 	// --- Decision traces ---
-	const activeDecisions = decisions.filter((d) => d.status === "deferred" || d.status === "active").slice(0, 2);
+	const activeDecisions = decisions
+		.filter((d) => d.status === "deferred" || d.status === "active")
+		.slice(0, 2);
 
 	if (activeDecisions.length > 0) {
 		parts.push("Decisions:");
@@ -130,13 +142,19 @@ export function generateReasoningPriorBlock(premises: ReasonPremise[], decisions
 	if (estimateTokens(result) > MAX_INJECTION_TOKENS) {
 		// Strip findings section first, then truncate
 		const withoutFindings = parts.filter(
-			(l) => l !== "Findings:" && !findings.some((f) => l.includes(f.truth.slice(0, 20))),
+			(l) =>
+				l !== "Findings:" &&
+				!findings.some((f) => l.includes(f.truth.slice(0, 20))),
 		);
 		const fallback = withoutFindings.join("\n");
 		if (estimateTokens(fallback) <= MAX_INJECTION_TOKENS) return fallback;
 
 		// Last resort: header + top 2 premises + footer
-		return ["━━━ REASONING PRIORS ━━━", ...premiseLines.slice(0, 2), "━━━ END REASONING PRIORS ━━━"].join("\n");
+		return [
+			"━━━ REASONING PRIORS ━━━",
+			...premiseLines.slice(0, 2),
+			"━━━ END REASONING PRIORS ━━━",
+		].join("\n");
 	}
 
 	return result;
@@ -193,7 +211,10 @@ export function isWithinBudget(text: string): boolean {
 /**
  * Estimate token count of the reasoning prior block.
  */
-export function estimatePriorTokens(premises: ReasonPremise[], decisions: DecisionTrace[]): number {
+export function estimatePriorTokens(
+	premises: ReasonPremise[],
+	decisions: DecisionTrace[],
+): number {
 	const block = generateReasoningPriorBlock(premises, decisions);
 	return estimateTokens(block);
 }

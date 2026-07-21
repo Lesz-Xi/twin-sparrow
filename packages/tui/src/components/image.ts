@@ -42,7 +42,11 @@ export class Image implements Component {
 		this.mimeType = mimeType;
 		this.theme = theme;
 		this.options = options;
-		this.dimensions = dimensions || getImageDimensions(base64Data, mimeType) || { widthPx: 800, heightPx: 600 };
+		this.dimensions = dimensions ||
+			getImageDimensions(base64Data, mimeType) || {
+				widthPx: 800,
+				heightPx: 600,
+			};
 		// Stable Kitty id so re-emits replace the same plane instead of stacking duplicates
 		this.imageId = options.imageId ?? allocateImageId();
 	}
@@ -63,7 +67,10 @@ export class Image implements Component {
 		}
 
 		const availableWidth = Math.max(1, width - 2);
-		const maxWidth = Math.max(1, Math.min(availableWidth, this.options.maxWidthCells ?? 60));
+		const maxWidth = Math.max(
+			1,
+			Math.min(availableWidth, this.options.maxWidthCells ?? 60),
+		);
 
 		const caps = getCapabilities();
 		let lines: string[];
@@ -91,11 +98,19 @@ export class Image implements Component {
 				const moveUp = result.rows > 1 ? `\x1b[${result.rows - 1}A` : "";
 				lines.push(moveUp + result.sequence);
 			} else {
-				const fallback = imageFallback(this.mimeType, this.dimensions, this.options.filename);
+				const fallback = imageFallback(
+					this.mimeType,
+					this.dimensions,
+					this.options.filename,
+				);
 				lines = [this.theme.fallbackColor(fallback)];
 			}
 		} else {
-			const fallback = imageFallback(this.mimeType, this.dimensions, this.options.filename);
+			const fallback = imageFallback(
+				this.mimeType,
+				this.dimensions,
+				this.options.filename,
+			);
 			lines = [this.theme.fallbackColor(fallback)];
 		}
 

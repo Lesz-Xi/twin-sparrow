@@ -125,7 +125,9 @@ export function getFocusModeContext(
 	return FOCUS_MODE_CONTEXTS[mode];
 }
 
-export function getNextFocusMode(mode: FocusMode = DEFAULT_FOCUS_MODE): FocusMode {
+export function getNextFocusMode(
+	mode: FocusMode = DEFAULT_FOCUS_MODE,
+): FocusMode {
 	const currentIndex = FOCUS_MODE_CYCLE_ORDER.indexOf(mode);
 	const nextIndex =
 		currentIndex === -1

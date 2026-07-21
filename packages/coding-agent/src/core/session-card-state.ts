@@ -12,7 +12,11 @@ export type SessionLifecycle =
 	| "done"
 	| "failed";
 
-export type SessionCardItemKind = "file" | "action" | "verification" | "question";
+export type SessionCardItemKind =
+	| "file"
+	| "action"
+	| "verification"
+	| "question";
 
 export interface SessionCardItem {
 	id: string;
@@ -46,12 +50,18 @@ export interface SessionCardRuntimePatch {
 	lastUpdatedAt?: number;
 }
 
-function normalizeLine(text: string | undefined, fallback: string, maxLength = 220): string {
+function normalizeLine(
+	text: string | undefined,
+	fallback: string,
+	maxLength = 220,
+): string {
 	const normalized = text?.replace(/\s+/g, " ").trim();
 	if (!normalized) {
 		return fallback;
 	}
-	return normalized.length > maxLength ? `${normalized.slice(0, maxLength - 3)}...` : normalized;
+	return normalized.length > maxLength
+		? `${normalized.slice(0, maxLength - 3)}...`
+		: normalized;
 }
 
 function deriveActiveGoal(workingState: WorkingState): string | undefined {
@@ -63,7 +73,10 @@ function deriveActiveGoal(workingState: WorkingState): string | undefined {
 	return nextStep || undefined;
 }
 
-function deriveActiveItems(workingState: WorkingState, maxItems: number): SessionCardItem[] {
+function deriveActiveItems(
+	workingState: WorkingState,
+	maxItems: number,
+): SessionCardItem[] {
 	if (workingState.activeFiles.length > 0) {
 		return workingState.activeFiles.slice(-maxItems).map((file) => ({
 			id: `file:${file.path}`,
@@ -73,27 +86,33 @@ function deriveActiveItems(workingState: WorkingState, maxItems: number): Sessio
 	}
 
 	if (workingState.pendingActions.length > 0) {
-		return workingState.pendingActions.slice(0, maxItems).map((action, index) => ({
-			id: `action:${index}:${action}`,
-			title: normalizeLine(action, action, 180),
-			kind: "action",
-		}));
+		return workingState.pendingActions
+			.slice(0, maxItems)
+			.map((action, index) => ({
+				id: `action:${index}:${action}`,
+				title: normalizeLine(action, action, 180),
+				kind: "action",
+			}));
 	}
 
 	if (workingState.verification.required.length > 0) {
-		return workingState.verification.required.slice(0, maxItems).map((item, index) => ({
-			id: `verification:${index}:${item}`,
-			title: normalizeLine(item, item, 180),
-			kind: "verification",
-		}));
+		return workingState.verification.required
+			.slice(0, maxItems)
+			.map((item, index) => ({
+				id: `verification:${index}:${item}`,
+				title: normalizeLine(item, item, 180),
+				kind: "verification",
+			}));
 	}
 
 	if (workingState.openQuestions.length > 0) {
-		return workingState.openQuestions.slice(0, maxItems).map((question, index) => ({
-			id: `question:${index}:${question}`,
-			title: normalizeLine(question, question, 180),
-			kind: "question",
-		}));
+		return workingState.openQuestions
+			.slice(0, maxItems)
+			.map((question, index) => ({
+				id: `question:${index}:${question}`,
+				title: normalizeLine(question, question, 180),
+				kind: "question",
+			}));
 	}
 
 	return [];
@@ -107,7 +126,11 @@ export class SessionCardStateTracker {
 
 	constructor(initial?: SessionCardRuntimePatch) {
 		this.lifecycle = initial?.lifecycle ?? "idle";
-		this.latestStateText = normalizeLine(initial?.latestStateText, "Ready", 220);
+		this.latestStateText = normalizeLine(
+			initial?.latestStateText,
+			"Ready",
+			220,
+		);
 		this.stale = initial?.stale ?? false;
 		this.lastUpdatedAt = initial?.lastUpdatedAt ?? Date.now();
 	}
@@ -120,7 +143,11 @@ export class SessionCardStateTracker {
 			this.lifecycle = patch.lifecycle;
 		}
 		if (patch.latestStateText !== undefined) {
-			this.latestStateText = normalizeLine(patch.latestStateText, this.latestStateText, 220);
+			this.latestStateText = normalizeLine(
+				patch.latestStateText,
+				this.latestStateText,
+				220,
+			);
 		}
 		if (patch.stale !== undefined) {
 			this.stale = patch.stale;

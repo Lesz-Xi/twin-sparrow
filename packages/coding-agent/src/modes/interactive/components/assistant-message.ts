@@ -1,15 +1,43 @@
 import type { AssistantMessage } from "@twin-sparrow/ai";
-import { Container, Markdown, type MarkdownTheme, Spacer, Text } from "@twin-sparrow/tui";
+import {
+	Container,
+	Markdown,
+	type MarkdownTheme,
+	Spacer,
+	Text,
+} from "@twin-sparrow/tui";
 import { getMarkdownTheme, theme } from "../theme/theme.js";
-import { appendRhythmSectionBreak, assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
-import { formatThoughtAperture } from "./thought-aperture.js";
+import {
+	appendRhythmSectionBreak,
+	assistantLeadingRows,
+	MESSAGE_RHYTHM,
+} from "./message-rhythm.js";
+import { extractSkillGateFromText } from "./skill-gate-display.js";
+import { ThinkingShimmerText } from "./thinking-shimmer.js";
+import {
+	compressThoughtPhrase,
+	formatThoughtAperture,
+} from "./thought-aperture.js";
+import { ThoughtRowComponent } from "./thought-row.js";
 
 type AssistantCompanionVoice = NonNullable<AssistantMessage["companion"]>;
 const EMBEDDED_HIDDEN_THINKING_STATUS = "Working...";
 const ASSISTANT_CONTENT_PADDING_X = 1;
 
-type DeliveryNoteSectionKind = "result" | "changed" | "verified" | "next" | "note" | "why" | "debt";
-type ContinuityNoteSectionKind = "restored" | "roots" | "state" | "note" | "next";
+type DeliveryNoteSectionKind =
+	| "result"
+	| "changed"
+	| "verified"
+	| "next"
+	| "note"
+	| "why"
+	| "debt";
+type ContinuityNoteSectionKind =
+	| "restored"
+	| "roots"
+	| "state"
+	| "note"
+	| "next";
 
 type DeliveryNoteSection = {
 	kind: DeliveryNoteSectionKind;
@@ -21,7 +49,9 @@ type ContinuityNoteSection = {
 	title: string;
 };
 
-const DELIVERY_NOTE_SECTION_TITLES: Readonly<Record<string, DeliveryNoteSection>> = {
+const DELIVERY_NOTE_SECTION_TITLES: Readonly<
+	Record<string, DeliveryNoteSection>
+> = {
 	result: { kind: "result", title: "Result" },
 	summary: { kind: "result", title: "Result" },
 	done: { kind: "result", title: "Result" },
@@ -47,14 +77,19 @@ const DELIVERY_NOTE_SECTION_TITLES: Readonly<Record<string, DeliveryNoteSection>
 	"remaining tension": { kind: "debt", title: "Remaining" },
 };
 
-const CONTINUITY_NOTE_SECTION_TITLES: Readonly<Record<string, ContinuityNoteSection>> = {
+const CONTINUITY_NOTE_SECTION_TITLES: Readonly<
+	Record<string, ContinuityNoteSection>
+> = {
 	"i read the required roots": { kind: "roots", title: "Roots" },
 	"required roots": { kind: "roots", title: "Roots" },
 	"current authoritative state": { kind: "state", title: "State" },
 	state: { kind: "state", title: "State" },
 	"small note": { kind: "note", title: "Note" },
 	note: { kind: "note", title: "Note" },
-	"likely next move, if you authorize execution": { kind: "next", title: "Next" },
+	"likely next move, if you authorize execution": {
+		kind: "next",
+		title: "Next",
+	},
 	"likely next move": { kind: "next", title: "Next" },
 	next: { kind: "next", title: "Next" },
 };
@@ -80,7 +115,9 @@ function extractAssistantMessageText(message: AssistantMessage): string {
 		.trim();
 }
 
-function inferSelfIdentifiedCompanion(text: string): AssistantCompanionVoice | undefined {
+function inferSelfIdentifiedCompanion(
+	text: string,
+): AssistantCompanionVoice | undefined {
 	const identifiesSolaris = SOLARIS_SELF_IDENTIFICATION.test(text);
 	const identifiesAtoman = ATOMAN_SELF_IDENTIFICATION.test(text);
 	if (identifiesSolaris && !identifiesAtoman) return "solaris";
@@ -114,7 +151,9 @@ function resolveTurnCompanion(
 
 	// Rare explicit self-id in the reply ("I am Solaris") — only when no stamp yet.
 	const assistantText = extractAssistantMessageText(message);
-	const selfIdentified = assistantText ? inferSelfIdentifiedCompanion(assistantText) : undefined;
+	const selfIdentified = assistantText
+		? inferSelfIdentifiedCompanion(assistantText)
+		: undefined;
 	if (selfIdentified) {
 		return selfIdentified;
 	}
@@ -134,7 +173,9 @@ function shouldRenderCompanionDescriptor(): boolean {
 	return process.env.TWIN_TUI_SHOW_COMPANION_LABELS !== "0";
 }
 
-function formatCompanionDescriptor(companion: AssistantCompanionVoice): string | undefined {
+function formatCompanionDescriptor(
+	companion: AssistantCompanionVoice,
+): string | undefined {
 	if (!shouldRenderCompanionDescriptor()) {
 		return undefined;
 	}
@@ -189,7 +230,10 @@ function isSyntheticThinkingSeparator(line: string): boolean {
 	return /^<!--\s*-->$/.test(line.trim());
 }
 
-function sanitizeThinkingSentence(sentence: string, companion: AssistantCompanionVoice = "blended"): string {
+function sanitizeThinkingSentence(
+	sentence: string,
+	companion: AssistantCompanionVoice = "blended",
+): string {
 	if (isSyntheticThinkingSeparator(sentence)) {
 		return "";
 	}
@@ -211,11 +255,15 @@ function sanitizeThinkingSentence(sentence: string, companion: AssistantCompanio
 		.replace(/\bIt seems like\b/gi, "")
 		.replace(/\bMaybe\b/gi, "")
 		.replace(/\bjust to\b/gi, "to")
+		.replace(/\bWe think (?:that )?/gi, "")
+		.replace(/\bThere's a possibility of\b/gi, "")
+		.replace(/\bShould consider (?:utilizing|using)?\b/gi, "")
 		.replace(/\s{2,}/g, " ")
 		.trim();
 
-	const voiced = companion === "blended" ? normalizeBlendedVoice(normalized) : normalized;
-	return voiced
+	const voiced =
+		companion === "blended" ? normalizeBlendedVoice(normalized) : normalized;
+	const cased = voiced
 		.replace(/^we\b/, "We")
 		.replace(/^we're\b/i, "We're")
 		.replace(/^we’ve\b/i, "We’ve")
@@ -227,15 +275,24 @@ function sanitizeThinkingSentence(sentence: string, companion: AssistantCompanio
 		.replace(/^we are\b/i, "We are")
 		.replace(/^we were\b/i, "We were")
 		.trim();
+
+	// Prefer short concept phrases for aperture density on long turns
+	return compressThoughtPhrase(cased) || cased;
 }
 
-function formatStructuredThinkingLine(line: string, companion: AssistantCompanionVoice): string | null {
+function formatStructuredThinkingLine(
+	line: string,
+	companion: AssistantCompanionVoice,
+): string | null {
 	const trimmed = line.trim();
 	if (!trimmed) return null;
 
 	const numberedWithContent = trimmed.match(/^[-*]?\s*(\d+)\.\s+(.+)$/);
 	if (numberedWithContent) {
-		const content = sanitizeThinkingSentence(numberedWithContent[2] ?? "", companion);
+		const content = sanitizeThinkingSentence(
+			numberedWithContent[2] ?? "",
+			companion,
+		);
 		return content ? `- ${content}` : null;
 	}
 
@@ -254,7 +311,10 @@ function formatStructuredThinkingLine(line: string, companion: AssistantCompanio
 	return content ? `- ${content}` : null;
 }
 
-function extractThinkingRationaleItems(paragraph: string, companion: AssistantCompanionVoice): string[] {
+function extractThinkingRationaleItems(
+	paragraph: string,
+	companion: AssistantCompanionVoice,
+): string[] {
 	const hadLineBreak = paragraph.includes("\n");
 	const lines = paragraph
 		.split("\n")
@@ -296,7 +356,11 @@ function extractThinkingRationaleItems(paragraph: string, companion: AssistantCo
 
 function isExplicitThinkingTitle(paragraph: string): boolean {
 	const trimmed = paragraph.trim();
-	return /^#+\s+/.test(trimmed) || /^\*\*.+\*\*:?$/.test(trimmed) || /:$/.test(trimmed);
+	return (
+		/^#+\s+/.test(trimmed) ||
+		/^\*\*.+\*\*:?$/.test(trimmed) ||
+		/:$/.test(trimmed)
+	);
 }
 
 function formatThinkingTrace(summary: string): string {
@@ -311,7 +375,10 @@ function formatThinkingTrace(summary: string): string {
 	return formatThoughtAperture(lines.join("\n"));
 }
 
-export function formatThinkingForDisplay(thinking: string, companion: AssistantCompanionVoice = "blended"): string {
+export function formatThinkingForDisplay(
+	thinking: string,
+	companion: AssistantCompanionVoice = "blended",
+): string {
 	const normalized = thinking
 		.trim()
 		.replace(/\r\n/g, "\n")
@@ -321,7 +388,10 @@ export function formatThinkingForDisplay(thinking: string, companion: AssistantC
 	const paragraphs = normalized
 		.split(/\n\s*\n/)
 		.map((paragraph) => paragraph.trim())
-		.filter((paragraph) => paragraph.length > 0 && !isSyntheticThinkingSeparator(paragraph));
+		.filter(
+			(paragraph) =>
+				paragraph.length > 0 && !isSyntheticThinkingSeparator(paragraph),
+		);
 
 	if (paragraphs.length === 0) {
 		return "";
@@ -340,7 +410,8 @@ export function formatThinkingForDisplay(thinking: string, companion: AssistantC
 
 	const rationaleItems = bodyParagraphs
 		.flatMap((paragraph) => extractThinkingRationaleItems(paragraph, companion))
-		.slice(0, 4);
+		// Prefer density; thought-aperture further caps branches
+		.slice(0, 6);
 
 	if (rationaleItems.length === 0) {
 		return title ? title : sanitizeThinkingSentence(normalized, companion);
@@ -350,8 +421,10 @@ export function formatThinkingForDisplay(thinking: string, companion: AssistantC
 	return title ? `${title}\n\n${rationale}` : rationale;
 }
 
-export function formatAssistantThinkingTraceForDisplay(message: AssistantMessage): string | undefined {
-	const thinking = message.content
+export function formatAssistantThinkingTraceForDisplay(
+	message: AssistantMessage,
+): string | undefined {
+	const ownThinking = message.content
 		.flatMap((content) => {
 			if (content.type !== "thinking") {
 				return [];
@@ -360,10 +433,18 @@ export function formatAssistantThinkingTraceForDisplay(message: AssistantMessage
 			return trimmed ? [trimmed] : [];
 		})
 		.join("\n\n");
+	// Fallback: a tool batch whose thinking-bearing message was compacted away
+	// carries the run's reasoning on `traceAperture` (stamped at persist time),
+	// so the aperture still rebuilds. Live messages keep their own thinking, so
+	// this only fires on post-compaction rebuild.
+	const thinking = ownThinking || (message.traceAperture?.trim() ?? "");
 	if (!thinking) {
 		return undefined;
 	}
-	const formatted = formatThinkingForDisplay(thinking, assistantCompanionVoice(message));
+	const formatted = formatThinkingForDisplay(
+		thinking,
+		assistantCompanionVoice(message),
+	);
 	return formatted.trim() ? formatted : undefined;
 }
 
@@ -389,7 +470,9 @@ function parseDeliverySection(line: string): DeliveryNoteSection | undefined {
 	return DELIVERY_NOTE_SECTION_TITLES[normalizeDeliverySectionKey(line)];
 }
 
-function parseContinuitySection(line: string): ContinuityNoteSection | undefined {
+function parseContinuitySection(
+	line: string,
+): ContinuityNoteSection | undefined {
 	return CONTINUITY_NOTE_SECTION_TITLES[normalizeDeliverySectionKey(line)];
 }
 
@@ -399,12 +482,18 @@ function isContinuityNoteCandidate(text: string): boolean {
 	}
 	const normalized = text.toLowerCase();
 	return (
-		/(?:wake-up chain restored|continuity restored|wake-up context restored)/.test(normalized) &&
-		/(?:required roots|current authoritative state|active workspace|canonical next step)/.test(normalized)
+		/(?:wake-up chain restored|continuity restored|wake-up context restored)/.test(
+			normalized,
+		) &&
+		/(?:required roots|current authoritative state|active workspace|canonical next step)/.test(
+			normalized,
+		)
 	);
 }
 
-export function formatContinuityNoteForDisplay(text: string): string | undefined {
+export function formatContinuityNoteForDisplay(
+	text: string,
+): string | undefined {
 	const normalized = text
 		.trim()
 		.replace(/\r\n/g, "\n")
@@ -414,7 +503,10 @@ export function formatContinuityNoteForDisplay(text: string): string | undefined
 	}
 
 	const lines = normalized.split("\n");
-	let activeSection: ContinuityNoteSection = { kind: "restored", title: "Continuity Restored" };
+	let activeSection: ContinuityNoteSection = {
+		kind: "restored",
+		title: "Continuity Restored",
+	};
 	let rootCount = 0;
 	let companion: string | undefined;
 	let workspace: string | undefined;
@@ -433,11 +525,15 @@ export function formatContinuityNoteForDisplay(text: string): string | undefined
 		if (activeSection.kind === "roots" && /^\d+[.)]\s+/.test(line.trim())) {
 			rootCount += 1;
 		}
-		const companionMatch = trimmed.match(/(?:active companion|companion continuity):\s*([^,.]+)/i);
+		const companionMatch = trimmed.match(
+			/(?:active companion|companion continuity):\s*([^,.]+)/i,
+		);
 		if (companionMatch?.[1]) {
 			companion = companionMatch[1].trim();
 		}
-		const workspaceMatch = trimmed.match(/(?:workspace|active workspace):\s*(.+)$/i);
+		const workspaceMatch = trimmed.match(
+			/(?:workspace|active workspace):\s*(.+)$/i,
+		);
 		if (workspaceMatch?.[1]) {
 			workspace = workspaceMatch[1].trim();
 		}
@@ -453,7 +549,8 @@ export function formatContinuityNoteForDisplay(text: string): string | undefined
 	if (workspace) {
 		details.push(workspace.replace(/^\/Users\/[^/]+/, "~"));
 	}
-	const suffix = details.length > 0 ? theme.fg("muted", ` · ${details.join(" · ")}`) : "";
+	const suffix =
+		details.length > 0 ? theme.fg("muted", ` · ${details.join(" · ")}`) : "";
 	return `${theme.fg("success", "◌")} ${theme.fg("text", theme.bold("Wake-up restored"))}${suffix}`;
 }
 
@@ -479,8 +576,14 @@ function isDeliveryNoteCandidate(text: string): boolean {
 	}
 
 	const normalized = text.toLowerCase();
-	const hasImplementationOpening = /^\s*(?:implemented|done|patched|fixed|updated|landed|verified)\b/.test(normalized);
-	return hasImplementationOpening && (sectionKinds.has("changed") || sectionKinds.has("verified"));
+	const hasImplementationOpening =
+		/^\s*(?:implemented|done|patched|fixed|updated|landed|verified)\b/.test(
+			normalized,
+		);
+	return (
+		hasImplementationOpening &&
+		(sectionKinds.has("changed") || sectionKinds.has("verified"))
+	);
 }
 
 function deliverySectionGlyph(kind: DeliveryNoteSectionKind): string {
@@ -495,10 +598,16 @@ function deliverySectionGlyph(kind: DeliveryNoteSectionKind): string {
 }
 
 function formatDeliverySectionHeader(title: string): string[] {
-	return [theme.fg("text", theme.bold(title)), theme.fg("borderMuted", "─".repeat(title.length))];
+	return [
+		theme.fg("text", theme.bold(title)),
+		theme.fg("borderMuted", "─".repeat(title.length)),
+	];
 }
 
-function formatDeliveryBodyLine(line: string, section: DeliveryNoteSection): string | undefined {
+function formatDeliveryBodyLine(
+	line: string,
+	section: DeliveryNoteSection,
+): string | undefined {
 	if (!line.trim()) {
 		return "";
 	}
@@ -507,7 +616,9 @@ function formatDeliveryBodyLine(line: string, section: DeliveryNoteSection): str
 	const trimmed = line.trim();
 	const listItem = trimmed.match(/^[-*]\s+(.+)$/);
 	const numberedItem = trimmed.match(/^\d+[.)]\s+(.+)$/);
-	const content = stripMarkdownEmphasis(listItem?.[1] ?? numberedItem?.[1] ?? trimmed);
+	const content = stripMarkdownEmphasis(
+		listItem?.[1] ?? numberedItem?.[1] ?? trimmed,
+	);
 	if (!content) {
 		return undefined;
 	}
@@ -615,6 +726,11 @@ export class AssistantMessageComponent extends Container {
 		companion: AssistantCompanionVoice;
 		status: string;
 	};
+	/** Persistent clickable ⬡ aperture — expansion state survives stream deltas. */
+	private thoughtRow?: ThoughtRowComponent;
+	/** Persistent "Thinking..." status — shimmer sweeps only while live. */
+	private thinkingShimmer?: ThinkingShimmerText;
+	private thinkingShimmerActive = false;
 
 	constructor(
 		message?: AssistantMessage,
@@ -629,7 +745,8 @@ export class AssistantMessageComponent extends Container {
 		this.hideThinkingBlock = hideThinkingBlock;
 		this.markdownTheme = markdownTheme;
 		this.hiddenThinkingLabel = hiddenThinkingLabel;
-		this.suppressCompactHiddenThinkingStatus = suppressCompactHiddenThinkingStatus;
+		this.suppressCompactHiddenThinkingStatus =
+			suppressCompactHiddenThinkingStatus;
 		this.renderToolCallThinking = renderToolCallThinking;
 
 		// Quiet surface for text/thinking content. No border, no title chrome, no card fill.
@@ -655,6 +772,25 @@ export class AssistantMessageComponent extends Container {
 		}
 	}
 
+	/** One persistent clickable ⬡ row per message — click previews full thinking. */
+	private getThoughtRow(
+		aperture: string,
+		fullThinking: string,
+	): ThoughtRowComponent {
+		this.thoughtRow ??= new ThoughtRowComponent(ASSISTANT_CONTENT_PADDING_X);
+		this.thoughtRow.setContent(aperture, fullThinking);
+		return this.thoughtRow;
+	}
+
+	/**
+	 * Shimmer lifecycle: on while this message's thinking is streaming, off at
+	 * finalize/abort — the label freezes back to the static italic form.
+	 */
+	setThinkingShimmerActive(active: boolean): void {
+		this.thinkingShimmerActive = active;
+		this.thinkingShimmer?.setActive(active);
+	}
+
 	setHideThinkingBlock(hide: boolean): void {
 		this.hideThinkingBlock = hide;
 		if (this.lastMessage) {
@@ -675,11 +811,18 @@ export class AssistantMessageComponent extends Container {
 		// Clear content container
 		this.contentContainer.clear();
 
-		const hasTextContent = message.content.some((c) => c.type === "text" && c.text.trim());
-		const hasThinkingContent = message.content.some((c) => c.type === "thinking" && c.thinking.trim());
+		const hasTextContent = message.content.some(
+			(c) => c.type === "text" && c.text.trim(),
+		);
+		const hasThinkingContent = message.content.some(
+			(c) => c.type === "thinking" && c.thinking.trim(),
+		);
 		const hasToolCalls = message.content.some((c) => c.type === "toolCall");
-		const shouldRenderThinkingInMessage = !hasToolCalls || this.renderToolCallThinking;
-		const hasRenderableThinkingContent = hasThinkingContent && shouldRenderThinkingInMessage;
+		// Tool turns: aperture lives only on the tool-trace ledger (one instrument).
+		// Never paint the same ⬡ block in the assistant message — dual "Reviewing…" chrome.
+		const shouldRenderThinkingInMessage = !hasToolCalls;
+		const hasRenderableThinkingContent =
+			hasThinkingContent && shouldRenderThinkingInMessage;
 		const compactHiddenThinkingStatus =
 			this.hideThinkingBlock &&
 			!this.suppressCompactHiddenThinkingStatus &&
@@ -693,7 +836,10 @@ export class AssistantMessageComponent extends Container {
 			this.lockedCompanion = companion;
 		}
 		if (compactHiddenThinkingStatus) {
-			this.preservedCompactHiddenThinkingStatus = { companion, status: compactHiddenThinkingStatus };
+			this.preservedCompactHiddenThinkingStatus = {
+				companion,
+				status: compactHiddenThinkingStatus,
+			};
 		}
 		const shouldRenderPreservedCompactStatus =
 			!hasTextContent &&
@@ -702,22 +848,37 @@ export class AssistantMessageComponent extends Container {
 			this.hideThinkingBlock &&
 			!this.hiddenThinkingLabel.trim() &&
 			this.preservedCompactHiddenThinkingStatus !== undefined;
-		const hasVisibleContent = hasTextContent || hasRenderableThinkingContent || shouldRenderPreservedCompactStatus;
+		const hasVisibleContent =
+			hasTextContent ||
+			hasRenderableThinkingContent ||
+			shouldRenderPreservedCompactStatus;
 		const companionDescriptor = formatCompanionDescriptor(companion);
 		const hasMessageChrome = hasVisibleContent;
-		this.leadingSpacer.setLines(assistantLeadingRows(hasMessageChrome));
+		// Tool-bearing turns: drop the usual leading blank so the next phase mark
+		// (⬡ Inspect…) sits slightly higher under prior ops / prose.
+		const leading = assistantLeadingRows(hasMessageChrome);
+		this.leadingSpacer.setLines(
+			hasToolCalls ? Math.max(0, leading - 1) : leading,
+		);
 
 		if (hasMessageChrome) {
 			if (companionDescriptor) {
 				this.contentContainer.addChild(new Text(companionDescriptor, 0, 0));
 				if (hasVisibleContent) {
-					this.contentContainer.addChild(new Spacer(MESSAGE_RHYTHM.assistant.headerToContentRows));
+					this.contentContainer.addChild(
+						new Spacer(MESSAGE_RHYTHM.assistant.headerToContentRows),
+					);
 				}
 			}
 			if (shouldRenderPreservedCompactStatus) {
 				this.contentContainer.addChild(
 					new Text(
-						theme.italic(theme.fg("thinkingText", this.preservedCompactHiddenThinkingStatus!.status)),
+						theme.italic(
+							theme.fg(
+								"thinkingText",
+								this.preservedCompactHiddenThinkingStatus!.status,
+							),
+						),
 						1,
 						0,
 					),
@@ -725,51 +886,138 @@ export class AssistantMessageComponent extends Container {
 			}
 		}
 
-		// Render content in order
+		// One thought aperture per turn (merge all thinking blocks) — long tool loops
+		// must not stack "Reasoning" diaries between every prose island.
+		const mergedThinking = message.content
+			.flatMap((content) =>
+				content.type === "thinking" && content.thinking.trim()
+					? [content.thinking.trim()]
+					: [],
+			)
+			.join("\n\n");
+		const shouldShowThinking =
+			shouldRenderThinkingInMessage && mergedThinking.length > 0;
 		let renderedCompactHiddenThinkingStatus = false;
+		let renderedVisibleAperture = false;
+
+		if (shouldShowThinking && this.hideThinkingBlock) {
+			const hiddenLabel =
+				this.hiddenThinkingLabel.trim() || compactHiddenThinkingStatus;
+			const isCompactStatus =
+				hiddenLabel === compactHiddenThinkingStatus &&
+				compactHiddenThinkingStatus !== "";
+			if (
+				hiddenLabel &&
+				(!isCompactStatus || !renderedCompactHiddenThinkingStatus)
+			) {
+				// Flush to the content column top (paddingX 0) — quiet status, not inset prose.
+				// Shimmer sweeps T→g→T while thinking streams; static when done.
+				this.thinkingShimmer ??= new ThinkingShimmerText(hiddenLabel, 0, 0);
+				this.thinkingShimmer.setLabel(hiddenLabel);
+				this.thinkingShimmer.setActive(this.thinkingShimmerActive);
+				this.contentContainer.addChild(this.thinkingShimmer);
+				// Same breath as visible aperture: Thinking… then first output sentence.
+				if (hasTextContent) {
+					this.contentContainer.addChild(new Spacer(1));
+				}
+				if (isCompactStatus) {
+					renderedCompactHiddenThinkingStatus = true;
+				}
+			}
+		}
+
+		// Render content in order — thinking is not re-emitted per block when visible.
 		for (let i = 0; i < message.content.length; i++) {
 			const content = message.content[i];
 			if (content.type === "text" && content.text.trim()) {
+				// Peel protocol/role acknowledgment lines out of prose (skill reads already
+				// prove load — gate chrome is redundant costume, so do not re-render it).
+				const { remainder } = extractSkillGateFromText(content.text);
+				const bodyText = remainder.trim();
+				if (!bodyText) {
+					// Gate-only chunk: still surface thinking aperture if needed.
+					if (
+						shouldShowThinking &&
+						!this.hideThinkingBlock &&
+						!renderedVisibleAperture
+					) {
+						const rationaleSummary = formatThinkingForDisplay(
+							mergedThinking,
+							companion,
+						);
+						const aperture = rationaleSummary
+							? formatThinkingTrace(rationaleSummary)
+							: "";
+						if (aperture) {
+							this.contentContainer.addChild(
+								this.getThoughtRow(aperture, mergedThinking),
+							);
+							renderedVisibleAperture = true;
+						}
+					}
+					continue;
+				}
+
+				if (
+					shouldShowThinking &&
+					!this.hideThinkingBlock &&
+					!renderedVisibleAperture
+				) {
+					const rationaleSummary = formatThinkingForDisplay(
+						mergedThinking,
+						companion,
+					);
+					const aperture = rationaleSummary
+						? formatThinkingTrace(rationaleSummary)
+						: "";
+					if (aperture) {
+						this.contentContainer.addChild(
+							this.getThoughtRow(aperture, mergedThinking),
+						);
+						// One breath between thinking instrument and first output sentence.
+						this.contentContainer.addChild(new Spacer(1));
+						renderedVisibleAperture = true;
+					}
+				}
+
 				// Set paddingY=0 to avoid extra spacing before tool executions.
 				const authoredNote =
-					formatContinuityNoteForDisplay(content.text) ?? formatDeliveryNoteForDisplay(content.text);
+					formatContinuityNoteForDisplay(bodyText) ??
+					formatDeliveryNoteForDisplay(bodyText);
 				this.contentContainer.addChild(
 					authoredNote
 						? new Text(authoredNote, ASSISTANT_CONTENT_PADDING_X, 0)
-						: new Markdown(content.text.trim(), ASSISTANT_CONTENT_PADDING_X, 0, this.markdownTheme, {
-								color: (text: string) => theme.fg("userMessageText", text),
-							}),
+						: new Markdown(
+								bodyText,
+								ASSISTANT_CONTENT_PADDING_X,
+								0,
+								this.markdownTheme,
+								{
+									color: (text: string) => theme.fg("userMessageText", text),
+								},
+							),
 				);
-			} else if (content.type === "thinking" && content.thinking.trim() && shouldRenderThinkingInMessage) {
-				// Add spacing only when another visible assistant content block follows.
-				// This avoids a superfluous blank line before separately-rendered tool execution blocks.
-				const hasVisibleContentAfter = message.content
-					.slice(i + 1)
-					.some((c) => (c.type === "text" && c.text.trim()) || (c.type === "thinking" && c.thinking.trim()));
+			} else if (content.type === "thinking") {
+			}
+		}
 
-				const rationaleSummary = formatThinkingForDisplay(content.thinking, companion);
-
-				if (this.hideThinkingBlock) {
-					const hiddenLabel = this.hiddenThinkingLabel.trim() || compactHiddenThinkingStatus;
-					const isCompactStatus =
-						hiddenLabel === compactHiddenThinkingStatus && compactHiddenThinkingStatus !== "";
-					if (hiddenLabel && (!isCompactStatus || !renderedCompactHiddenThinkingStatus)) {
-						this.contentContainer.addChild(new Text(theme.italic(theme.fg("thinkingText", hiddenLabel)), 1, 0));
-						if (isCompactStatus) {
-							renderedCompactHiddenThinkingStatus = true;
-						}
-						if (hasVisibleContentAfter) {
-							this.contentContainer.addChild(new Spacer(MESSAGE_RHYTHM.assistant.blockGapRows));
-						}
-					}
-				} else if (rationaleSummary) {
-					this.contentContainer.addChild(
-						new Text(formatThinkingTrace(rationaleSummary), ASSISTANT_CONTENT_PADDING_X, 0),
-					);
-					if (hasVisibleContentAfter) {
-						this.contentContainer.addChild(new Spacer(MESSAGE_RHYTHM.assistant.blockGapRows));
-					}
-				}
+		// Tool-only / thinking-only turns: still surface one aperture when visible.
+		if (
+			shouldShowThinking &&
+			!this.hideThinkingBlock &&
+			!renderedVisibleAperture
+		) {
+			const rationaleSummary = formatThinkingForDisplay(
+				mergedThinking,
+				companion,
+			);
+			const aperture = rationaleSummary
+				? formatThinkingTrace(rationaleSummary)
+				: "";
+			if (aperture) {
+				this.contentContainer.addChild(
+					this.getThoughtRow(aperture, mergedThinking),
+				);
 			}
 		}
 
@@ -786,19 +1034,31 @@ export class AssistantMessageComponent extends Container {
 				} else {
 					this.contentContainer.addChild(new Spacer(1));
 				}
-				this.contentContainer.addChild(new Text(theme.fg("error", abortMessage), 0, 0));
+				this.contentContainer.addChild(
+					new Text(theme.fg("error", abortMessage), 0, 0),
+				);
 			} else if (message.stopReason === "error") {
 				const errorMsg = message.errorMessage || "Unknown error";
 				this.contentContainer.addChild(new Spacer(1));
-				this.contentContainer.addChild(new Text(theme.fg("error", `Error: ${errorMsg}`), 0, 0));
+				this.contentContainer.addChild(
+					new Text(theme.fg("error", `Error: ${errorMsg}`), 0, 0),
+				);
 			}
 		}
 
 		// Breath after the last response sentence before the next surface (wake-up, tools, Working, prompt)
 		const hasAbortOrErrorChrome =
-			!hasToolCalls && (message.stopReason === "aborted" || message.stopReason === "error");
+			!hasToolCalls &&
+			(message.stopReason === "aborted" || message.stopReason === "error");
 		const shouldTrail =
-			hasVisibleContent || hasAbortOrErrorChrome || Boolean(this.preservedCompactHiddenThinkingStatus);
-		this.trailingSpacer.setLines(shouldTrail ? MESSAGE_RHYTHM.assistant.trailingRows : 0);
+			hasVisibleContent ||
+			hasAbortOrErrorChrome ||
+			Boolean(this.preservedCompactHiddenThinkingStatus);
+		// Tool turns: no trailing blank so phase mark + › rows sit tight under prose
+		// (avoids phase floating mid-gap between answer and ops).
+		const trailingRows = hasToolCalls
+			? 0
+			: MESSAGE_RHYTHM.assistant.trailingRows;
+		this.trailingSpacer.setLines(shouldTrail ? trailingRows : 0);
 	}
 }

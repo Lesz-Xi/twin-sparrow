@@ -1,5 +1,8 @@
 export type JsonPrimitive = string | number | boolean | null;
-export type JsonValue = JsonPrimitive | { [key: string]: JsonValue } | JsonValue[];
+export type JsonValue =
+	| JsonPrimitive
+	| { [key: string]: JsonValue }
+	| JsonValue[];
 
 export const COMPANION_IDS = ["solaris", "atoman"] as const;
 export type CompanionId = (typeof COMPANION_IDS)[number];
@@ -20,7 +23,12 @@ export const MEMORY_FAMILIES = [
 ] as const;
 export type MemoryFamily = (typeof MEMORY_FAMILIES)[number];
 
-export const CLAIM_LEVELS = ["fact", "inference", "hypothesis", "confirmed"] as const;
+export const CLAIM_LEVELS = [
+	"fact",
+	"inference",
+	"hypothesis",
+	"confirmed",
+] as const;
 export type ClaimLevel = (typeof CLAIM_LEVELS)[number];
 
 export const PROMOTION_STAGES = [
@@ -50,7 +58,14 @@ export type ScopeType = (typeof SCOPE_TYPES)[number];
 export const SENSITIVITY_LEVELS = ["low", "medium", "high", "sacred"] as const;
 export type Sensitivity = (typeof SENSITIVITY_LEVELS)[number];
 
-export const AUTHORED_BY_VALUES = ["user", "system", "solaris", "atoman", "tool", "external"] as const;
+export const AUTHORED_BY_VALUES = [
+	"user",
+	"system",
+	"solaris",
+	"atoman",
+	"tool",
+	"external",
+] as const;
 export type AuthoredBy = (typeof AUTHORED_BY_VALUES)[number];
 
 export interface CompanionScope {
@@ -99,7 +114,15 @@ export interface EventRecord extends MemoryEnvelope {
 	payload: JsonValue;
 }
 
-export const ARTIFACT_TYPES = ["image", "markdown", "text", "json", "audio", "video", "external_reference"] as const;
+export const ARTIFACT_TYPES = [
+	"image",
+	"markdown",
+	"text",
+	"json",
+	"audio",
+	"video",
+	"external_reference",
+] as const;
 export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
 
 export interface ArtifactRecord extends MemoryEnvelope {
@@ -113,10 +136,22 @@ export interface ArtifactRecord extends MemoryEnvelope {
 	metadata?: JsonValue;
 }
 
-export const OBSERVATION_MODALITIES = ["text", "image", "tool", "behavior", "derived"] as const;
+export const OBSERVATION_MODALITIES = [
+	"text",
+	"image",
+	"tool",
+	"behavior",
+	"derived",
+] as const;
 export type ObservationModality = (typeof OBSERVATION_MODALITIES)[number];
 
-export const OBSERVATION_SUBJECTS = ["user", "companion", "relationship", "world", "artifact"] as const;
+export const OBSERVATION_SUBJECTS = [
+	"user",
+	"companion",
+	"relationship",
+	"world",
+	"artifact",
+] as const;
 export type ObservationSubject = (typeof OBSERVATION_SUBJECTS)[number];
 
 export interface ObservationRecord extends MemoryEnvelope {
@@ -164,7 +199,12 @@ export interface ReflectionRecord extends MemoryEnvelope {
 	content: string;
 }
 
-export const TRAIT_HYPOTHESIS_TARGETS = ["user", "solaris", "atoman", "relationship"] as const;
+export const TRAIT_HYPOTHESIS_TARGETS = [
+	"user",
+	"solaris",
+	"atoman",
+	"relationship",
+] as const;
 export type TraitHypothesisTarget = (typeof TRAIT_HYPOTHESIS_TARGETS)[number];
 
 export interface TraitHypothesisRecord extends MemoryEnvelope {
@@ -176,10 +216,22 @@ export interface TraitHypothesisRecord extends MemoryEnvelope {
 	lastValidatedAt?: string;
 }
 
-export const COMMITMENT_OWNERS = ["user", "solaris", "atoman", "relationship"] as const;
+export const COMMITMENT_OWNERS = [
+	"user",
+	"solaris",
+	"atoman",
+	"relationship",
+] as const;
 export type CommitmentOwner = (typeof COMMITMENT_OWNERS)[number];
 
-export const COMMITMENT_TYPES = ["value", "promise", "goal", "rule", "boundary", "practice"] as const;
+export const COMMITMENT_TYPES = [
+	"value",
+	"promise",
+	"goal",
+	"rule",
+	"boundary",
+	"practice",
+] as const;
 export type CommitmentType = (typeof COMMITMENT_TYPES)[number];
 
 export interface CommitmentRecord extends MemoryEnvelope {
@@ -191,7 +243,14 @@ export interface CommitmentRecord extends MemoryEnvelope {
 	reviewAt?: string;
 }
 
-export const RITUAL_TYPES = ["daily", "weekly", "creative", "spiritual", "relational", "work"] as const;
+export const RITUAL_TYPES = [
+	"daily",
+	"weekly",
+	"creative",
+	"spiritual",
+	"relational",
+	"work",
+] as const;
 export type RitualType = (typeof RITUAL_TYPES)[number];
 
 export interface RitualRecord extends MemoryEnvelope {
@@ -222,7 +281,11 @@ export const DOMAIN_VALUES = [
 ] as const;
 export type DomainValue = (typeof DOMAIN_VALUES)[number];
 
-export const DOMAIN_ROLES = ["source_band", "central_anchor", "application_band"] as const;
+export const DOMAIN_ROLES = [
+	"source_band",
+	"central_anchor",
+	"application_band",
+] as const;
 export type DomainRole = (typeof DOMAIN_ROLES)[number];
 
 export interface DomainNodeRecord extends MemoryEnvelope {
@@ -232,7 +295,12 @@ export interface DomainNodeRecord extends MemoryEnvelope {
 	description: string;
 }
 
-export const WORLD_MODEL_NODE_STATUSES = ["candidate", "active", "under_tension", "retired"] as const;
+export const WORLD_MODEL_NODE_STATUSES = [
+	"candidate",
+	"active",
+	"under_tension",
+	"retired",
+] as const;
 export type WorldModelNodeStatus = (typeof WORLD_MODEL_NODE_STATUSES)[number];
 
 export interface WorldModelNodeRecord extends MemoryEnvelope {
@@ -296,7 +364,12 @@ export interface MemoryEdge {
 	note?: string;
 }
 
-export const AUTONOMY_OUTCOMES = ["success", "cancelled", "blocked", "superseded"] as const;
+export const AUTONOMY_OUTCOMES = [
+	"success",
+	"cancelled",
+	"blocked",
+	"superseded",
+] as const;
 export type AutonomyOutcome = (typeof AUTONOMY_OUTCOMES)[number];
 
 export interface AutonomyAuditEntry {
@@ -321,7 +394,9 @@ export interface CompanionObjectQuery {
 	sourceCompanion?: CompanionId;
 	sensitivity?: Sensitivity;
 	tags?: string[];
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>;
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>;
 	includeDeprecated?: boolean;
 	includeSuperseded?: boolean;
 }
@@ -337,7 +412,11 @@ function expectObject(value: unknown, label: string): Record<string, unknown> {
 	return value;
 }
 
-function expectString(record: Record<string, unknown>, key: string, label: string): string {
+function expectString(
+	record: Record<string, unknown>,
+	key: string,
+	label: string,
+): string {
 	const value = record[key];
 	if (typeof value !== "string" || value.length === 0) {
 		throw new Error(`${label}.${key} must be a non-empty string`);
@@ -345,7 +424,11 @@ function expectString(record: Record<string, unknown>, key: string, label: strin
 	return value;
 }
 
-function expectOptionalString(record: Record<string, unknown>, key: string, label: string): string | undefined {
+function expectOptionalString(
+	record: Record<string, unknown>,
+	key: string,
+	label: string,
+): string | undefined {
 	const value = record[key];
 	if (value === undefined) return undefined;
 	if (typeof value !== "string") {
@@ -354,7 +437,11 @@ function expectOptionalString(record: Record<string, unknown>, key: string, labe
 	return value;
 }
 
-function expectBoolean(record: Record<string, unknown>, key: string, label: string): boolean {
+function expectBoolean(
+	record: Record<string, unknown>,
+	key: string,
+	label: string,
+): boolean {
 	const value = record[key];
 	if (typeof value !== "boolean") {
 		throw new Error(`${label}.${key} must be a boolean`);
@@ -362,7 +449,11 @@ function expectBoolean(record: Record<string, unknown>, key: string, label: stri
 	return value;
 }
 
-function expectNumber(record: Record<string, unknown>, key: string, label: string): number {
+function expectNumber(
+	record: Record<string, unknown>,
+	key: string,
+	label: string,
+): number {
 	const value = record[key];
 	if (typeof value !== "number" || !Number.isFinite(value)) {
 		throw new Error(`${label}.${key} must be a finite number`);
@@ -370,18 +461,32 @@ function expectNumber(record: Record<string, unknown>, key: string, label: strin
 	return value;
 }
 
-function expectStringArray(record: Record<string, unknown>, key: string, label: string): string[] {
+function expectStringArray(
+	record: Record<string, unknown>,
+	key: string,
+	label: string,
+): string[] {
 	const value = record[key];
-	if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
+	if (
+		!Array.isArray(value) ||
+		value.some((entry) => typeof entry !== "string")
+	) {
 		throw new Error(`${label}.${key} must be a string array`);
 	}
 	return value as string[];
 }
 
-function expectOptionalStringArray(record: Record<string, unknown>, key: string, label: string): string[] | undefined {
+function expectOptionalStringArray(
+	record: Record<string, unknown>,
+	key: string,
+	label: string,
+): string[] | undefined {
 	const value = record[key];
 	if (value === undefined) return undefined;
-	if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
+	if (
+		!Array.isArray(value) ||
+		value.some((entry) => typeof entry !== "string")
+	) {
 		throw new Error(`${label}.${key} must be a string array when provided`);
 	}
 	return value as string[];
@@ -400,15 +505,28 @@ function expectLiteral<T extends string>(
 	return value as T;
 }
 
-function expectActionTier(record: Record<string, unknown>, key: string, label: string): ActionTier {
+function expectActionTier(
+	record: Record<string, unknown>,
+	key: string,
+	label: string,
+): ActionTier {
 	const value = record[key];
-	if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 4) {
+	if (
+		typeof value !== "number" ||
+		!Number.isInteger(value) ||
+		value < 0 ||
+		value > 4
+	) {
 		throw new Error(`${label}.${key} must be an integer between 0 and 4`);
 	}
 	return value as ActionTier;
 }
 
-function expectScopes(record: Record<string, unknown>, key: string, label: string): CompanionScope[] {
+function expectScopes(
+	record: Record<string, unknown>,
+	key: string,
+	label: string,
+): CompanionScope[] {
 	const value = record[key];
 	if (!Array.isArray(value)) {
 		throw new Error(`${label}.${key} must be an array`);
@@ -422,7 +540,10 @@ function expectScopes(record: Record<string, unknown>, key: string, label: strin
 	return value as CompanionScope[];
 }
 
-function validateEnvelope(record: Record<string, unknown>, label: string): void {
+function validateEnvelope(
+	record: Record<string, unknown>,
+	label: string,
+): void {
 	expectString(record, "id", label);
 	expectLiteral(record, "family", MEMORY_FAMILIES, label);
 	expectLiteral(record, "claimLevel", CLAIM_LEVELS, label);
@@ -432,8 +553,13 @@ function validateEnvelope(record: Record<string, unknown>, label: string): void 
 	expectLiteral(record, "authoredBy", AUTHORED_BY_VALUES, label);
 	const sourceCompanion = record.sourceCompanion;
 	if (sourceCompanion !== undefined) {
-		if (typeof sourceCompanion !== "string" || !COMPANION_IDS.includes(sourceCompanion as CompanionId)) {
-			throw new Error(`${label}.sourceCompanion must be one of: ${COMPANION_IDS.join(", ")}`);
+		if (
+			typeof sourceCompanion !== "string" ||
+			!COMPANION_IDS.includes(sourceCompanion as CompanionId)
+		) {
+			throw new Error(
+				`${label}.sourceCompanion must be one of: ${COMPANION_IDS.join(", ")}`,
+			);
 		}
 	}
 	const confidence = expectNumber(record, "confidence", label);
@@ -451,24 +577,38 @@ function validateEnvelope(record: Record<string, unknown>, label: string): void 
 	expectBoolean(record, "userConfirmed", label);
 }
 
-export function assertValidCompanionRecord(record: unknown): asserts record is CompanionRecord {
+export function assertValidCompanionRecord(
+	record: unknown,
+): asserts record is CompanionRecord {
 	parseCompanionRecord(record);
 }
 
 export function parseCompanionRecord(record: unknown): CompanionRecord {
 	const objectRecord = expectObject(record, "CompanionRecord");
 	validateEnvelope(objectRecord, "CompanionRecord");
-	const family = expectLiteral(objectRecord, "family", MEMORY_FAMILIES, "CompanionRecord");
+	const family = expectLiteral(
+		objectRecord,
+		"family",
+		MEMORY_FAMILIES,
+		"CompanionRecord",
+	);
 
 	switch (family) {
 		case "event":
 			expectLiteral(objectRecord, "eventType", EVENT_TYPES, "CompanionRecord");
 			if (!("payload" in objectRecord)) {
-				throw new Error("CompanionRecord.payload is required for event records");
+				throw new Error(
+					"CompanionRecord.payload is required for event records",
+				);
 			}
 			break;
 		case "artifact":
-			expectLiteral(objectRecord, "artifactType", ARTIFACT_TYPES, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"artifactType",
+				ARTIFACT_TYPES,
+				"CompanionRecord",
+			);
 			expectOptionalString(objectRecord, "path", "CompanionRecord");
 			expectOptionalString(objectRecord, "mimeType", "CompanionRecord");
 			expectOptionalString(objectRecord, "sha256", "CompanionRecord");
@@ -476,39 +616,89 @@ export function parseCompanionRecord(record: unknown): CompanionRecord {
 			expectOptionalString(objectRecord, "extractedText", "CompanionRecord");
 			break;
 		case "observation":
-			expectLiteral(objectRecord, "modality", OBSERVATION_MODALITIES, "CompanionRecord");
-			expectLiteral(objectRecord, "subject", OBSERVATION_SUBJECTS, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"modality",
+				OBSERVATION_MODALITIES,
+				"CompanionRecord",
+			);
+			expectLiteral(
+				objectRecord,
+				"subject",
+				OBSERVATION_SUBJECTS,
+				"CompanionRecord",
+			);
 			expectString(objectRecord, "content", "CompanionRecord");
 			break;
 		case "interpretation":
-			expectLiteral(objectRecord, "interpreter", COMPANION_IDS, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"interpreter",
+				COMPANION_IDS,
+				"CompanionRecord",
+			);
 			expectString(objectRecord, "targetId", "CompanionRecord");
-			expectLiteral(objectRecord, "interpretationType", INTERPRETATION_TYPES, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"interpretationType",
+				INTERPRETATION_TYPES,
+				"CompanionRecord",
+			);
 			expectString(objectRecord, "content", "CompanionRecord");
 			expectOptionalString(objectRecord, "validationPrompt", "CompanionRecord");
 			break;
 		case "reflection":
-			expectLiteral(objectRecord, "companion", COMPANION_IDS, "CompanionRecord");
-			expectLiteral(objectRecord, "reflectionMode", REFLECTION_MODES, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"companion",
+				COMPANION_IDS,
+				"CompanionRecord",
+			);
+			expectLiteral(
+				objectRecord,
+				"reflectionMode",
+				REFLECTION_MODES,
+				"CompanionRecord",
+			);
 			expectString(objectRecord, "title", "CompanionRecord");
 			expectString(objectRecord, "content", "CompanionRecord");
 			break;
 		case "trait_hypothesis":
-			expectLiteral(objectRecord, "target", TRAIT_HYPOTHESIS_TARGETS, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"target",
+				TRAIT_HYPOTHESIS_TARGETS,
+				"CompanionRecord",
+			);
 			expectString(objectRecord, "traitKey", "CompanionRecord");
 			expectString(objectRecord, "statement", "CompanionRecord");
 			expectNumber(objectRecord, "evidenceCount", "CompanionRecord");
 			expectOptionalString(objectRecord, "lastValidatedAt", "CompanionRecord");
 			break;
 		case "commitment":
-			expectLiteral(objectRecord, "owner", COMMITMENT_OWNERS, "CompanionRecord");
-			expectLiteral(objectRecord, "commitmentType", COMMITMENT_TYPES, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"owner",
+				COMMITMENT_OWNERS,
+				"CompanionRecord",
+			);
+			expectLiteral(
+				objectRecord,
+				"commitmentType",
+				COMMITMENT_TYPES,
+				"CompanionRecord",
+			);
 			expectString(objectRecord, "statement", "CompanionRecord");
 			expectBoolean(objectRecord, "active", "CompanionRecord");
 			expectOptionalString(objectRecord, "reviewAt", "CompanionRecord");
 			break;
 		case "ritual":
-			expectLiteral(objectRecord, "ritualType", RITUAL_TYPES, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"ritualType",
+				RITUAL_TYPES,
+				"CompanionRecord",
+			);
 			expectString(objectRecord, "statement", "CompanionRecord");
 			expectOptionalString(objectRecord, "cadence", "CompanionRecord");
 			break;
@@ -526,12 +716,22 @@ export function parseCompanionRecord(record: unknown): CompanionRecord {
 		case "world_model_node":
 			expectString(objectRecord, "conceptKey", "CompanionRecord");
 			expectString(objectRecord, "statement", "CompanionRecord");
-			expectLiteral(objectRecord, "status", WORLD_MODEL_NODE_STATUSES, "CompanionRecord");
+			expectLiteral(
+				objectRecord,
+				"status",
+				WORLD_MODEL_NODE_STATUSES,
+				"CompanionRecord",
+			);
 			break;
 		case "authorization": {
 			const subjectCompanion = objectRecord.subjectCompanion;
 			if (subjectCompanion !== "shared") {
-				expectLiteral(objectRecord, "subjectCompanion", COMPANION_IDS, "CompanionRecord");
+				expectLiteral(
+					objectRecord,
+					"subjectCompanion",
+					COMPANION_IDS,
+					"CompanionRecord",
+				);
 			}
 			expectActionTier(objectRecord, "actionTier", "CompanionRecord");
 			expectString(objectRecord, "actionType", "CompanionRecord");
@@ -545,7 +745,9 @@ export function parseCompanionRecord(record: unknown): CompanionRecord {
 	return objectRecord as unknown as CompanionRecord;
 }
 
-export function assertValidMemoryEdge(edge: unknown): asserts edge is MemoryEdge {
+export function assertValidMemoryEdge(
+	edge: unknown,
+): asserts edge is MemoryEdge {
 	parseMemoryEdge(edge);
 }
 
@@ -557,14 +759,19 @@ export function parseMemoryEdge(edge: unknown): MemoryEdge {
 	expectLiteral(objectRecord, "type", MEMORY_EDGE_TYPES, "MemoryEdge");
 	expectString(objectRecord, "createdAt", "MemoryEdge");
 	const weight = objectRecord.weight;
-	if (weight !== undefined && (typeof weight !== "number" || !Number.isFinite(weight))) {
+	if (
+		weight !== undefined &&
+		(typeof weight !== "number" || !Number.isFinite(weight))
+	) {
 		throw new Error("MemoryEdge.weight must be a finite number when provided");
 	}
 	expectOptionalString(objectRecord, "note", "MemoryEdge");
 	return objectRecord as unknown as MemoryEdge;
 }
 
-export function assertValidAutonomyAuditEntry(entry: unknown): asserts entry is AutonomyAuditEntry {
+export function assertValidAutonomyAuditEntry(
+	entry: unknown,
+): asserts entry is AutonomyAuditEntry {
 	parseAutonomyAuditEntry(entry);
 }
 
@@ -574,7 +781,12 @@ export function parseAutonomyAuditEntry(entry: unknown): AutonomyAuditEntry {
 	expectString(objectRecord, "timestamp", "AutonomyAuditEntry");
 	const initiatedBy = objectRecord.initiatedBy;
 	if (initiatedBy !== "shared") {
-		expectLiteral(objectRecord, "initiatedBy", COMPANION_IDS, "AutonomyAuditEntry");
+		expectLiteral(
+			objectRecord,
+			"initiatedBy",
+			COMPANION_IDS,
+			"AutonomyAuditEntry",
+		);
 	}
 	expectActionTier(objectRecord, "actionTier", "AutonomyAuditEntry");
 	expectString(objectRecord, "actionType", "AutonomyAuditEntry");
@@ -586,9 +798,12 @@ export function parseAutonomyAuditEntry(entry: unknown): AutonomyAuditEntry {
 	const outcome = objectRecord.outcome;
 	if (
 		outcome !== undefined &&
-		(typeof outcome !== "string" || !AUTONOMY_OUTCOMES.includes(outcome as AutonomyOutcome))
+		(typeof outcome !== "string" ||
+			!AUTONOMY_OUTCOMES.includes(outcome as AutonomyOutcome))
 	) {
-		throw new Error(`AutonomyAuditEntry.outcome must be one of: ${AUTONOMY_OUTCOMES.join(", ")}`);
+		throw new Error(
+			`AutonomyAuditEntry.outcome must be one of: ${AUTONOMY_OUTCOMES.join(", ")}`,
+		);
 	}
 	return objectRecord as unknown as AutonomyAuditEntry;
 }

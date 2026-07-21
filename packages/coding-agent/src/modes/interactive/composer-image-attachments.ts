@@ -23,7 +23,9 @@ function extensionForMimeType(mimeType: string): string {
 	return SUPPORTED_IMAGE_SUFFIXES.get(mimeType) ?? "png";
 }
 
-function formatAttachmentSuffix(attachments: readonly PersistedComposerImageAttachment[]): string {
+function formatAttachmentSuffix(
+	attachments: readonly PersistedComposerImageAttachment[],
+): string {
 	return formatImageAttachmentMetadataSuffix(
 		attachments.map((attachment) => ({
 			label: attachment.chipLabel,
@@ -37,7 +39,9 @@ export function appendSubmittedComposerImageSuffix(
 	text: string,
 	attachments: readonly PersistedComposerImageAttachment[],
 ): string {
-	return attachments.length > 0 ? `${text}${formatAttachmentSuffix(attachments)}` : text;
+	return attachments.length > 0
+		? `${text}${formatAttachmentSuffix(attachments)}`
+		: text;
 }
 
 export async function persistSubmittedComposerImages(
@@ -60,12 +64,17 @@ export async function persistSubmittedComposerImages(
 	for (const [index, image] of images.entries()) {
 		const requestedIndex = options.chipIndexes?.[index];
 		const oneBasedIndex =
-			requestedIndex !== undefined && Number.isInteger(requestedIndex) && requestedIndex > 0
+			requestedIndex !== undefined &&
+			Number.isInteger(requestedIndex) &&
+			requestedIndex > 0
 				? requestedIndex
 				: index + 1;
 		const extension = extensionForMimeType(image.mimeType);
 		const displayName = `clipboard-image-${oneBasedIndex}.${extension}`;
-		const readablePath = path.join(submissionDir, `image-${oneBasedIndex}.${extension}`);
+		const readablePath = path.join(
+			submissionDir,
+			`image-${oneBasedIndex}.${extension}`,
+		);
 		const bytes = Buffer.from(image.data, "base64");
 		await fs.writeFile(readablePath, bytes);
 		persisted.push({

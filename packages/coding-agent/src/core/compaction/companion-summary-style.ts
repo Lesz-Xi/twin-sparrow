@@ -1,5 +1,8 @@
 import type { AgentMessage } from "@twin-sparrow/agent";
-import { detectAssistantCompanion, isCompanionContinuationSignal } from "../companion/companion-routing.js";
+import {
+	detectAssistantCompanion,
+	isCompanionContinuationSignal,
+} from "../companion/companion-routing.js";
 
 export interface CompanionSummaryFrame {
 	orientation: "solaris" | "atoman" | "blended";
@@ -17,7 +20,12 @@ function extractMessageText(message: AgentMessage): string {
 			}
 			return message.content
 				.filter(
-					(block): block is Extract<(typeof message.content)[number], { type: "text" }> => block.type === "text",
+					(
+						block,
+					): block is Extract<
+						(typeof message.content)[number],
+						{ type: "text" }
+					> => block.type === "text",
 				)
 				.map((block) => block.text)
 				.join("\n");
@@ -28,7 +36,12 @@ function extractMessageText(message: AgentMessage): string {
 			}
 			return message.content
 				.filter(
-					(block): block is Extract<(typeof message.content)[number], { type: "text" }> => block.type === "text",
+					(
+						block,
+					): block is Extract<
+						(typeof message.content)[number],
+						{ type: "text" }
+					> => block.type === "text",
 				)
 				.map((block) => block.text)
 				.join("\n");
@@ -43,7 +56,9 @@ function extractMessageText(message: AgentMessage): string {
 	}
 }
 
-function displayNameForOrientation(frame: CompanionSummaryFrame["orientation"]): CompanionSummaryFrame["displayName"] {
+function displayNameForOrientation(
+	frame: CompanionSummaryFrame["orientation"],
+): CompanionSummaryFrame["displayName"] {
 	switch (frame) {
 		case "solaris":
 			return "Solaris";
@@ -54,7 +69,9 @@ function displayNameForOrientation(frame: CompanionSummaryFrame["orientation"]):
 	}
 }
 
-export function inferCompanionSummaryFrame(messages: AgentMessage[]): CompanionSummaryFrame {
+export function inferCompanionSummaryFrame(
+	messages: AgentMessage[],
+): CompanionSummaryFrame {
 	let sawContinuationOnlyTurn = false;
 	for (let index = messages.length - 1; index >= 0; index -= 1) {
 		const message = messages[index];
@@ -77,15 +94,28 @@ export function inferCompanionSummaryFrame(messages: AgentMessage[]): CompanionS
 		);
 	}
 
-	const aggregateText = messages.map(extractMessageText).filter(Boolean).join("\n").trim();
+	const aggregateText = messages
+		.map(extractMessageText)
+		.filter(Boolean)
+		.join("\n")
+		.trim();
 	if (aggregateText && !sawContinuationOnlyTurn) {
-		return createFrame(detectAssistantCompanion(aggregateText), "aggregate summarized history");
+		return createFrame(
+			detectAssistantCompanion(aggregateText),
+			"aggregate summarized history",
+		);
 	}
 
-	return createFrame("blended", "lack of a clear routing signal in the summarized history");
+	return createFrame(
+		"blended",
+		"lack of a clear routing signal in the summarized history",
+	);
 }
 
-function createFrame(orientation: CompanionSummaryFrame["orientation"], source: string): CompanionSummaryFrame {
+function createFrame(
+	orientation: CompanionSummaryFrame["orientation"],
+	source: string,
+): CompanionSummaryFrame {
 	const displayName = displayNameForOrientation(orientation);
 	const rationale =
 		orientation === "blended"
@@ -100,10 +130,19 @@ function createFrame(orientation: CompanionSummaryFrame["orientation"], source: 
 				? "Write the summary through Atoman: decisive, execution-aware, concrete, momentum-preserving, and aligned with reason/explanation/rationality."
 				: "Write the summary in a blended Solaris/Atoman frame: explanatory, balanced, concrete where needed, and aligned with reason/explanation/rationality.";
 
-	return { orientation, displayName, rationale, doctrineLine, promptInstruction };
+	return {
+		orientation,
+		displayName,
+		rationale,
+		doctrineLine,
+		promptInstruction,
+	};
 }
 
-export function prependCompanionFrame(summary: string, frame: CompanionSummaryFrame): string {
+export function prependCompanionFrame(
+	summary: string,
+	frame: CompanionSummaryFrame,
+): string {
 	return [
 		"## Companion Frame",
 		`Primary orientation: ${frame.displayName}`,

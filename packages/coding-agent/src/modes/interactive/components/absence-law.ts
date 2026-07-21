@@ -62,6 +62,7 @@ export function isOrientationStatusMessage(message: string): boolean {
 	if (/^transcript focus\b/.test(m)) return true;
 	if (/\bfocus mode\b/.test(m)) return true;
 	// formatTranscriptFocusModeStatus style
-	if (/^(ship|reading|curious|review|craft)\b/.test(m) && m.includes("focus")) return true;
+	if (/^(ship|reading|curious|review|craft)\b/.test(m) && m.includes("focus"))
+		return true;
 	return false;
 }

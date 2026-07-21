@@ -5,9 +5,12 @@ type ParsedFrontmatter<T extends Record<string, unknown>> = {
 	body: string;
 };
 
-const normalizeNewlines = (value: string): string => value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+const normalizeNewlines = (value: string): string =>
+	value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
-const extractFrontmatter = (content: string): { yamlString: string | null; body: string } => {
+const extractFrontmatter = (
+	content: string,
+): { yamlString: string | null; body: string } => {
 	const normalized = normalizeNewlines(content);
 
 	if (!normalized.startsWith("---")) {
@@ -25,7 +28,9 @@ const extractFrontmatter = (content: string): { yamlString: string | null; body:
 	};
 };
 
-export const parseFrontmatter = <T extends Record<string, unknown> = Record<string, unknown>>(
+export const parseFrontmatter = <
+	T extends Record<string, unknown> = Record<string, unknown>,
+>(
 	content: string,
 ): ParsedFrontmatter<T> => {
 	const { yamlString, body } = extractFrontmatter(content);
@@ -36,4 +41,5 @@ export const parseFrontmatter = <T extends Record<string, unknown> = Record<stri
 	return { frontmatter: (parsed ?? {}) as T, body };
 };
 
-export const stripFrontmatter = (content: string): string => parseFrontmatter(content).body;
+export const stripFrontmatter = (content: string): string =>
+	parseFrontmatter(content).body;

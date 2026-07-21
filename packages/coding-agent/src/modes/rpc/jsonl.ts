@@ -18,7 +18,10 @@ export function serializeJsonLine(value: unknown): string {
  * Unicode separators that are valid inside JSON strings and therefore does not
  * implement strict JSONL framing.
  */
-export function attachJsonlLineReader(stream: Readable, onLine: (line: string) => void): () => void {
+export function attachJsonlLineReader(
+	stream: Readable,
+	onLine: (line: string) => void,
+): () => void {
 	const decoder = new StringDecoder("utf8");
 	let buffer = "";
 

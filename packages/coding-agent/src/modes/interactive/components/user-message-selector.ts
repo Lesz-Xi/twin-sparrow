@@ -1,4 +1,11 @@
-import { type Component, Container, getKeybindings, Spacer, Text, truncateToWidth } from "@twin-sparrow/tui";
+import {
+	type Component,
+	Container,
+	getKeybindings,
+	Spacer,
+	Text,
+	truncateToWidth,
+} from "@twin-sparrow/tui";
 import { theme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 
@@ -42,9 +49,15 @@ class UserMessageList implements Component {
 		// Calculate visible range with scrolling
 		const startIndex = Math.max(
 			0,
-			Math.min(this.selectedIndex - Math.floor(this.maxVisible / 2), this.messages.length - this.maxVisible),
+			Math.min(
+				this.selectedIndex - Math.floor(this.maxVisible / 2),
+				this.messages.length - this.maxVisible,
+			),
 		);
-		const endIndex = Math.min(startIndex + this.maxVisible, this.messages.length);
+		const endIndex = Math.min(
+			startIndex + this.maxVisible,
+			this.messages.length,
+		);
 
 		// Render visible messages (2 lines per message + blank line)
 		for (let i = startIndex; i < endIndex; i++) {
@@ -58,7 +71,8 @@ class UserMessageList implements Component {
 			const cursor = isSelected ? theme.fg("accent", "› ") : "  ";
 			const maxMsgWidth = width - 2; // Account for cursor (2 chars)
 			const truncatedMsg = truncateToWidth(normalizedMessage, maxMsgWidth);
-			const messageLine = cursor + (isSelected ? theme.bold(truncatedMsg) : truncatedMsg);
+			const messageLine =
+				cursor + (isSelected ? theme.bold(truncatedMsg) : truncatedMsg);
 
 			lines.push(messageLine);
 
@@ -77,7 +91,10 @@ class UserMessageList implements Component {
 		const kb = getKeybindings();
 		// Up arrow - go to previous (older) message, wrap to bottom when at top
 		if (kb.matches(keyData, "tui.select.up")) {
-			this.selectedIndex = this.selectedIndex === 0 ? this.messages.length - 1 : this.selectedIndex - 1;
+			this.selectedIndex =
+				this.selectedIndex === 0
+					? this.messages.length - 1
+					: this.selectedIndex - 1;
 			const selected = this.messages[this.selectedIndex];
 			if (selected && this.onHighlight) {
 				this.onHighlight(selected);
@@ -85,7 +102,10 @@ class UserMessageList implements Component {
 		}
 		// Down arrow - go to next (newer) message, wrap to top when at bottom
 		else if (kb.matches(keyData, "tui.select.down")) {
-			this.selectedIndex = this.selectedIndex === this.messages.length - 1 ? 0 : this.selectedIndex + 1;
+			this.selectedIndex =
+				this.selectedIndex === this.messages.length - 1
+					? 0
+					: this.selectedIndex + 1;
 			const selected = this.messages[this.selectedIndex];
 			if (selected && this.onHighlight) {
 				this.onHighlight(selected);
@@ -139,7 +159,14 @@ export class UserMessageSelectorComponent extends Container {
 		this.addChild(new Spacer(1));
 		this.addChild(new Text(theme.bold("Branch from Message"), 1, 0));
 		this.addChild(
-			new Text(theme.fg("muted", "Enter branches. Tab ghosts the selected message into the composer."), 1, 0),
+			new Text(
+				theme.fg(
+					"muted",
+					"Enter branches. Tab ghosts the selected message into the composer.",
+				),
+				1,
+				0,
+			),
 		);
 		this.addChild(new Spacer(1));
 		this.addChild(new DynamicBorder());

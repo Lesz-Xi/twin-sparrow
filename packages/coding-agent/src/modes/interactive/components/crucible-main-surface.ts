@@ -1,8 +1,14 @@
 import type { Component } from "@twin-sparrow/tui";
 import type { CrucibleRuntimeEvent } from "../../../core/crucible/crucible-orchestrator.js";
 import type { Theme } from "../theme/theme.js";
-import { CrucibleSemanticPreviewComponent, type CrucibleSemanticPreviewOptions } from "./crucible-semantic-preview.js";
-import { type CrucibleSemanticState, createCrucibleSemanticPreview } from "./crucible-semantic-preview-adapter.js";
+import {
+	CrucibleSemanticPreviewComponent,
+	type CrucibleSemanticPreviewOptions,
+} from "./crucible-semantic-preview.js";
+import {
+	type CrucibleSemanticState,
+	createCrucibleSemanticPreview,
+} from "./crucible-semantic-preview-adapter.js";
 
 export interface CrucibleLiveViewState {
 	task: string;
@@ -35,8 +41,13 @@ function trimVisualLine(text: string, maxLength = 96): string {
 	return `${normalized.slice(0, maxLength - 1)}…`;
 }
 
-function isEnvironmentBoundFailure(classification: CrucibleSemanticState["failureClassification"]): boolean {
-	return classification === "missing-dependency" || classification === "module-resolution";
+function isEnvironmentBoundFailure(
+	classification: CrucibleSemanticState["failureClassification"],
+): boolean {
+	return (
+		classification === "missing-dependency" ||
+		classification === "module-resolution"
+	);
 }
 
 function resolveSurfaceStatusLabel(state: CrucibleLiveViewState): string {
@@ -56,7 +67,9 @@ function resolveSurfaceStatusLabel(state: CrucibleLiveViewState): string {
 	return "Failed";
 }
 
-function resolveSurfaceResultLine(state: CrucibleLiveViewState): string | undefined {
+function resolveSurfaceResultLine(
+	state: CrucibleLiveViewState,
+): string | undefined {
 	if (state.status !== "failed") {
 		return state.resultLine;
 	}
@@ -70,7 +83,11 @@ function resolveSurfaceResultLine(state: CrucibleLiveViewState): string | undefi
 	return state.resultLine;
 }
 
-function pushOutputLines(state: CrucibleLiveViewState, text: string, prefix: string): void {
+function pushOutputLines(
+	state: CrucibleLiveViewState,
+	text: string,
+	prefix: string,
+): void {
 	const nextLines = text
 		.split(/\r?\n/)
 		.map((line) => line.trimEnd())
@@ -82,7 +99,10 @@ function pushOutputLines(state: CrucibleLiveViewState, text: string, prefix: str
 	state.lines = [...state.lines, ...nextLines].slice(-MAX_OUTPUT_LINES);
 }
 
-export function applyCrucibleRuntimeEvent(state: CrucibleLiveViewState, event: CrucibleRuntimeEvent): void {
+export function applyCrucibleRuntimeEvent(
+	state: CrucibleLiveViewState,
+	event: CrucibleRuntimeEvent,
+): void {
 	state.lastEventAt = Date.now();
 	switch (event.type) {
 		case "run_started":
@@ -117,10 +137,18 @@ export function applyCrucibleRuntimeEvent(state: CrucibleLiveViewState, event: C
 			pushOutputLines(state, `$ ${state.command}`, "");
 			return;
 		case "output":
-			pushOutputLines(state, event.text, event.stream === "stderr" ? "! " : "› ");
+			pushOutputLines(
+				state,
+				event.text,
+				event.stream === "stderr" ? "! " : "› ",
+			);
 			return;
 		case "note":
-			pushOutputLines(state, event.message, event.level === "error" ? "! " : "• ");
+			pushOutputLines(
+				state,
+				event.message,
+				event.level === "error" ? "! " : "• ",
+			);
 			return;
 		case "completed":
 			state.status = event.result.success ? "success" : "failed";
@@ -141,8 +169,16 @@ function formatElapsed(state: CrucibleLiveViewState): string {
 	return `${((end - start) / 1000).toFixed(1)}s`;
 }
 
-function createViewportLines(theme: Theme, state: CrucibleLiveViewState, height: number, width: number): string[] {
-	const sourceLines = state.lines.length > 0 ? state.lines : ["• Waiting for Crucible runtime events."];
+function createViewportLines(
+	theme: Theme,
+	state: CrucibleLiveViewState,
+	height: number,
+	width: number,
+): string[] {
+	const sourceLines =
+		state.lines.length > 0
+			? state.lines
+			: ["• Waiting for Crucible runtime events."];
 	const visibleLines = sourceLines.slice(-height);
 	const lines = visibleLines.map((line) => {
 		if (line.startsWith("! ")) {
@@ -184,7 +220,10 @@ export class CrucibleMainSurfaceComponent implements Component {
 
 	scrollUp(lines: number): void {
 		const maxScrollOffset = Math.max(0, this.state.lines.length - 1);
-		this.scrollOffset = Math.min(maxScrollOffset, this.scrollOffset + Math.max(1, lines));
+		this.scrollOffset = Math.min(
+			maxScrollOffset,
+			this.scrollOffset + Math.max(1, lines),
+		);
 	}
 
 	scrollDown(lines: number): void {
@@ -197,23 +236,38 @@ export class CrucibleMainSurfaceComponent implements Component {
 
 	render(width: number): string[] {
 		const statusColor =
-			this.state.status === "success" ? "success" : this.state.status === "failed" ? "error" : "accent";
+			this.state.status === "success"
+				? "success"
+				: this.state.status === "failed"
+					? "error"
+					: "accent";
 		const surfaceWidth = Math.max(48, width - 2);
-		const border = this.theme.fg(this.state.status === "failed" ? "error" : "borderAccent", "═".repeat(surfaceWidth));
+		const border = this.theme.fg(
+			this.state.status === "failed" ? "error" : "borderAccent",
+			"═".repeat(surfaceWidth),
+		);
 		const subtleBorder = this.theme.fg("border", "─".repeat(surfaceWidth));
 		const statusLabel = resolveSurfaceStatusLabel(this.state);
 		const footerResultLine = resolveSurfaceResultLine(this.state);
 		const cycleLabel =
-			this.state.maxCycles > 0 ? `Cycle ${Math.max(this.state.cycle, 1)}/${this.state.maxCycles}` : "Awaiting";
+			this.state.maxCycles > 0
+				? `Cycle ${Math.max(this.state.cycle, 1)}/${this.state.maxCycles}`
+				: "Awaiting";
 		const contentWidth = Math.max(36, surfaceWidth - 2);
-		const sandboxName = this.state.location?.split("/").at(-1) ?? this.state.location ?? "preparing";
+		const sandboxName =
+			this.state.location?.split("/").at(-1) ??
+			this.state.location ??
+			"preparing";
 		const sandboxLabel = trimVisualLine(`sandbox ${sandboxName}`, contentWidth);
 		const commandLabel = this.state.command
 			? trimVisualLine(`$ ${this.state.command}`, contentWidth)
 			: trimVisualLine(`$ waiting for command`, contentWidth);
 		const streamLegend = `${this.theme.fg("muted", "stdout")} ${this.theme.fg("error", "stderr")} ${this.theme.fg("accent", "event")} ${this.theme.fg("success", "shell")}`;
 		const viewportHeight = width >= 140 ? 18 : width >= 110 ? 14 : 10;
-		const sourceLines = this.state.lines.length > 0 ? this.state.lines : ["• Waiting for Crucible runtime events."];
+		const sourceLines =
+			this.state.lines.length > 0
+				? this.state.lines
+				: ["• Waiting for Crucible runtime events."];
 		const maxScrollOffset = Math.max(0, sourceLines.length - viewportHeight);
 		const clampedScrollOffset = Math.min(this.scrollOffset, maxScrollOffset);
 		if (clampedScrollOffset !== this.scrollOffset) {
@@ -223,15 +277,28 @@ export class CrucibleMainSurfaceComponent implements Component {
 			this.state.phase,
 			cycleLabel,
 			`elapsed ${formatElapsed(this.state)}`,
-			this.scrollOffset > 0 ? `scroll ${this.scrollOffset}/${maxScrollOffset}` : "tail",
-			footerResultLine ? trimVisualLine(footerResultLine, Math.max(24, Math.floor(contentWidth / 3))) : undefined,
+			this.scrollOffset > 0
+				? `scroll ${this.scrollOffset}/${maxScrollOffset}`
+				: "tail",
+			footerResultLine
+				? trimVisualLine(
+						footerResultLine,
+						Math.max(24, Math.floor(contentWidth / 3)),
+					)
+				: undefined,
 		]
 			.filter((value): value is string => Boolean(value))
 			.join("  ·  ");
-		const taskLine = trimVisualLine(this.state.task, Math.max(24, contentWidth - 18));
+		const taskLine = trimVisualLine(
+			this.state.task,
+			Math.max(24, contentWidth - 18),
+		);
 		const scrollHint =
-			this.scrollOffset > 0 ? `${this.scrollKeyHint} scroll · tail paused` : `${this.scrollKeyHint} scroll`;
-		const semanticPreview = this.state.semanticPreview ?? createCrucibleSemanticPreview(this.state);
+			this.scrollOffset > 0
+				? `${this.scrollKeyHint} scroll · tail paused`
+				: `${this.scrollKeyHint} scroll`;
+		const semanticPreview =
+			this.state.semanticPreview ?? createCrucibleSemanticPreview(this.state);
 		const semanticPreviewLines = semanticPreview
 			? new CrucibleSemanticPreviewComponent(semanticPreview, this.theme)
 					.render(contentWidth)
@@ -245,13 +312,18 @@ export class CrucibleMainSurfaceComponent implements Component {
 			` ${this.theme.fg("text", this.theme.bold("terminal"))} ${this.theme.fg("dim", `· ${streamLegend}`)}`,
 			subtleBorder,
 			` ${this.theme.fg("dim", commandLabel)}`,
-			...(semanticPreviewLines.length > 0 ? [...semanticPreviewLines, ` ${subtleBorder}`] : []),
+			...(semanticPreviewLines.length > 0
+				? [...semanticPreviewLines, ` ${subtleBorder}`]
+				: []),
 			...createViewportLines(
 				this.theme,
 				{
 					...this.state,
 					lines: sourceLines.slice(
-						Math.max(0, sourceLines.length - viewportHeight - this.scrollOffset),
+						Math.max(
+							0,
+							sourceLines.length - viewportHeight - this.scrollOffset,
+						),
 						sourceLines.length - this.scrollOffset || undefined,
 					),
 				},

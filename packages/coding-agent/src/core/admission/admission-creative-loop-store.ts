@@ -1,4 +1,8 @@
-import type { AdmissionStatus, ApprovalState, CreativeLoopSummary } from "./types.js";
+import type {
+	AdmissionStatus,
+	ApprovalState,
+	CreativeLoopSummary,
+} from "./types.js";
 
 export const ADMISSION_CREATIVE_LOOP_CUSTOM_TYPE = "admission.creative_loop";
 
@@ -39,7 +43,10 @@ function isString(value: unknown): value is string {
 	return typeof value === "string";
 }
 
-function isOneOf<T extends string>(value: unknown, values: readonly T[]): value is T {
+function isOneOf<T extends string>(
+	value: unknown,
+	values: readonly T[],
+): value is T {
 	return isString(value) && values.includes(value as T);
 }
 
@@ -52,7 +59,9 @@ function parseLoop(value: unknown): CreativeLoopSummary | undefined {
 	const critiqueSignal = value.critiqueSignal;
 	const tasteCandidate = value.tasteCandidate;
 	const status = value.status;
-	const approvalState = value.approvalState;
+	// Asserted, then validated by the isOneOf guard below — strict:false does not
+	// narrow `unknown` through a negated type guard, so annotate the intent.
+	const approvalState = value.approvalState as ApprovalState | undefined;
 	if (
 		!isString(id) ||
 		!isString(intention) ||
@@ -85,8 +94,14 @@ export function createAdmissionCreativeLoopSnapshot(
 	};
 }
 
-export function parseAdmissionCreativeLoopSnapshot(value: unknown): AdmissionCreativeLoopSnapshot | undefined {
-	if (!isRecord(value) || value.schemaVersion !== 1 || !Array.isArray(value.loops)) {
+export function parseAdmissionCreativeLoopSnapshot(
+	value: unknown,
+): AdmissionCreativeLoopSnapshot | undefined {
+	if (
+		!isRecord(value) ||
+		value.schemaVersion !== 1 ||
+		!Array.isArray(value.loops)
+	) {
 		return undefined;
 	}
 	const loops = value.loops.map(parseLoop);
@@ -101,7 +116,10 @@ export function restoreAdmissionCreativeLoopSnapshot(
 ): AdmissionCreativeLoopSnapshot | undefined {
 	for (let index = entries.length - 1; index >= 0; index -= 1) {
 		const entry = entries[index];
-		if (entry?.type !== "custom" || entry.customType !== ADMISSION_CREATIVE_LOOP_CUSTOM_TYPE) {
+		if (
+			entry?.type !== "custom" ||
+			entry.customType !== ADMISSION_CREATIVE_LOOP_CUSTOM_TYPE
+		) {
 			continue;
 		}
 		const snapshot = parseAdmissionCreativeLoopSnapshot(entry.data);

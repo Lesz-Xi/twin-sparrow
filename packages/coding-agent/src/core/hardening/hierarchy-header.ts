@@ -80,7 +80,9 @@ export function headerTokenCount(options: HierarchyHeaderOptions): number {
  * Assert the header is within the hard token budget.
  * Returns null on pass, error string on fail.
  */
-export function validateHeaderBudget(options: HierarchyHeaderOptions): string | null {
+export function validateHeaderBudget(
+	options: HierarchyHeaderOptions,
+): string | null {
 	const count = headerTokenCount(options);
 	if (count > MAX_HEADER_TOKENS) {
 		return `Header token count ${count} exceeds MAX_HEADER_TOKENS (${MAX_HEADER_TOKENS})`;

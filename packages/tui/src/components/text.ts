@@ -1,5 +1,9 @@
 import type { Component } from "../tui.js";
-import { applyBackgroundToLine, visibleWidth, wrapTextWithAnsi } from "../utils.js";
+import {
+	applyBackgroundToLine,
+	visibleWidth,
+	wrapTextWithAnsi,
+} from "../utils.js";
 
 /**
  * Text component - displays multi-line text with word wrapping
@@ -15,7 +19,12 @@ export class Text implements Component {
 	private cachedWidth?: number;
 	private cachedLines?: string[];
 
-	constructor(text: string = "", paddingX: number = 1, paddingY: number = 1, customBgFn?: (text: string) => string) {
+	constructor(
+		text: string = "",
+		paddingX: number = 1,
+		paddingY: number = 1,
+		customBgFn?: (text: string) => string,
+	) {
 		this.text = text;
 		this.paddingX = paddingX;
 		this.paddingY = paddingY;
@@ -44,7 +53,11 @@ export class Text implements Component {
 
 	render(width: number): string[] {
 		// Check cache
-		if (this.cachedLines && this.cachedText === this.text && this.cachedWidth === width) {
+		if (
+			this.cachedLines &&
+			this.cachedText === this.text &&
+			this.cachedWidth === width
+		) {
 			return this.cachedLines;
 		}
 
@@ -77,7 +90,9 @@ export class Text implements Component {
 
 			// Apply background if specified (this also pads to full width)
 			if (this.customBgFn) {
-				contentLines.push(applyBackgroundToLine(lineWithMargins, width, this.customBgFn));
+				contentLines.push(
+					applyBackgroundToLine(lineWithMargins, width, this.customBgFn),
+				);
 			} else {
 				// No background - just pad to width with spaces
 				const visibleLen = visibleWidth(lineWithMargins);
@@ -90,7 +105,9 @@ export class Text implements Component {
 		const emptyLine = " ".repeat(width);
 		const emptyLines: string[] = [];
 		for (let i = 0; i < this.paddingY; i++) {
-			const line = this.customBgFn ? applyBackgroundToLine(emptyLine, width, this.customBgFn) : emptyLine;
+			const line = this.customBgFn
+				? applyBackgroundToLine(emptyLine, width, this.customBgFn)
+				: emptyLine;
 			emptyLines.push(line);
 		}
 

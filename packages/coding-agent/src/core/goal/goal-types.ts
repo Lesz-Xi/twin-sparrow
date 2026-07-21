@@ -1,11 +1,20 @@
 export const DEFAULT_GOAL_MAX_TURNS = 20;
 export const DEFAULT_GOAL_MAX_CONSECUTIVE_PARSE_FAILURES = 3;
 
-export type StandingGoalStatus = "active" | "paused" | "done" | "blocked" | "cleared";
+export type StandingGoalStatus =
+	| "active"
+	| "paused"
+	| "done"
+	| "blocked"
+	| "cleared";
 
 export type GoalAutonomyLevel = "manual" | "suggestive" | "bounded-auto";
 
-export type GoalCompanionPolicy = "preserve-active" | "solaris-biased" | "atoman-biased" | "balanced";
+export type GoalCompanionPolicy =
+	| "preserve-active"
+	| "solaris-biased"
+	| "atoman-biased"
+	| "balanced";
 
 export type GoalEvidenceKind = "assistant-response" | "tool-output" | "manual";
 

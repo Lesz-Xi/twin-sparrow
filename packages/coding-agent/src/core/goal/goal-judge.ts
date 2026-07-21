@@ -9,8 +9,17 @@ import type {
 const DEFAULT_MAX_ASSISTANT_CHARS = 6000;
 const DEFAULT_MAX_EVIDENCE_ITEMS = 5;
 const DEFAULT_MAX_EVIDENCE_SUMMARY_CHARS = 300;
-const VALID_VERDICTS: readonly GoalJudgeVerdict[] = ["done", "continue", "blocked", "skipped"];
-const VALID_EVIDENCE_KINDS: readonly GoalEvidenceKind[] = ["assistant-response", "tool-output", "manual"];
+const VALID_VERDICTS: readonly GoalJudgeVerdict[] = [
+	"done",
+	"continue",
+	"blocked",
+	"skipped",
+];
+const VALID_EVIDENCE_KINDS: readonly GoalEvidenceKind[] = [
+	"assistant-response",
+	"tool-output",
+	"manual",
+];
 
 export interface GoalJudgePromptInput {
 	state: StandingGoalState;
@@ -47,11 +56,17 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 function isGoalJudgeVerdict(value: unknown): value is GoalJudgeVerdict {
-	return typeof value === "string" && VALID_VERDICTS.includes(value as GoalJudgeVerdict);
+	return (
+		typeof value === "string" &&
+		VALID_VERDICTS.includes(value as GoalJudgeVerdict)
+	);
 }
 
 function isGoalEvidenceKind(value: unknown): value is GoalEvidenceKind {
-	return typeof value === "string" && VALID_EVIDENCE_KINDS.includes(value as GoalEvidenceKind);
+	return (
+		typeof value === "string" &&
+		VALID_EVIDENCE_KINDS.includes(value as GoalEvidenceKind)
+	);
 }
 
 function extractJsonObject(text: string): string | undefined {
@@ -63,29 +78,47 @@ function extractJsonObject(text: string): string | undefined {
 	return candidate.slice(start, end + 1);
 }
 
-function parseEvidence(value: unknown, options: Required<GoalJudgeParseOptions>): readonly GoalEvidence[] {
+function parseEvidence(
+	value: unknown,
+	options: Required<GoalJudgeParseOptions>,
+): readonly GoalEvidence[] {
 	if (!Array.isArray(value)) return [];
 	const evidence: GoalEvidence[] = [];
 	for (const item of value) {
 		if (evidence.length >= options.maxEvidenceItems) break;
-		if (!isRecord(item) || !isGoalEvidenceKind(item.kind) || typeof item.summary !== "string") {
+		if (
+			!isRecord(item) ||
+			!isGoalEvidenceKind(item.kind) ||
+			typeof item.summary !== "string"
+		) {
 			continue;
 		}
-		const summary = normalizeText(item.summary, DEFAULT_MAX_EVIDENCE_SUMMARY_CHARS);
+		const summary = normalizeText(
+			item.summary,
+			DEFAULT_MAX_EVIDENCE_SUMMARY_CHARS,
+		);
 		if (!summary) continue;
 		evidence.push({
 			kind: item.kind,
 			summary,
-			location: typeof item.location === "string" ? normalizeText(item.location, 160) : undefined,
-			timestamp: typeof item.timestamp === "number" ? item.timestamp : options.now(),
+			location:
+				typeof item.location === "string"
+					? normalizeText(item.location, 160)
+					: undefined,
+			timestamp:
+				typeof item.timestamp === "number" ? item.timestamp : options.now(),
 		});
 	}
 	return evidence;
 }
 
 export function buildGoalJudgePrompt(input: GoalJudgePromptInput): string {
-	const maxAssistantChars = input.maxAssistantChars ?? DEFAULT_MAX_ASSISTANT_CHARS;
-	const latestAssistantText = truncateBlock(input.latestAssistantText, maxAssistantChars);
+	const maxAssistantChars =
+		input.maxAssistantChars ?? DEFAULT_MAX_ASSISTANT_CHARS;
+	const latestAssistantText = truncateBlock(
+		input.latestAssistantText,
+		maxAssistantChars,
+	);
 	const latestToolSummaries = input.latestToolSummaries ?? [];
 	return [
 		"You are the standing-goal judge for Twin-Sparrow.",
@@ -127,30 +160,52 @@ export function buildGoalJudgePrompt(input: GoalJudgePromptInput): string {
 	].join("\n");
 }
 
-export function parseGoalJudgeResponse(text: string, options: GoalJudgeParseOptions = {}): GoalJudgeResult {
+export function parseGoalJudgeResponse(
+	text: string,
+	options: GoalJudgeParseOptions = {},
+): GoalJudgeResult {
 	const resolvedOptions: Required<GoalJudgeParseOptions> = {
 		now: options.now ?? Date.now,
 		maxEvidenceItems: options.maxEvidenceItems ?? DEFAULT_MAX_EVIDENCE_ITEMS,
 	};
 	const json = extractJsonObject(text);
 	if (!json) {
-		return { verdict: "continue", reason: "judge returned no JSON object", parseFailed: true };
+		return {
+			verdict: "continue",
+			reason: "judge returned no JSON object",
+			parseFailed: true,
+		};
 	}
 
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(json) as unknown;
 	} catch {
-		return { verdict: "continue", reason: "judge returned unparseable JSON", parseFailed: true };
+		return {
+			verdict: "continue",
+			reason: "judge returned unparseable JSON",
+			parseFailed: true,
+		};
 	}
 
 	if (!isRecord(parsed) || !isGoalJudgeVerdict(parsed.verdict)) {
-		return { verdict: "continue", reason: "judge returned an invalid verdict", parseFailed: true };
+		return {
+			verdict: "continue",
+			reason: "judge returned an invalid verdict",
+			parseFailed: true,
+		};
 	}
 
 	const reason =
-		normalizeText(typeof parsed.reason === "string" ? parsed.reason : undefined, 300) || "no reason provided";
-	const nextMove = normalizeText(typeof parsed.nextMove === "string" ? parsed.nextMove : undefined, 300) || undefined;
+		normalizeText(
+			typeof parsed.reason === "string" ? parsed.reason : undefined,
+			300,
+		) || "no reason provided";
+	const nextMove =
+		normalizeText(
+			typeof parsed.nextMove === "string" ? parsed.nextMove : undefined,
+			300,
+		) || undefined;
 	const evidence = parseEvidence(parsed.evidence, resolvedOptions);
 	return {
 		verdict: parsed.verdict,

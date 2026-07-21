@@ -1,11 +1,19 @@
-import { type Component, type TUI, truncateToWidth, visibleWidth } from "@twin-sparrow/tui";
+import {
+	type Component,
+	type TUI,
+	truncateToWidth,
+	visibleWidth,
+} from "@twin-sparrow/tui";
 import { theme } from "../theme/theme.js";
 import type {
 	OperationDockItem,
 	OperationDockLensPayload,
 	OperationDockStatus,
 } from "./tool-execution.js";
-import { type ToolOutputViewMode, type ToolTraceCardComponent } from "./tool-trace-card.js";
+import type {
+	ToolOutputViewMode,
+	ToolTraceCardComponent,
+} from "./tool-trace-card.js";
 
 export type OperationInspectorMode = Exclude<ToolOutputViewMode, "compact">;
 
@@ -32,8 +40,8 @@ const LENS_LABEL = "LENS";
 /** Minimal glyphs: stack (rail density) · optical ring (lens focus) */
 const RAIL_GLYPH = "☰";
 const LENS_GLYPH = "◎";
-const RAIL_HELP = "ctrl+o  lens";
-const LENS_HELP = "ctrl+o  stream";
+const RAIL_HELP = "ctrl+o  close";
+const LENS_HELP = "ctrl+o  rail";
 
 function expandTerminalTabs(text: string): string {
 	return text.replace(/\t/g, " ".repeat(PAYLOAD_TAB_WIDTH));
@@ -77,9 +85,15 @@ export class OperationInspectorComponent implements Component {
 
 	render(width: number): string[] {
 		const snapshot = this.traceCard.getOperationDockSnapshot();
-		const panelWidth = this.estimatePanelWidth(width, snapshot.items, snapshot.totalOperations);
+		const panelWidth = this.estimatePanelWidth(
+			width,
+			snapshot.items,
+			snapshot.totalOperations,
+		);
 		const contentWidth = Math.max(24, panelWidth);
-		const shouldPulse = snapshot.items.some((item) => item.status === "running");
+		const shouldPulse = snapshot.items.some(
+			(item) => item.status === "running",
+		);
 		if (shouldPulse) {
 			this.startPulse();
 		} else {
@@ -92,7 +106,12 @@ export class OperationInspectorComponent implements Component {
 
 		const lines = [
 			this.hairline(contentWidth),
-			this.hudHeader(RAIL_GLYPH, RAIL_LABEL, snapshot.totalOperations, contentWidth),
+			this.hudHeader(
+				RAIL_GLYPH,
+				RAIL_LABEL,
+				snapshot.totalOperations,
+				contentWidth,
+			),
 			...this.renderRailBody(contentWidth, snapshot.items),
 			this.plainRow(theme.fg("dim", RAIL_HELP), contentWidth),
 		];
@@ -105,22 +124,50 @@ export class OperationInspectorComponent implements Component {
 		totalOperations: number,
 	): number {
 		const headerSample = `${RAIL_GLYPH}  ${RAIL_LABEL}  ·  ${totalOperations}`;
-		const rowWidths = items.map((item) => GLYPH_PAD + visibleWidth(item.summary) + 2 + visibleWidth(item.toolName));
-		const focusItem = this.mode === "detail" && items.length > 0 ? this.getFocusOperation(items) : undefined;
-		const payloadWidths = focusItem?.lensPayload?.lines.map((line) => visibleWidth(line) + 2) ?? [];
-		const desired = Math.max(48, visibleWidth(headerSample) + 4, ...rowWidths, ...payloadWidths);
-		const maxPanelWidth = this.mode === "detail" ? MAX_DETAIL_PANEL_WIDTH : MAX_OUTLINE_PANEL_WIDTH;
-		return Math.min(Math.max(40, availableWidth), Math.min(maxPanelWidth, desired));
+		const rowWidths = items.map(
+			(item) =>
+				GLYPH_PAD +
+				visibleWidth(item.summary) +
+				2 +
+				visibleWidth(item.toolName),
+		);
+		const focusItem =
+			this.mode === "detail" && items.length > 0
+				? this.getFocusOperation(items)
+				: undefined;
+		const payloadWidths =
+			focusItem?.lensPayload?.lines.map((line) => visibleWidth(line) + 2) ?? [];
+		const desired = Math.max(
+			48,
+			visibleWidth(headerSample) + 4,
+			...rowWidths,
+			...payloadWidths,
+		);
+		const maxPanelWidth =
+			this.mode === "detail" ? MAX_DETAIL_PANEL_WIDTH : MAX_OUTLINE_PANEL_WIDTH;
+		return Math.min(
+			Math.max(40, availableWidth),
+			Math.min(maxPanelWidth, desired),
+		);
 	}
 
-	private renderRailBody(width: number, items: readonly OperationDockItem[]): string[] {
+	private renderRailBody(
+		width: number,
+		items: readonly OperationDockItem[],
+	): string[] {
 		const activeItem =
-			items.find((item) => item.status === "running") ?? items.find((item) => item.status === "queued");
+			items.find((item) => item.status === "running") ??
+			items.find((item) => item.status === "queued");
 		const lines: string[] = [];
 
 		if (activeItem) {
 			lines.push(this.plainRow(theme.fg("muted", "live"), width));
-			lines.push(this.plainRow(this.formatPathFirstRow(activeItem, { active: true }, width), width));
+			lines.push(
+				this.plainRow(
+					this.formatPathFirstRow(activeItem, { active: true }, width),
+					width,
+				),
+			);
 		}
 
 		const recentItems = items
@@ -128,11 +175,18 @@ export class OperationInspectorComponent implements Component {
 			.slice(-MAX_DOCK_ROWS)
 			.reverse();
 		for (const item of recentItems) {
-			lines.push(this.plainRow(this.formatPathFirstRow(item, { active: false }, width), width));
+			lines.push(
+				this.plainRow(
+					this.formatPathFirstRow(item, { active: false }, width),
+					width,
+				),
+			);
 		}
 
 		if (items.length === 0) {
-			lines.push(this.plainRow(theme.fg("muted", "no operations in aperture"), width));
+			lines.push(
+				this.plainRow(theme.fg("muted", "no operations in aperture"), width),
+			);
 		}
 
 		return lines;
@@ -149,7 +203,9 @@ export class OperationInspectorComponent implements Component {
 		];
 
 		if (items.length === 0) {
-			lines.push(this.plainRow(theme.fg("muted", "no source in aperture"), contentWidth));
+			lines.push(
+				this.plainRow(theme.fg("muted", "no source in aperture"), contentWidth),
+			);
 			lines.push(this.plainRow(theme.fg("dim", LENS_HELP), contentWidth));
 			return this.boundReadoutRows(lines, renderWidth);
 		}
@@ -179,7 +235,9 @@ export class OperationInspectorComponent implements Component {
 
 		if (focusItem.lensPayload) {
 			lines.push(this.plainRow("", contentWidth));
-			lines.push(...this.renderViewportPayload(focusItem.lensPayload, contentWidth));
+			lines.push(
+				...this.renderViewportPayload(focusItem.lensPayload, contentWidth),
+			);
 		}
 
 		lines.push(this.plainRow(theme.fg("dim", LENS_HELP), contentWidth));
@@ -198,16 +256,21 @@ export class OperationInspectorComponent implements Component {
 		if (lines.length <= MAX_DETAIL_READOUT_ROWS) {
 			return lines.map((line) => this.padRenderLine(line, width));
 		}
-		const footer = lines.at(-1) ?? this.plainRow(theme.fg("dim", LENS_HELP), width);
+		const footer =
+			lines.at(-1) ?? this.plainRow(theme.fg("dim", LENS_HELP), width);
 		const bodyLimit = Math.max(1, MAX_DETAIL_READOUT_ROWS - 2);
 		const clippedCount = lines.length - bodyLimit - 1;
 		const visibleLines = lines.slice(0, bodyLimit);
-		visibleLines.push(this.plainRow(theme.fg("dim", `… +${Math.max(0, clippedCount)}`), width));
+		visibleLines.push(
+			this.plainRow(theme.fg("dim", `… +${Math.max(0, clippedCount)}`), width),
+		);
 		visibleLines.push(footer);
 		return visibleLines.map((line) => this.padRenderLine(line, width));
 	}
 
-	private getFocusOperation(items: readonly OperationDockItem[]): OperationDockItem {
+	private getFocusOperation(
+		items: readonly OperationDockItem[],
+	): OperationDockItem {
 		return (
 			items.find((item) => item.status === "error") ??
 			items.find((item) => item.status === "running") ??
@@ -233,13 +296,18 @@ export class OperationInspectorComponent implements Component {
 	}
 
 	/** Unlabeled viewport body — path already shown above */
-	private renderViewportPayload(payload: OperationDockLensPayload, contentWidth: number): string[] {
+	private renderViewportPayload(
+		payload: OperationDockLensPayload,
+		contentWidth: number,
+	): string[] {
 		if (payload.kind === "commandOutput") {
 			return this.renderCommandViewport(payload, contentWidth);
 		}
 
 		if (payload.lines.length === 0) {
-			return [this.plainRow(theme.fg("dim", "no text available yet"), contentWidth)];
+			return [
+				this.plainRow(theme.fg("dim", "no text available yet"), contentWidth),
+			];
 		}
 
 		const lines: string[] = [];
@@ -261,13 +329,24 @@ export class OperationInspectorComponent implements Component {
 		return lines;
 	}
 
-	private renderCommandViewport(payload: OperationDockLensPayload, contentWidth: number): string[] {
+	private renderCommandViewport(
+		payload: OperationDockLensPayload,
+		contentWidth: number,
+	): string[] {
 		const [commandLine, ...outputLines] = payload.lines;
 		const lines: string[] = [];
 		if (commandLine) {
 			lines.push(
 				this.plainRow(
-					theme.fg("accent", truncateToWidth(commandLine.replace(/^\$\s*/, ""), contentWidth, "…", true)),
+					theme.fg(
+						"accent",
+						truncateToWidth(
+							commandLine.replace(/^\$\s*/, ""),
+							contentWidth,
+							"…",
+							true,
+						),
+					),
 					contentWidth,
 				),
 			);
@@ -290,12 +369,19 @@ export class OperationInspectorComponent implements Component {
 		return lines;
 	}
 
-	private formatViewportPayloadLine(line: string, contentWidth: number): string[] {
+	private formatViewportPayloadLine(
+		line: string,
+		contentWidth: number,
+	): string[] {
 		if (line.startsWith("+ ")) {
 			return this.formatWrappedPayloadLine(line, contentWidth, "toolDiffAdded");
 		}
 		if (line.startsWith("- ")) {
-			return this.formatWrappedPayloadLine(line, contentWidth, "toolDiffRemoved");
+			return this.formatWrappedPayloadLine(
+				line,
+				contentWidth,
+				"toolDiffRemoved",
+			);
 		}
 		if (line.startsWith("$ ")) {
 			return this.formatWrappedPayloadLine(line, contentWidth, "accent");
@@ -313,7 +399,10 @@ export class OperationInspectorComponent implements Component {
 			return [this.plainRow("", contentWidth)];
 		}
 		return segments.map((segment) =>
-			this.plainRow(theme.fg(color, truncateToWidth(segment, contentWidth, "…", true)), contentWidth),
+			this.plainRow(
+				theme.fg(color, truncateToWidth(segment, contentWidth, "…", true)),
+				contentWidth,
+			),
 		);
 	}
 
@@ -324,7 +413,10 @@ export class OperationInspectorComponent implements Component {
 		}
 		const segments: string[] = [];
 		let remaining = normalizedText;
-		while (remaining.length > 0 && segments.length < MAX_WRAPPED_ROWS_PER_PAYLOAD_LINE) {
+		while (
+			remaining.length > 0 &&
+			segments.length < MAX_WRAPPED_ROWS_PER_PAYLOAD_LINE
+		) {
 			if (visibleWidth(remaining) <= maxWidth) {
 				segments.push(remaining);
 				return segments;
@@ -332,14 +424,21 @@ export class OperationInspectorComponent implements Component {
 			const candidate = takeVisiblePrefix(remaining, maxWidth);
 			const breakIndex = candidate.lastIndexOf(" ");
 			const splitWidth =
-				breakIndex >= Math.floor(maxWidth * 0.55) ? visibleWidth(candidate.slice(0, breakIndex + 1)) : maxWidth;
+				breakIndex >= Math.floor(maxWidth * 0.55)
+					? visibleWidth(candidate.slice(0, breakIndex + 1))
+					: maxWidth;
 			const segment = takeVisiblePrefix(remaining, splitWidth);
 			segments.push(segment.trimEnd());
 			remaining = remaining.slice(segment.length).trimStart();
 		}
 		if (remaining.length > 0 && segments.length > 0) {
 			const lastIndex = segments.length - 1;
-			segments[lastIndex] = truncateToWidth(`${segments[lastIndex]}…`, maxWidth, "…", true);
+			segments[lastIndex] = truncateToWidth(
+				`${segments[lastIndex]}…`,
+				maxWidth,
+				"…",
+				true,
+			);
 		}
 		return segments;
 	}
@@ -362,12 +461,19 @@ export class OperationInspectorComponent implements Component {
 		return `${glyph}  ${pathStyled}${" ".repeat(gap)}${theme.fg("dim", tool)}`;
 	}
 
-	private formatStatusIcon(status: OperationDockStatus, active: boolean): string {
+	private formatStatusIcon(
+		status: OperationDockStatus,
+		active: boolean,
+	): string {
 		switch (status) {
 			case "running":
-				return theme.fg("accent", active ? (PULSE_FRAMES[this.pulseFrame] ?? "◐") : "◌");
+				// Motion explains state — pulse keeps the accent voice.
+				return theme.fg(
+					"accent",
+					active ? (PULSE_FRAMES[this.pulseFrame] ?? "◐") : "◌",
+				);
 			case "queued":
-				return theme.fg("dim", "◇");
+				return theme.fg("iconAccent", "◇");
 			case "done":
 				return theme.fg("success", "✓");
 			case "error":
@@ -415,7 +521,9 @@ export class OperationInspectorComponent implements Component {
 	private plainRow(content: string, width: number): string {
 		const tabSafeContent = expandTerminalTabs(content);
 		const visibleContent = truncateToWidth(tabSafeContent, width);
-		const padding = " ".repeat(Math.max(0, width - visibleWidth(visibleContent)));
+		const padding = " ".repeat(
+			Math.max(0, width - visibleWidth(visibleContent)),
+		);
 		return `${visibleContent}${padding}`;
 	}
 

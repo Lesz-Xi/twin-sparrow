@@ -10,9 +10,21 @@ import {
 	type ParsedCloneSiteCommand,
 	parseCloneSiteCommand,
 } from "./clone-site-command.js";
-import { buildDecideCommandPrompt, type ParsedDecideCommand, parseDecideCommand } from "./decide-command.js";
-import { buildHandoffCommandPrompt, type ParsedHandoffCommand, parseHandoffCommand } from "./handoff-command.js";
-import { buildSpecCommandPrompt, type ParsedSpecCommand, parseSpecCommand } from "./spec-command.js";
+import {
+	buildDecideCommandPrompt,
+	type ParsedDecideCommand,
+	parseDecideCommand,
+} from "./decide-command.js";
+import {
+	buildHandoffCommandPrompt,
+	type ParsedHandoffCommand,
+	parseHandoffCommand,
+} from "./handoff-command.js";
+import {
+	buildSpecCommandPrompt,
+	type ParsedSpecCommand,
+	parseSpecCommand,
+} from "./spec-command.js";
 import {
 	buildTwinCommandPrompt,
 	type ParsedTwinCommand,
@@ -20,9 +32,20 @@ import {
 	type TwinCommandMode,
 } from "./twin-command.js";
 
-export type CommandFamilyLifecycleRole = "diverge" | "inspect" | "converge" | "formalize" | "transfer";
+export type CommandFamilyLifecycleRole =
+	| "diverge"
+	| "inspect"
+	| "converge"
+	| "formalize"
+	| "transfer";
 
-export type CommandFamilyName = "brainstorm" | "twin" | "decide" | "spec" | "handoff" | "clone-site";
+export type CommandFamilyName =
+	| "brainstorm"
+	| "twin"
+	| "decide"
+	| "spec"
+	| "handoff"
+	| "clone-site";
 
 export type ParsedCommandFamilyInput =
 	| ParsedBrainstormCommand
@@ -32,7 +55,10 @@ export type ParsedCommandFamilyInput =
 	| ParsedHandoffCommand
 	| ParsedCloneSiteCommand;
 
-export type ParsedCommandFamilyResult = ParsedCommandFamilyInput | { error: string } | null;
+export type ParsedCommandFamilyResult =
+	| ParsedCommandFamilyInput
+	| { error: string }
+	| null;
 
 export type CommandPromptInputMap = {
 	brainstorm: { subject: string };
@@ -43,7 +69,9 @@ export type CommandPromptInputMap = {
 	"clone-site": { subject: string };
 };
 
-export interface CommandFamilyMetadata<Name extends CommandFamilyName = CommandFamilyName> {
+export interface CommandFamilyMetadata<
+	Name extends CommandFamilyName = CommandFamilyName,
+> {
 	name: Name;
 	description: string;
 	lifecycleRole: CommandFamilyLifecycleRole;
@@ -57,22 +85,27 @@ export interface CommandFamilyMetadata<Name extends CommandFamilyName = CommandF
 	buildPrompt: (input: CommandPromptInputMap[Name]) => string;
 }
 
-export const COMMAND_FAMILY_METADATA: { [Name in CommandFamilyName]: CommandFamilyMetadata<Name> } = {
+export const COMMAND_FAMILY_METADATA: {
+	[Name in CommandFamilyName]: CommandFamilyMetadata<Name>;
+} = {
 	brainstorm: {
 		name: "brainstorm",
-		description: "Generate structured directions, tensions, and next probes without forcing a decision",
+		description:
+			"Generate structured directions, tensions, and next probes without forcing a decision",
 		lifecycleRole: "diverge",
 		defaultCompanion: "solaris",
 		responseCompanion: "active-or-default",
 		missingSubjectWarning: "Chief, what do you want me to brainstorm?",
-		compactionWarning: "Wait for compaction to finish before running /brainstorm.",
+		compactionWarning:
+			"Wait for compaction to finish before running /brainstorm.",
 		errorPrefix: "Brainstorm command failed",
 		parse: parseBrainstormCommand,
 		buildPrompt: buildBrainstormCommandPrompt,
 	},
 	twin: {
 		name: "twin",
-		description: "Run dual-perspective reasoning through Solaris and Atoman (variants: /twin:explore, /twin:act)",
+		description:
+			"Run dual-perspective reasoning through Solaris and Atoman (variants: /twin:explore, /twin:act)",
 		lifecycleRole: "inspect",
 		defaultCompanion: "blended",
 		responseCompanion: "blended",
@@ -96,7 +129,8 @@ export const COMMAND_FAMILY_METADATA: { [Name in CommandFamilyName]: CommandFami
 	},
 	spec: {
 		name: "spec",
-		description: "Turn a chosen direction into a compact implementation-grade artifact",
+		description:
+			"Turn a chosen direction into a compact implementation-grade artifact",
 		lifecycleRole: "formalize",
 		defaultCompanion: "atoman",
 		responseCompanion: "active-or-default",
@@ -104,17 +138,25 @@ export const COMMAND_FAMILY_METADATA: { [Name in CommandFamilyName]: CommandFami
 		compactionWarning: "Wait for compaction to finish before running /spec.",
 		errorPrefix: "Spec command failed",
 		constructorContract: {
-			possibleTransformations: ["turn a chosen direction into an implementation-grade artifact"],
-			refusedTransformations: ["reopen broad exploration when the selected direction is already clear"],
+			possibleTransformations: [
+				"turn a chosen direction into an implementation-grade artifact",
+			],
+			refusedTransformations: [
+				"reopen broad exploration when the selected direction is already clear",
+			],
 			scaleAnchors: ["source", "file", "invariant", "uncertainty", "risk"],
-			verificationSignals: ["scope is explicit", "implementation plan names files and tests when inferable"],
+			verificationSignals: [
+				"scope is explicit",
+				"implementation plan names files and tests when inferable",
+			],
 		},
 		parse: parseSpecCommand,
 		buildPrompt: buildSpecCommandPrompt,
 	},
 	handoff: {
 		name: "handoff",
-		description: "Package current work into a compact transfer artifact for the next executor",
+		description:
+			"Package current work into a compact transfer artifact for the next executor",
 		lifecycleRole: "transfer",
 		defaultCompanion: "atoman",
 		responseCompanion: "active-or-default",
@@ -126,12 +168,14 @@ export const COMMAND_FAMILY_METADATA: { [Name in CommandFamilyName]: CommandFami
 	},
 	"clone-site": {
 		name: "clone-site",
-		description: "Run the external clone-site workflow against a target URL with motion and fidelity constraints",
+		description:
+			"Run the external clone-site workflow against a target URL with motion and fidelity constraints",
 		lifecycleRole: "formalize",
 		defaultCompanion: "atoman",
 		responseCompanion: "active-or-default",
 		missingSubjectWarning: "Chief, which URL should I run through /clone-site?",
-		compactionWarning: "Wait for compaction to finish before running /clone-site.",
+		compactionWarning:
+			"Wait for compaction to finish before running /clone-site.",
 		errorPrefix: "Clone-site command failed",
 		parse: parseCloneSiteCommand,
 		buildPrompt: buildCloneSiteCommandPrompt,

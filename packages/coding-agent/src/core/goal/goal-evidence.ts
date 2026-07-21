@@ -17,7 +17,9 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 	return typeof value === "object" && value !== null;
 }
 
-function isToolResultMessage(message: AgentMessage): message is AgentMessage & ToolResultMessage {
+function isToolResultMessage(
+	message: AgentMessage,
+): message is AgentMessage & ToolResultMessage {
 	return (
 		message.role === "toolResult" &&
 		"toolCallId" in message &&
@@ -57,14 +59,25 @@ function summarizeUnknown(value: unknown, maxLength: number): string {
 	}
 }
 
-function summarizeToolResult(message: ToolResultMessage, maxLength: number): string {
-	const text = extractTextContent(message.content) || summarizeUnknown(message.content, maxLength);
+function summarizeToolResult(
+	message: ToolResultMessage,
+	maxLength: number,
+): string {
+	const text =
+		extractTextContent(message.content) ||
+		summarizeUnknown(message.content, maxLength);
 	const status = message.isError === true ? "failed" : "completed";
 	const output = text || "no output";
-	return normalizeSummary(`\`${message.toolName}\` ${status}: ${output}`, maxLength);
+	return normalizeSummary(
+		`\`${message.toolName}\` ${status}: ${output}`,
+		maxLength,
+	);
 }
 
-function latestToolResults(messages: readonly AgentMessage[], limit: number): readonly ToolResultMessage[] {
+function latestToolResults(
+	messages: readonly AgentMessage[],
+	limit: number,
+): readonly ToolResultMessage[] {
 	const results: ToolResultMessage[] = [];
 	for (let index = messages.length - 1; index >= 0; index -= 1) {
 		const message = messages[index];
@@ -80,21 +93,30 @@ export function summarizeGoalToolOutputs(
 	options: { maxItems?: number; maxSummaryChars?: number } = {},
 ): readonly string[] {
 	const maxItems = options.maxItems ?? DEFAULT_MAX_TOOL_SUMMARIES;
-	const maxSummaryChars = options.maxSummaryChars ?? DEFAULT_MAX_TOOL_SUMMARY_CHARS;
-	return latestToolResults(messages, maxItems).map((message) => summarizeToolResult(message, maxSummaryChars));
+	const maxSummaryChars =
+		options.maxSummaryChars ?? DEFAULT_MAX_TOOL_SUMMARY_CHARS;
+	return latestToolResults(messages, maxItems).map((message) =>
+		summarizeToolResult(message, maxSummaryChars),
+	);
 }
 
 export function collectGoalEvidenceFromMessages(
 	messages: readonly AgentMessage[],
-	options: { now?: () => number; maxItems?: number; maxSummaryChars?: number } = {},
+	options: {
+		now?: () => number;
+		maxItems?: number;
+		maxSummaryChars?: number;
+	} = {},
 ): readonly GoalEvidence[] {
 	const now = options.now ?? Date.now;
 	const maxItems = options.maxItems ?? DEFAULT_MAX_TOOL_SUMMARIES;
-	const maxSummaryChars = options.maxSummaryChars ?? DEFAULT_MAX_TOOL_SUMMARY_CHARS;
+	const maxSummaryChars =
+		options.maxSummaryChars ?? DEFAULT_MAX_TOOL_SUMMARY_CHARS;
 	return latestToolResults(messages, maxItems).map((message) => ({
 		kind: "tool-output",
 		summary: summarizeToolResult(message, maxSummaryChars),
 		location: message.toolCallId,
-		timestamp: typeof message.timestamp === "number" ? message.timestamp : now(),
+		timestamp:
+			typeof message.timestamp === "number" ? message.timestamp : now(),
 	}));
 }

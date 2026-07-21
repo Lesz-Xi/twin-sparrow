@@ -32,7 +32,9 @@ export function workspaceKeyForPath(workspacePath: string): string {
 	return createHash("sha256").update(workspacePath).digest("hex").slice(0, 16);
 }
 
-export function createCompanionStorePaths(options: CompanionStoreOptions): CompanionStorePaths {
+export function createCompanionStorePaths(
+	options: CompanionStoreOptions,
+): CompanionStorePaths {
 	const storeDir = join(options.rootDir, options.workspaceKey);
 	return {
 		storeDir,
@@ -46,12 +48,20 @@ export function createCompanionStorePaths(options: CompanionStoreOptions): Compa
 export class CompanionStore {
 	static forWorkspace(rootDir: string, workspacePath: string): CompanionStore {
 		return new CompanionStore(
-			createCompanionStorePaths({ rootDir, workspaceKey: workspaceKeyForPath(workspacePath) }),
+			createCompanionStorePaths({
+				rootDir,
+				workspaceKey: workspaceKeyForPath(workspacePath),
+			}),
 		);
 	}
 
-	static fromWorkspaceKey(rootDir: string, workspaceKey: string): CompanionStore {
-		return new CompanionStore(createCompanionStorePaths({ rootDir, workspaceKey }));
+	static fromWorkspaceKey(
+		rootDir: string,
+		workspaceKey: string,
+	): CompanionStore {
+		return new CompanionStore(
+			createCompanionStorePaths({ rootDir, workspaceKey }),
+		);
 	}
 
 	constructor(private readonly _paths: CompanionStorePaths) {}
@@ -81,7 +91,9 @@ export class CompanionStore {
 	}
 
 	readObjects(): CompanionRecord[] {
-		return this._collapseLatestById(this._readJsonLines(this._paths.objectsPath, parseCompanionRecord));
+		return this._collapseLatestById(
+			this._readJsonLines(this._paths.objectsPath, parseCompanionRecord),
+		);
 	}
 
 	readEdges(): MemoryEdge[] {
@@ -93,7 +105,9 @@ export class CompanionStore {
 			this._readJsonLines(this._paths.authorizationsPath, (value) => {
 				const record = parseCompanionRecord(value);
 				if (record.family !== "authorization") {
-					throw new Error("Authorization store may only contain authorization records");
+					throw new Error(
+						"Authorization store may only contain authorization records",
+					);
 				}
 				return record;
 			}),
@@ -105,10 +119,15 @@ export class CompanionStore {
 	}
 
 	queryObjects(query: CompanionObjectQuery = {}): CompanionRecord[] {
-		return this.readObjects().filter((record) => this._matchesObjectQuery(record, query));
+		return this.readObjects().filter((record) =>
+			this._matchesObjectQuery(record, query),
+		);
 	}
 
-	private _matchesObjectQuery(record: CompanionRecord, query: CompanionObjectQuery): boolean {
+	private _matchesObjectQuery(
+		record: CompanionRecord,
+		query: CompanionObjectQuery,
+	): boolean {
 		if (!query.includeDeprecated && record.promotionStage === "deprecated") {
 			return false;
 		}
@@ -121,13 +140,19 @@ export class CompanionStore {
 		if (query.claimLevel && record.claimLevel !== query.claimLevel) {
 			return false;
 		}
-		if (query.promotionStage && record.promotionStage !== query.promotionStage) {
+		if (
+			query.promotionStage &&
+			record.promotionStage !== query.promotionStage
+		) {
 			return false;
 		}
 		if (query.authoredBy && record.authoredBy !== query.authoredBy) {
 			return false;
 		}
-		if (query.sourceCompanion && record.sourceCompanion !== query.sourceCompanion) {
+		if (
+			query.sourceCompanion &&
+			record.sourceCompanion !== query.sourceCompanion
+		) {
 			return false;
 		}
 		if (query.sensitivity && record.sensitivity !== query.sensitivity) {
@@ -140,7 +165,9 @@ export class CompanionStore {
 			query.scopes &&
 			!query.scopes.every((scopeQuery) =>
 				record.scopes.some(
-					(scope) => scope.type === scopeQuery.type && (scopeQuery.id === undefined || scope.id === scopeQuery.id),
+					(scope) =>
+						scope.type === scopeQuery.type &&
+						(scopeQuery.id === undefined || scope.id === scopeQuery.id),
 				),
 			)
 		) {

@@ -113,7 +113,10 @@ export function parseSearchQuery(query: string): ParsedSearchQuery {
 	return { mode: "tokens", tokens, regex: null };
 }
 
-export function matchSession(session: SessionInfo, parsed: ParsedSearchQuery): MatchResult {
+export function matchSession(
+	session: SessionInfo,
+	parsed: ParsedSearchQuery,
+): MatchResult {
 	const text = getSessionSearchText(session);
 
 	if (parsed.mode === "regex") {
@@ -160,7 +163,9 @@ export function filterAndSortSessions(
 	nameFilter: NameFilter = "all",
 ): SessionInfo[] {
 	const nameFiltered =
-		nameFilter === "all" ? sessions : sessions.filter((session) => matchesNameFilter(session, nameFilter));
+		nameFilter === "all"
+			? sessions
+			: sessions.filter((session) => matchesNameFilter(session, nameFilter));
 	const trimmed = query.trim();
 	if (!trimmed) return nameFiltered;
 

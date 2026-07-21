@@ -15,7 +15,9 @@ const __dirname = dirname(__filename);
  * Bun binaries have import.meta.url containing "$bunfs", "~BUN", or "%7EBUN" (Bun's virtual filesystem path)
  */
 export const isBunBinary =
-	import.meta.url.includes("$bunfs") || import.meta.url.includes("~BUN") || import.meta.url.includes("%7EBUN");
+	import.meta.url.includes("$bunfs") ||
+	import.meta.url.includes("~BUN") ||
+	import.meta.url.includes("%7EBUN");
 
 /** Detect if Bun is the runtime (compiled binary or bun run) */
 export const isBunRuntime = !!process.versions.bun;
@@ -24,7 +26,13 @@ export const isBunRuntime = !!process.versions.bun;
 // Install Method Detection
 // =============================================================================
 
-export type InstallMethod = "bun-binary" | "npm" | "pnpm" | "yarn" | "bun" | "unknown";
+export type InstallMethod =
+	| "bun-binary"
+	| "npm"
+	| "pnpm"
+	| "yarn"
+	| "bun"
+	| "unknown";
 
 export function detectInstallMethod(): InstallMethod {
 	if (isBunBinary) {
@@ -33,16 +41,28 @@ export function detectInstallMethod(): InstallMethod {
 
 	const resolvedPath = `${__dirname}\0${process.execPath || ""}`.toLowerCase();
 
-	if (resolvedPath.includes("/pnpm/") || resolvedPath.includes("/.pnpm/") || resolvedPath.includes("\\pnpm\\")) {
+	if (
+		resolvedPath.includes("/pnpm/") ||
+		resolvedPath.includes("/.pnpm/") ||
+		resolvedPath.includes("\\pnpm\\")
+	) {
 		return "pnpm";
 	}
-	if (resolvedPath.includes("/yarn/") || resolvedPath.includes("/.yarn/") || resolvedPath.includes("\\yarn\\")) {
+	if (
+		resolvedPath.includes("/yarn/") ||
+		resolvedPath.includes("/.yarn/") ||
+		resolvedPath.includes("\\yarn\\")
+	) {
 		return "yarn";
 	}
 	if (isBunRuntime) {
 		return "bun";
 	}
-	if (resolvedPath.includes("/npm/") || resolvedPath.includes("/node_modules/") || resolvedPath.includes("\\npm\\")) {
+	if (
+		resolvedPath.includes("/npm/") ||
+		resolvedPath.includes("/node_modules/") ||
+		resolvedPath.includes("\\npm\\")
+	) {
 		return "npm";
 	}
 
@@ -329,7 +349,10 @@ function parseDoubleQuotedEnvValue(value: string): string {
 
 function stripUnquotedEnvComment(value: string): string {
 	for (let index = 0; index < value.length; index += 1) {
-		if (value[index] === "#" && (index === 0 || /\s/.test(value[index - 1] ?? ""))) {
+		if (
+			value[index] === "#" &&
+			(index === 0 || /\s/.test(value[index - 1] ?? ""))
+		) {
 			return value.slice(0, index).trimEnd();
 		}
 	}
@@ -357,7 +380,9 @@ function parseEnvFile(content: string): Map<string, string> {
 			continue;
 		}
 
-		const normalized = trimmed.startsWith("export ") ? trimmed.slice("export ".length).trimStart() : trimmed;
+		const normalized = trimmed.startsWith("export ")
+			? trimmed.slice("export ".length).trimStart()
+			: trimmed;
 		const separatorIndex = normalized.indexOf("=");
 		if (separatorIndex <= 0) {
 			continue;
@@ -376,7 +401,9 @@ function parseEnvFile(content: string): Map<string, string> {
 function findNearestEnvDirectory(startDir: string): string | null {
 	let currentDir = resolve(startDir);
 	while (true) {
-		if (ENV_FILE_NAMES.some((fileName) => existsSync(join(currentDir, fileName)))) {
+		if (
+			ENV_FILE_NAMES.some((fileName) => existsSync(join(currentDir, fileName)))
+		) {
 			return currentDir;
 		}
 		const parentDir = dirname(currentDir);
@@ -388,7 +415,9 @@ function findNearestEnvDirectory(startDir: string): string | null {
 }
 
 function collectEnvFilePaths(cwd: string, agentDir: string): string[] {
-	const candidateDirs = [agentDir, findNearestEnvDirectory(cwd)].filter((dir): dir is string => Boolean(dir));
+	const candidateDirs = [agentDir, findNearestEnvDirectory(cwd)].filter(
+		(dir): dir is string => Boolean(dir),
+	);
 	const files: string[] = [];
 	const seen = new Set<string>();
 
@@ -430,7 +459,9 @@ export function loadEnvironmentFiles(
 	return { loadedFiles, loadedKeys: [...loadedKeys] };
 }
 
-export function initializeProcessEnv(cwd: string = process.cwd()): EnvLoadResult {
+export function initializeProcessEnv(
+	cwd: string = process.cwd(),
+): EnvLoadResult {
 	const preservedKeys = getDefinedEnvKeys();
 	const loadedFiles = new Set<string>();
 	const loadedKeys = new Set<string>();
@@ -446,7 +477,11 @@ export function initializeProcessEnv(cwd: string = process.cwd()): EnvLoadResult
 
 	const resolvedAgentDir = getAgentDir();
 	if (resolvedAgentDir !== initialAgentDir) {
-		const resolvedLoad = loadEnvironmentFiles(cwd, resolvedAgentDir, preservedKeys);
+		const resolvedLoad = loadEnvironmentFiles(
+			cwd,
+			resolvedAgentDir,
+			preservedKeys,
+		);
 		for (const filePath of resolvedLoad.loadedFiles) {
 			loadedFiles.add(filePath);
 		}
@@ -467,14 +502,21 @@ function formatPathForDisplay(filePath: string): string {
 	return filePath;
 }
 
-export function hasProviderRelevantLoadedEnvKey(loadedKeys: readonly string[]): boolean {
+export function hasProviderRelevantLoadedEnvKey(
+	loadedKeys: readonly string[],
+): boolean {
 	return loadedKeys.some((key) => PROVIDER_RELEVANT_ENV_KEYS.has(key));
 }
 
-export function formatLoadedEnvFilesMessage(loadedFiles: readonly string[]): string {
+export function formatLoadedEnvFilesMessage(
+	loadedFiles: readonly string[],
+): string {
 	if (loadedFiles.length === 0) {
 		return "Loaded env files: none";
 	}
 
-	return ["Loaded env files:", ...loadedFiles.map((filePath) => `  - ${formatPathForDisplay(filePath)}`)].join("\n");
+	return [
+		"Loaded env files:",
+		...loadedFiles.map((filePath) => `  - ${formatPathForDisplay(filePath)}`),
+	].join("\n");
 }

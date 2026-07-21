@@ -2,7 +2,12 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { type Static, Type } from "@sinclair/typebox";
 import { TypeCompiler } from "@sinclair/typebox/compiler";
-import type { EditorTheme, MarkdownTheme, SelectListTheme, SettingsListTheme } from "@twin-sparrow/tui";
+import type {
+	EditorTheme,
+	MarkdownTheme,
+	SelectListTheme,
+	SettingsListTheme,
+} from "@twin-sparrow/tui";
 import chalk from "chalk";
 import { highlight, supportsLanguage } from "cli-highlight";
 import { getCustomThemesDir, getThemesDir } from "../../../config.js";
@@ -83,6 +88,9 @@ const ThemeJsonSchema = Type.Object({
 		thinkingXhigh: ColorValueSchema,
 		// Bash Mode (1 color)
 		bashMode: ColorValueSchema,
+		// Instrument icons & rails (optional — fall back to accent/borderMuted)
+		iconAccent: Type.Optional(ColorValueSchema),
+		railLine: Type.Optional(ColorValueSchema),
 	}),
 	export: Type.Optional(
 		Type.Object({
@@ -152,7 +160,9 @@ export type ThemeColor =
 	| "thinkingMedium"
 	| "thinkingHigh"
 	| "thinkingXhigh"
-	| "bashMode";
+	| "bashMode"
+	| "iconAccent"
+	| "railLine";
 
 export type ThemeBg =
 	| "selectedBg"
@@ -189,7 +199,11 @@ function detectColorMode(): ColorMode {
 	}
 	// GNU screen doesn't support truecolor unless explicitly opted in via COLORTERM=truecolor.
 	// TERM under screen is typically "screen", "screen-256color", or "screen.xterm-256color".
-	if (term === "screen" || term.startsWith("screen-") || term.startsWith("screen.")) {
+	if (
+		term === "screen" ||
+		term.startsWith("screen-") ||
+		term.startsWith("screen.")
+	) {
 		return "256color";
 	}
 	// Assume truecolor for everything else - virtually all modern terminals support it
@@ -242,7 +256,14 @@ function findClosestGrayIndex(gray: number): number {
 	return minIdx;
 }
 
-function colorDistance(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
+function colorDistance(
+	r1: number,
+	g1: number,
+	b1: number,
+	r2: number,
+	g2: number,
+	b2: number,
+): number {
 	// Weighted Euclidean distance (human eye is more sensitive to green)
 	const dr = r1 - r2;
 	const dg = g1 - g2;
@@ -363,18 +384,28 @@ export class Theme {
 		fgColors: Record<ThemeColor, string | number>,
 		bgColors: Record<ThemeBg, string | number>,
 		mode: ColorMode,
-		options: { name?: string; sourcePath?: string; sourceInfo?: SourceInfo } = {},
+		options: {
+			name?: string;
+			sourcePath?: string;
+			sourceInfo?: SourceInfo;
+		} = {},
 	) {
 		this.name = options.name;
 		this.sourcePath = options.sourcePath;
 		this.sourceInfo = options.sourceInfo;
 		this.mode = mode;
 		this.fgColors = new Map();
-		for (const [key, value] of Object.entries(fgColors) as [ThemeColor, string | number][]) {
+		for (const [key, value] of Object.entries(fgColors) as [
+			ThemeColor,
+			string | number,
+		][]) {
 			this.fgColors.set(key, fgAnsi(value, mode));
 		}
 		this.bgColors = new Map();
-		for (const [key, value] of Object.entries(bgColors) as [ThemeBg, string | number][]) {
+		for (const [key, value] of Object.entries(bgColors) as [
+			ThemeBg,
+			string | number,
+		][]) {
 			this.bgColors.set(key, bgAnsi(value, mode));
 		}
 	}
@@ -427,7 +458,9 @@ export class Theme {
 		return this.mode;
 	}
 
-	getThinkingBorderColor(level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh"): (str: string) => string {
+	getThinkingBorderColor(
+		level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh",
+	): (str: string) => string {
 		// Map thinking levels to dedicated theme colors
 		switch (level) {
 			case "off":
@@ -457,7 +490,12 @@ export class Theme {
 // ============================================================================
 
 let BUILTIN_THEMES: Record<string, ThemeJson> | undefined;
-const RETIRED_SELECTABLE_THEMES = new Set(["aurelian-light", "aurelian-dark", "amber", "cayenne"]);
+const RETIRED_SELECTABLE_THEMES = new Set([
+	"aurelian-light",
+	"aurelian-dark",
+	"amber",
+	"cayenne",
+]);
 const LEGACY_THEME_ALIASES: Record<string, string> = {
 	amber: "light",
 	"aurelian-light": "light",
@@ -485,19 +523,29 @@ function normalizeThemeName(name: string | undefined): string | undefined {
 	return RETIRED_SELECTABLE_THEMES.has(name) ? getDefaultTheme() : name;
 }
 
-function normalizeAurelianThemeName(name: string | undefined): string | undefined {
+function normalizeAurelianThemeName(
+	name: string | undefined,
+): string | undefined {
 	const normalized = name?.trim().toLowerCase();
 	if (!normalized) return undefined;
-	return normalizeThemeName(AURELIAN_MAIN_VIEW_THEME_ALIASES[normalized] ?? normalized);
+	return normalizeThemeName(
+		AURELIAN_MAIN_VIEW_THEME_ALIASES[normalized] ?? normalized,
+	);
 }
 
-function resolveRuntimeThemeName(themeName: string | undefined): string | undefined {
-	const explicitEmbeddedTheme = normalizeAurelianThemeName(process.env.AURELIAN_TUI_THEME);
+function resolveRuntimeThemeName(
+	themeName: string | undefined,
+): string | undefined {
+	const explicitEmbeddedTheme = normalizeAurelianThemeName(
+		process.env.AURELIAN_TUI_THEME,
+	);
 	if (explicitEmbeddedTheme) {
 		return explicitEmbeddedTheme;
 	}
 
-	const mainViewTheme = normalizeAurelianThemeName(process.env.AURELIAN_TERMINAL_MAIN_VIEW_THEME);
+	const mainViewTheme = normalizeAurelianThemeName(
+		process.env.AURELIAN_TERMINAL_MAIN_VIEW_THEME,
+	);
 	if (mainViewTheme) {
 		return mainViewTheme;
 	}
@@ -522,7 +570,9 @@ function getBuiltinThemes(): Record<string, ThemeJson> {
 			silver: JSON.parse(fs.readFileSync(silverPath, "utf-8")) as ThemeJson,
 			tungsten: JSON.parse(fs.readFileSync(tungstenPath, "utf-8")) as ThemeJson,
 			amber: JSON.parse(fs.readFileSync(amberPath, "utf-8")) as ThemeJson,
-			"aurelian-dark": JSON.parse(fs.readFileSync(aurelianDarkPath, "utf-8")) as ThemeJson,
+			"aurelian-dark": JSON.parse(
+				fs.readFileSync(aurelianDarkPath, "utf-8"),
+			) as ThemeJson,
 		};
 	}
 	return BUILTIN_THEMES;
@@ -577,7 +627,10 @@ export function getAvailableThemesWithPaths(): ThemeInfo[] {
 		for (const file of fs.readdirSync(customThemesDir)) {
 			if (file.endsWith(".json")) {
 				const name = file.slice(0, -5);
-				if (isSelectableThemeName(name) && !result.some((t) => t.name === name)) {
+				if (
+					isSelectableThemeName(name) &&
+					!result.some((t) => t.name === name)
+				) {
 					result.push({ name, path: path.join(customThemesDir, file) });
 				}
 			}
@@ -613,8 +666,10 @@ function parseThemeJson(label: string, json: unknown): ThemeJson {
 		if (missingColors.length > 0) {
 			errorMessage += "\nMissing required color tokens:\n";
 			errorMessage += missingColors.map((c) => `  - ${c}`).join("\n");
-			errorMessage += '\n\nPlease add these colors to your theme\'s "colors" object.';
-			errorMessage += "\nSee the built-in themes (dark.json, light.json) for reference values.";
+			errorMessage +=
+				'\n\nPlease add these colors to your theme\'s "colors" object.';
+			errorMessage +=
+				"\nSee the built-in themes (dark.json, light.json) for reference values.";
 		}
 		if (otherErrors.length > 0) {
 			errorMessage += `\n\nOther errors:\n${otherErrors.join("\n")}`;
@@ -658,11 +713,21 @@ function loadThemeJson(name: string): ThemeJson {
 	return parseThemeJsonContent(name, content);
 }
 
-function createTheme(themeJson: ThemeJson, mode?: ColorMode, sourcePath?: string): Theme {
+function createTheme(
+	themeJson: ThemeJson,
+	mode?: ColorMode,
+	sourcePath?: string,
+): Theme {
 	const colorMode = mode ?? detectColorMode();
 	const resolvedColors = resolveThemeColors(themeJson.colors, themeJson.vars);
-	const fgColors: Record<ThemeColor, string | number> = {} as Record<ThemeColor, string | number>;
-	const bgColors: Record<ThemeBg, string | number> = {} as Record<ThemeBg, string | number>;
+	const fgColors: Record<ThemeColor, string | number> = {} as Record<
+		ThemeColor,
+		string | number
+	>;
+	const bgColors: Record<ThemeBg, string | number> = {} as Record<
+		ThemeBg,
+		string | number
+	>;
 	const bgColorKeys: Set<string> = new Set([
 		"selectedBg",
 		"editorSurfaceBg",
@@ -680,6 +745,10 @@ function createTheme(themeJson: ThemeJson, mode?: ColorMode, sourcePath?: string
 		}
 	}
 	bgColors.editorSurfaceBg ??= bgColors.selectedBg;
+	// Optional instrument tokens — themes that don't declare them inherit
+	// the closest existing role so custom user themes keep loading.
+	fgColors.iconAccent ??= fgColors.accent;
+	fgColors.railLine ??= fgColors.borderMuted;
 	return new Theme(fgColors, bgColors, colorMode, {
 		name: themeJson.name,
 		sourcePath,
@@ -764,7 +833,10 @@ export function setRegisteredThemes(themes: Theme[]): void {
 	}
 }
 
-export function initTheme(themeName?: string, enableWatcher: boolean = false): void {
+export function initTheme(
+	themeName?: string,
+	enableWatcher: boolean = false,
+): void {
 	const name = resolveRuntimeThemeName(themeName) ?? getDefaultTheme();
 	currentThemeName = name;
 	try {
@@ -781,7 +853,10 @@ export function initTheme(themeName?: string, enableWatcher: boolean = false): v
 	}
 }
 
-export function setTheme(name: string, enableWatcher: boolean = false): { success: boolean; error?: string } {
+export function setTheme(
+	name: string,
+	enableWatcher: boolean = false,
+): { success: boolean; error?: string } {
 	const normalizedName = normalizeThemeName(name) ?? getDefaultTheme();
 	currentThemeName = normalizedName;
 	try {
@@ -823,7 +898,10 @@ function startThemeWatcher(): void {
 	stopThemeWatcher();
 
 	// Only watch if it's a custom theme (not built-in)
-	if (!currentThemeName || Object.hasOwn(getBuiltinThemes(), currentThemeName)) {
+	if (
+		!currentThemeName ||
+		Object.hasOwn(getBuiltinThemes(), currentThemeName)
+	) {
 		return;
 	}
 
@@ -940,7 +1018,8 @@ function ansi256ToHex(index: number): string {
 		const r = Math.floor(cubeIndex / 36);
 		const g = Math.floor((cubeIndex % 36) / 6);
 		const b = cubeIndex % 6;
-		const toHex = (n: number) => (n === 0 ? 0 : 55 + n * 40).toString(16).padStart(2, "0");
+		const toHex = (n: number) =>
+			(n === 0 ? 0 : 55 + n * 40).toString(16).padStart(2, "0");
 		return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 	}
 
@@ -954,7 +1033,9 @@ function ansi256ToHex(index: number): string {
  * Get resolved theme colors as CSS-compatible hex strings.
  * Used by HTML export to generate CSS custom properties.
  */
-export function getResolvedThemeColors(themeName?: string): Record<string, string> {
+export function getResolvedThemeColors(
+	themeName?: string,
+): Record<string, string> {
 	const name = themeName ?? currentThemeName ?? getDefaultTheme();
 	const isLight = name === "light";
 	const themeJson = loadThemeJson(name);
@@ -1178,7 +1259,8 @@ export function getMarkdownTheme(): MarkdownTheme {
 		italic: (text: string) => theme.italic(text),
 		underline: (text: string) => theme.underline(text),
 		strikethrough: (text: string) => chalk.strikethrough(text),
-		highlightCode: (code: string, lang?: string): string[] => highlightCode(code, lang),
+		highlightCode: (code: string, lang?: string): string[] =>
+			highlightCode(code, lang),
 	};
 }
 
@@ -1209,7 +1291,6 @@ export function getSelectListTheme(): SelectListTheme {
 	return {
 		selectedPrefix: (text: string) => theme.fg("accent", text),
 		selectedText: (text: string) => theme.fg("accent", text),
-		normalText: (text: string) => theme.fg("text", text),
 		description: (text: string) => theme.fg("muted", text),
 		scrollInfo: (text: string) => theme.fg("muted", text),
 		noMatch: (text: string) => theme.fg("muted", text),
@@ -1229,8 +1310,10 @@ export function getEditorTheme(): EditorTheme {
 
 export function getSettingsListTheme(): SettingsListTheme {
 	return {
-		label: (text: string, selected: boolean) => (selected ? theme.fg("accent", text) : theme.fg("text", text)),
-		value: (text: string, selected: boolean) => (selected ? theme.fg("accent", text) : theme.fg("muted", text)),
+		label: (text: string, selected: boolean) =>
+			selected ? theme.fg("accent", text) : theme.fg("text", text),
+		value: (text: string, selected: boolean) =>
+			selected ? theme.fg("accent", text) : theme.fg("muted", text),
 		description: (text: string) => theme.fg("muted", text),
 		// Classic arrow selection marker (matches mouse pointer intent)
 		cursor: theme.fg("accent", "▶"),

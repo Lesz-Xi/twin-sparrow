@@ -12,7 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import stripAnsi from "strip-ansi";
 import { sanitizeBinaryOutput } from "../utils/shell.js";
-import { type BashOperations, createLocalBashOperations } from "./tools/bash.js";
+import {
+	type BashOperations,
+	createLocalBashOperations,
+} from "./tools/bash.js";
 import { DEFAULT_MAX_BYTES, truncateTail } from "./tools/truncate.js";
 
 // ============================================================================
@@ -56,8 +59,16 @@ export interface BashResult {
  * @param options - Optional streaming callback and abort signal
  * @returns Promise resolving to execution result
  */
-export function executeBash(command: string, options?: BashExecutorOptions): Promise<BashResult> {
-	return executeBashWithOperations(command, process.cwd(), createLocalBashOperations(), options);
+export function executeBash(
+	command: string,
+	options?: BashExecutorOptions,
+): Promise<BashResult> {
+	return executeBashWithOperations(
+		command,
+		process.cwd(),
+		createLocalBashOperations(),
+		options,
+	);
 }
 
 /**
@@ -84,7 +95,9 @@ export async function executeBashWithOperations(
 		totalBytes += data.length;
 
 		// Sanitize: strip ANSI, replace binary garbage, normalize newlines
-		const text = sanitizeBinaryOutput(stripAnsi(decoder.decode(data, { stream: true }))).replace(/\r/g, "");
+		const text = sanitizeBinaryOutput(
+			stripAnsi(decoder.decode(data, { stream: true })),
+		).replace(/\r/g, "");
 
 		// Start writing to temp file if exceeds threshold
 		if (totalBytes > DEFAULT_MAX_BYTES && !tempFilePath) {
@@ -129,7 +142,9 @@ export async function executeBashWithOperations(
 		const cancelled = options?.signal?.aborted ?? false;
 
 		return {
-			output: truncationResult.truncated ? truncationResult.content : fullOutput,
+			output: truncationResult.truncated
+				? truncationResult.content
+				: fullOutput,
 			exitCode: cancelled ? undefined : (result.exitCode ?? undefined),
 			cancelled,
 			truncated: truncationResult.truncated,
@@ -145,7 +160,9 @@ export async function executeBashWithOperations(
 			const fullOutput = outputChunks.join("");
 			const truncationResult = truncateTail(fullOutput);
 			return {
-				output: truncationResult.truncated ? truncationResult.content : fullOutput,
+				output: truncationResult.truncated
+					? truncationResult.content
+					: fullOutput,
 				exitCode: undefined,
 				cancelled: true,
 				truncated: truncationResult.truncated,

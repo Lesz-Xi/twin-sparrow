@@ -1,6 +1,18 @@
 import * as os from "node:os";
-import { Box, type Component, Container, getCapabilities, Image, Spacer, Text, type TUI } from "@twin-sparrow/tui";
-import type { ToolDefinition, ToolRenderContext } from "../../../core/extensions/types.js";
+import {
+	Box,
+	type Component,
+	Container,
+	getCapabilities,
+	Image,
+	Spacer,
+	Text,
+	type TUI,
+} from "@twin-sparrow/tui";
+import type {
+	ToolDefinition,
+	ToolRenderContext,
+} from "../../../core/extensions/types.js";
 import { allToolDefinitions } from "../../../core/tools/index.js";
 import { getTextOutput as getRenderedTextOutput } from "../../../core/tools/render-utils.js";
 import { convertToPng } from "../../../utils/image-convert.js";
@@ -36,7 +48,8 @@ export interface OperationDockItem {
 	readonly lensPayload?: OperationDockLensPayload;
 }
 
-const INLINE_SCREENSHOT_PLACEHOLDER_RE = /(?:^|[/\\])image-\d+\.(?:png|jpe?g|gif|webp)$/i;
+const INLINE_SCREENSHOT_PLACEHOLDER_RE =
+	/(?:^|[/\\])image-\d+\.(?:png|jpe?g|gif|webp)$/i;
 const PLAIN_BG = (text: string): string => text;
 
 function shouldRenderInlineToolImages(): boolean {
@@ -56,7 +69,9 @@ function getBashCommandArg(args: unknown): string | undefined {
 	return typeof record.command === "string" ? record.command : undefined;
 }
 
-function getRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+function getRecord(
+	value: unknown,
+): Readonly<Record<string, unknown>> | undefined {
 	if (!value || typeof value !== "object" || Array.isArray(value)) {
 		return undefined;
 	}
@@ -76,7 +91,9 @@ function getStringArrayArg(args: unknown, key: string): readonly string[] {
 	return value.filter((item): item is string => typeof item === "string");
 }
 
-function getEditPairs(args: unknown): readonly { readonly oldText: string; readonly newText: string }[] {
+function getEditPairs(
+	args: unknown,
+): readonly { readonly oldText: string; readonly newText: string }[] {
 	const edits = getRecord(args)?.edits;
 	if (!Array.isArray(edits)) {
 		return [];
@@ -85,7 +102,9 @@ function getEditPairs(args: unknown): readonly { readonly oldText: string; reado
 		const record = getRecord(edit);
 		const oldText = record?.oldText;
 		const newText = record?.newText;
-		return typeof oldText === "string" && typeof newText === "string" ? [{ oldText, newText }] : [];
+		return typeof oldText === "string" && typeof newText === "string"
+			? [{ oldText, newText }]
+			: [];
 	});
 }
 
@@ -99,14 +118,19 @@ function basename(path: string): string {
 }
 
 function truncateLabel(label: string, maxLength = 76): string {
-	return label.length <= maxLength ? label : `${label.slice(0, maxLength - 1)}…`;
+	return label.length <= maxLength
+		? label
+		: `${label.slice(0, maxLength - 1)}…`;
 }
 
-const READ_LENS_LINES = 18;
-const WRITE_LENS_LINES = 36;
-const EDIT_LENS_LINES = 44;
-const COMMAND_LENS_LINES = 24;
+/** Evidence peek caps — ctrl+o verifies the op, not a document dump. */
+const PEEK_READ_LINES = 6;
+const PEEK_WRITE_LINES = 8;
+const PEEK_EDIT_LINES = 12;
+const PEEK_COMMAND_LINES = 10;
 const RESEARCH_LENS_SOURCE_LIMIT = 5;
+/** How far into the file to look for a leading # heading before giving up. */
+const READ_HEADING_SCAN_LINES = 12;
 
 type ResearchSearchSource = {
 	readonly title?: string;
@@ -115,16 +139,93 @@ type ResearchSearchSource = {
 	readonly snippet?: string;
 };
 
+/** Lens proof is plain instrument text — not a markdown renderer dump. */
+function stripMarkdownLight(line: string): string {
+	return line
+		.replace(/`([^`]+)`/g, "$1")
+		.replace(/\*\*([^*]+)\*\*/g, "$1")
+		.replace(/__([^_]+)__/g, "$1")
+		.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, "$1")
+		.replace(/(?<!_)_([^_]+)_(?!_)/g, "$1")
+		.trimEnd();
+}
+
 function previewTextLines(
 	text: string,
 	options: { readonly maxLines?: number; readonly from?: "head" | "tail" } = {},
 ): { readonly lines: readonly string[]; readonly truncated: boolean } {
-	const maxLines = options.maxLines ?? READ_LENS_LINES;
+	const maxLines = options.maxLines ?? PEEK_READ_LINES;
 	const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-	const rawLines = normalized.split("\n");
-	const meaningfulLines = rawLines.length === 1 && rawLines[0] === "" ? [] : rawLines;
+	const rawLines = normalized.split("\n").map(stripMarkdownLight);
+	const meaningfulLines =
+		rawLines.length === 1 && rawLines[0] === "" ? [] : rawLines;
 	const truncated = meaningfulLines.length > maxLines;
-	const selected = options.from === "tail" ? meaningfulLines.slice(-maxLines) : meaningfulLines.slice(0, maxLines);
+	const selected =
+		options.from === "tail"
+			? meaningfulLines.slice(-maxLines)
+			: meaningfulLines.slice(0, maxLines);
+	return {
+		lines: selected,
+		truncated,
+	};
+}
+
+/**
+ * Collapse consecutive blank lines to at most one empty line.
+ * Keeps structure without doctrine-file breathing room in the stream.
+ */
+function collapseBlankRuns(lines: readonly string[]): string[] {
+	const out: string[] = [];
+	let lastBlank = false;
+	for (const line of lines) {
+		const blank = line.trim() === "";
+		if (blank) {
+			if (lastBlank) continue;
+			out.push("");
+			lastBlank = true;
+			continue;
+		}
+		out.push(line);
+		lastBlank = false;
+	}
+	// Trim leading/trailing blanks for a tight peek
+	while (out.length > 0 && out[0] === "") out.shift();
+	while (out.length > 0 && out[out.length - 1] === "") out.pop();
+	return out;
+}
+
+/**
+ * Read evidence peek: always from document head, prefer first # heading as lead,
+ * hard-cap lines so ctrl+o never becomes a monologue dump.
+ */
+function buildReadEvidencePeek(
+	text: string,
+	maxLines = PEEK_READ_LINES,
+): { readonly lines: readonly string[]; readonly truncated: boolean } {
+	const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+	const rawLines = normalized.split("\n").map(stripMarkdownLight);
+	const allEmpty = rawLines.length === 1 && rawLines[0] === "";
+	if (allEmpty) {
+		return { lines: [], truncated: false };
+	}
+
+	// Prefer first markdown heading within the scan window as the lead line.
+	const scanEnd = Math.min(READ_HEADING_SCAN_LINES, rawLines.length);
+	let headingIndex = -1;
+	for (let i = 0; i < scanEnd; i++) {
+		if (/^#{1,6}\s+\S/.test(rawLines[i] ?? "")) {
+			headingIndex = i;
+			break;
+		}
+	}
+
+	const startIndex = headingIndex >= 0 ? headingIndex : 0;
+	const fromHead = rawLines.slice(startIndex);
+	const collapsed = collapseBlankRuns(fromHead);
+	const selected = collapsed.slice(0, maxLines);
+	// Truncated if we drop prefix (pre-heading fluff) or tail past the peek.
+	const truncated = startIndex > 0 || collapsed.length > maxLines;
+
 	return {
 		lines: selected,
 		truncated,
@@ -133,15 +234,17 @@ function previewTextLines(
 
 function previewEditDiffLines(
 	args: unknown,
-): { readonly lines: readonly string[]; readonly truncated: boolean } | undefined {
+):
+	| { readonly lines: readonly string[]; readonly truncated: boolean }
+	| undefined {
 	const pairs = getEditPairs(args);
 	if (pairs.length === 0) {
 		return undefined;
 	}
 	const lines: string[] = [];
-	for (const pair of pairs.slice(0, 6)) {
-		const oldPreview = previewTextLines(pair.oldText, { maxLines: 6 });
-		const newPreview = previewTextLines(pair.newText, { maxLines: 10 });
+	for (const pair of pairs.slice(0, 4)) {
+		const oldPreview = previewTextLines(pair.oldText, { maxLines: 3 });
+		const newPreview = previewTextLines(pair.newText, { maxLines: 4 });
 		for (const line of oldPreview.lines) {
 			lines.push(`- ${line}`);
 		}
@@ -153,8 +256,8 @@ function previewEditDiffLines(
 		}
 	}
 	return {
-		lines: lines.slice(0, EDIT_LENS_LINES),
-		truncated: pairs.length > 6 || lines.length > EDIT_LENS_LINES,
+		lines: lines.slice(0, PEEK_EDIT_LINES),
+		truncated: pairs.length > 4 || lines.length > PEEK_EDIT_LINES,
 	};
 }
 
@@ -181,11 +284,18 @@ function formatVitestContext(command: string): string | undefined {
 
 function isResearchSearchTool(toolName: string): boolean {
 	const normalized = toolName.toLowerCase();
-	return normalized === "exa-web-search-exa" || normalized === "exa-web-search-advanced-exa";
+	return (
+		normalized === "exa-web-search-exa" ||
+		normalized === "exa-web-search-advanced-exa"
+	);
 }
 
 function getResearchSearchQuery(args: unknown): string | undefined {
-	return getStringArg(args, "query") ?? getStringArg(args, "q") ?? getStringArg(args, "searchQuery");
+	return (
+		getStringArg(args, "query") ??
+		getStringArg(args, "q") ??
+		getStringArg(args, "searchQuery")
+	);
 }
 
 function getUrlDomain(url: string | undefined): string | undefined {
@@ -209,7 +319,10 @@ function firstString(value: unknown): string | undefined {
 	return value.find((item): item is string => typeof item === "string");
 }
 
-function collectResearchSources(value: unknown, sources: ResearchSearchSource[]): void {
+function collectResearchSources(
+	value: unknown,
+	sources: ResearchSearchSource[],
+): void {
 	if (sources.length >= RESEARCH_LENS_SOURCE_LIMIT) {
 		return;
 	}
@@ -239,7 +352,13 @@ function collectResearchSources(value: unknown, sources: ResearchSearchSource[])
 		return;
 	}
 
-	for (const key of ["results", "items", "data", "searchResults", "organicResults"]) {
+	for (const key of [
+		"results",
+		"items",
+		"data",
+		"searchResults",
+		"organicResults",
+	]) {
 		if (key in record) {
 			collectResearchSources(record[key], sources);
 		}
@@ -249,7 +368,9 @@ function collectResearchSources(value: unknown, sources: ResearchSearchSource[])
 	}
 }
 
-function parseResearchSourcesFromText(text: string): readonly ResearchSearchSource[] {
+function parseResearchSourcesFromText(
+	text: string,
+): readonly ResearchSearchSource[] {
 	const trimmed = text.trim();
 	if (!trimmed) {
 		return [];
@@ -276,13 +397,22 @@ function formatResearchSearchFilters(args: unknown): readonly string[] {
 	const endPublishedDate = getStringArg(args, "endPublishedDate");
 	const numResults = getRecord(args)?.numResults;
 	if (includeDomains.length > 0) {
-		filters.push(formatLensValue("include", includeDomains.slice(0, 3).join(", ")));
+		filters.push(
+			formatLensValue("include", includeDomains.slice(0, 3).join(", ")),
+		);
 	}
 	if (excludeDomains.length > 0) {
-		filters.push(formatLensValue("exclude", excludeDomains.slice(0, 3).join(", ")));
+		filters.push(
+			formatLensValue("exclude", excludeDomains.slice(0, 3).join(", ")),
+		);
 	}
 	if (startPublishedDate || endPublishedDate) {
-		filters.push(formatLensValue("dates", [startPublishedDate, endPublishedDate].filter(Boolean).join(" → ")));
+		filters.push(
+			formatLensValue(
+				"dates",
+				[startPublishedDate, endPublishedDate].filter(Boolean).join(" → "),
+			),
+		);
 	}
 	if (typeof numResults === "number") {
 		filters.push(formatLensValue("limit", `${numResults} results`));
@@ -302,16 +432,36 @@ function formatResearchSearchLensLines(
 		lines.push(formatLensValue("query", query));
 	}
 	lines.push(
-		formatLensValue("status", status === "queued" ? "queued" : status === "running" ? "searching" : "ranked"),
+		formatLensValue(
+			"status",
+			status === "queued"
+				? "queued"
+				: status === "running"
+					? "searching"
+					: "ranked",
+		),
 	);
 	lines.push(...formatResearchSearchFilters(args));
 	if (sources.length === 0) {
-		lines.push(formatLensValue("sources", status === "done" ? "no parsed candidates" : "waiting for candidates"));
+		lines.push(
+			formatLensValue(
+				"sources",
+				status === "done" ? "no parsed candidates" : "waiting for candidates",
+			),
+		);
 		return { lines, truncated: false };
 	}
-	lines.push(formatLensValue("found", `${sources.length} candidate${sources.length === 1 ? "" : "s"}`));
+	lines.push(
+		formatLensValue(
+			"found",
+			`${sources.length} candidate${sources.length === 1 ? "" : "s"}`,
+		),
+	);
 	for (const [index, source] of sources.entries()) {
-		const title = truncateLabel(source.title ?? source.domain ?? source.url ?? "untitled source", 92);
+		const title = truncateLabel(
+			source.title ?? source.domain ?? source.url ?? "untitled source",
+			92,
+		);
 		lines.push(`source ${index + 1}  ${title}`);
 		const locator = source.domain ?? source.url;
 		if (locator) {
@@ -381,10 +531,12 @@ function toolGlyphForName(toolName: string): string {
 
 function formatToolLabel(toolName: string): string {
 	const glyph = toolGlyphForName(toolName);
-	return `${theme.fg("accent", glyph)} ${theme.fg("toolTitle", toolName)}`;
+	return `${theme.fg("iconAccent", glyph)} ${theme.fg("toolTitle", toolName)}`;
 }
 
-function getTextBlocks(content: Array<{ type: string; text?: string }>): string {
+function getTextBlocks(
+	content: Array<{ type: string; text?: string }>,
+): string {
 	return content
 		.filter((block) => block.type === "text" && typeof block.text === "string")
 		.map((block) => block.text)
@@ -394,7 +546,10 @@ function getTextBlocks(content: Array<{ type: string; text?: string }>): string 
 function isMissingInlineScreenshotRead(
 	toolName: string,
 	args: unknown,
-	result?: { content: Array<{ type: string; text?: string }>; isError: boolean },
+	result?: {
+		content: Array<{ type: string; text?: string }>;
+		isError: boolean;
+	},
 ): boolean {
 	if (toolName !== "read" || !result?.isError) return false;
 	const path = getToolPathArg(args);
@@ -406,7 +561,15 @@ function isMissingInlineScreenshotRead(
 function isSuccessfulEmbeddedAttachmentImageRead(
 	toolName: string,
 	args: unknown,
-	result?: { content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>; isError: boolean },
+	result?: {
+		content: Array<{
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}>;
+		isError: boolean;
+	},
 ): boolean {
 	if (process.env.AURELIAN_EMBEDDED_TERMINAL !== "1") return false;
 	if (toolName !== "read" || !result || result.isError) return false;
@@ -436,11 +599,17 @@ export class ToolExecutionComponent extends Container {
 	private executionStarted = false;
 	private argsComplete = false;
 	private result?: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		content: Array<{
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}>;
 		isError: boolean;
 		details?: any;
 	};
-	private convertedImages: Map<number, { data: string; mimeType: string }> = new Map();
+	private convertedImages: Map<number, { data: string; mimeType: string }> =
+		new Map();
 	private hideComponent = false;
 	private tracePosition: ToolTracePosition = "single";
 
@@ -458,15 +627,25 @@ export class ToolExecutionComponent extends Container {
 		this.toolCallId = toolCallId;
 		this.args = args;
 		this.toolDefinition = toolDefinition;
-		this.builtInToolDefinition = allToolDefinitions[toolName as keyof typeof allToolDefinitions];
+		this.builtInToolDefinition =
+			allToolDefinitions[toolName as keyof typeof allToolDefinitions];
 		this.showImages = options.showImages ?? true;
 		this.ui = ui;
 		this.cwd = cwd;
 
 		// Always create both. contentBox is used for tools with renderer-based call/result composition.
 		// contentText is reserved for generic fallback rendering when no tool definition exists.
-		this.contentBox = new Box(MESSAGE_RHYTHM.toolTrace.expandedToolPaddingX, 0, PLAIN_BG);
-		this.contentText = new Text("", MESSAGE_RHYTHM.toolTrace.expandedToolPaddingX, 0, PLAIN_BG);
+		this.contentBox = new Box(
+			MESSAGE_RHYTHM.toolTrace.expandedToolPaddingX,
+			0,
+			PLAIN_BG,
+		);
+		this.contentText = new Text(
+			"",
+			MESSAGE_RHYTHM.toolTrace.expandedToolPaddingX,
+			0,
+			PLAIN_BG,
+		);
 
 		if (this.hasRendererDefinition()) {
 			this.addChild(this.contentBox);
@@ -477,31 +656,45 @@ export class ToolExecutionComponent extends Container {
 		this.updateDisplay();
 	}
 
-	private getCallRenderer(): ToolDefinition<any, any>["renderCall"] | undefined {
+	private getCallRenderer():
+		| ToolDefinition<any, any>["renderCall"]
+		| undefined {
 		if (!this.builtInToolDefinition) {
 			return this.toolDefinition?.renderCall;
 		}
 		if (!this.toolDefinition) {
 			return this.builtInToolDefinition.renderCall;
 		}
-		return this.toolDefinition.renderCall ?? this.builtInToolDefinition.renderCall;
+		return (
+			this.toolDefinition.renderCall ?? this.builtInToolDefinition.renderCall
+		);
 	}
 
-	private getResultRenderer(): ToolDefinition<any, any>["renderResult"] | undefined {
+	private getResultRenderer():
+		| ToolDefinition<any, any>["renderResult"]
+		| undefined {
 		if (!this.builtInToolDefinition) {
 			return this.toolDefinition?.renderResult;
 		}
 		if (!this.toolDefinition) {
 			return this.builtInToolDefinition.renderResult;
 		}
-		return this.toolDefinition.renderResult ?? this.builtInToolDefinition.renderResult;
+		return (
+			this.toolDefinition.renderResult ??
+			this.builtInToolDefinition.renderResult
+		);
 	}
 
 	private hasRendererDefinition(): boolean {
-		return this.builtInToolDefinition !== undefined || this.toolDefinition !== undefined;
+		return (
+			this.builtInToolDefinition !== undefined ||
+			this.toolDefinition !== undefined
+		);
 	}
 
-	private getRenderContext(lastComponent: Component | undefined): ToolRenderContext {
+	private getRenderContext(
+		lastComponent: Component | undefined,
+	): ToolRenderContext {
 		return {
 			args: this.args,
 			toolCallId: this.toolCallId,
@@ -530,7 +723,11 @@ export class ToolExecutionComponent extends Container {
 		if (!output) {
 			return undefined;
 		}
-		return new Text(this.formatBranchedOutput(output), MESSAGE_RHYTHM.toolTrace.outputPaddingX, 0);
+		return new Text(
+			this.formatBranchedOutput(output),
+			MESSAGE_RHYTHM.toolTrace.outputPaddingX,
+			0,
+		);
 	}
 
 	updateArgs(args: any): void {
@@ -552,7 +749,12 @@ export class ToolExecutionComponent extends Container {
 
 	updateResult(
 		result: {
-			content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+			content: Array<{
+				type: string;
+				text?: string;
+				data?: string;
+				mimeType?: string;
+			}>;
 			details?: any;
 			isError: boolean;
 		},
@@ -658,27 +860,132 @@ export class ToolExecutionComponent extends Container {
 		return getToolPathArg(this.args);
 	}
 
-	private getCompactBranchGlyph(): string {
-		if (this.result?.isError || this.tracePosition === "last" || this.tracePosition === "single") {
-			return "└─";
-		}
-		return "├─";
+	/**
+	 * Disclosure lead: ❯ points right when collapsed, becomes the solid ▾ when
+	 * expanded — a heavier down-marker that matches ❯'s ink weight (the thin ⌄
+	 * arrowhead read too small). Both are width-1 and admitted by the hit-test
+	 * header grammar so the open header stays clickable to collapse.
+	 */
+	private getRowChevron(): string {
+		return this.expanded ? "▾" : "❯";
 	}
 
+	/**
+	 * One-line operation row (collapsed and expanded header share this):
+	 *   ❯  docs/ARCHITECTURE_MAP.md                    write
+	 *   ❯  $ vitest --run …                              bash
+	 */
 	private formatCompactLabel(): string {
-		const branch = this.result?.isError
-			? theme.fg("error", this.getCompactBranchGlyph())
-			: theme.fg("borderAccent", this.getCompactBranchGlyph());
-		const toolLabel = formatToolLabel(this.toolName);
-		const labelSuffix = this.formatOperationDockSummary();
-		let label = `${branch} ${toolLabel}`;
-		if (labelSuffix) {
-			label += theme.fg("muted", ` · ${labelSuffix}`);
+		const status = this.getOperationDockStatus();
+		// Sage icon accent at rest; status color only when it carries meaning.
+		const chevronColor =
+			status === "error"
+				? "error"
+				: status === "running"
+					? "accent"
+					: "iconAccent";
+		const chevron = theme.bold(theme.fg(chevronColor, this.getRowChevron()));
+		const summary = this.formatOperationDockSummary();
+		const summaryText =
+			status === "error"
+				? theme.fg("error", summary)
+				: status === "done"
+					? theme.fg("text", summary)
+					: theme.fg("muted", summary);
+		const tool = theme.fg("dim", this.toolName);
+		// Primary fact first; tool name trails quiet (instrument, not log tree).
+		return `${chevron}  ${summaryText}  ${tool}`;
+	}
+
+	/**
+	 * Expanded body: evidence peek under the compact header.
+	 * Short enough to verify the op — never a monologue dump between ops and answer.
+	 */
+	private formatExpandedBody(): string {
+		const status = this.getOperationDockStatus();
+		const header = this.formatCompactLabel();
+		const meta: string[] = [];
+		// Thin boundary rail (Grok-style): marks the start→end extent of the
+		// evidence peek. Same 3-column geometry as the old space indent.
+		const rail = theme.fg("railLine", "│  ");
+
+		// Bash: when summary is a named context ("full repo check"), surface the real cmd.
+		if (this.toolName === "bash") {
+			const command = getBashCommandArg(this.args)?.trim();
+			const summary = this.formatOperationDockSummary();
+			if (command && !summary.startsWith("$ ") && summary !== command) {
+				meta.push(
+					`${rail}${theme.fg("muted", `$ ${truncateLabel(command, 100)}`)}`,
+				);
+			}
 		}
-		if (this.tracePosition === "last") {
-			label += "\n";
+
+		// Status only when it still carries information (not completed-ok).
+		if (status === "queued" || status === "running" || status === "error") {
+			const statusLabel =
+				status === "queued"
+					? "queued"
+					: status === "running"
+						? "running"
+						: "error";
+			meta.push(
+				`${rail}${theme.fg(status === "error" ? "error" : "muted", statusLabel)}`,
+			);
 		}
-		return label;
+
+		const payload = this.createOperationDockLensPayload();
+		const bodyLines: string[] = [];
+		if (payload) {
+			// Payload already capped by peek builders — no second higher ceiling.
+			const lines = payload.lines;
+			const summary = this.formatOperationDockSummary();
+			const showedCmdMeta = meta.some((line) => line.includes("$ "));
+			for (const line of lines) {
+				// Skip redundant $ command line when already in header or meta.
+				if (this.toolName === "bash" && line.startsWith("$ ")) {
+					if (showedCmdMeta || summary.startsWith("$ ")) {
+						continue;
+					}
+				}
+				// Diff/command signs carry their meaning color inside the rail.
+				const lineColor = line.startsWith("+ ")
+					? "toolDiffAdded"
+					: line.startsWith("- ")
+						? "toolDiffRemoved"
+						: line.startsWith("$ ")
+							? "accent"
+							: "toolOutput";
+				bodyLines.push(`${rail}${theme.fg(lineColor, line)}`);
+			}
+			if (payload.truncated) {
+				bodyLines.push(`${rail}${theme.fg("dim", "…")}`);
+			}
+		}
+
+		// Always show *something* when expanded so click feedback is never invisible.
+		if (bodyLines.length === 0 && meta.length === 0) {
+			bodyLines.push(`${rail}${theme.fg("dim", "no preview yet")}`);
+		}
+
+		const blocks: string[] = [header];
+		if (meta.length > 0) {
+			blocks.push(...meta);
+		}
+		if (bodyLines.length > 0) {
+			// Rail continues through the quiet gap — one unbroken boundary line
+			// from the first body row to the last.
+			blocks.push(theme.fg("railLine", "│"));
+			blocks.push(...bodyLines);
+		}
+		return blocks.join("\n");
+	}
+
+	isExpanded(): boolean {
+		return this.expanded;
+	}
+
+	toggleExpanded(): void {
+		this.setExpanded(!this.expanded);
 	}
 
 	private getOperationDockStatus(): OperationDockStatus {
@@ -688,13 +995,26 @@ export class ToolExecutionComponent extends Container {
 		if (this.result && !this.isPartial) {
 			return "done";
 		}
-		if ((this.result && this.isPartial) || this.executionStarted || this.argsComplete) {
+		if (
+			(this.result && this.isPartial) ||
+			this.executionStarted ||
+			this.argsComplete
+		) {
 			return "running";
 		}
 		return "queued";
 	}
 
 	private formatOperationDockSummary(): string {
+		// An operation row is one scannable line. A multi-line summary (e.g. a
+		// bash script) breaks that invariant AND the click hit-test: the painted
+		// header shows only line 1, so matchToolFromHeaderLine can't associate the
+		// row with its operation. Collapse all whitespace to guarantee one line —
+		// the full command still shows in the expanded body via getBashCommandArg.
+		return this.computeOperationDockSummary().replace(/\s+/g, " ").trim();
+	}
+
+	private computeOperationDockSummary(): string {
 		if (isResearchSearchTool(this.toolName)) {
 			return getResearchSearchQuery(this.args) ?? "web research";
 		}
@@ -703,15 +1023,41 @@ export class ToolExecutionComponent extends Container {
 			return formatToolPath(path);
 		}
 		if (this.toolName === "bash") {
-			return formatBashCommandContext(getBashCommandArg(this.args) ?? "") ?? "shell command";
+			const command = getBashCommandArg(this.args)?.trim() ?? "";
+			if (!command) {
+				return "shell command";
+			}
+			// Prefer $ command for scannable rows; fall back to short context labels.
+			const context = formatBashCommandContext(command);
+			if (
+				context &&
+				context !== truncateLabel(command) &&
+				!context.startsWith(command.slice(0, 12))
+			) {
+				// Named context (e.g. "full repo check") is useful when command is long
+				return context.length < 40
+					? context
+					: `$ ${truncateLabel(command, 72)}`;
+			}
+			return `$ ${truncateLabel(command.replace(/\s+/g, " "), 72)}`;
 		}
 		return this.toolName;
 	}
 
-	private createOperationDockLensPayload(): OperationDockLensPayload | undefined {
+	private createOperationDockLensPayload():
+		| OperationDockLensPayload
+		| undefined {
 		if (isResearchSearchTool(this.toolName)) {
-			const preview = formatResearchSearchLensLines(this.args, this.getOperationDockStatus(), this.getTextOutput());
-			return { kind: "researchSearch", lines: preview.lines, truncated: preview.truncated };
+			const preview = formatResearchSearchLensLines(
+				this.args,
+				this.getOperationDockStatus(),
+				this.getTextOutput(),
+			);
+			return {
+				kind: "researchSearch",
+				lines: preview.lines,
+				truncated: preview.truncated,
+			};
 		}
 
 		if (this.toolName === "read") {
@@ -719,22 +1065,38 @@ export class ToolExecutionComponent extends Container {
 			if (!output) {
 				return undefined;
 			}
-			const preview = previewTextLines(output, { maxLines: READ_LENS_LINES });
-			return { kind: "readExcerpt", lines: preview.lines, truncated: preview.truncated };
+			const preview = buildReadEvidencePeek(output, PEEK_READ_LINES);
+			return {
+				kind: "readExcerpt",
+				lines: preview.lines,
+				truncated: preview.truncated,
+			};
 		}
 
 		if (this.toolName === "write") {
-			const content = getStringArg(this.args, "content") ?? getStringArg(this.args, "text");
+			const content =
+				getStringArg(this.args, "content") ?? getStringArg(this.args, "text");
 			if (!content) {
 				return undefined;
 			}
-			const preview = previewTextLines(content, { maxLines: WRITE_LENS_LINES });
-			return { kind: "writePreview", lines: preview.lines, truncated: preview.truncated };
+			// Writes: head peek (what we authored), still short.
+			const preview = buildReadEvidencePeek(content, PEEK_WRITE_LINES);
+			return {
+				kind: "writePreview",
+				lines: preview.lines,
+				truncated: preview.truncated,
+			};
 		}
 
 		if (this.toolName === "edit") {
 			const preview = previewEditDiffLines(this.args);
-			return preview ? { kind: "editDiff", lines: preview.lines, truncated: preview.truncated } : undefined;
+			return preview
+				? {
+						kind: "editDiff",
+						lines: preview.lines,
+						truncated: preview.truncated,
+					}
+				: undefined;
 		}
 
 		if (this.toolName === "bash") {
@@ -744,11 +1106,17 @@ export class ToolExecutionComponent extends Container {
 				return undefined;
 			}
 			const outputPreview = output
-				? previewTextLines(output, { maxLines: COMMAND_LENS_LINES - 1, from: "tail" })
+				? previewTextLines(output, {
+						maxLines: PEEK_COMMAND_LINES - 1,
+						from: "tail",
+					})
 				: undefined;
 			return {
 				kind: "commandOutput",
-				lines: [`$ ${command || "shell command"}`, ...(outputPreview?.lines ?? [])],
+				lines: [
+					`$ ${command || "shell command"}`,
+					...(outputPreview?.lines ?? []),
+				],
 				truncated: outputPreview?.truncated ?? false,
 			};
 		}
@@ -769,7 +1137,11 @@ export class ToolExecutionComponent extends Container {
 	private updateDisplay(): void {
 		if (
 			isMissingInlineScreenshotRead(this.toolName, this.args, this.result) ||
-			isSuccessfulEmbeddedAttachmentImageRead(this.toolName, this.args, this.result)
+			isSuccessfulEmbeddedAttachmentImageRead(
+				this.toolName,
+				this.args,
+				this.result,
+			)
 		) {
 			const wasVisible = !this.hideComponent;
 			this.hideComponent = true;
@@ -786,74 +1158,45 @@ export class ToolExecutionComponent extends Container {
 		let hasContent = false;
 		this.hideComponent = false;
 
+		// Monochrome selection: the open card reads as one selected plane (tone,
+		// not elevation). Collapsed rows stay plain.
+		const cardBg = this.expanded
+			? (text: string): string => theme.bg("selectedBg", text)
+			: PLAIN_BG;
+
 		if (!this.expanded) {
-			// Compact mode: show a single-line label with tool name + path
+			// Collapsed: Grok-style one-line operation row
 			if (this.hasRendererDefinition()) {
-				this.contentBox.setBgFn(PLAIN_BG);
+				this.contentBox.setBgFn(cardBg);
 				this.contentBox.clear();
 				this.contentBox.addChild(
-					new Text(this.formatCompactLabel(), MESSAGE_RHYTHM.toolTrace.compactToolPaddingX, 0),
+					new Text(
+						this.formatCompactLabel(),
+						MESSAGE_RHYTHM.toolTrace.compactToolPaddingX,
+						0,
+					),
 				);
 				hasContent = true;
 			} else {
-				this.contentText.setCustomBgFn(PLAIN_BG);
+				this.contentText.setCustomBgFn(cardBg);
 				this.contentText.setText(this.formatCompactLabel());
 				hasContent = true;
 			}
-		} else if (this.hasRendererDefinition()) {
-			this.contentBox.setBgFn(PLAIN_BG);
-			this.contentBox.clear();
-
-			const callRenderer = this.getCallRenderer();
-			if (!callRenderer) {
-				this.contentBox.addChild(this.createCallFallback());
+		} else {
+			// Expanded: instrument body (path/cmd/status + lens preview), not full renderer dump
+			const body = this.formatExpandedBody();
+			if (this.hasRendererDefinition()) {
+				this.contentBox.setBgFn(cardBg);
+				this.contentBox.clear();
+				this.contentBox.addChild(
+					new Text(body, MESSAGE_RHYTHM.toolTrace.compactToolPaddingX, 0),
+				);
 				hasContent = true;
 			} else {
-				try {
-					const component = callRenderer(this.args, theme, this.getRenderContext(this.callRendererComponent));
-					this.callRendererComponent = component;
-					this.contentBox.addChild(component);
-					hasContent = true;
-				} catch {
-					this.callRendererComponent = undefined;
-					this.contentBox.addChild(this.createCallFallback());
-					hasContent = true;
-				}
+				this.contentText.setCustomBgFn(cardBg);
+				this.contentText.setText(body);
+				hasContent = true;
 			}
-
-			if (this.result) {
-				const resultRenderer = this.getResultRenderer();
-				if (!resultRenderer) {
-					const component = this.createResultFallback();
-					if (component) {
-						this.contentBox.addChild(component);
-						hasContent = true;
-					}
-				} else {
-					try {
-						const component = resultRenderer(
-							{ content: this.result.content as any, details: this.result.details },
-							{ expanded: this.expanded, isPartial: this.isPartial },
-							theme,
-							this.getRenderContext(this.resultRendererComponent),
-						);
-						this.resultRendererComponent = component;
-						this.contentBox.addChild(component);
-						hasContent = true;
-					} catch {
-						this.resultRendererComponent = undefined;
-						const component = this.createResultFallback();
-						if (component) {
-							this.contentBox.addChild(component);
-							hasContent = true;
-						}
-					}
-				}
-			}
-		} else {
-			this.contentText.setCustomBgFn(PLAIN_BG);
-			this.contentText.setText(this.formatToolExecution());
-			hasContent = true;
 		}
 
 		for (const img of this.imageComponents) {
@@ -874,7 +1217,8 @@ export class ToolExecutionComponent extends Container {
 					const converted = this.convertedImages.get(i);
 					const imageData = converted?.data ?? img.data;
 					const imageMimeType = converted?.mimeType ?? img.mimeType;
-					if (caps.images === "kitty" && imageMimeType !== "image/png") continue;
+					if (caps.images === "kitty" && imageMimeType !== "image/png")
+						continue;
 
 					const spacer = new Spacer(MESSAGE_RHYTHM.toolTrace.imageGapRows);
 					this.addChild(spacer);
@@ -891,7 +1235,11 @@ export class ToolExecutionComponent extends Container {
 			}
 		}
 
-		if (this.hasRendererDefinition() && !hasContent && this.imageComponents.length === 0) {
+		if (
+			this.hasRendererDefinition() &&
+			!hasContent &&
+			this.imageComponents.length === 0
+		) {
 			this.hideComponent = true;
 		}
 	}

@@ -3,7 +3,12 @@
  */
 
 import type { ThinkingLevel } from "@twin-sparrow/agent";
-import { type Api, type KnownProvider, type Model, modelsAreEqual } from "@twin-sparrow/ai";
+import {
+	type Api,
+	type KnownProvider,
+	type Model,
+	modelsAreEqual,
+} from "@twin-sparrow/ai";
 import chalk from "chalk";
 import { minimatch } from "minimatch";
 import { isValidThinkingLevel } from "../cli/args.js";
@@ -16,7 +21,7 @@ export const defaultModelPerProvider: Record<KnownProvider, string> = {
 	anthropic: "claude-opus-4-6",
 	openai: "gpt-5.4",
 	"azure-openai-responses": "gpt-5.2",
-	"openai-codex": "gpt-5.4",
+	"openai-codex": "gpt-5.6-sol",
 	google: "gemini-2.5-pro",
 	"google-gemini-cli": "gemini-2.5-pro",
 	"google-antigravity": "gemini-3.1-pro-high",
@@ -76,7 +81,8 @@ export function findExactModelReferenceMatch(
 	const normalizedReference = trimmedReference.toLowerCase();
 
 	const canonicalMatches = availableModels.filter(
-		(model) => `${model.provider}/${model.id}`.toLowerCase() === normalizedReference,
+		(model) =>
+			`${model.provider}/${model.id}`.toLowerCase() === normalizedReference,
 	);
 	if (canonicalMatches.length === 1) {
 		return canonicalMatches[0];
@@ -104,7 +110,9 @@ export function findExactModelReferenceMatch(
 		}
 	}
 
-	const idMatches = availableModels.filter((model) => model.id.toLowerCase() === normalizedReference);
+	const idMatches = availableModels.filter(
+		(model) => model.id.toLowerCase() === normalizedReference,
+	);
 	return idMatches.length === 1 ? idMatches[0] : undefined;
 }
 
@@ -112,8 +120,14 @@ export function findExactModelReferenceMatch(
  * Try to match a pattern to a model from the available models list.
  * Returns the matched model or undefined if no match found.
  */
-function tryMatchModel(modelPattern: string, availableModels: Model<Api>[]): Model<Api> | undefined {
-	const exactMatch = findExactModelReferenceMatch(modelPattern, availableModels);
+function tryMatchModel(
+	modelPattern: string,
+	availableModels: Model<Api>[],
+): Model<Api> | undefined {
+	const exactMatch = findExactModelReferenceMatch(
+		modelPattern,
+		availableModels,
+	);
 	if (exactMatch) {
 		return exactMatch;
 	}
@@ -151,7 +165,11 @@ export interface ParsedModelResult {
 	warning: string | undefined;
 }
 
-function buildFallbackModel(provider: string, modelId: string, availableModels: Model<Api>[]): Model<Api> | undefined {
+function buildFallbackModel(
+	provider: string,
+	modelId: string,
+	availableModels: Model<Api>[],
+): Model<Api> | undefined {
 	const providerModels = availableModels.filter((m) => m.provider === provider);
 	if (providerModels.length === 0) return undefined;
 
@@ -246,13 +264,20 @@ export function parseModelPattern(
  * The algorithm tries to match the full pattern first, then progressively
  * strips colon-suffixes to find a match.
  */
-export async function resolveModelScope(patterns: string[], modelRegistry: ModelRegistry): Promise<ScopedModel[]> {
+export async function resolveModelScope(
+	patterns: string[],
+	modelRegistry: ModelRegistry,
+): Promise<ScopedModel[]> {
 	const availableModels = await modelRegistry.getAvailable();
 	const scopedModels: ScopedModel[] = [];
 
 	for (const pattern of patterns) {
 		// Check if pattern contains glob characters
-		if (pattern.includes("*") || pattern.includes("?") || pattern.includes("[")) {
+		if (
+			pattern.includes("*") ||
+			pattern.includes("?") ||
+			pattern.includes("[")
+		) {
 			// Extract optional thinking level suffix (e.g., "provider/*:high")
 			const colonIdx = pattern.lastIndexOf(":");
 			let globPattern = pattern;
@@ -270,11 +295,16 @@ export async function resolveModelScope(patterns: string[], modelRegistry: Model
 			// This allows "*sonnet*" to match without requiring "anthropic/*sonnet*"
 			const matchingModels = availableModels.filter((m) => {
 				const fullId = `${m.provider}/${m.id}`;
-				return minimatch(fullId, globPattern, { nocase: true }) || minimatch(m.id, globPattern, { nocase: true });
+				return (
+					minimatch(fullId, globPattern, { nocase: true }) ||
+					minimatch(m.id, globPattern, { nocase: true })
+				);
 			});
 
 			if (matchingModels.length === 0) {
-				console.warn(chalk.yellow(`Warning: No models match pattern "${pattern}"`));
+				console.warn(
+					chalk.yellow(`Warning: No models match pattern "${pattern}"`),
+				);
 				continue;
 			}
 
@@ -286,14 +316,19 @@ export async function resolveModelScope(patterns: string[], modelRegistry: Model
 			continue;
 		}
 
-		const { model, thinkingLevel, warning } = parseModelPattern(pattern, availableModels);
+		const { model, thinkingLevel, warning } = parseModelPattern(
+			pattern,
+			availableModels,
+		);
 
 		if (warning) {
 			console.warn(chalk.yellow(`Warning: ${warning}`));
 		}
 
 		if (!model) {
-			console.warn(chalk.yellow(`Warning: No models match pattern "${pattern}"`));
+			console.warn(
+				chalk.yellow(`Warning: No models match pattern "${pattern}"`),
+			);
 			continue;
 		}
 
@@ -346,7 +381,8 @@ export function resolveCliModel(options: {
 		return {
 			model: undefined,
 			warning: undefined,
-			error: "No models available. Check your installation or add models to models.json.",
+			error:
+				"No models available. Check your installation or add models to models.json.",
 		};
 	}
 
@@ -356,7 +392,9 @@ export function resolveCliModel(options: {
 		providerMap.set(m.provider.toLowerCase(), m.provider);
 	}
 
-	let provider = cliProvider ? providerMap.get(cliProvider.toLowerCase()) : undefined;
+	let provider = cliProvider
+		? providerMap.get(cliProvider.toLowerCase())
+		: undefined;
 	if (cliProvider && !provider) {
 		return {
 			model: undefined,
@@ -391,10 +429,17 @@ export function resolveCliModel(options: {
 	if (!provider) {
 		const lower = cliModel.toLowerCase();
 		const exact = availableModels.find(
-			(m) => m.id.toLowerCase() === lower || `${m.provider}/${m.id}`.toLowerCase() === lower,
+			(m) =>
+				m.id.toLowerCase() === lower ||
+				`${m.provider}/${m.id}`.toLowerCase() === lower,
 		);
 		if (exact) {
-			return { model: exact, warning: undefined, thinkingLevel: undefined, error: undefined };
+			return {
+				model: exact,
+				warning: undefined,
+				thinkingLevel: undefined,
+				error: undefined,
+			};
 		}
 	}
 
@@ -406,10 +451,16 @@ export function resolveCliModel(options: {
 		}
 	}
 
-	const candidates = provider ? availableModels.filter((m) => m.provider === provider) : availableModels;
-	const { model, thinkingLevel, warning } = parseModelPattern(pattern, candidates, {
-		allowInvalidThinkingLevelFallback: false,
-	});
+	const candidates = provider
+		? availableModels.filter((m) => m.provider === provider)
+		: availableModels;
+	const { model, thinkingLevel, warning } = parseModelPattern(
+		pattern,
+		candidates,
+		{
+			allowInvalidThinkingLevelFallback: false,
+		},
+	);
 
 	if (model) {
 		return { model, thinkingLevel, warning, error: undefined };
@@ -422,10 +473,17 @@ export function resolveCliModel(options: {
 	if (inferredProvider) {
 		const lower = cliModel.toLowerCase();
 		const exact = availableModels.find(
-			(m) => m.id.toLowerCase() === lower || `${m.provider}/${m.id}`.toLowerCase() === lower,
+			(m) =>
+				m.id.toLowerCase() === lower ||
+				`${m.provider}/${m.id}`.toLowerCase() === lower,
 		);
 		if (exact) {
-			return { model: exact, warning: undefined, thinkingLevel: undefined, error: undefined };
+			return {
+				model: exact,
+				warning: undefined,
+				thinkingLevel: undefined,
+				error: undefined,
+			};
 		}
 		// Also try parseModelPattern on the full input against all models
 		const fallback = parseModelPattern(cliModel, availableModels, {
@@ -442,12 +500,21 @@ export function resolveCliModel(options: {
 	}
 
 	if (provider) {
-		const fallbackModel = buildFallbackModel(provider, pattern, availableModels);
+		const fallbackModel = buildFallbackModel(
+			provider,
+			pattern,
+			availableModels,
+		);
 		if (fallbackModel) {
 			const fallbackWarning = warning
 				? `${warning} Model "${pattern}" not found for provider "${provider}". Using custom model id.`
 				: `Model "${pattern}" not found for provider "${provider}". Using custom model id.`;
-			return { model: fallbackModel, thinkingLevel: undefined, warning: fallbackWarning, error: undefined };
+			return {
+				model: fallbackModel,
+				thinkingLevel: undefined,
+				warning: fallbackWarning,
+				error: undefined,
+			};
 		}
 	}
 
@@ -466,9 +533,14 @@ export interface InitialModelResult {
 	fallbackMessage: string | undefined;
 }
 
-function findProviderDefaultModel(provider: KnownProvider, availableModels: Model<Api>[]): Model<Api> | undefined {
+function findProviderDefaultModel(
+	provider: KnownProvider,
+	availableModels: Model<Api>[],
+): Model<Api> | undefined {
 	const defaultId = defaultModelPerProvider[provider];
-	return availableModels.find((m) => m.provider === provider && m.id === defaultId);
+	return availableModels.find(
+		(m) => m.provider === provider && m.id === defaultId,
+	);
 }
 
 function pickFallbackModel(
@@ -477,13 +549,18 @@ function pickFallbackModel(
 	options?: { preferOpenAICodexOverOpenRouter?: boolean },
 ): Model<Api> | undefined {
 	if (options?.preferOpenAICodexOverOpenRouter) {
-		const openAICodexDefault = findProviderDefaultModel("openai-codex", availableModels);
+		const openAICodexDefault = findProviderDefaultModel(
+			"openai-codex",
+			availableModels,
+		);
 		if (openAICodexDefault && modelRegistry.isUsingOAuth(openAICodexDefault)) {
 			return openAICodexDefault;
 		}
 	}
 
-	for (const provider of Object.keys(defaultModelPerProvider) as KnownProvider[]) {
+	for (const provider of Object.keys(
+		defaultModelPerProvider,
+	) as KnownProvider[]) {
 		const match = findProviderDefaultModel(provider, availableModels);
 		if (match) {
 			return match;
@@ -538,7 +615,11 @@ export async function findInitialModel(options: {
 			process.exit(1);
 		}
 		if (resolved.model) {
-			return { model: resolved.model, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
+			return {
+				model: resolved.model,
+				thinkingLevel: DEFAULT_THINKING_LEVEL,
+				fallbackMessage: undefined,
+			};
 		}
 	}
 
@@ -546,7 +627,10 @@ export async function findInitialModel(options: {
 	if (scopedModels.length > 0 && !isContinuing) {
 		return {
 			model: scopedModels[0].model,
-			thinkingLevel: scopedModels[0].thinkingLevel ?? defaultThinkingLevel ?? DEFAULT_THINKING_LEVEL,
+			thinkingLevel:
+				scopedModels[0].thinkingLevel ??
+				defaultThinkingLevel ??
+				DEFAULT_THINKING_LEVEL,
 			fallbackMessage: undefined,
 		};
 	}
@@ -557,9 +641,13 @@ export async function findInitialModel(options: {
 		if (found && modelRegistry.hasConfiguredAuth(found)) {
 			if (found.provider === "openrouter") {
 				availableModels ??= await modelRegistry.getAvailable();
-				const preferredModel = pickFallbackModel(availableModels, modelRegistry, {
-					preferOpenAICodexOverOpenRouter: true,
-				});
+				const preferredModel = pickFallbackModel(
+					availableModels,
+					modelRegistry,
+					{
+						preferOpenAICodexOverOpenRouter: true,
+					},
+				);
 				if (preferredModel && preferredModel.provider !== "openrouter") {
 					return {
 						model: preferredModel,
@@ -585,12 +673,20 @@ export async function findInitialModel(options: {
 			preferOpenAICodexOverOpenRouter: true,
 		});
 		if (fallbackModel) {
-			return { model: fallbackModel, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
+			return {
+				model: fallbackModel,
+				thinkingLevel: DEFAULT_THINKING_LEVEL,
+				fallbackMessage: undefined,
+			};
 		}
 	}
 
 	// 5. No model found
-	return { model: undefined, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
+	return {
+		model: undefined,
+		thinkingLevel: DEFAULT_THINKING_LEVEL,
+		fallbackMessage: undefined,
+	};
 }
 
 /**
@@ -602,30 +698,47 @@ export async function restoreModelFromSession(
 	currentModel: Model<Api> | undefined,
 	shouldPrintMessages: boolean,
 	modelRegistry: ModelRegistry,
-): Promise<{ model: Model<Api> | undefined; fallbackMessage: string | undefined }> {
+): Promise<{
+	model: Model<Api> | undefined;
+	fallbackMessage: string | undefined;
+}> {
 	const restoredModel = modelRegistry.find(savedProvider, savedModelId);
 
 	// Check if restored model exists and still has auth configured
-	const hasConfiguredAuth = restoredModel ? modelRegistry.hasConfiguredAuth(restoredModel) : false;
+	const hasConfiguredAuth = restoredModel
+		? modelRegistry.hasConfiguredAuth(restoredModel)
+		: false;
 
 	if (restoredModel && hasConfiguredAuth) {
 		if (shouldPrintMessages) {
-			console.log(chalk.dim(`Restored model: ${savedProvider}/${savedModelId}`));
+			console.log(
+				chalk.dim(`Restored model: ${savedProvider}/${savedModelId}`),
+			);
 		}
 		return { model: restoredModel, fallbackMessage: undefined };
 	}
 
 	// Model not found or no API key - fall back
-	const reason = !restoredModel ? "model no longer exists" : "no auth configured";
+	const reason = !restoredModel
+		? "model no longer exists"
+		: "no auth configured";
 
 	if (shouldPrintMessages) {
-		console.error(chalk.yellow(`Warning: Could not restore model ${savedProvider}/${savedModelId} (${reason}).`));
+		console.error(
+			chalk.yellow(
+				`Warning: Could not restore model ${savedProvider}/${savedModelId} (${reason}).`,
+			),
+		);
 	}
 
 	// If we already have a model, use it as fallback
 	if (currentModel) {
 		if (shouldPrintMessages) {
-			console.log(chalk.dim(`Falling back to: ${currentModel.provider}/${currentModel.id}`));
+			console.log(
+				chalk.dim(
+					`Falling back to: ${currentModel.provider}/${currentModel.id}`,
+				),
+			);
 		}
 		return {
 			model: currentModel,
@@ -645,7 +758,11 @@ export async function restoreModelFromSession(
 		}
 
 		if (shouldPrintMessages) {
-			console.log(chalk.dim(`Falling back to: ${fallbackModel.provider}/${fallbackModel.id}`));
+			console.log(
+				chalk.dim(
+					`Falling back to: ${fallbackModel.provider}/${fallbackModel.id}`,
+				),
+			);
 		}
 
 		return {

@@ -14,10 +14,15 @@ interface PackageCommandOptions {
 	invalidOption?: string;
 }
 
-function reportSettingsErrors(settingsManager: SettingsManager, context: string): void {
+function reportSettingsErrors(
+	settingsManager: SettingsManager,
+	context: string,
+): void {
 	const errors = settingsManager.drainErrors();
 	for (const { scope, error } of errors) {
-		console.error(chalk.yellow(`Warning (${context}, ${scope} settings): ${error.message}`));
+		console.error(
+			chalk.yellow(`Warning (${context}, ${scope} settings): ${error.message}`),
+		);
 		if (error.stack) {
 			console.error(chalk.dim(error.stack));
 		}
@@ -93,12 +98,19 @@ List installed packages from user and project settings.
 	}
 }
 
-function parsePackageCommand(args: string[]): PackageCommandOptions | undefined {
+function parsePackageCommand(
+	args: string[],
+): PackageCommandOptions | undefined {
 	const [rawCommand, ...rest] = args;
 	let command: PackageCommand | undefined;
 	if (rawCommand === "uninstall") {
 		command = "remove";
-	} else if (rawCommand === "install" || rawCommand === "remove" || rawCommand === "update" || rawCommand === "list") {
+	} else if (
+		rawCommand === "install" ||
+		rawCommand === "remove" ||
+		rawCommand === "update" ||
+		rawCommand === "list"
+	) {
 		command = rawCommand;
 	}
 	if (!command) {
@@ -147,7 +159,11 @@ export async function handleConfigCommand(args: string[]): Promise<boolean> {
 	const agentDir = getAgentDir();
 	const settingsManager = SettingsManager.create(cwd, agentDir);
 	reportSettingsErrors(settingsManager, "config command");
-	const packageManager = new DefaultPackageManager({ cwd, agentDir, settingsManager });
+	const packageManager = new DefaultPackageManager({
+		cwd,
+		agentDir,
+		settingsManager,
+	});
 	const resolvedPaths = await packageManager.resolve();
 
 	await selectConfig({
@@ -172,16 +188,29 @@ export async function handlePackageCommand(args: string[]): Promise<boolean> {
 	}
 
 	if (options.invalidOption) {
-		console.error(chalk.red(`Unknown option ${options.invalidOption} for "${options.command}".`));
-		console.error(chalk.dim(`Use "${APP_NAME} --help" or "${getPackageCommandUsage(options.command)}".`));
+		console.error(
+			chalk.red(
+				`Unknown option ${options.invalidOption} for "${options.command}".`,
+			),
+		);
+		console.error(
+			chalk.dim(
+				`Use "${APP_NAME} --help" or "${getPackageCommandUsage(options.command)}".`,
+			),
+		);
 		process.exitCode = 1;
 		return true;
 	}
 
 	const source = options.source;
-	if ((options.command === "install" || options.command === "remove") && !source) {
+	if (
+		(options.command === "install" || options.command === "remove") &&
+		!source
+	) {
 		console.error(chalk.red(`Missing ${options.command} source.`));
-		console.error(chalk.dim(`Usage: ${getPackageCommandUsage(options.command)}`));
+		console.error(
+			chalk.dim(`Usage: ${getPackageCommandUsage(options.command)}`),
+		);
 		process.exitCode = 1;
 		return true;
 	}
@@ -190,7 +219,11 @@ export async function handlePackageCommand(args: string[]): Promise<boolean> {
 	const agentDir = getAgentDir();
 	const settingsManager = SettingsManager.create(cwd, agentDir);
 	reportSettingsErrors(settingsManager, "package command");
-	const packageManager = new DefaultPackageManager({ cwd, agentDir, settingsManager });
+	const packageManager = new DefaultPackageManager({
+		cwd,
+		agentDir,
+		settingsManager,
+	});
 
 	packageManager.setProgressCallback((event) => {
 		if (event.type === "start") {
@@ -201,12 +234,16 @@ export async function handlePackageCommand(args: string[]): Promise<boolean> {
 	try {
 		switch (options.command) {
 			case "install":
-				await packageManager.installAndPersist(source!, { local: options.local });
+				await packageManager.installAndPersist(source!, {
+					local: options.local,
+				});
 				console.log(chalk.green(`Installed ${source}`));
 				return true;
 
 			case "remove": {
-				const removed = await packageManager.removeAndPersist(source!, { local: options.local });
+				const removed = await packageManager.removeAndPersist(source!, {
+					local: options.local,
+				});
 				if (!removed) {
 					console.error(chalk.red(`No matching package found for ${source}`));
 					process.exitCode = 1;
@@ -218,8 +255,12 @@ export async function handlePackageCommand(args: string[]): Promise<boolean> {
 
 			case "list": {
 				const configuredPackages = packageManager.listConfiguredPackages();
-				const userPackages = configuredPackages.filter((pkg) => pkg.scope === "user");
-				const projectPackages = configuredPackages.filter((pkg) => pkg.scope === "project");
+				const userPackages = configuredPackages.filter(
+					(pkg) => pkg.scope === "user",
+				);
+				const projectPackages = configuredPackages.filter(
+					(pkg) => pkg.scope === "project",
+				);
 
 				if (configuredPackages.length === 0) {
 					console.log(chalk.dim("No packages installed."));
@@ -227,7 +268,9 @@ export async function handlePackageCommand(args: string[]): Promise<boolean> {
 				}
 
 				const formatPackage = (pkg: (typeof configuredPackages)[number]) => {
-					const display = pkg.filtered ? `${pkg.source} (filtered)` : pkg.source;
+					const display = pkg.filtered
+						? `${pkg.source} (filtered)`
+						: pkg.source;
 					console.log(`  ${display}`);
 					if (pkg.installedPath) {
 						console.log(chalk.dim(`    ${pkg.installedPath}`));
@@ -262,7 +305,8 @@ export async function handlePackageCommand(args: string[]): Promise<boolean> {
 				return true;
 		}
 	} catch (error: unknown) {
-		const message = error instanceof Error ? error.message : "Unknown package command error";
+		const message =
+			error instanceof Error ? error.message : "Unknown package command error";
 		console.error(chalk.red(`Error: ${message}`));
 		process.exitCode = 1;
 		return true;

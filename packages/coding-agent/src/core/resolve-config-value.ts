@@ -22,7 +22,10 @@ export function resolveConfigValue(config: string): string | undefined {
 	return envValue || config;
 }
 
-function executeWithConfiguredShell(command: string): { executed: boolean; value: string | undefined } {
+function executeWithConfiguredShell(command: string): {
+	executed: boolean;
+	value: string | undefined;
+} {
 	try {
 		const { shell, args } = getShellConfig();
 		const result = spawnSync(shell, [...args, command], {
@@ -70,7 +73,9 @@ function executeCommandUncached(commandConfig: string): string | undefined {
 	return process.platform === "win32"
 		? (() => {
 				const configuredResult = executeWithConfiguredShell(command);
-				return configuredResult.executed ? configuredResult.value : executeWithDefaultShell(command);
+				return configuredResult.executed
+					? configuredResult.value
+					: executeWithDefaultShell(command);
 			})()
 		: executeWithDefaultShell(command);
 }
@@ -96,14 +101,19 @@ export function resolveConfigValueUncached(config: string): string | undefined {
 	return envValue || config;
 }
 
-export function resolveConfigValueOrThrow(config: string, description: string): string {
+export function resolveConfigValueOrThrow(
+	config: string,
+	description: string,
+): string {
 	const resolvedValue = resolveConfigValueUncached(config);
 	if (resolvedValue !== undefined) {
 		return resolvedValue;
 	}
 
 	if (config.startsWith("!")) {
-		throw new Error(`Failed to resolve ${description} from shell command: ${config.slice(1)}`);
+		throw new Error(
+			`Failed to resolve ${description} from shell command: ${config.slice(1)}`,
+		);
 	}
 
 	throw new Error(`Failed to resolve ${description}`);
@@ -112,7 +122,9 @@ export function resolveConfigValueOrThrow(config: string, description: string): 
 /**
  * Resolve all header values using the same resolution logic as API keys.
  */
-export function resolveHeaders(headers: Record<string, string> | undefined): Record<string, string> | undefined {
+export function resolveHeaders(
+	headers: Record<string, string> | undefined,
+): Record<string, string> | undefined {
 	if (!headers) return undefined;
 	const resolved: Record<string, string> = {};
 	for (const [key, value] of Object.entries(headers)) {
@@ -131,7 +143,10 @@ export function resolveHeadersOrThrow(
 	if (!headers) return undefined;
 	const resolved: Record<string, string> = {};
 	for (const [key, value] of Object.entries(headers)) {
-		resolved[key] = resolveConfigValueOrThrow(value, `${description} header "${key}"`);
+		resolved[key] = resolveConfigValueOrThrow(
+			value,
+			`${description} header "${key}"`,
+		);
 	}
 	return Object.keys(resolved).length > 0 ? resolved : undefined;
 }

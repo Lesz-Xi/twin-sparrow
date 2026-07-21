@@ -8,7 +8,10 @@ import { detectAssistantCompanion } from "./companion/companion-routing.js";
 import { CompanionStore } from "./companion/companion-store.js";
 import type { CompanionRecord } from "./companion/companion-types.js";
 import { buildCompanionWakeUpSectionFromRecords } from "./companion/companion-wake-up.js";
-import { extractYamlBlocks, parseSimpleYaml } from "./hardening/journal-corpus.js";
+import {
+	extractYamlBlocks,
+	parseSimpleYaml,
+} from "./hardening/journal-corpus.js";
 import {
 	doctrineAnchorToMemoryItem,
 	type MemoryItem,
@@ -17,8 +20,16 @@ import {
 	memoryItemsFromWorkingState,
 	retrieveMemory,
 } from "./memory/index.js";
-import { buildTruncationNotice, countTextTokens, defaultExactEncoding, enforceTokenBudget } from "./token-budget.js";
-import { resolveWakeUpBudgetPolicy, type WakeUpBudgetPolicy } from "./tools/runtime-budget-policy.js";
+import {
+	buildTruncationNotice,
+	countTextTokens,
+	defaultExactEncoding,
+	enforceTokenBudget,
+} from "./token-budget.js";
+import {
+	resolveWakeUpBudgetPolicy,
+	type WakeUpBudgetPolicy,
+} from "./tools/runtime-budget-policy.js";
 import { createWorkingState, type WorkingState } from "./working-state.js";
 
 const DEFAULT_TWIN_SPARROW_HOME = path.join(os.homedir(), ".twin-sparrow");
@@ -43,7 +54,10 @@ type HardeningLogSummary = {
 	openItemsDelta: number;
 };
 
-type CanonicalTaskCapsuleFieldSource = "structured-artifact" | "journal-anchor" | "unknown";
+type CanonicalTaskCapsuleFieldSource =
+	| "structured-artifact"
+	| "journal-anchor"
+	| "unknown";
 
 type CanonicalTaskCapsule = {
 	goal: string | undefined;
@@ -174,7 +188,10 @@ export function buildWakeUpDoctrinePacket(options: WakeUpOptions = {}): string {
 	return formatWakeUpDoctrinePacketFromContext(context);
 }
 
-export function buildWakeUpPayload(options: WakeUpOptions = {}): { doctrinePacket: string; prompt: string } {
+export function buildWakeUpPayload(options: WakeUpOptions = {}): {
+	doctrinePacket: string;
+	prompt: string;
+} {
 	const context = collectWakeUpContext(options);
 	return {
 		doctrinePacket: formatWakeUpDoctrinePacketFromContext(context),
@@ -280,7 +297,11 @@ function formatWakeUpPromptFromContext(context: WakeUpContext): string {
 	].join("\n");
 }
 
-function enforceApproxTokenBudget(text: string, maxTokens: number, label: string): string {
+function enforceApproxTokenBudget(
+	text: string,
+	maxTokens: number,
+	label: string,
+): string {
 	if (maxTokens <= 0) {
 		return text;
 	}
@@ -309,27 +330,63 @@ function clipWakeUpValue(value: string, maxChars = 240): string {
 function collectWakeUpContext(options: WakeUpOptions): WakeUpContext {
 	const cwd = path.resolve(options.cwd ?? process.cwd());
 	const workspaceName = path.basename(cwd);
-	const twinSparrowHome = path.dirname(options.agentDir ?? path.join(DEFAULT_TWIN_SPARROW_HOME, "agent"));
-	const agentDir = options.agentDir ?? path.join(os.homedir(), ".twin-sparrow", "agent");
+	const twinSparrowHome = path.dirname(
+		options.agentDir ?? path.join(DEFAULT_TWIN_SPARROW_HOME, "agent"),
+	);
+	const agentDir =
+		options.agentDir ?? path.join(os.homedir(), ".twin-sparrow", "agent");
 	const canonicalSoulPath = path.join(agentDir, "SOUL.md");
 	const chiefSoulPath = path.join(agentDir, "SOUL", "Chief", "SOUL.md");
-	const chiefContinuityPath = path.join(agentDir, "SOUL", "Chief", "CONTINUITY.md");
-	const journalDir = options.journalDir ?? path.join(agentDir, "memory", "journal");
+	const chiefContinuityPath = path.join(
+		agentDir,
+		"SOUL",
+		"Chief",
+		"CONTINUITY.md",
+	);
+	const journalDir =
+		options.journalDir ?? path.join(agentDir, "memory", "journal");
 	const sessionDir = path.join(agentDir, "memory", "sessions");
 	const wakeUpBudget = resolveWakeUpBudgetPolicy(options.wakeUpBudget);
-	const memoryDocument = findMemoryDocument(twinSparrowHome, agentDir, cwd, workspaceName, wakeUpBudget);
+	const memoryDocument = findMemoryDocument(
+		twinSparrowHome,
+		agentDir,
+		cwd,
+		workspaceName,
+		wakeUpBudget,
+	);
 	const journalSelection = selectWakeUpJournal(journalDir, options.codeWord);
 	const latestJournalPath = journalSelection.sourcePath;
-	const companionRootDir = options.companionRootDir ?? path.join(agentDir, "companion", "memory");
-	const journalAnchor = extractCanonicalJournalAnchor(latestJournalPath, journalSelection.journalContent);
+	const companionRootDir =
+		options.companionRootDir ?? path.join(agentDir, "companion", "memory");
+	const journalAnchor = extractCanonicalJournalAnchor(
+		latestJournalPath,
+		journalSelection.journalContent,
+	);
 	const structuredArtifact = extractStructuredArtifactAnchor(
 		latestJournalPath,
 		journalSelection.structuredArtifactContent,
 	);
-	const canonicalTask = deriveCanonicalTaskCapsule(structuredArtifact, journalAnchor);
-	const notebookContext = collectWakeUpNotebookContext(agentDir, canonicalTask, structuredArtifact, journalAnchor);
-	const companionSignal = extractWakeUpCompanionSignal({ cwd, workspaceName, journalAnchor, structuredArtifact });
-	const candidateCognitiveRecords = collectCandidateCognitiveRecords(cwd, companionRootDir, workspaceName);
+	const canonicalTask = deriveCanonicalTaskCapsule(
+		structuredArtifact,
+		journalAnchor,
+	);
+	const notebookContext = collectWakeUpNotebookContext(
+		agentDir,
+		canonicalTask,
+		structuredArtifact,
+		journalAnchor,
+	);
+	const companionSignal = extractWakeUpCompanionSignal({
+		cwd,
+		workspaceName,
+		journalAnchor,
+		structuredArtifact,
+	});
+	const candidateCognitiveRecords = collectCandidateCognitiveRecords(
+		cwd,
+		companionRootDir,
+		workspaceName,
+	);
 
 	return {
 		cwd,
@@ -339,22 +396,44 @@ function collectWakeUpContext(options: WakeUpOptions): WakeUpContext {
 		chiefSoulPriorities: existsSync(chiefSoulPath)
 			? summarizeSoul(readRequiredText(chiefSoulPath), chiefSoulPath)
 			: [],
-		chiefContinuityPath: existsSync(chiefContinuityPath) ? chiefContinuityPath : undefined,
+		chiefContinuityPath: existsSync(chiefContinuityPath)
+			? chiefContinuityPath
+			: undefined,
 		chiefContinuityPriorities: existsSync(chiefContinuityPath)
-			? summarizeSoul(readRequiredText(chiefContinuityPath), chiefContinuityPath)
+			? summarizeSoul(
+					readRequiredText(chiefContinuityPath),
+					chiefContinuityPath,
+				)
 			: [],
 		canonicalSoulPath,
-		canonicalSoulPriorities: summarizeSoul(readRequiredText(canonicalSoulPath), canonicalSoulPath),
+		canonicalSoulPriorities: summarizeSoul(
+			readRequiredText(canonicalSoulPath),
+			canonicalSoulPath,
+		),
 		supplementalDoctrine: collectSupplementalDoctrine(agentDir, wakeUpBudget),
 		structuredArtifact,
 		journalAnchor,
 		canonicalTask,
-		journalSummaries: wakeUpBudget.includeJournalHistory ? summarizeRecentEntries(journalDir, "journal") : [],
-		sessionSummaries: wakeUpBudget.includeSessionResidue ? summarizeRecentEntries(sessionDir, "session") : [],
-		hardeningSummaries: wakeUpBudget.includeHardeningSummaries ? summarizeHardeningLogs(agentDir) : [],
+		journalSummaries: wakeUpBudget.includeJournalHistory
+			? summarizeRecentEntries(journalDir, "journal")
+			: [],
+		sessionSummaries: wakeUpBudget.includeSessionResidue
+			? summarizeRecentEntries(sessionDir, "session")
+			: [],
+		hardeningSummaries: wakeUpBudget.includeHardeningSummaries
+			? summarizeHardeningLogs(agentDir)
+			: [],
 		companionSummary: wakeUpBudget.includeCompanionContinuity
-			? summarizeCompanionContinuity(cwd, companionRootDir, options.companionOrientation, companionSignal)
-			: ["## Companion Continuity", "Companion continuity omitted by wake-up budget policy."],
+			? summarizeCompanionContinuity(
+					cwd,
+					companionRootDir,
+					options.companionOrientation,
+					companionSignal,
+				)
+			: [
+					"## Companion Continuity",
+					"Companion continuity omitted by wake-up budget policy.",
+				],
 		candidateCognitiveRecords,
 		memoryPath: memoryDocument,
 		memorySummary: summarizeMemory(memoryDocument, twinSparrowHome, agentDir),
@@ -363,7 +442,10 @@ function collectWakeUpContext(options: WakeUpOptions): WakeUpContext {
 	};
 }
 
-function collectSupplementalDoctrine(agentDir: string, wakeUpBudget: WakeUpBudgetPolicy): DoctrineSummaryEntry[] {
+function collectSupplementalDoctrine(
+	agentDir: string,
+	wakeUpBudget: WakeUpBudgetPolicy,
+): DoctrineSummaryEntry[] {
 	if (!wakeUpBudget.includeGlobalDoctrineSummaries) {
 		return [];
 	}
@@ -386,7 +468,10 @@ function collectSupplementalDoctrine(agentDir: string, wakeUpBudget: WakeUpBudge
 		entries.push({
 			label: doctrineFile.label,
 			sourcePath,
-			summaryLines: summarizeSoul(readRequiredText(sourcePath), sourcePath).slice(0, 4),
+			summaryLines: summarizeSoul(
+				readRequiredText(sourcePath),
+				sourcePath,
+			).slice(0, 4),
 		});
 	}
 
@@ -394,7 +479,9 @@ function collectSupplementalDoctrine(agentDir: string, wakeUpBudget: WakeUpBudge
 		return [];
 	}
 
-	const sections = entries.map((entry) => formatSupplementalDoctrineEntry(entry).join("\n")).join("\n\n");
+	const sections = entries
+		.map((entry) => formatSupplementalDoctrineEntry(entry).join("\n"))
+		.join("\n\n");
 	const budgeted = enforceApproxTokenBudget(
 		sections,
 		wakeUpBudget.maxSupplementalDoctrineTokens,
@@ -409,21 +496,36 @@ function collectSupplementalDoctrine(agentDir: string, wakeUpBudget: WakeUpBudge
 	return visibleEntries;
 }
 
-function formatSupplementalDoctrineEntry(entry: DoctrineSummaryEntry): string[] {
-	return [`## ${entry.label}`, `Source: \`${entry.sourcePath}\``, ...entry.summaryLines.map((line) => `- ${line}`)];
+function formatSupplementalDoctrineEntry(
+	entry: DoctrineSummaryEntry,
+): string[] {
+	return [
+		`## ${entry.label}`,
+		`Source: \`${entry.sourcePath}\``,
+		...entry.summaryLines.map((line) => `- ${line}`),
+	];
 }
 
-const NOTEBOOK_RELEVANCE_PATTERNS: readonly { pattern: RegExp; reason: string }[] = [
+const NOTEBOOK_RELEVANCE_PATTERNS: readonly {
+	pattern: RegExp;
+	reason: string;
+}[] = [
 	{ pattern: /\bcreative loop\b/i, reason: "creative loop signal" },
 	{ pattern: /\bnotebook\b/i, reason: "explicit Notebook signal" },
 	{ pattern: /\btwin notebook\b/i, reason: "Twin Notebook signal" },
 	{ pattern: /\btwin taste\b/i, reason: "Twin taste signal" },
 	{ pattern: /\bsynthesi[sz]ed taste\b/i, reason: "synthesized taste signal" },
 	{ pattern: /\btaste\b/i, reason: "taste signal" },
-	{ pattern: /\baesthetic(?:s| judgment| continuity)?\b/i, reason: "aesthetic judgment signal" },
+	{
+		pattern: /\baesthetic(?:s| judgment| continuity)?\b/i,
+		reason: "aesthetic judgment signal",
+	},
 	{ pattern: /\bbeauty\b/i, reason: "beauty signal" },
 	{ pattern: /\bproduct soul\b/i, reason: "product soul signal" },
-	{ pattern: /\bdesign(?: direction| system| polish| critique)?\b/i, reason: "design signal" },
+	{
+		pattern: /\bdesign(?: direction| system| polish| critique)?\b/i,
+		reason: "design signal",
+	},
 	{ pattern: /\bvisual doctrine\b/i, reason: "Visual Doctrine signal" },
 	{ pattern: /\bremaining 3%\b/i, reason: "remaining 3% polish signal" },
 	{ pattern: /\bpolish\b/i, reason: "polish signal" },
@@ -440,7 +542,11 @@ function collectWakeUpNotebookContext(
 	structuredArtifact: StructuredArtifactAnchor,
 	journalAnchor: CanonicalJournalAnchor,
 ): WakeUpNotebookContext {
-	const texts = collectNotebookRelevanceTexts(canonicalTask, structuredArtifact, journalAnchor);
+	const texts = collectNotebookRelevanceTexts(
+		canonicalTask,
+		structuredArtifact,
+		journalAnchor,
+	);
 	const reasons = dedupeList(
 		NOTEBOOK_RELEVANCE_PATTERNS.flatMap(({ pattern, reason }) =>
 			texts.some((text) => pattern.test(text)) ? [reason] : [],
@@ -453,9 +559,17 @@ function collectWakeUpNotebookContext(
 	const indexTargets = [
 		{
 			label: "Creative Loop Notebook",
-			sourcePath: path.join(agentDir, "memory", "Creative Loop Notebook", "INDEX.md"),
+			sourcePath: path.join(
+				agentDir,
+				"memory",
+				"Creative Loop Notebook",
+				"INDEX.md",
+			),
 		},
-		{ label: "Twin Notebook", sourcePath: path.join(agentDir, "memory", "Twin Notebook", "INDEX.md") },
+		{
+			label: "Twin Notebook",
+			sourcePath: path.join(agentDir, "memory", "Twin Notebook", "INDEX.md"),
+		},
 	];
 	const indexes: WakeUpNotebookIndex[] = [];
 	const missingIndexes: string[] = [];
@@ -467,7 +581,9 @@ function collectWakeUpNotebookContext(
 		indexes.push({
 			label: target.label,
 			sourcePath: target.sourcePath,
-			summaryLines: summarizeNotebookIndex(readRequiredText(target.sourcePath)).slice(0, 7),
+			summaryLines: summarizeNotebookIndex(
+				readRequiredText(target.sourcePath),
+			).slice(0, 7),
 		});
 	}
 	return { shouldLoad: true, reasons, indexes, missingIndexes };
@@ -493,7 +609,10 @@ function collectNotebookRelevanceTexts(
 		...journalAnchor.nextSteps,
 		...journalAnchor.supportingNotes,
 	]
-		.filter((text): text is string => typeof text === "string" && text.trim().length > 0)
+		.filter(
+			(text): text is string =>
+				typeof text === "string" && text.trim().length > 0,
+		)
 		.map((text) => text.trim());
 }
 
@@ -532,7 +651,9 @@ function summarizeNotebookIndex(content: string): string[] {
 			}
 		}
 	}
-	return summary.length > 0 ? dedupeList(summary) : ["Index exists but no compact retrieval lines were extracted."];
+	return summary.length > 0
+		? dedupeList(summary)
+		: ["Index exists but no compact retrieval lines were extracted."];
 }
 
 function formatWakeUpNotebookContext(context: WakeUpNotebookContext): string[] {
@@ -554,7 +675,11 @@ function formatWakeUpNotebookContext(context: WakeUpNotebookContext): string[] {
 		);
 	}
 	if (context.missingIndexes.length > 0) {
-		lines.push("", "### Missing Notebook Indexes", ...context.missingIndexes.map((sourcePath) => `- ${sourcePath}`));
+		lines.push(
+			"",
+			"### Missing Notebook Indexes",
+			...context.missingIndexes.map((sourcePath) => `- ${sourcePath}`),
+		);
 	}
 	return lines;
 }
@@ -565,8 +690,14 @@ function buildWakeUpMemoryItems(context: WakeUpContext): MemoryItem[] {
 	const baseContext = {
 		now,
 		source: "system" as const,
-		sessionId: context.structuredArtifact.timestamp ?? context.journalAnchor.entryDate ?? context.workspaceName,
-		taskId: context.structuredArtifact.timestamp ?? context.journalAnchor.entryDate ?? context.workspaceName,
+		sessionId:
+			context.structuredArtifact.timestamp ??
+			context.journalAnchor.entryDate ??
+			context.workspaceName,
+		taskId:
+			context.structuredArtifact.timestamp ??
+			context.journalAnchor.entryDate ??
+			context.workspaceName,
 	};
 
 	for (const entry of context.supplementalDoctrine) {
@@ -637,19 +768,35 @@ function buildWakeUpMemoryItems(context: WakeUpContext): MemoryItem[] {
 
 function formatWakeUpMemoryRetrievalSummary(context: WakeUpContext): string[] {
 	const retrieval = retrieveMemory(buildWakeUpMemoryItems(context), "wake-up", {
-		query: [context.canonicalTask.goal, context.canonicalTask.nextStep, context.journalAnchor.goal]
+		query: [
+			context.canonicalTask.goal,
+			context.canonicalTask.nextStep,
+			context.journalAnchor.goal,
+		]
 			.filter((value): value is string => Boolean(value?.trim()))
 			.join("\n"),
-		taskId: context.structuredArtifact.timestamp ?? context.journalAnchor.entryDate ?? context.workspaceName,
-		sessionId: context.structuredArtifact.timestamp ?? context.journalAnchor.entryDate ?? context.workspaceName,
+		taskId:
+			context.structuredArtifact.timestamp ??
+			context.journalAnchor.entryDate ??
+			context.workspaceName,
+		sessionId:
+			context.structuredArtifact.timestamp ??
+			context.journalAnchor.entryDate ??
+			context.workspaceName,
 		activePaths: context.canonicalTask.files,
 		maxItems: 10,
 	});
 	return renderWakeUpMemoryRetrievalSummary(retrieval);
 }
 
-function renderWakeUpMemoryRetrievalSummary(retrieval: MemoryRetrievalResult): string[] {
-	const lines = ["## Retrieval-Backed Wake-Up Selection", `Status: ${retrieval.status}`, `Mode: ${retrieval.mode}`];
+function renderWakeUpMemoryRetrievalSummary(
+	retrieval: MemoryRetrievalResult,
+): string[] {
+	const lines = [
+		"## Retrieval-Backed Wake-Up Selection",
+		`Status: ${retrieval.status}`,
+		`Mode: ${retrieval.mode}`,
+	];
 
 	if (retrieval.query) {
 		lines.push(`Query: ${clipWakeUpValue(retrieval.query, 180)}`);
@@ -681,11 +828,15 @@ function renderWakeUpMemoryRetrievalSummary(retrieval: MemoryRetrievalResult): s
 									: candidate.item.kind === "doctrine_anchor"
 										? `${candidate.item.path}: ${candidate.item.summary}`
 										: candidate.item.query;
-		lines.push(`- ${label} [${candidate.score}]: ${clipWakeUpValue(preview, 160)}`);
+		lines.push(
+			`- ${label} [${candidate.score}]: ${clipWakeUpValue(preview, 160)}`,
+		);
 	}
 
 	if (retrieval.conflictingItems.length > 0) {
-		lines.push(`Conflicts: ${retrieval.conflictingItems.length} typed memory item(s) remain in tension.`);
+		lines.push(
+			`Conflicts: ${retrieval.conflictingItems.length} typed memory item(s) remain in tension.`,
+		);
 	}
 
 	return lines;
@@ -699,7 +850,11 @@ function formatWakeUpSummary(context: WakeUpContext): string {
 		`Workspace: \`${context.cwd}\``,
 		`Project: \`${context.workspaceName}\``,
 		...(context.codeWordAnchor
-			? ["", "## Code Word Anchor", ...formatWakeUpCodeWordAnchor(context.codeWordAnchor)]
+			? [
+					"",
+					"## Code Word Anchor",
+					...formatWakeUpCodeWordAnchor(context.codeWordAnchor),
+				]
 			: []),
 		"",
 		"## Canonical Task Capsule",
@@ -710,10 +865,17 @@ function formatWakeUpSummary(context: WakeUpContext): string {
 		...formatWakeUpCognitiveSummary(context),
 		"",
 		"## Top Priority: Chief SOUL.md",
-		...formatSoulSection(context.chiefSoulPath, context.chiefSoulPriorities, "Chief SOUL.md is not present."),
+		...formatSoulSection(
+			context.chiefSoulPath,
+			context.chiefSoulPriorities,
+			"Chief SOUL.md is not present.",
+		),
 		"",
 		"## Canonical Companion SOUL.md",
-		...formatSoulSection(context.canonicalSoulPath, context.canonicalSoulPriorities),
+		...formatSoulSection(
+			context.canonicalSoulPath,
+			context.canonicalSoulPriorities,
+		),
 		"",
 		"## Chief Continuity Field",
 		...formatSoulSection(
@@ -734,7 +896,9 @@ function formatWakeUpSummary(context: WakeUpContext): string {
 			"",
 			"## Supplemental Global Doctrine",
 			"- Compact doctrine summaries loaded for runtime assembly beyond the SOUL chain.",
-			...context.supplementalDoctrine.flatMap((entry) => formatSupplementalDoctrineEntry(entry)),
+			...context.supplementalDoctrine.flatMap((entry) =>
+				formatSupplementalDoctrineEntry(entry),
+			),
 		);
 	}
 	if (context.wakeUpBudget.includeJournalHistory) {
@@ -750,7 +914,11 @@ function formatWakeUpSummary(context: WakeUpContext): string {
 		);
 	}
 	if (context.wakeUpBudget.includeHardeningSummaries) {
-		lines.push("", "## Hardening", ...formatHardeningSummaries(context.hardeningSummaries));
+		lines.push(
+			"",
+			"## Hardening",
+			...formatHardeningSummaries(context.hardeningSummaries),
+		);
 	}
 
 	if (context.notebookContext.shouldLoad) {
@@ -775,7 +943,9 @@ function isCandidateCognitiveSelectedOption(record: CompanionRecord): boolean {
 	);
 }
 
-function isCandidateCognitiveBlockingUncertainty(record: CompanionRecord): boolean {
+function isCandidateCognitiveBlockingUncertainty(
+	record: CompanionRecord,
+): boolean {
 	return (
 		record.family === "observation" &&
 		record.tags.includes("cognitive-uncertainty") &&
@@ -801,17 +971,26 @@ function candidateCognitivePriority(record: CompanionRecord): number {
 	if (isCandidateCognitiveBelief(record)) {
 		return 2;
 	}
-	if (record.family === "observation" && record.tags.includes("cognitive-option")) {
+	if (
+		record.family === "observation" &&
+		record.tags.includes("cognitive-option")
+	) {
 		return 3;
 	}
-	if (record.family === "observation" && record.tags.includes("cognitive-uncertainty")) {
+	if (
+		record.family === "observation" &&
+		record.tags.includes("cognitive-uncertainty")
+	) {
 		return 4;
 	}
 	return 5;
 }
 
 function candidateCognitiveStalenessRank(record: CompanionRecord): number {
-	if (record.supersededByIds.length > 0 || record.promotionStage === "superseded") {
+	if (
+		record.supersededByIds.length > 0 ||
+		record.promotionStage === "superseded"
+	) {
 		return 2;
 	}
 	if (record.supersedesIds.length > 0) {
@@ -820,18 +999,28 @@ function candidateCognitiveStalenessRank(record: CompanionRecord): number {
 	return 1;
 }
 
-function compareCandidateCognitiveRecords(left: CompanionRecord, right: CompanionRecord): number {
-	const staleDelta = candidateCognitiveStalenessRank(left) - candidateCognitiveStalenessRank(right);
+function compareCandidateCognitiveRecords(
+	left: CompanionRecord,
+	right: CompanionRecord,
+): number {
+	const staleDelta =
+		candidateCognitiveStalenessRank(left) -
+		candidateCognitiveStalenessRank(right);
 	if (staleDelta !== 0) {
 		return staleDelta;
 	}
 
-	const priorityDelta = candidateCognitivePriority(left) - candidateCognitivePriority(right);
+	const priorityDelta =
+		candidateCognitivePriority(left) - candidateCognitivePriority(right);
 	if (priorityDelta !== 0) {
 		return priorityDelta;
 	}
 
-	if (isCandidateCognitiveBelief(left) && isCandidateCognitiveBelief(right) && left.confidence !== right.confidence) {
+	if (
+		isCandidateCognitiveBelief(left) &&
+		isCandidateCognitiveBelief(right) &&
+		left.confidence !== right.confidence
+	) {
 		return right.confidence - left.confidence;
 	}
 
@@ -846,7 +1035,9 @@ function compareCandidateCognitiveRecords(left: CompanionRecord, right: Companio
 	return left.id.localeCompare(right.id);
 }
 
-function findSelectedCandidateCognitiveOption(records: CompanionRecord[]): CompanionRecord | undefined {
+function findSelectedCandidateCognitiveOption(
+	records: CompanionRecord[],
+): CompanionRecord | undefined {
 	return records.find((record) => isCandidateCognitiveSelectedOption(record));
 }
 
@@ -879,8 +1070,14 @@ function collectCandidateCognitiveRecords(
 	}
 }
 
-function buildWakeUpCognitiveWorkingState(context: WakeUpContext): WorkingState {
-	const goal = context.canonicalTask.goal ?? context.journalAnchor.goal ?? context.structuredArtifact.userGoal ?? "";
+function buildWakeUpCognitiveWorkingState(
+	context: WakeUpContext,
+): WorkingState {
+	const goal =
+		context.canonicalTask.goal ??
+		context.journalAnchor.goal ??
+		context.structuredArtifact.userGoal ??
+		"";
 	const workingState = createWorkingState(goal);
 	if (context.canonicalTask.phase === "planning") {
 		workingState.taskType = "analysis";
@@ -904,13 +1101,22 @@ function buildWakeUpCognitiveWorkingState(context: WakeUpContext): WorkingState 
 	}
 
 	if (context.journalAnchor.goal) {
-		workingState.establishedFacts.push(`Canonical journal objective: ${context.journalAnchor.goal}`);
+		workingState.establishedFacts.push(
+			`Canonical journal objective: ${context.journalAnchor.goal}`,
+		);
 	}
 	if (context.structuredArtifact.userGoal) {
-		workingState.establishedFacts.push(`Structured artifact task anchor: ${context.structuredArtifact.userGoal}`);
+		workingState.establishedFacts.push(
+			`Structured artifact task anchor: ${context.structuredArtifact.userGoal}`,
+		);
 	}
-	if (context.structuredArtifact.exactNextTask && !isLowSignalTaskText(context.structuredArtifact.exactNextTask)) {
-		workingState.establishedFacts.push(`Structured artifact next task: ${context.structuredArtifact.exactNextTask}`);
+	if (
+		context.structuredArtifact.exactNextTask &&
+		!isLowSignalTaskText(context.structuredArtifact.exactNextTask)
+	) {
+		workingState.establishedFacts.push(
+			`Structured artifact next task: ${context.structuredArtifact.exactNextTask}`,
+		);
 	}
 	for (const item of context.journalAnchor.inProgress.slice(0, 2)) {
 		workingState.establishedFacts.push(`Journal in progress: ${item}`);
@@ -930,25 +1136,40 @@ function buildWakeUpCognitiveWorkingState(context: WakeUpContext): WorkingState 
 			continue;
 		}
 		if (record.tags.includes("cognitive-belief")) {
-			workingState.establishedFacts.push(`Candidate cognitive memory: ${record.content}`);
+			workingState.establishedFacts.push(
+				`Candidate cognitive memory: ${record.content}`,
+			);
 			continue;
 		}
 		if (record.tags.includes("cognitive-uncertainty")) {
-			workingState.openQuestions.push(`Candidate cognitive memory: ${record.content}`);
+			workingState.openQuestions.push(
+				`Candidate cognitive memory: ${record.content}`,
+			);
 			continue;
 		}
 		if (record.tags.includes("cognitive-option")) {
-			workingState.establishedFacts.push(`Candidate cognitive option: ${record.content}`);
+			workingState.establishedFacts.push(
+				`Candidate cognitive option: ${record.content}`,
+			);
 		}
 	}
 
-	const selectedCandidateOption = findSelectedCandidateCognitiveOption(context.candidateCognitiveRecords);
-	if (!context.canonicalTask.nextStep && selectedCandidateOption?.family === "observation") {
+	const selectedCandidateOption = findSelectedCandidateCognitiveOption(
+		context.candidateCognitiveRecords,
+	);
+	if (
+		!context.canonicalTask.nextStep &&
+		selectedCandidateOption?.family === "observation"
+	) {
 		workingState.nextStep = selectedCandidateOption.content;
-		if (!workingState.pendingActions.includes(selectedCandidateOption.content)) {
+		if (
+			!workingState.pendingActions.includes(selectedCandidateOption.content)
+		) {
 			workingState.pendingActions.push(selectedCandidateOption.content);
 		}
-		workingState.establishedFacts.push(`Candidate cognitive fallback next step: ${selectedCandidateOption.content}`);
+		workingState.establishedFacts.push(
+			`Candidate cognitive fallback next step: ${selectedCandidateOption.content}`,
+		);
 	}
 
 	return workingState;
@@ -958,7 +1179,9 @@ function formatWakeUpCognitiveSummary(context: WakeUpContext): string[] {
 	const cognitiveCore = createDefaultCognitiveCore();
 	const state = cognitiveCore.buildState({
 		userPrompt:
-			context.canonicalTask.nextStep ?? context.canonicalTask.goal ?? "Recover the canonical wake-up thread",
+			context.canonicalTask.nextStep ??
+			context.canonicalTask.goal ??
+			"Recover the canonical wake-up thread",
 		workingState: buildWakeUpCognitiveWorkingState(context),
 		taskMemory: null,
 	});
@@ -1015,27 +1238,53 @@ function formatWakeUpDoctrinePacket(context: WakeUpContext): string {
 	];
 
 	let requiredReadIndex = 1;
-	const pushSection = (label: string, sourcePath: string | undefined, fallback: string) => {
+	const pushSection = (
+		label: string,
+		sourcePath: string | undefined,
+		fallback: string,
+	) => {
 		lines.push(`## Required Read ${requiredReadIndex} — ${label}`);
 		if (!sourcePath) {
 			lines.push(fallback, "");
 			requiredReadIndex += 1;
 			return;
 		}
-		lines.push(`Source: \`${sourcePath}\``, "```md", readRequiredText(sourcePath).trim(), "```", "");
+		lines.push(
+			`Source: \`${sourcePath}\``,
+			"```md",
+			readRequiredText(sourcePath).trim(),
+			"```",
+			"",
+		);
 		requiredReadIndex += 1;
 	};
 
-	pushSection("Chief SOUL.md", context.chiefSoulPath, "Chief SOUL.md is not present.");
-	pushSection("Canonical Companion SOUL.md", context.canonicalSoulPath, "Canonical SOUL.md is not present.");
-	pushSection("Chief Continuity Field", context.chiefContinuityPath, "Chief continuity field is not present.");
+	pushSection(
+		"Chief SOUL.md",
+		context.chiefSoulPath,
+		"Chief SOUL.md is not present.",
+	);
+	pushSection(
+		"Canonical Companion SOUL.md",
+		context.canonicalSoulPath,
+		"Canonical SOUL.md is not present.",
+	);
+	pushSection(
+		"Chief Continuity Field",
+		context.chiefContinuityPath,
+		"Chief continuity field is not present.",
+	);
 	if (context.supplementalDoctrine.length > 0) {
-		lines.push("## Supplemental Global Doctrine (compact summaries within wake-up budget)");
+		lines.push(
+			"## Supplemental Global Doctrine (compact summaries within wake-up budget)",
+		);
 		for (const entry of context.supplementalDoctrine) {
 			lines.push(...formatSupplementalDoctrineEntry(entry), "");
 		}
 	}
-	lines.push("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+	lines.push(
+		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+	);
 	return lines.join("\n");
 }
 
@@ -1055,7 +1304,10 @@ function formatSoulSection(
 		return [fallback];
 	}
 
-	return [`Source: \`${sourcePath}\``, ...priorities.map((line) => `- ${line}`)];
+	return [
+		`Source: \`${sourcePath}\``,
+		...priorities.map((line) => `- ${line}`),
+	];
 }
 
 function summarizeSoul(content: string, soulPath: string): string[] {
@@ -1066,13 +1318,21 @@ function summarizeSoul(content: string, soulPath: string): string[] {
 
 	const priorities: string[] = [];
 	const personaRules: string[] = [];
-	const importantHeadings = /always active|pre-flight|ground rules|limitations|non-negotiable|priority/i;
+	const importantHeadings =
+		/always active|pre-flight|ground rules|limitations|non-negotiable|priority/i;
 
-	for (let index = 0; index < lines.length && priorities.length < 6; index += 1) {
+	for (
+		let index = 0;
+		index < lines.length && priorities.length < 6;
+		index += 1
+	) {
 		const line = lines[index];
 		if (line.startsWith("#")) {
 			const heading = line.replace(/^#+\s*/, "");
-			if (importantHeadings.test(heading) && !priorities.includes(`Focus: ${heading}`)) {
+			if (
+				importantHeadings.test(heading) &&
+				!priorities.includes(`Focus: ${heading}`)
+			) {
 				priorities.push(`Focus: ${heading}`);
 			}
 			continue;
@@ -1110,7 +1370,9 @@ function summarizeSoul(content: string, soulPath: string): string[] {
 	}
 
 	if (priorities.length === 0) {
-		throw new Error(`Wake-up could not extract actionable priorities from ${soulPath}.`);
+		throw new Error(
+			`Wake-up could not extract actionable priorities from ${soulPath}.`,
+		);
 	}
 
 	return priorities;
@@ -1132,7 +1394,9 @@ type StructuredArtifactCandidate = {
 	hasMeaningfulTaskAnchor: boolean;
 };
 
-function buildStructuredArtifactCandidate(yamlBlock: string): StructuredArtifactCandidate {
+function buildStructuredArtifactCandidate(
+	yamlBlock: string,
+): StructuredArtifactCandidate {
 	const parsed = parseSimpleYaml(yamlBlock);
 	const sessionHeader = getNestedObject(parsed, "session_header");
 	const workstreamState = getNestedObject(parsed, "workstream_state");
@@ -1143,38 +1407,60 @@ function buildStructuredArtifactCandidate(yamlBlock: string): StructuredArtifact
 	const checkpointArtifacts = extractCheckpointArtifactsFromYaml(yamlBlock);
 	const latestCheckpoint = checkpointArtifacts.at(-1);
 	const handoffExactNextTask = getString(handoffState, "exact_next_task");
-	const workstreamNextRequiredAction = getString(workstreamState, "next_required_action");
-	const humanSummaryNextStep = getString(humanSummary, "short_plain_english_next_step");
+	const workstreamNextRequiredAction = getString(
+		workstreamState,
+		"next_required_action",
+	);
+	const humanSummaryNextStep = getString(
+		humanSummary,
+		"short_plain_english_next_step",
+	);
 	const exactNextTask =
-		(handoffExactNextTask && !isLowSignalTaskText(handoffExactNextTask) ? handoffExactNextTask : undefined) ||
-		(latestCheckpoint?.nextMove && !isLowSignalTaskText(latestCheckpoint.nextMove)
+		(handoffExactNextTask && !isLowSignalTaskText(handoffExactNextTask)
+			? handoffExactNextTask
+			: undefined) ||
+		(latestCheckpoint?.nextMove &&
+		!isLowSignalTaskText(latestCheckpoint.nextMove)
 			? latestCheckpoint.nextMove
 			: undefined) ||
-		(workstreamNextRequiredAction && !isLowSignalTaskText(workstreamNextRequiredAction)
+		(workstreamNextRequiredAction &&
+		!isLowSignalTaskText(workstreamNextRequiredAction)
 			? workstreamNextRequiredAction
 			: undefined) ||
 		humanSummaryNextStep ||
 		handoffExactNextTask ||
 		workstreamNextRequiredAction;
-	const filesNextAgentMustRead = getStringArray(handoffState, "files_next_agent_must_read");
+	const filesNextAgentMustRead = getStringArray(
+		handoffState,
+		"files_next_agent_must_read",
+	);
 	const checkpointFiles = latestCheckpoint?.activeFiles ?? [];
-	const hasMeaningfulTaskAnchor = !isLowSignalTaskText(userGoal) || !isLowSignalTaskText(exactNextTask);
+	const hasMeaningfulTaskAnchor =
+		!isLowSignalTaskText(userGoal) || !isLowSignalTaskText(exactNextTask);
 
 	if (!userGoal) {
 		ambiguity.push("Structured artifact is missing session_header.user_goal.");
 	} else if (isLowSignalTaskText(userGoal)) {
-		ambiguity.push(`Structured artifact user_goal is low-signal: ${JSON.stringify(userGoal)}.`);
+		ambiguity.push(
+			`Structured artifact user_goal is low-signal: ${JSON.stringify(userGoal)}.`,
+		);
 	}
 	if (!exactNextTask) {
 		ambiguity.push("Structured artifact is missing an exact next-task field.");
 	} else if (isLowSignalTaskText(exactNextTask)) {
-		ambiguity.push(`Structured artifact exact next task is low-signal: ${JSON.stringify(exactNextTask)}.`);
+		ambiguity.push(
+			`Structured artifact exact next task is low-signal: ${JSON.stringify(exactNextTask)}.`,
+		);
 	}
 	if (checkpointArtifacts.length > 0 && !latestCheckpoint?.nextMove) {
-		ambiguity.push("Structured artifact checkpoint_artifacts are present but the latest checkpoint has no nextMove.");
+		ambiguity.push(
+			"Structured artifact checkpoint_artifacts are present but the latest checkpoint has no nextMove.",
+		);
 	}
 	if (filesNextAgentMustRead.length === 0 && checkpointFiles.length === 0) {
-		ambiguity.push("Structured artifact does not name any files the next agent must read.");
+		ambiguity.push(
+			"Structured artifact does not name any files the next agent must read.",
+		);
 	}
 
 	return {
@@ -1184,10 +1470,16 @@ function buildStructuredArtifactCandidate(yamlBlock: string): StructuredArtifact
 		companionRationale: getString(sessionHeader, "companion_rationale"),
 		companionSignal: getString(sessionHeader, "companion_signal"),
 		companionCertainty: getString(sessionHeader, "companion_certainty"),
-		companionPreservedContinuity: getBoolean(sessionHeader, "companion_preserved_continuity"),
+		companionPreservedContinuity: getBoolean(
+			sessionHeader,
+			"companion_preserved_continuity",
+		),
 		currentPhase: getString(workstreamState, "current_phase"),
 		exactNextTask,
-		filesNextAgentMustRead: filesNextAgentMustRead.length > 0 ? filesNextAgentMustRead : checkpointFiles,
+		filesNextAgentMustRead:
+			filesNextAgentMustRead.length > 0
+				? filesNextAgentMustRead
+				: checkpointFiles,
 		latestCheckpoint,
 		ambiguity,
 		hasMeaningfulTaskAnchor,
@@ -1205,7 +1497,10 @@ function isLowSignalTaskText(value: string | undefined): boolean {
 		.replace(/\s+/g, " ")
 		.trim();
 
-	if (/\bcode[-\s]*word\b/.test(normalized) && /\bcompact(?:ing)?\b/.test(normalized)) {
+	if (
+		/\bcode[-\s]*word\b/.test(normalized) &&
+		/\bcompact(?:ing)?\b/.test(normalized)
+	) {
 		return true;
 	}
 
@@ -1230,11 +1525,15 @@ function isLowSignalTaskText(value: string | undefined): boolean {
 	]).has(normalized);
 }
 
-function formatStructuredArtifactTaskTexts(candidate: StructuredArtifactCandidate): string {
-	const taskTexts = [candidate.userGoal, candidate.exactNextTask].filter((value): value is string =>
-		Boolean(value?.trim()),
+function formatStructuredArtifactTaskTexts(
+	candidate: StructuredArtifactCandidate,
+): string {
+	const taskTexts = [candidate.userGoal, candidate.exactNextTask].filter(
+		(value): value is string => Boolean(value?.trim()),
 	);
-	return taskTexts.length > 0 ? taskTexts.map((value) => JSON.stringify(value)).join(", ") : "none";
+	return taskTexts.length > 0
+		? taskTexts.map((value) => JSON.stringify(value)).join(", ")
+		: "none";
 }
 
 function extractStructuredArtifactAnchor(
@@ -1256,7 +1555,9 @@ function extractStructuredArtifactAnchor(
 			exactNextTask: undefined,
 			filesNextAgentMustRead: [],
 			latestCheckpoint: undefined,
-			ambiguity: ["No structured session artifact was found in the latest canonical journal entry."],
+			ambiguity: [
+				"No structured session artifact was found in the latest canonical journal entry.",
+			],
 		};
 	}
 
@@ -1277,7 +1578,9 @@ function extractStructuredArtifactAnchor(
 			exactNextTask: undefined,
 			filesNextAgentMustRead: [],
 			latestCheckpoint: undefined,
-			ambiguity: ["The latest canonical journal entry has no structured session artifact."],
+			ambiguity: [
+				"The latest canonical journal entry has no structured session artifact.",
+			],
 		};
 	}
 
@@ -1298,20 +1601,29 @@ function extractStructuredArtifactAnchor(
 			exactNextTask: undefined,
 			filesNextAgentMustRead: [],
 			latestCheckpoint: undefined,
-			ambiguity: ["The latest canonical journal entry has no structured session artifact."],
+			ambiguity: [
+				"The latest canonical journal entry has no structured session artifact.",
+			],
 		};
 	}
 
 	const ambiguity = [...latest.ambiguity];
 	const recoveredTaskAnchor = latest.hasMeaningfulTaskAnchor
 		? undefined
-		: [...candidates].reverse().find((candidate) => candidate.hasMeaningfulTaskAnchor);
+		: [...candidates]
+				.reverse()
+				.find((candidate) => candidate.hasMeaningfulTaskAnchor);
 	const taskSource = recoveredTaskAnchor ?? latest;
 	const filesNextAgentMustRead =
-		latest.filesNextAgentMustRead.length > 0 ? latest.filesNextAgentMustRead : taskSource.filesNextAgentMustRead;
+		latest.filesNextAgentMustRead.length > 0
+			? latest.filesNextAgentMustRead
+			: taskSource.filesNextAgentMustRead;
 
 	if (!latest.hasMeaningfulTaskAnchor) {
-		if (latest.latestCheckpoint?.nextMove && !isLowSignalTaskText(latest.latestCheckpoint.nextMove)) {
+		if (
+			latest.latestCheckpoint?.nextMove &&
+			!isLowSignalTaskText(latest.latestCheckpoint.nextMove)
+		) {
 			ambiguity.push(
 				`Latest structured artifact task fields were low-signal (${formatStructuredArtifactTaskTexts(latest)}); recovered the continuation anchor from handoff_state.checkpoint_artifacts in artifact \`${latest.timestamp ?? "unknown"}\`.`,
 			);
@@ -1330,7 +1642,9 @@ function extractStructuredArtifactAnchor(
 		sourcePath: journalPath,
 		timestamp: latest.timestamp,
 		recoveredTaskTimestamp:
-			recoveredTaskAnchor && recoveredTaskAnchor !== latest ? recoveredTaskAnchor.timestamp : undefined,
+			recoveredTaskAnchor && recoveredTaskAnchor !== latest
+				? recoveredTaskAnchor.timestamp
+				: undefined,
 		userGoal: taskSource.userGoal,
 		companionOrientation: latest.companionOrientation,
 		companionRationale: latest.companionRationale,
@@ -1350,30 +1664,48 @@ function deriveCanonicalTaskCapsule(
 	journalAnchor: CanonicalJournalAnchor,
 ): CanonicalTaskCapsule {
 	const structuredGoal =
-		structuredArtifact.userGoal && !isLowSignalTaskText(structuredArtifact.userGoal)
+		structuredArtifact.userGoal &&
+		!isLowSignalTaskText(structuredArtifact.userGoal)
 			? structuredArtifact.userGoal
 			: undefined;
 	const structuredNextStep =
-		structuredArtifact.exactNextTask && !isLowSignalTaskText(structuredArtifact.exactNextTask)
+		structuredArtifact.exactNextTask &&
+		!isLowSignalTaskText(structuredArtifact.exactNextTask)
 			? structuredArtifact.exactNextTask
 			: undefined;
 	const goal = structuredGoal ?? journalAnchor.goal;
 	const nextStep = structuredNextStep ?? journalAnchor.nextSteps[0];
 	const phase = structuredArtifact.currentPhase;
 	const files = structuredArtifact.filesNextAgentMustRead;
-	const ambiguity = dedupeList([...structuredArtifact.ambiguity, ...journalAnchor.ambiguity]);
+	const ambiguity = dedupeList([
+		...structuredArtifact.ambiguity,
+		...journalAnchor.ambiguity,
+	]);
 	const provenance = {
-		goal: structuredGoal ? "structured-artifact" : journalAnchor.goal ? "journal-anchor" : "unknown",
-		nextStep: structuredNextStep ? "structured-artifact" : journalAnchor.nextSteps[0] ? "journal-anchor" : "unknown",
+		goal: structuredGoal
+			? "structured-artifact"
+			: journalAnchor.goal
+				? "journal-anchor"
+				: "unknown",
+		nextStep: structuredNextStep
+			? "structured-artifact"
+			: journalAnchor.nextSteps[0]
+				? "journal-anchor"
+				: "unknown",
 		phase: structuredArtifact.currentPhase ? "structured-artifact" : "unknown",
-		files: structuredArtifact.filesNextAgentMustRead.length > 0 ? "structured-artifact" : "unknown",
+		files:
+			structuredArtifact.filesNextAgentMustRead.length > 0
+				? "structured-artifact"
+				: "unknown",
 	} satisfies CanonicalTaskCapsule["provenance"];
 
 	return { goal, nextStep, phase, files, provenance, ambiguity };
 }
 
 function formatCanonicalTaskCapsule(capsule: CanonicalTaskCapsule): string[] {
-	const lines = ["Carry forward only this scoped task capsule as the default continuity anchor."];
+	const lines = [
+		"Carry forward only this scoped task capsule as the default continuity anchor.",
+	];
 
 	if (capsule.goal) {
 		lines.push(`Goal: ${clipWakeUpValue(capsule.goal)}`);
@@ -1402,7 +1734,9 @@ function formatCanonicalTaskCapsule(capsule: CanonicalTaskCapsule): string[] {
 function formatWakeUpCodeWordAnchor(anchor: WakeUpCodeWordAnchor): string[] {
 	const lines = [`Code word: \`${anchor.codeWord}\``];
 	if (!anchor.found) {
-		lines.push("Status: not found; falling back to latest canonical journal continuity.");
+		lines.push(
+			"Status: not found; falling back to latest canonical journal continuity.",
+		);
 	} else {
 		lines.push("Status: found");
 	}
@@ -1413,10 +1747,14 @@ function formatWakeUpCodeWordAnchor(anchor: WakeUpCodeWordAnchor): string[] {
 		lines.push(`Occurrence line: ${anchor.occurrenceLine}`);
 	}
 	if (anchor.structuredArtifactStartLine !== undefined) {
-		lines.push(`Code-word artifact starts at line: ${anchor.structuredArtifactStartLine}`);
+		lines.push(
+			`Code-word artifact starts at line: ${anchor.structuredArtifactStartLine}`,
+		);
 	}
 	if (anchor.compactionStartLine !== undefined) {
-		lines.push(`Selected payload starts at line: ${anchor.compactionStartLine}`);
+		lines.push(
+			`Selected payload starts at line: ${anchor.compactionStartLine}`,
+		);
 	}
 	if (anchor.compactionHeading) {
 		lines.push(`Selected payload heading: ${anchor.compactionHeading}`);
@@ -1425,15 +1763,23 @@ function formatWakeUpCodeWordAnchor(anchor: WakeUpCodeWordAnchor): string[] {
 		"Selection rule: the code-word checkpoint is routing metadata; the following compaction block is the task/doctrine payload.",
 	);
 	if (anchor.ambiguity.length > 0) {
-		lines.push(...anchor.ambiguity.map((item) => `Code-word ambiguity: ${item}`));
+		lines.push(
+			...anchor.ambiguity.map((item) => `Code-word ambiguity: ${item}`),
+		);
 	}
 	return lines;
 }
 
-function formatStructuredArtifactAnchor(anchor: StructuredArtifactAnchor): string[] {
+function formatStructuredArtifactAnchor(
+	anchor: StructuredArtifactAnchor,
+): string[] {
 	const lines = [
-		anchor.sourcePath ? `Source: \`${anchor.sourcePath}\`` : "Source: unavailable",
-		anchor.timestamp ? `Artifact timestamp: \`${anchor.timestamp}\`` : "Artifact timestamp: unknown",
+		anchor.sourcePath
+			? `Source: \`${anchor.sourcePath}\``
+			: "Source: unavailable",
+		anchor.timestamp
+			? `Artifact timestamp: \`${anchor.timestamp}\``
+			: "Artifact timestamp: unknown",
 		"Authoritative structured carry-forward: latest embedded session artifact in the canonical journal file.",
 	];
 
@@ -1441,7 +1787,9 @@ function formatStructuredArtifactAnchor(anchor: StructuredArtifactAnchor): strin
 		lines.push(`Previous task anchor: ${clipWakeUpValue(anchor.userGoal)}`);
 	}
 	if (anchor.recoveredTaskTimestamp) {
-		lines.push(`Artifact task recovery source: \`${anchor.recoveredTaskTimestamp}\``);
+		lines.push(
+			`Artifact task recovery source: \`${anchor.recoveredTaskTimestamp}\``,
+		);
 	}
 	if (anchor.currentPhase) {
 		lines.push(`Artifact phase: ${anchor.currentPhase}`);
@@ -1450,9 +1798,15 @@ function formatStructuredArtifactAnchor(anchor: StructuredArtifactAnchor): strin
 		lines.push(`Artifact companion: ${anchor.companionOrientation}`);
 	}
 	if (anchor.companionRationale) {
-		lines.push(`Artifact rationale: ${clipWakeUpValue(anchor.companionRationale)}`);
+		lines.push(
+			`Artifact rationale: ${clipWakeUpValue(anchor.companionRationale)}`,
+		);
 	}
-	if (anchor.companionSignal || anchor.companionCertainty || anchor.companionPreservedContinuity !== undefined) {
+	if (
+		anchor.companionSignal ||
+		anchor.companionCertainty ||
+		anchor.companionPreservedContinuity !== undefined
+	) {
 		lines.push(
 			`Artifact routing: signal=${anchor.companionSignal ?? "unknown"}, certainty=${anchor.companionCertainty ?? "unknown"}, preservedContinuity=${anchor.companionPreservedContinuity === undefined ? "unknown" : anchor.companionPreservedContinuity ? "yes" : "no"}`,
 		);
@@ -1465,17 +1819,25 @@ function formatStructuredArtifactAnchor(anchor: StructuredArtifactAnchor): strin
 			lines.push(`Artifact checkpoint id: ${anchor.latestCheckpoint.id}`);
 		}
 		if (anchor.latestCheckpoint.nextMove) {
-			lines.push(`Artifact checkpoint next move: ${clipWakeUpValue(anchor.latestCheckpoint.nextMove)}`);
+			lines.push(
+				`Artifact checkpoint next move: ${clipWakeUpValue(anchor.latestCheckpoint.nextMove)}`,
+			);
 		}
 		for (const item of anchor.latestCheckpoint.whatChanged.slice(0, 2)) {
 			lines.push(`Artifact checkpoint changed: ${clipWakeUpValue(item)}`);
 		}
 	}
 	if (anchor.filesNextAgentMustRead.length > 0) {
-		lines.push(...anchor.filesNextAgentMustRead.map((filePath) => `Artifact file: ${filePath}`));
+		lines.push(
+			...anchor.filesNextAgentMustRead.map(
+				(filePath) => `Artifact file: ${filePath}`,
+			),
+		);
 	}
 	if (anchor.ambiguity.length > 0) {
-		lines.push(...anchor.ambiguity.map((item) => `Artifact ambiguity: ${item}`));
+		lines.push(
+			...anchor.ambiguity.map((item) => `Artifact ambiguity: ${item}`),
+		);
 	}
 
 	return lines;
@@ -1499,25 +1861,45 @@ function extractCanonicalJournalAnchor(
 		};
 	}
 
-	const content = stripFrontmatter(contentOverride ?? readFileSync(journalPath, "utf8"));
+	const content = stripFrontmatter(
+		contentOverride ?? readFileSync(journalPath, "utf8"),
+	);
 	const lines = content.split(/\r?\n/);
-	const goalIndices = findHeadingIndices(lines, "### 🎯 What Chief 'Lesz' Was Building");
+	const goalIndices = findHeadingIndices(
+		lines,
+		"### 🎯 What Chief 'Lesz' Was Building",
+	);
 	const goalIndex = goalIndices.at(-1) ?? -1;
 	const anchorStart = goalIndex >= 0 ? goalIndex : 0;
 	const goal =
-		collectParagraphAfter(lines, goalIndex) ?? collectLabeledValue(lines, anchorStart, /^\*\*Goal\*\*:\s*(.+)$/);
-	const progressIndex = findNextLine(lines, anchorStart, (line) => line.trim() === "### 📊 Progress State");
+		collectParagraphAfter(lines, goalIndex) ??
+		collectLabeledValue(lines, anchorStart, /^\*\*Goal\*\*:\s*(.+)$/);
+	const progressIndex = findNextLine(
+		lines,
+		anchorStart,
+		(line) => line.trim() === "### 📊 Progress State",
+	);
 	const progress = parseProgressState(lines, progressIndex);
-	const nextStepsIndex = findNextLine(lines, anchorStart, (line) => /^\*\*Next Steps:\*\*:?\s*$/.test(line.trim()));
+	const nextStepsIndex = findNextLine(lines, anchorStart, (line) =>
+		/^\*\*Next Steps:\*\*:?\s*$/.test(line.trim()),
+	);
 	const nextSteps = collectListAfter(lines, nextStepsIndex);
 	const ambiguity: string[] = [];
 	const supportingNotes: string[] = [];
 
 	if (!goal) {
-		ambiguity.push("Current objective could not be inferred confidently from the latest journal entry.");
+		ambiguity.push(
+			"Current objective could not be inferred confidently from the latest journal entry.",
+		);
 	}
-	if (progress.done.length === 0 && progress.inProgress.length === 0 && progress.blocked.length === 0) {
-		ambiguity.push("Done/in-progress/blocked state is missing from the latest journal entry.");
+	if (
+		progress.done.length === 0 &&
+		progress.inProgress.length === 0 &&
+		progress.blocked.length === 0
+	) {
+		ambiguity.push(
+			"Done/in-progress/blocked state is missing from the latest journal entry.",
+		);
 	}
 	if (nextSteps.length === 0) {
 		ambiguity.push("Next steps are not explicit in the latest journal entry.");
@@ -1541,10 +1923,16 @@ function extractCanonicalJournalAnchor(
 	};
 }
 
-function formatCanonicalJournalAnchor(anchor: CanonicalJournalAnchor): string[] {
+function formatCanonicalJournalAnchor(
+	anchor: CanonicalJournalAnchor,
+): string[] {
 	const lines = [
-		anchor.sourcePath ? `Source: \`${anchor.sourcePath}\`` : "Source: unavailable",
-		anchor.entryDate ? `Anchor date: \`${anchor.entryDate}\`` : "Anchor date: unknown",
+		anchor.sourcePath
+			? `Source: \`${anchor.sourcePath}\``
+			: "Source: unavailable",
+		anchor.entryDate
+			? `Anchor date: \`${anchor.entryDate}\``
+			: "Anchor date: unknown",
 		"Authoritative precedence: latest canonical journal entry wins over compacted/session context.",
 	];
 
@@ -1552,19 +1940,29 @@ function formatCanonicalJournalAnchor(anchor: CanonicalJournalAnchor): string[] 
 		lines.push(`Current objective: ${clipWakeUpValue(anchor.goal)}`);
 	}
 	if (anchor.inProgress.length > 0) {
-		lines.push(...anchor.inProgress.map((item) => `In Progress: ${clipWakeUpValue(item)}`));
+		lines.push(
+			...anchor.inProgress.map(
+				(item) => `In Progress: ${clipWakeUpValue(item)}`,
+			),
+		);
 	}
 	if (anchor.done.length > 0) {
 		lines.push(...anchor.done.map((item) => `Done: ${clipWakeUpValue(item)}`));
 	}
 	if (anchor.blocked.length > 0) {
-		lines.push(...anchor.blocked.map((item) => `Blocked: ${clipWakeUpValue(item)}`));
+		lines.push(
+			...anchor.blocked.map((item) => `Blocked: ${clipWakeUpValue(item)}`),
+		);
 	}
 	if (anchor.nextSteps.length > 0) {
-		lines.push(...anchor.nextSteps.map((item) => `Next Step: ${clipWakeUpValue(item)}`));
+		lines.push(
+			...anchor.nextSteps.map((item) => `Next Step: ${clipWakeUpValue(item)}`),
+		);
 	}
 	if (anchor.supportingNotes.length > 0) {
-		lines.push(...anchor.supportingNotes.map((item) => `Journal note: ${item}`));
+		lines.push(
+			...anchor.supportingNotes.map((item) => `Journal note: ${item}`),
+		);
 	}
 	if (anchor.ambiguity.length > 0) {
 		lines.push(...anchor.ambiguity.map((item) => `Ambiguity: ${item}`));
@@ -1573,7 +1971,10 @@ function formatCanonicalJournalAnchor(anchor: CanonicalJournalAnchor): string[] 
 	return lines;
 }
 
-function summarizeRecentEntries(rootDir: string, label: "journal" | "session"): string[] {
+function summarizeRecentEntries(
+	rootDir: string,
+	label: "journal" | "session",
+): string[] {
 	const latestEntries = findLatestMarkdownFiles(rootDir, 2);
 	if (latestEntries.length === 0) {
 		return [`No ${label} entries found in \`${rootDir}\`.`];
@@ -1631,7 +2032,12 @@ function parseProgressState(
 			continue;
 		}
 
-		const target = currentSection === "done" ? done : currentSection === "inProgress" ? inProgress : blocked;
+		const target =
+			currentSection === "done"
+				? done
+				: currentSection === "inProgress"
+					? inProgress
+					: blocked;
 		if (/^[-*]\s+/.test(trimmed)) {
 			target.push(normalizeInlineMarkdown(trimmed.replace(/^[-*]\s+/, "")));
 			continue;
@@ -1641,7 +2047,8 @@ function parseProgressState(
 			continue;
 		}
 
-		target[target.length - 1] = `${target[target.length - 1]} ${normalizeInlineMarkdown(trimmed)}`.trim();
+		target[target.length - 1] =
+			`${target[target.length - 1]} ${normalizeInlineMarkdown(trimmed)}`.trim();
 	}
 
 	return { done, inProgress, blocked };
@@ -1656,10 +2063,15 @@ function summarizeHardeningLogs(agentDir: string): HardeningLogSummary[] {
 		.filter((entry) => /^hardening-log-.*\.jsonl$/i.test(entry))
 		.sort((left, right) => right.localeCompare(left))
 		.slice(0, 2)
-		.map((fileName) => summarizeHardeningLog(path.join(agentDir, fileName), fileName));
+		.map((fileName) =>
+			summarizeHardeningLog(path.join(agentDir, fileName), fileName),
+		);
 }
 
-function summarizeHardeningLog(filePath: string, fileName: string): HardeningLogSummary {
+function summarizeHardeningLog(
+	filePath: string,
+	fileName: string,
+): HardeningLogSummary {
 	const entries = readFileSync(filePath, "utf8")
 		.split(/\r?\n/)
 		.map((line) => line.trim())
@@ -1722,14 +2134,21 @@ function summarizeOptionalDocument(filePath: string, fallback: string): string {
 	return `Source: \`${filePath}\`\n${preview}`;
 }
 
-function summarizeMemory(memoryDocument: string | undefined, twinSparrowHome: string, agentDir: string): string {
+function summarizeMemory(
+	memoryDocument: string | undefined,
+	twinSparrowHome: string,
+	agentDir: string,
+): string {
 	if (!memoryDocument) {
 		return [
 			`Memory vault not found. Checked \`${path.join(twinSparrowHome, "memory")}\` and \`${path.join(agentDir, "memory")}\`.`,
 		].join("\n");
 	}
 
-	return summarizeOptionalDocument(memoryDocument, "Memory vault document not found.");
+	return summarizeOptionalDocument(
+		memoryDocument,
+		"Memory vault document not found.",
+	);
 }
 
 function summarizeCompanionContinuity(
@@ -1739,7 +2158,10 @@ function summarizeCompanionContinuity(
 	signal: { orientation: CompanionOrientation; rationale: string },
 ): string[] {
 	if (!existsSync(companionRootDir)) {
-		return ["## Companion Continuity", `No companion continuity store found in \`${companionRootDir}\`.`];
+		return [
+			"## Companion Continuity",
+			`No companion continuity store found in \`${companionRootDir}\`.`,
+		];
 	}
 
 	const store = CompanionStore.forWorkspace(companionRootDir, cwd);
@@ -1758,7 +2180,10 @@ function summarizeCompanionContinuity(
 		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
-		return ["## Companion Continuity", `Companion continuity could not be loaded: ${message}`];
+		return [
+			"## Companion Continuity",
+			`Companion continuity could not be loaded: ${message}`,
+		];
 	}
 }
 
@@ -1810,10 +2235,18 @@ function formatHardeningSummaries(summaries: HardeningLogSummary[]): string[] {
 		const segments = [
 			`\`${summary.fileName}\``,
 			`${summary.entryCount} entries`,
-			summary.lastStepType ? `last step \`${summary.lastStepType}\`` : "last step unknown",
-			summary.lastSessionId ? `session \`${summary.lastSessionId}\`` : "session unknown",
-			summary.lastSliceSection ? `slice \`${summary.lastSliceSection}\`` : "slice unknown",
-			summary.lastTimestamp ? `timestamp \`${summary.lastTimestamp}\`` : "timestamp unknown",
+			summary.lastStepType
+				? `last step \`${summary.lastStepType}\``
+				: "last step unknown",
+			summary.lastSessionId
+				? `session \`${summary.lastSessionId}\``
+				: "session unknown",
+			summary.lastSliceSection
+				? `slice \`${summary.lastSliceSection}\``
+				: "slice unknown",
+			summary.lastTimestamp
+				? `timestamp \`${summary.lastTimestamp}\``
+				: "timestamp unknown",
 			`open item delta ${summary.openItemsDelta}`,
 		];
 		return `- ${segments.join(", ")}`;
@@ -1830,7 +2263,11 @@ function findHeadingIndices(lines: string[], heading: string): number[] {
 	return indices;
 }
 
-function findNextLine(lines: string[], startIndex: number, predicate: (line: string) => boolean): number {
+function findNextLine(
+	lines: string[],
+	startIndex: number,
+	predicate: (line: string) => boolean,
+): number {
 	for (let index = Math.max(startIndex, 0); index < lines.length; index += 1) {
 		if (predicate(lines[index])) {
 			return index;
@@ -1839,7 +2276,10 @@ function findNextLine(lines: string[], startIndex: number, predicate: (line: str
 	return -1;
 }
 
-function collectParagraphAfter(lines: string[], startIndex: number): string | undefined {
+function collectParagraphAfter(
+	lines: string[],
+	startIndex: number,
+): string | undefined {
 	if (startIndex < 0 || startIndex >= lines.length - 1) {
 		return undefined;
 	}
@@ -1865,7 +2305,11 @@ function collectParagraphAfter(lines: string[], startIndex: number): string | un
 	return paragraphLines.join(" ");
 }
 
-function collectLabeledValue(lines: string[], startIndex: number, pattern: RegExp): string | undefined {
+function collectLabeledValue(
+	lines: string[],
+	startIndex: number,
+	pattern: RegExp,
+): string | undefined {
 	for (let index = Math.max(startIndex, 0); index < lines.length; index += 1) {
 		const trimmed = lines[index].trim();
 		if (/^###\s+/.test(trimmed) && index > startIndex) {
@@ -1906,7 +2350,8 @@ function collectListAfter(lines: string[], startIndex: number): string[] {
 			continue;
 		}
 		if (results.length > 0 && /^\s+/.test(rawLine)) {
-			results[results.length - 1] = `${results[results.length - 1]} ${normalizeInlineMarkdown(trimmed)}`.trim();
+			results[results.length - 1] =
+				`${results[results.length - 1]} ${normalizeInlineMarkdown(trimmed)}`.trim();
 			continue;
 		}
 		break;
@@ -1918,7 +2363,10 @@ function findLatestMarkdownFile(rootDir: string): string | undefined {
 	return findLatestMarkdownFiles(rootDir, 1)[0];
 }
 
-function selectWakeUpJournal(journalDir: string, codeWord: string | undefined): WakeUpJournalSelection {
+function selectWakeUpJournal(
+	journalDir: string,
+	codeWord: string | undefined,
+): WakeUpJournalSelection {
 	const normalizedCodeWord = codeWord?.trim();
 	if (!normalizedCodeWord) {
 		return {
@@ -1930,20 +2378,29 @@ function selectWakeUpJournal(journalDir: string, codeWord: string | undefined): 
 	}
 
 	const codeWordPattern = buildCodeWordPattern(normalizedCodeWord);
-	const journalFiles = findLatestMarkdownFiles(journalDir, Number.MAX_SAFE_INTEGER);
+	const journalFiles = findLatestMarkdownFiles(
+		journalDir,
+		Number.MAX_SAFE_INTEGER,
+	);
 	for (const journalPath of journalFiles) {
 		const content = readFileSync(journalPath, "utf8");
 		const lines = content.split(/\r?\n/);
-		const occurrenceIndex = findLastIndex(lines, (line) => codeWordPattern.test(line));
+		const occurrenceIndex = findLastIndex(lines, (line) =>
+			codeWordPattern.test(line),
+		);
 		if (occurrenceIndex === -1) {
 			continue;
 		}
 
-		const artifactStartIndex = findPreviousLineIndex(lines, occurrenceIndex, (line) =>
-			/^## Structured Session Artifact/.test(line.trim()),
+		const artifactStartIndex = findPreviousLineIndex(
+			lines,
+			occurrenceIndex,
+			(line) => /^## Structured Session Artifact/.test(line.trim()),
 		);
-		const compactionStartIndex = findNextLineIndex(lines, occurrenceIndex + 1, (line) =>
-			/^##\s+.*Compaction/.test(line.trim()),
+		const compactionStartIndex = findNextLineIndex(
+			lines,
+			occurrenceIndex + 1,
+			(line) => /^##\s+.*Compaction/.test(line.trim()),
 		);
 		const compactionEndIndex =
 			compactionStartIndex === -1
@@ -1952,25 +2409,36 @@ function selectWakeUpJournal(journalDir: string, codeWord: string | undefined): 
 						lines,
 						compactionStartIndex + 1,
 						(line) =>
-							/^## Structured Session Artifact/.test(line.trim()) || /^##\s+.*Compaction/.test(line.trim()),
+							/^## Structured Session Artifact/.test(line.trim()) ||
+							/^##\s+.*Compaction/.test(line.trim()),
 					);
-		const boundedCompactionEndIndex = compactionEndIndex === -1 ? lines.length : compactionEndIndex;
+		const boundedCompactionEndIndex =
+			compactionEndIndex === -1 ? lines.length : compactionEndIndex;
 		const structuredArtifactContent =
 			artifactStartIndex === -1
 				? undefined
 				: lines
-						.slice(artifactStartIndex, compactionStartIndex === -1 ? lines.length : compactionStartIndex)
+						.slice(
+							artifactStartIndex,
+							compactionStartIndex === -1 ? lines.length : compactionStartIndex,
+						)
 						.join("\n");
 		const journalContent =
 			compactionStartIndex === -1
 				? undefined
-				: lines.slice(compactionStartIndex, boundedCompactionEndIndex).join("\n");
+				: lines
+						.slice(compactionStartIndex, boundedCompactionEndIndex)
+						.join("\n");
 		const ambiguity: string[] = [];
 		if (artifactStartIndex === -1) {
-			ambiguity.push("No structured session artifact heading was found before the code-word occurrence.");
+			ambiguity.push(
+				"No structured session artifact heading was found before the code-word occurrence.",
+			);
 		}
 		if (compactionStartIndex === -1) {
-			ambiguity.push("No compaction payload heading was found after the code-word occurrence.");
+			ambiguity.push(
+				"No compaction payload heading was found after the code-word occurrence.",
+			);
 		}
 
 		return {
@@ -1982,9 +2450,14 @@ function selectWakeUpJournal(journalDir: string, codeWord: string | undefined): 
 				found: true,
 				sourcePath: journalPath,
 				occurrenceLine: occurrenceIndex + 1,
-				structuredArtifactStartLine: artifactStartIndex === -1 ? undefined : artifactStartIndex + 1,
-				compactionStartLine: compactionStartIndex === -1 ? undefined : compactionStartIndex + 1,
-				compactionHeading: compactionStartIndex === -1 ? undefined : lines[compactionStartIndex]?.trim(),
+				structuredArtifactStartLine:
+					artifactStartIndex === -1 ? undefined : artifactStartIndex + 1,
+				compactionStartLine:
+					compactionStartIndex === -1 ? undefined : compactionStartIndex + 1,
+				compactionHeading:
+					compactionStartIndex === -1
+						? undefined
+						: lines[compactionStartIndex]?.trim(),
 				ambiguity,
 			},
 		};
@@ -2002,20 +2475,28 @@ function selectWakeUpJournal(journalDir: string, codeWord: string | undefined): 
 			structuredArtifactStartLine: undefined,
 			compactionStartLine: undefined,
 			compactionHeading: undefined,
-			ambiguity: [`No journal entry contained code word ${JSON.stringify(normalizedCodeWord)}.`],
+			ambiguity: [
+				`No journal entry contained code word ${JSON.stringify(normalizedCodeWord)}.`,
+			],
 		},
 	};
 }
 
 function buildCodeWordPattern(codeWord: string): RegExp {
-	return new RegExp(`\\bcode[-\\s]*word\\b\\s*[:=\\-]?\\s*['"\`]?${escapeRegExp(codeWord)}['"\`]?`, "i");
+	return new RegExp(
+		`\\bcode[-\\s]*word\\b\\s*[:=\\-]?\\s*['"\`]?${escapeRegExp(codeWord)}['"\`]?`,
+		"i",
+	);
 }
 
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function findLastIndex<T>(items: readonly T[], predicate: (item: T, index: number) => boolean): number {
+function findLastIndex<T>(
+	items: readonly T[],
+	predicate: (item: T, index: number) => boolean,
+): number {
 	for (let index = items.length - 1; index >= 0; index -= 1) {
 		if (predicate(items[index], index)) {
 			return index;
@@ -2029,7 +2510,11 @@ function findPreviousLineIndex(
 	startIndex: number,
 	predicate: (line: string) => boolean,
 ): number {
-	for (let index = Math.min(startIndex, lines.length - 1); index >= 0; index -= 1) {
+	for (
+		let index = Math.min(startIndex, lines.length - 1);
+		index >= 0;
+		index -= 1
+	) {
 		if (predicate(lines[index])) {
 			return index;
 		}
@@ -2037,7 +2522,11 @@ function findPreviousLineIndex(
 	return -1;
 }
 
-function findNextLineIndex(lines: readonly string[], startIndex: number, predicate: (line: string) => boolean): number {
+function findNextLineIndex(
+	lines: readonly string[],
+	startIndex: number,
+	predicate: (line: string) => boolean,
+): number {
 	for (let index = Math.max(startIndex, 0); index < lines.length; index += 1) {
 		if (predicate(lines[index])) {
 			return index;
@@ -2085,7 +2574,11 @@ function findMemoryDocument(
 		}
 	}
 
-	const workspaceSpecific = findWorkspaceSpecificMemoryDocument(path.join(agentDir, "memory"), cwd, workspaceName);
+	const workspaceSpecific = findWorkspaceSpecificMemoryDocument(
+		path.join(agentDir, "memory"),
+		cwd,
+		workspaceName,
+	);
 	if (workspaceSpecific) {
 		return workspaceSpecific;
 	}
@@ -2133,11 +2626,18 @@ function findWorkspaceSpecificMemoryDocument(
 	return matchingFiles[0];
 }
 
-function referencesWorkspace(content: string, cwd: string, workspaceName: string): boolean {
+function referencesWorkspace(
+	content: string,
+	cwd: string,
+	workspaceName: string,
+): boolean {
 	const normalized = content.toLowerCase();
 	const normalizedCwd = cwd.toLowerCase();
 	const normalizedWorkspaceName = workspaceName.toLowerCase();
-	return normalized.includes(normalizedCwd) || normalized.includes(normalizedWorkspaceName);
+	return (
+		normalized.includes(normalizedCwd) ||
+		normalized.includes(normalizedWorkspaceName)
+	);
 }
 
 function walkMarkdownFiles(rootDir: string): string[] {
@@ -2207,9 +2707,14 @@ function dedupeList(values: string[]): string[] {
 	return Array.from(new Set(values.filter((value) => value.trim().length > 0)));
 }
 
-function getNestedObject(value: Record<string, unknown> | undefined, key: string): Record<string, unknown> | undefined {
+function getNestedObject(
+	value: Record<string, unknown> | undefined,
+	key: string,
+): Record<string, unknown> | undefined {
 	const raw = value?.[key];
-	return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined;
+	return raw && typeof raw === "object" && !Array.isArray(raw)
+		? (raw as Record<string, unknown>)
+		: undefined;
 }
 
 function getNestedNumber(
@@ -2225,24 +2730,38 @@ function getNestedNumber(
 	return typeof nested === "number" ? nested : undefined;
 }
 
-function getStringArray(value: Record<string, unknown> | undefined, key: string): string[] {
+function getStringArray(
+	value: Record<string, unknown> | undefined,
+	key: string,
+): string[] {
 	const raw = value?.[key];
 	if (!Array.isArray(raw)) {
 		return [];
 	}
-	return raw.filter((item): item is string => typeof item === "string" && item.length > 0);
+	return raw.filter(
+		(item): item is string => typeof item === "string" && item.length > 0,
+	);
 }
 
-function extractCheckpointArtifactsFromYaml(yamlBlock: string): StructuredArtifactCheckpoint[] {
+function extractCheckpointArtifactsFromYaml(
+	yamlBlock: string,
+): StructuredArtifactCheckpoint[] {
 	const lines = yamlBlock.split("\n");
-	const startIndex = lines.findIndex((line) => line.trim() === "checkpoint_artifacts:");
+	const startIndex = lines.findIndex(
+		(line) => line.trim() === "checkpoint_artifacts:",
+	);
 	if (startIndex === -1) {
 		return [];
 	}
 
 	const artifacts: StructuredArtifactCheckpoint[] = [];
 	let current: StructuredArtifactCheckpoint | undefined;
-	let currentListKey: "activeFiles" | "whatChanged" | "whatLearned" | "unresolved" | undefined;
+	let currentListKey:
+		| "activeFiles"
+		| "whatChanged"
+		| "whatLearned"
+		| "unresolved"
+		| undefined;
 
 	for (let index = startIndex + 1; index < lines.length; index += 1) {
 		const line = lines[index]?.replace(/\r$/, "") ?? "";
@@ -2292,14 +2811,22 @@ function extractCheckpointArtifactsFromYaml(yamlBlock: string): StructuredArtifa
 				currentListKey = undefined;
 				continue;
 			}
-			const listMatch = trimmed.match(/^(activeFiles|whatChanged|whatLearned|unresolved):\s*$/);
+			const listMatch = trimmed.match(
+				/^(activeFiles|whatChanged|whatLearned|unresolved):\s*$/,
+			);
 			if (listMatch) {
-				currentListKey = listMatch[1] as "activeFiles" | "whatChanged" | "whatLearned" | "unresolved";
+				currentListKey = listMatch[1] as
+					| "activeFiles"
+					| "whatChanged"
+					| "whatLearned"
+					| "unresolved";
 				continue;
 			}
 		}
 		if (indent >= 8 && currentListKey && /^-\s+/.test(trimmed)) {
-			current[currentListKey].push(trimmed.replace(/^-\s+/, "").replace(/^['"]|['"]$/g, ""));
+			current[currentListKey].push(
+				trimmed.replace(/^-\s+/, "").replace(/^['"]|['"]$/g, ""),
+			);
 		}
 	}
 
@@ -2310,12 +2837,18 @@ function extractCheckpointArtifactsFromYaml(yamlBlock: string): StructuredArtifa
 	return artifacts;
 }
 
-function getString(value: Record<string, unknown> | undefined, key: string): string | undefined {
+function getString(
+	value: Record<string, unknown> | undefined,
+	key: string,
+): string | undefined {
 	const raw = value?.[key];
 	return typeof raw === "string" && raw.length > 0 ? raw : undefined;
 }
 
-function getBoolean(value: Record<string, unknown> | undefined, key: string): boolean | undefined {
+function getBoolean(
+	value: Record<string, unknown> | undefined,
+	key: string,
+): boolean | undefined {
 	const raw = value?.[key];
 	return typeof raw === "boolean" ? raw : undefined;
 }

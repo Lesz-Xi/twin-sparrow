@@ -7,7 +7,13 @@ import type {
 function buildResult(
 	result: Pick<
 		ObligationEvaluationResult,
-		"obligationId" | "obligationType" | "required" | "verifierTarget" | "decision" | "rationale" | "evidenceRefs"
+		| "obligationId"
+		| "obligationType"
+		| "required"
+		| "verifierTarget"
+		| "decision"
+		| "rationale"
+		| "evidenceRefs"
 	>,
 ): ObligationEvaluationResult {
 	return {
@@ -19,7 +25,10 @@ function buildResult(
 export class InternalProvenanceChecker implements ObligationVerifier {
 	readonly target = "internal-provenance-checker" as const;
 
-	evaluate({ claim, obligation }: ObligationVerifierContext): ObligationEvaluationResult {
+	evaluate({
+		claim,
+		obligation,
+	}: ObligationVerifierContext): ObligationEvaluationResult {
 		const hasEvidenceRefs = claim.evidenceRefs.length > 0;
 		const hasStructuredSupport = Boolean(claim.structuredSupport?.length);
 
@@ -30,7 +39,8 @@ export class InternalProvenanceChecker implements ObligationVerifier {
 				required: obligation.required,
 				verifierTarget: obligation.verifierTarget,
 				decision: "pass",
-				rationale: "Claim includes explicit evidence references or structured support.",
+				rationale:
+					"Claim includes explicit evidence references or structured support.",
 				evidenceRefs: claim.evidenceRefs.map((ref: { id: string }) => ref.id),
 			});
 		}
@@ -41,7 +51,8 @@ export class InternalProvenanceChecker implements ObligationVerifier {
 			required: obligation.required,
 			verifierTarget: obligation.verifierTarget,
 			decision: "inconclusive",
-			rationale: "Claim is missing explicit evidence references and structured support.",
+			rationale:
+				"Claim is missing explicit evidence references and structured support.",
 			evidenceRefs: [],
 		});
 	}

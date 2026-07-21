@@ -5,7 +5,9 @@ export type ParsedSpecCommand = {
 
 const SPEC_COMMAND_PATTERN = /^\/spec(?::([a-z-]+))?(?:\s+([\s\S]*))?$/i;
 
-export function parseSpecCommand(text: string): ParsedSpecCommand | { error: string } | null {
+export function parseSpecCommand(
+	text: string,
+): ParsedSpecCommand | { error: string } | null {
 	const trimmed = text.trim();
 	const match = SPEC_COMMAND_PATTERN.exec(trimmed);
 	if (!match) {
@@ -15,7 +17,8 @@ export function parseSpecCommand(text: string): ParsedSpecCommand | { error: str
 	const rawMode = match[1]?.trim().toLowerCase();
 	if (rawMode) {
 		return {
-			error: "Unsupported /spec mode. Supported form: /spec <chosen direction or feature>",
+			error:
+				"Unsupported /spec mode. Supported form: /spec <chosen direction or feature>",
 		};
 	}
 

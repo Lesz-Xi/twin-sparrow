@@ -22,7 +22,14 @@ export interface AdmissionArtifactSnapshotEntry {
 	readonly data?: unknown;
 }
 
-const ARTIFACT_TYPES = ["plan", "spec", "diff", "review", "raw_output", "unknown"] as const;
+const ARTIFACT_TYPES = [
+	"plan",
+	"spec",
+	"diff",
+	"review",
+	"raw_output",
+	"unknown",
+] as const;
 const APPROVAL_STATES: readonly ApprovalState[] = [
 	"not_required",
 	"required",
@@ -40,14 +47,22 @@ const ADMISSION_STATUSES: readonly AdmissionStatus[] = [
 	"stale",
 	"empty",
 ];
-const ARTIFACT_LIFECYCLES: readonly ArtifactReviewLifecycle[] = ["requested", "produced", "approved", "blocked"];
+const ARTIFACT_LIFECYCLES: readonly ArtifactReviewLifecycle[] = [
+	"requested",
+	"produced",
+	"approved",
+	"blocked",
+];
 const SECTION_APPROVAL_STATES: readonly ArtifactReviewSectionApproval[] = [
 	"required",
 	"approved",
 	"needs_revision",
 	"blocked",
 ];
-const ACTION_GATE_STATES: readonly ArtifactActionGateState[] = ["locked", "unlocked"];
+const ACTION_GATE_STATES: readonly ArtifactActionGateState[] = [
+	"locked",
+	"unlocked",
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
@@ -57,23 +72,35 @@ function isString(value: unknown): value is string {
 	return typeof value === "string";
 }
 
-function isOneOf<T extends string>(value: unknown, values: readonly T[]): value is T {
+function isOneOf<T extends string>(
+	value: unknown,
+	values: readonly T[],
+): value is T {
 	return isString(value) && values.includes(value as T);
 }
 
-function readOptionalString(record: Record<string, unknown>, key: string): string | undefined {
+function readOptionalString(
+	record: Record<string, unknown>,
+	key: string,
+): string | undefined {
 	const value = record[key];
 	return isString(value) ? value : undefined;
 }
 
-function parseSection(value: unknown): ArtifactReviewSectionSummary | undefined {
+function parseSection(
+	value: unknown,
+): ArtifactReviewSectionSummary | undefined {
 	if (!isRecord(value)) {
 		return undefined;
 	}
 	const heading = value.heading;
 	const preview = value.preview;
 	const approvalState = value.approvalState;
-	if (!isString(heading) || !isString(preview) || !isOneOf(approvalState, SECTION_APPROVAL_STATES)) {
+	if (
+		!isString(heading) ||
+		!isString(preview) ||
+		!isOneOf(approvalState, SECTION_APPROVAL_STATES)
+	) {
 		return undefined;
 	}
 	return {
@@ -84,7 +111,9 @@ function parseSection(value: unknown): ArtifactReviewSectionSummary | undefined 
 	};
 }
 
-function parseSections(value: unknown): readonly ArtifactReviewSectionSummary[] | undefined {
+function parseSections(
+	value: unknown,
+): readonly ArtifactReviewSectionSummary[] | undefined {
 	if (value === undefined) {
 		return undefined;
 	}
@@ -92,7 +121,9 @@ function parseSections(value: unknown): readonly ArtifactReviewSectionSummary[] 
 		return undefined;
 	}
 	const sections = value.map(parseSection);
-	return sections.every((section): section is ArtifactReviewSectionSummary => section !== undefined)
+	return sections.every(
+		(section): section is ArtifactReviewSectionSummary => section !== undefined,
+	)
 		? sections
 		: undefined;
 }
@@ -131,8 +162,12 @@ function parseArtifact(value: unknown): ArtifactReviewSummary | undefined {
 		approvalState,
 		status,
 		...(isOneOf(lifecycle, ARTIFACT_LIFECYCLES) ? { lifecycle } : {}),
-		...(readOptionalString(value, "detail") ? { detail: readOptionalString(value, "detail") } : {}),
-		...(readOptionalString(value, "preview") ? { preview: readOptionalString(value, "preview") } : {}),
+		...(readOptionalString(value, "detail")
+			? { detail: readOptionalString(value, "detail") }
+			: {}),
+		...(readOptionalString(value, "preview")
+			? { preview: readOptionalString(value, "preview") }
+			: {}),
 		...(sections ? { sections } : {}),
 		...(isOneOf(actionGate, ACTION_GATE_STATES) ? { actionGate } : {}),
 		...(readOptionalString(value, "actionGateReason")
@@ -152,7 +187,9 @@ export function createAdmissionArtifactSnapshot(
 	};
 }
 
-export function parseAdmissionArtifactSnapshot(value: unknown): AdmissionArtifactSnapshot | undefined {
+export function parseAdmissionArtifactSnapshot(
+	value: unknown,
+): AdmissionArtifactSnapshot | undefined {
 	if (!isRecord(value) || value.schemaVersion !== 1) {
 		return undefined;
 	}
@@ -162,7 +199,11 @@ export function parseAdmissionArtifactSnapshot(value: unknown): AdmissionArtifac
 		return undefined;
 	}
 	const artifacts = artifactsValue.map(parseArtifact);
-	if (!artifacts.every((artifact): artifact is ArtifactReviewSummary => artifact !== undefined)) {
+	if (
+		!artifacts.every(
+			(artifact): artifact is ArtifactReviewSummary => artifact !== undefined,
+		)
+	) {
 		return undefined;
 	}
 	if (!pendingValue.every(isString)) {
@@ -180,7 +221,10 @@ export function restoreAdmissionArtifactSnapshot(
 ): AdmissionArtifactSnapshot | undefined {
 	for (let index = entries.length - 1; index >= 0; index -= 1) {
 		const entry = entries[index];
-		if (entry?.type !== "custom" || entry.customType !== ADMISSION_ARTIFACTS_CUSTOM_TYPE) {
+		if (
+			entry?.type !== "custom" ||
+			entry.customType !== ADMISSION_ARTIFACTS_CUSTOM_TYPE
+		) {
 			continue;
 		}
 		const snapshot = parseAdmissionArtifactSnapshot(entry.data);

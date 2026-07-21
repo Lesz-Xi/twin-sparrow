@@ -1,5 +1,10 @@
 import type { ThinkingLevel } from "@twin-sparrow/agent";
-import { Container, type SelectItem, SelectList, type SelectListLayoutOptions } from "@twin-sparrow/tui";
+import {
+	Container,
+	type SelectItem,
+	SelectList,
+	type SelectListLayoutOptions,
+} from "@twin-sparrow/tui";
 import { getSelectListTheme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 
@@ -49,7 +54,9 @@ export class ThinkingSelectorComponent extends Container {
 		);
 
 		// Preselect current level
-		const currentIndex = thinkingLevels.findIndex((item) => item.value === currentLevel);
+		const currentIndex = thinkingLevels.findIndex(
+			(item) => item.value === currentLevel,
+		);
 		if (currentIndex !== -1) {
 			this.selectList.setSelectedIndex(currentIndex);
 		}

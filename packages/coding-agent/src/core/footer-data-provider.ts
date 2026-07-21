@@ -1,5 +1,13 @@
 import { type ExecFileException, execFile, spawnSync } from "child_process";
-import { existsSync, type FSWatcher, readFileSync, statSync, unwatchFile, watch, watchFile } from "fs";
+import {
+	existsSync,
+	type FSWatcher,
+	readFileSync,
+	statSync,
+	unwatchFile,
+	watch,
+	watchFile,
+} from "fs";
 import { dirname, join, resolve } from "path";
 
 type GitPaths = {
@@ -48,11 +56,15 @@ function findGitPaths(cwd: string): GitPaths | null {
 
 /** Ask git for the current branch. Returns null on detached HEAD or if git is unavailable. */
 function resolveBranchWithGitSync(repoDir: string): string | null {
-	const result = spawnSync("git", ["--no-optional-locks", "symbolic-ref", "--quiet", "--short", "HEAD"], {
-		cwd: repoDir,
-		encoding: "utf8",
-		stdio: ["ignore", "pipe", "ignore"],
-	});
+	const result = spawnSync(
+		"git",
+		["--no-optional-locks", "symbolic-ref", "--quiet", "--short", "HEAD"],
+		{
+			cwd: repoDir,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		},
+	);
 	const branch = result.status === 0 ? result.stdout.trim() : "";
 	return branch || null;
 }
@@ -259,7 +271,9 @@ export class FooterDataProvider {
 			const content = readFileSync(this.gitPaths.headPath, "utf8").trim();
 			if (content.startsWith("ref: refs/heads/")) {
 				const branch = content.slice(16);
-				return branch === ".invalid" ? (resolveBranchWithGitSync(this.gitPaths.repoDir) ?? "detached") : branch;
+				return branch === ".invalid"
+					? (resolveBranchWithGitSync(this.gitPaths.repoDir) ?? "detached")
+					: branch;
 			}
 			return "detached";
 		} catch {
@@ -274,7 +288,8 @@ export class FooterDataProvider {
 			if (content.startsWith("ref: refs/heads/")) {
 				const branch = content.slice(16);
 				return branch === ".invalid"
-					? ((await resolveBranchWithGitAsync(this.gitPaths.repoDir)) ?? "detached")
+					? ((await resolveBranchWithGitAsync(this.gitPaths.repoDir)) ??
+							"detached")
 					: branch;
 			}
 			return "detached";
@@ -290,11 +305,14 @@ export class FooterDataProvider {
 		// Git uses atomic writes (write temp, rename over HEAD), which changes the inode.
 		// fs.watch on a file stops working after the inode changes.
 		try {
-			this.headWatcher = watch(dirname(this.gitPaths.headPath), (_eventType, filename) => {
-				if (!filename || filename.toString() === "HEAD") {
-					this.scheduleRefresh();
-				}
-			});
+			this.headWatcher = watch(
+				dirname(this.gitPaths.headPath),
+				(_eventType, filename) => {
+					if (!filename || filename.toString() === "HEAD") {
+						this.scheduleRefresh();
+					}
+				},
+			);
 		} catch {
 			// Silently fail if we can't watch
 		}

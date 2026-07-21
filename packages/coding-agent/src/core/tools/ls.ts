@@ -4,15 +4,36 @@ import { Text } from "@twin-sparrow/tui";
 import { existsSync, readdirSync, statSync } from "fs";
 import nodePath from "path";
 import { keyHint } from "../../modes/interactive/components/keybinding-hints.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";
+import type {
+	ToolDefinition,
+	ToolRenderResultOptions,
+} from "../extensions/types.js";
 import { resolveToCwd } from "./path-utils.js";
-import { getTextOutput, invalidArgText, shortenPath, str } from "./render-utils.js";
+import {
+	getTextOutput,
+	invalidArgText,
+	shortenPath,
+	str,
+} from "./render-utils.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
-import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateHead } from "./truncate.js";
+import {
+	DEFAULT_MAX_BYTES,
+	formatSize,
+	type TruncationResult,
+	truncateHead,
+} from "./truncate.js";
 
 const lsSchema = Type.Object({
-	path: Type.Optional(Type.String({ description: "Directory to list (default: current directory)" })),
-	limit: Type.Optional(Type.Number({ description: "Maximum number of entries to return (default: 500)" })),
+	path: Type.Optional(
+		Type.String({
+			description: "Directory to list (default: current directory)",
+		}),
+	),
+	limit: Type.Optional(
+		Type.Number({
+			description: "Maximum number of entries to return (default: 500)",
+		}),
+	),
 });
 
 export type LsToolInput = Static<typeof lsSchema>;
@@ -32,7 +53,9 @@ export interface LsOperations {
 	/** Check if path exists */
 	exists: (absolutePath: string) => Promise<boolean> | boolean;
 	/** Get file or directory stats. Throws if not found. */
-	stat: (absolutePath: string) => Promise<{ isDirectory: () => boolean }> | { isDirectory: () => boolean };
+	stat: (
+		absolutePath: string,
+	) => Promise<{ isDirectory: () => boolean }> | { isDirectory: () => boolean };
 	/** Read directory entries */
 	readdir: (absolutePath: string) => Promise<string[]> | string[];
 }
@@ -65,7 +88,12 @@ function formatLsCall(
 
 function formatLsResult(
 	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		content: Array<{
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}>;
 		details?: LsToolDetails;
 	},
 	options: ToolRenderResultOptions,
@@ -90,7 +118,10 @@ function formatLsResult(
 	if (entryLimit || truncation?.truncated) {
 		const warnings: string[] = [];
 		if (entryLimit) warnings.push(`${entryLimit} entries limit`);
-		if (truncation?.truncated) warnings.push(`${formatSize(truncation.maxBytes ?? DEFAULT_MAX_BYTES)} limit`);
+		if (truncation?.truncated)
+			warnings.push(
+				`${formatSize(truncation.maxBytes ?? DEFAULT_MAX_BYTES)} limit`,
+			);
 		text += `\n${theme.fg("warning", `[Truncated: ${warnings.join(", ")}]`)}`;
 	}
 	return text;
@@ -151,7 +182,9 @@ export function createLsToolDefinition(
 						}
 
 						// Sort alphabetically, case-insensitive.
-						entries.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+						entries.sort((a, b) =>
+							a.toLowerCase().localeCompare(b.toLowerCase()),
+						);
 
 						// Format entries with directory indicators.
 						const results: string[] = [];
@@ -177,19 +210,26 @@ export function createLsToolDefinition(
 						signal?.removeEventListener("abort", onAbort);
 
 						if (results.length === 0) {
-							resolve({ content: [{ type: "text", text: "(empty directory)" }], details: undefined });
+							resolve({
+								content: [{ type: "text", text: "(empty directory)" }],
+								details: undefined,
+							});
 							return;
 						}
 
 						const rawOutput = results.join("\n");
 						// Apply byte truncation. There is no separate line limit because entry count is already capped.
-						const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
+						const truncation = truncateHead(rawOutput, {
+							maxLines: Number.MAX_SAFE_INTEGER,
+						});
 						let output = truncation.content;
 						const details: LsToolDetails = {};
 						// Build actionable notices for truncation and entry limits.
 						const notices: string[] = [];
 						if (entryLimitReached) {
-							notices.push(`${effectiveLimit} entries limit reached. Use limit=${effectiveLimit * 2} for more`);
+							notices.push(
+								`${effectiveLimit} entries limit reached. Use limit=${effectiveLimit * 2} for more`,
+							);
 							details.entryLimitReached = effectiveLimit;
 						}
 						if (truncation.truncated) {
@@ -212,19 +252,26 @@ export function createLsToolDefinition(
 			});
 		},
 		renderCall(args, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			text.setText(formatLsCall(args, theme));
 			return text;
 		},
 		renderResult(result, options, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
-			text.setText(formatLsResult(result as any, options, theme, context.showImages));
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			text.setText(
+				formatLsResult(result as any, options, theme, context.showImages),
+			);
 			return text;
 		},
 	};
 }
 
-export function createLsTool(cwd: string, options?: LsToolOptions): AgentTool<typeof lsSchema> {
+export function createLsTool(
+	cwd: string,
+	options?: LsToolOptions,
+): AgentTool<typeof lsSchema> {
 	return wrapToolDefinition(createLsToolDefinition(cwd, options));
 }
 

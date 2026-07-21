@@ -16,7 +16,9 @@ export function keyText(keybinding: Keybinding): string {
 }
 
 export function keyHint(keybinding: Keybinding, description: string): string {
-	return theme.fg("dim", keyText(keybinding)) + theme.fg("muted", ` ${description}`);
+	return (
+		theme.fg("dim", keyText(keybinding)) + theme.fg("muted", ` ${description}`)
+	);
 }
 
 export function rawKeyHint(key: string, description: string): string {

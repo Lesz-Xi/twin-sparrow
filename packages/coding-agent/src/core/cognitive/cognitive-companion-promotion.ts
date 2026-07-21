@@ -10,7 +10,12 @@ import type {
 	JsonValue,
 	ObservationRecord,
 } from "../companion/companion-types.js";
-import type { CognitiveBelief, CognitiveOption, CognitiveState, CognitiveUncertainty } from "./cognitive-types.js";
+import type {
+	CognitiveBelief,
+	CognitiveOption,
+	CognitiveState,
+	CognitiveUncertainty,
+} from "./cognitive-types.js";
 
 const MAX_PROMOTED_BELIEFS = 2;
 const MAX_PROMOTED_UNCERTAINTIES = 2;
@@ -37,7 +42,9 @@ export interface CognitiveCompanionPromotionResult {
 	promotedIds: string[];
 }
 
-function normalizeCompanion(orientation: CompanionOrientation | undefined): CompanionId | undefined {
+function normalizeCompanion(
+	orientation: CompanionOrientation | undefined,
+): CompanionId | undefined {
 	if (orientation === "solaris" || orientation === "atoman") {
 		return orientation;
 	}
@@ -58,7 +65,10 @@ function toEvidenceProvenance(
 	});
 }
 
-function buildScopes(workspaceName: string, sessionId: string): CompanionScope[] {
+function buildScopes(
+	workspaceName: string,
+	sessionId: string,
+): CompanionScope[] {
 	return [
 		{ type: "project", id: workspaceName, label: workspaceName },
 		{ type: "session", id: sessionId, label: sessionId },
@@ -88,14 +98,19 @@ function scoreBelief(belief: CognitiveBelief): number {
 }
 
 function selectBeliefs(beliefs: readonly CognitiveBelief[]): CognitiveBelief[] {
-	return [...beliefs].sort((left, right) => scoreBelief(right) - scoreBelief(left)).slice(0, MAX_PROMOTED_BELIEFS);
+	return [...beliefs]
+		.sort((left, right) => scoreBelief(right) - scoreBelief(left))
+		.slice(0, MAX_PROMOTED_BELIEFS);
 }
 
-function selectUncertainties(uncertainties: readonly CognitiveUncertainty[]): CognitiveUncertainty[] {
+function selectUncertainties(
+	uncertainties: readonly CognitiveUncertainty[],
+): CognitiveUncertainty[] {
 	return [...uncertainties]
 		.sort(
 			(left, right) =>
-				Number(right.blocking) - Number(left.blocking) || left.statement.localeCompare(right.statement),
+				Number(right.blocking) - Number(left.blocking) ||
+				left.statement.localeCompare(right.statement),
 		)
 		.slice(0, MAX_PROMOTED_UNCERTAINTIES);
 }
@@ -114,7 +129,9 @@ function selectOptions(state: CognitiveState): CognitiveOption[] {
 		.slice(0, MAX_PROMOTED_OPTIONS);
 }
 
-function serializeEvidence(evidence: ReadonlyArray<{ source: string; ref: string; note?: string }>): JsonValue[] {
+function serializeEvidence(
+	evidence: ReadonlyArray<{ source: string; ref: string; note?: string }>,
+): JsonValue[] {
 	return evidence.map((entry) => ({
 		source: entry.source,
 		ref: entry.ref,
@@ -206,12 +223,19 @@ function buildUncertaintyRecord(
 	},
 ): ObservationRecord {
 	return buildBaseObservation({
-		id: stableId("cog-uncertainty", `${slot}:${uncertainty.blocking}:${uncertainty.statement}`),
+		id: stableId(
+			"cog-uncertainty",
+			`${slot}:${uncertainty.blocking}:${uncertainty.statement}`,
+		),
 		content: uncertainty.statement,
 		claimLevel: "hypothesis",
 		now: context.now,
 		sourceCompanion: context.sourceCompanion,
-		tags: ["cognitive", "cognitive-uncertainty", uncertainty.blocking ? "blocking" : "non-blocking"],
+		tags: [
+			"cognitive",
+			"cognitive-uncertainty",
+			uncertainty.blocking ? "blocking" : "non-blocking",
+		],
 		confidence: uncertainty.blocking ? 0.55 : 0.45,
 		workspaceName: context.workspaceName,
 		sessionId: context.sessionId,
@@ -244,7 +268,12 @@ function buildOptionRecord(
 		claimLevel: "hypothesis",
 		now: context.now,
 		sourceCompanion: context.sourceCompanion,
-		tags: ["cognitive", "cognitive-option", option.kind, selected ? "selected" : "available"],
+		tags: [
+			"cognitive",
+			"cognitive-option",
+			option.kind,
+			selected ? "selected" : "available",
+		],
 		confidence: selected ? 0.75 - blockedPenalty : 0.6 - blockedPenalty,
 		workspaceName: context.workspaceName,
 		sessionId: context.sessionId,
@@ -274,7 +303,10 @@ function buildPromotionEvent(
 	},
 ): EventRecord {
 	return {
-		id: stableId("cog-promotion", `${context.sessionId}:${context.now}:${promotedIds.join(",")}`),
+		id: stableId(
+			"cog-promotion",
+			`${context.sessionId}:${context.now}:${promotedIds.join(",")}`,
+		),
 		family: "event",
 		eventType: "memory_promotion",
 		payload: {
@@ -295,7 +327,10 @@ function buildPromotionEvent(
 		sensitivity: "low",
 		scopes: buildScopes(context.workspaceName, context.sessionId),
 		tags: ["cognitive", "memory-promotion"],
-		provenance: ["cognitive-core", `cognitive-state:${context.state.updatedAt}`],
+		provenance: [
+			"cognitive-core",
+			`cognitive-state:${context.state.updatedAt}`,
+		],
 		supportIds: promotedIds,
 		contradictsIds: [],
 		supersedesIds: [],
@@ -308,7 +343,9 @@ function appendUnique(values: string[], next: string): string[] {
 	return values.includes(next) ? values : [...values, next];
 }
 
-function getCognitiveCategory(record: CompanionRecord): CognitivePromotionCategory | undefined {
+function getCognitiveCategory(
+	record: CompanionRecord,
+): CognitivePromotionCategory | undefined {
 	if (record.family !== "observation") {
 		return undefined;
 	}
@@ -334,7 +371,9 @@ function getPromotionSlot(record: CompanionRecord): number | undefined {
 		return undefined;
 	}
 	const raw = (record.structured as Record<string, JsonValue>).promotionSlot;
-	return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : undefined;
+	return typeof raw === "number" && Number.isInteger(raw) && raw >= 0
+		? raw
+		: undefined;
 }
 
 function buildDesiredCandidates(
@@ -359,16 +398,32 @@ function buildDesiredCandidates(
 			slot,
 		})),
 		...selectOptions(state).map((option, slot) => ({
-			record: buildOptionRecord(option, slot, option.id === selectedOptionId, context),
+			record: buildOptionRecord(
+				option,
+				slot,
+				option.id === selectedOptionId,
+				context,
+			),
 			category: "option" as const,
 			slot,
 		})),
 	];
 }
 
-function sameObservationState(left: ObservationRecord, right: ObservationRecord): boolean {
-	const { createdAt: leftCreatedAt, updatedAt: leftUpdatedAt, ...leftComparable } = left;
-	const { createdAt: rightCreatedAt, updatedAt: rightUpdatedAt, ...rightComparable } = right;
+function sameObservationState(
+	left: ObservationRecord,
+	right: ObservationRecord,
+): boolean {
+	const {
+		createdAt: leftCreatedAt,
+		updatedAt: leftUpdatedAt,
+		...leftComparable
+	} = left;
+	const {
+		createdAt: rightCreatedAt,
+		updatedAt: rightUpdatedAt,
+		...rightComparable
+	} = right;
 	void leftCreatedAt;
 	void leftUpdatedAt;
 	void rightCreatedAt;
@@ -385,7 +440,9 @@ function mergeObservationVersion(
 		...desired,
 		createdAt: existing.createdAt,
 		updatedAt: now,
-		supersedesIds: Array.from(new Set([...existing.supersedesIds, ...desired.supersedesIds])),
+		supersedesIds: Array.from(
+			new Set([...existing.supersedesIds, ...desired.supersedesIds]),
+		),
 		supersededByIds: existing.supersededByIds,
 		userConfirmed: existing.userConfirmed,
 	};
@@ -421,13 +478,20 @@ export function promoteCognitiveStateToCompanionMemory(
 		sourceCompanion,
 	};
 	const existingRecords = input.store.readObjects();
-	const existingById = new Map(existingRecords.map((record) => [record.id, record]));
+	const existingById = new Map(
+		existingRecords.map((record) => [record.id, record]),
+	);
 	const desiredCandidates = buildDesiredCandidates(input.state, context);
 	const recordsToAppend: CompanionRecord[] = [];
 	const promotedIds: string[] = [];
 
 	for (const candidate of desiredCandidates) {
-		const prior = findPriorCandidateForSlot(existingRecords, candidate.category, candidate.slot, candidate.record.id);
+		const prior = findPriorCandidateForSlot(
+			existingRecords,
+			candidate.category,
+			candidate.slot,
+			candidate.record.id,
+		);
 		let nextRecord = candidate.record;
 
 		if (prior) {
@@ -435,7 +499,10 @@ export function promoteCognitiveStateToCompanionMemory(
 				...prior,
 				promotionStage: "superseded",
 				updatedAt: now,
-				supersededByIds: appendUnique(prior.supersededByIds, candidate.record.id),
+				supersededByIds: appendUnique(
+					prior.supersededByIds,
+					candidate.record.id,
+				),
 			});
 			nextRecord = {
 				...nextRecord,
@@ -462,7 +529,9 @@ export function promoteCognitiveStateToCompanionMemory(
 	}
 
 	if (promotedIds.length > 0) {
-		input.store.appendObject(buildPromotionEvent(promotedIds, { ...context, state: input.state }));
+		input.store.appendObject(
+			buildPromotionEvent(promotedIds, { ...context, state: input.state }),
+		);
 	}
 
 	return {

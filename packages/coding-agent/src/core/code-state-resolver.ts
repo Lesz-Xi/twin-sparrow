@@ -1,5 +1,11 @@
-import type { ReadonlySessionManager, SessionEntry } from "./session-manager.js";
-import { type CodeChangeDetails, isCodeChangeDetails } from "./tools/code-change-details.js";
+import type {
+	ReadonlySessionManager,
+	SessionEntry,
+} from "./session-manager.js";
+import {
+	type CodeChangeDetails,
+	isCodeChangeDetails,
+} from "./tools/code-change-details.js";
 
 // ============================================================================
 // Types
@@ -66,7 +72,10 @@ export interface CodeStateAtNode {
  * @returns cumulative file state at that node
  * @throws if targetNodeId is not found in the session
  */
-export function resolveCodeStateAtNode(session: ReadonlySessionManager, targetNodeId: string): CodeStateAtNode {
+export function resolveCodeStateAtNode(
+	session: ReadonlySessionManager,
+	targetNodeId: string,
+): CodeStateAtNode {
 	const branch = session.getBranch(targetNodeId);
 	if (branch.length === 0) {
 		throw new Error(`Entry ${targetNodeId} not found in session`);

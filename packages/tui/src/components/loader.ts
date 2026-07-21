@@ -1,7 +1,18 @@
 import type { TUI } from "../tui.js";
 import { Text } from "./text.js";
 
-const DEFAULT_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+const DEFAULT_FRAMES = [
+	"⠋",
+	"⠙",
+	"⠹",
+	"⠸",
+	"⠼",
+	"⠴",
+	"⠦",
+	"⠧",
+	"⠇",
+	"⠏",
+] as const;
 const DEFAULT_INTERVAL_MS = 80;
 
 /** Fixed-width ellipsis steps so the label never shifts horizontally. */
@@ -51,7 +62,9 @@ export class Loader extends Text {
 		super("", 1, 0);
 		this.ui = ui;
 		this.frames =
-			options?.frames && options.frames.length > 0 ? options.frames : DEFAULT_FRAMES;
+			options?.frames && options.frames.length > 0
+				? options.frames
+				: DEFAULT_FRAMES;
 		this.intervalMs =
 			options?.intervalMs !== undefined && options.intervalMs > 0
 				? options.intervalMs
@@ -60,7 +73,9 @@ export class Loader extends Text {
 		this.messagePrefix = parsed.prefix;
 		this.messageSuffix = parsed.suffix;
 		this.animateDots =
-			options?.animateDots !== undefined ? options.animateDots : parsed.hasEllipsis;
+			options?.animateDots !== undefined
+				? options.animateDots
+				: parsed.hasEllipsis;
 		const dotIntervalMs =
 			options?.dotIntervalMs !== undefined && options.dotIntervalMs > 0
 				? options.dotIntervalMs

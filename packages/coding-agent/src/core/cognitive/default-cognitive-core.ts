@@ -1,6 +1,10 @@
 import type { TaskMemory } from "../hardening/types.js";
 import type { WorkingState } from "../working-state.js";
-import type { CognitiveCore, CognitiveCoreInput, CognitiveRenderedResponse } from "./cognitive-core.js";
+import type {
+	CognitiveCore,
+	CognitiveCoreInput,
+	CognitiveRenderedResponse,
+} from "./cognitive-core.js";
 import type {
 	CognitiveBelief,
 	CognitiveConstraint,
@@ -11,7 +15,11 @@ import type {
 } from "./cognitive-types.js";
 import { createEmptyCognitiveState } from "./cognitive-types.js";
 
-function createEvidenceRef(ref: string, source: CognitiveEvidenceRef["source"], note?: string): CognitiveEvidenceRef {
+function createEvidenceRef(
+	ref: string,
+	source: CognitiveEvidenceRef["source"],
+	note?: string,
+): CognitiveEvidenceRef {
 	return note ? { ref, source, note } : { ref, source };
 }
 
@@ -19,30 +27,51 @@ function normalizeLine(value: string | undefined): string {
 	return value?.replace(/\s+/g, " ").trim() ?? "";
 }
 
-function addUniqueBelief(target: CognitiveBelief[], belief: CognitiveBelief): void {
-	if (target.some((existing) => existing.statement === belief.statement && existing.kind === belief.kind)) {
+function addUniqueBelief(
+	target: CognitiveBelief[],
+	belief: CognitiveBelief,
+): void {
+	if (
+		target.some(
+			(existing) =>
+				existing.statement === belief.statement &&
+				existing.kind === belief.kind,
+		)
+	) {
 		return;
 	}
 	target.push(belief);
 }
 
-function addUniqueConstraint(target: CognitiveConstraint[], constraint: CognitiveConstraint): void {
+function addUniqueConstraint(
+	target: CognitiveConstraint[],
+	constraint: CognitiveConstraint,
+): void {
 	if (
-		target.some((existing) => existing.statement === constraint.statement && existing.source === constraint.source)
+		target.some(
+			(existing) =>
+				existing.statement === constraint.statement &&
+				existing.source === constraint.source,
+		)
 	) {
 		return;
 	}
 	target.push(constraint);
 }
 
-function addUniqueUncertainty(target: CognitiveUncertainty[], uncertainty: CognitiveUncertainty): void {
+function addUniqueUncertainty(
+	target: CognitiveUncertainty[],
+	uncertainty: CognitiveUncertainty,
+): void {
 	if (target.some((existing) => existing.statement === uncertainty.statement)) {
 		return;
 	}
 	target.push(uncertainty);
 }
 
-function inferNextStepOptionKind(taskType: WorkingState["taskType"]): CognitiveOption["kind"] {
+function inferNextStepOptionKind(
+	taskType: WorkingState["taskType"],
+): CognitiveOption["kind"] {
 	switch (taskType) {
 		case "implementation":
 		case "debug":
@@ -61,16 +90,29 @@ function preferredTaskMemoryObjective(taskMemory: TaskMemory | null): string {
 	if (!taskMemory) {
 		return "";
 	}
-	return normalizeLine(taskMemory.recentCheckpoints.at(-1)?.nextMove || taskMemory.currentObjective);
-}
-
-function buildCurrentObjective(workingState: WorkingState, taskMemory: TaskMemory | null, userPrompt: string): string {
 	return normalizeLine(
-		workingState.nextStep || workingState.goal || preferredTaskMemoryObjective(taskMemory) || userPrompt,
+		taskMemory.recentCheckpoints.at(-1)?.nextMove ||
+			taskMemory.currentObjective,
 	);
 }
 
-function buildBeliefs(workingState: WorkingState, taskMemory: TaskMemory | null): CognitiveBelief[] {
+function buildCurrentObjective(
+	workingState: WorkingState,
+	taskMemory: TaskMemory | null,
+	userPrompt: string,
+): string {
+	return normalizeLine(
+		workingState.nextStep ||
+			workingState.goal ||
+			preferredTaskMemoryObjective(taskMemory) ||
+			userPrompt,
+	);
+}
+
+function buildBeliefs(
+	workingState: WorkingState,
+	taskMemory: TaskMemory | null,
+): CognitiveBelief[] {
 	const beliefs: CognitiveBelief[] = [];
 
 	const goal = normalizeLine(workingState.goal || taskMemory?.originalGoal);
@@ -90,7 +132,9 @@ function buildBeliefs(workingState: WorkingState, taskMemory: TaskMemory | null)
 			statement: `${workingState.activeFiles.length} active file(s) are currently in focus.`,
 			kind: "fact",
 			confidence: 0.95,
-			evidence: [createEvidenceRef("working-state.activeFiles", "working_state")],
+			evidence: [
+				createEvidenceRef("working-state.activeFiles", "working_state"),
+			],
 		});
 	}
 
@@ -102,14 +146,20 @@ function buildBeliefs(workingState: WorkingState, taskMemory: TaskMemory | null)
 			statement,
 			kind: "fact",
 			confidence: 0.95,
-			evidence: [createEvidenceRef(`working-state.establishedFacts[${index}]`, "working_state")],
+			evidence: [
+				createEvidenceRef(
+					`working-state.establishedFacts[${index}]`,
+					"working_state",
+				),
+			],
 		});
 	}
 
 	if (taskMemory) {
 		const objective = preferredTaskMemoryObjective(taskMemory);
 		if (objective) {
-			const corroboratedByWorkingState = objective === normalizeLine(workingState.nextStep || workingState.goal);
+			const corroboratedByWorkingState =
+				objective === normalizeLine(workingState.nextStep || workingState.goal);
 			addUniqueBelief(beliefs, {
 				id: "belief-task-memory-objective",
 				statement: corroboratedByWorkingState
@@ -117,7 +167,9 @@ function buildBeliefs(workingState: WorkingState, taskMemory: TaskMemory | null)
 					: `Task-memory suggests current objective: ${objective}`,
 				kind: corroboratedByWorkingState ? "fact" : "inference",
 				confidence: corroboratedByWorkingState ? 0.9 : 0.6,
-				evidence: [createEvidenceRef("task-memory.currentObjective", "task_memory")],
+				evidence: [
+					createEvidenceRef("task-memory.currentObjective", "task_memory"),
+				],
 			});
 		}
 
@@ -137,7 +189,12 @@ function buildBeliefs(workingState: WorkingState, taskMemory: TaskMemory | null)
 				statement,
 				kind: "fact",
 				confidence: 0.9,
-				evidence: [createEvidenceRef(`task-memory.establishedFacts[${index}]`, "task_memory")],
+				evidence: [
+					createEvidenceRef(
+						`task-memory.establishedFacts[${index}]`,
+						"task_memory",
+					),
+				],
 			});
 		}
 	}
@@ -145,7 +202,10 @@ function buildBeliefs(workingState: WorkingState, taskMemory: TaskMemory | null)
 	return beliefs;
 }
 
-function buildConstraints(workingState: WorkingState, taskMemory: TaskMemory | null): CognitiveConstraint[] {
+function buildConstraints(
+	workingState: WorkingState,
+	taskMemory: TaskMemory | null,
+): CognitiveConstraint[] {
 	const constraints: CognitiveConstraint[] = [];
 
 	if (taskMemory?.activeSkill) {
@@ -157,30 +217,46 @@ function buildConstraints(workingState: WorkingState, taskMemory: TaskMemory | n
 		});
 	}
 
-	if (taskMemory?.companionOrientation && taskMemory.companionOrientation !== "blended") {
+	if (
+		taskMemory?.companionOrientation &&
+		taskMemory.companionOrientation !== "blended"
+	) {
 		addUniqueConstraint(constraints, {
 			id: "constraint-companion-orientation",
 			statement: `Primary companion orientation is ${taskMemory.companionOrientation}.`,
 			source: "continuity",
-			evidence: [createEvidenceRef("task-memory.companionOrientation", "task_memory")],
+			evidence: [
+				createEvidenceRef("task-memory.companionOrientation", "task_memory"),
+			],
 		});
 	}
 
-	for (const [index, requirement] of workingState.verification.required.entries()) {
+	for (const [
+		index,
+		requirement,
+	] of workingState.verification.required.entries()) {
 		const statement = normalizeLine(requirement);
 		if (!statement) continue;
 		addUniqueConstraint(constraints, {
 			id: `constraint-verification-${index + 1}`,
 			statement: `Verification required: ${statement}`,
 			source: "runtime",
-			evidence: [createEvidenceRef(`working-state.verification.required[${index}]`, "working_state")],
+			evidence: [
+				createEvidenceRef(
+					`working-state.verification.required[${index}]`,
+					"working_state",
+				),
+			],
 		});
 	}
 
 	return constraints;
 }
 
-function buildUncertainties(workingState: WorkingState, beliefs: CognitiveBelief[]): CognitiveUncertainty[] {
+function buildUncertainties(
+	workingState: WorkingState,
+	beliefs: CognitiveBelief[],
+): CognitiveUncertainty[] {
 	const uncertainties: CognitiveUncertainty[] = [];
 
 	for (const [index, question] of workingState.openQuestions.entries()) {
@@ -190,20 +266,31 @@ function buildUncertainties(workingState: WorkingState, beliefs: CognitiveBelief
 			id: `uncertainty-open-question-${index + 1}`,
 			statement,
 			blocking: false,
-			evidence: [createEvidenceRef(`working-state.openQuestions[${index}]`, "working_state")],
+			evidence: [
+				createEvidenceRef(
+					`working-state.openQuestions[${index}]`,
+					"working_state",
+				),
+			],
 		});
 	}
 
 	if (beliefs.length === 0) {
 		addUniqueUncertainty(uncertainties, {
 			id: "uncertainty-thin-evidence",
-			statement: "The current state does not yet contain enough grounded beliefs.",
+			statement:
+				"The current state does not yet contain enough grounded beliefs.",
 			blocking: true,
-			evidence: [createEvidenceRef("working-state.establishedFacts", "working_state")],
+			evidence: [
+				createEvidenceRef("working-state.establishedFacts", "working_state"),
+			],
 		});
 	}
 
-	if (!normalizeLine(workingState.nextStep) && workingState.pendingActions.length === 0) {
+	if (
+		!normalizeLine(workingState.nextStep) &&
+		workingState.pendingActions.length === 0
+	) {
 		addUniqueUncertainty(uncertainties, {
 			id: "uncertainty-next-step",
 			statement: "No explicit next step is currently locked.",
@@ -226,14 +313,23 @@ function buildOptions(
 		.map((uncertainty) => uncertainty.statement);
 	const options: CognitiveOption[] = [];
 
-	if (constraints.some((constraint) => constraint.id.startsWith("constraint-verification-"))) {
+	if (
+		constraints.some((constraint) =>
+			constraint.id.startsWith("constraint-verification-"),
+		)
+	) {
 		options.push({
 			id: "option-complete-verification",
 			kind: "act",
 			title: "Complete required verification",
 			rationale:
 				"The runtime state already marks verification as required, so clearing that gate is the most defensible next move.",
-			groundedBy: [createEvidenceRef("working-state.verification.required", "working_state")],
+			groundedBy: [
+				createEvidenceRef(
+					"working-state.verification.required",
+					"working_state",
+				),
+			],
 			blockedBy: [],
 			actionCandidate: {
 				kind: "complete_verification",
@@ -246,9 +342,13 @@ function buildOptions(
 
 	const nextStep = normalizeLine(workingState.nextStep);
 	if (nextStep) {
-		const evidence: CognitiveEvidenceRef[] = [createEvidenceRef("working-state.nextStep", "working_state")];
+		const evidence: CognitiveEvidenceRef[] = [
+			createEvidenceRef("working-state.nextStep", "working_state"),
+		];
 		if (taskMemory?.currentObjective) {
-			evidence.push(createEvidenceRef("task-memory.currentObjective", "task_memory"));
+			evidence.push(
+				createEvidenceRef("task-memory.currentObjective", "task_memory"),
+			);
 		}
 		options.push({
 			id: "option-follow-next-step",
@@ -258,7 +358,8 @@ function buildOptions(
 				"The canonical next step is already present in working-state and should be carried forward unless stronger evidence blocks it.",
 			groundedBy: evidence,
 			blockedBy: blockingStatements.filter(
-				(statement) => statement !== "No explicit next step is currently locked.",
+				(statement) =>
+					statement !== "No explicit next step is currently locked.",
 			),
 			actionCandidate: {
 				kind: "follow_next_step",
@@ -278,7 +379,9 @@ function buildOptions(
 			title: "Resolve the highest-salience open question",
 			rationale:
 				"Open questions are part of the active state and should be collapsed when they are the clearest source of uncertainty.",
-			groundedBy: [createEvidenceRef("working-state.openQuestions[0]", "working_state")],
+			groundedBy: [
+				createEvidenceRef("working-state.openQuestions[0]", "working_state"),
+			],
 			blockedBy: [],
 			actionCandidate: {
 				kind: "resolve_open_question",
@@ -289,14 +392,20 @@ function buildOptions(
 		});
 	}
 
-	if (blockingStatements.includes("The current state does not yet contain enough grounded beliefs.")) {
+	if (
+		blockingStatements.includes(
+			"The current state does not yet contain enough grounded beliefs.",
+		)
+	) {
 		options.push({
 			id: "option-collect-evidence",
 			kind: "observe",
 			title: "Collect more grounded evidence before escalating complexity",
 			rationale:
 				"The evidence base is still thin, so the next move should gather more runtime truth before stronger planning claims are made.",
-			groundedBy: [createEvidenceRef("working-state.establishedFacts", "working_state")],
+			groundedBy: [
+				createEvidenceRef("working-state.establishedFacts", "working_state"),
+			],
 			blockedBy: [],
 			actionCandidate: {
 				kind: "collect_evidence",
@@ -328,7 +437,9 @@ function buildOptions(
 	return options;
 }
 
-function buildSelectedDecision(options: CognitiveOption[]): CognitiveState["decision"] {
+function buildSelectedDecision(
+	options: CognitiveOption[],
+): CognitiveState["decision"] {
 	const preferred =
 		options.find((option) => option.id === "option-complete-verification") ??
 		options.find((option) => option.id === "option-follow-next-step") ??
@@ -348,8 +459,9 @@ function buildFindings(state: CognitiveState): string[] {
 		findings.push(state.beliefs[0].statement);
 	}
 	const highlightedConstraint =
-		state.constraints.find((constraint) => constraint.statement.startsWith("Verification required:")) ??
-		state.constraints[0];
+		state.constraints.find((constraint) =>
+			constraint.statement.startsWith("Verification required:"),
+		) ?? state.constraints[0];
 	if (highlightedConstraint) {
 		findings.push(highlightedConstraint.statement);
 	}
@@ -357,7 +469,9 @@ function buildFindings(state: CognitiveState): string[] {
 		findings.push(state.uncertainties[0].statement);
 	}
 	if (state.decision?.selectedOptionId) {
-		const selected = state.options.find((option) => option.id === state.decision?.selectedOptionId);
+		const selected = state.options.find(
+			(option) => option.id === state.decision?.selectedOptionId,
+		);
 		if (selected) {
 			findings.push(`Selected next move: ${selected.title}`);
 		}
@@ -368,17 +482,32 @@ function buildFindings(state: CognitiveState): string[] {
 
 export function createDefaultCognitiveCore(): CognitiveCore {
 	return {
-		buildState({ userPrompt, workingState, taskMemory }: CognitiveCoreInput): CognitiveState {
+		buildState({
+			userPrompt,
+			workingState,
+			taskMemory,
+		}: CognitiveCoreInput): CognitiveState {
 			const taskFrame = {
-				goal: normalizeLine(workingState.goal || taskMemory?.originalGoal || userPrompt),
+				goal: normalizeLine(
+					workingState.goal || taskMemory?.originalGoal || userPrompt,
+				),
 				taskType: workingState.taskType,
-				currentObjective: buildCurrentObjective(workingState, taskMemory, userPrompt),
+				currentObjective: buildCurrentObjective(
+					workingState,
+					taskMemory,
+					userPrompt,
+				),
 				nextStep: normalizeLine(workingState.nextStep),
 			};
 			const beliefs = buildBeliefs(workingState, taskMemory);
 			const constraints = buildConstraints(workingState, taskMemory);
 			const uncertainties = buildUncertainties(workingState, beliefs);
-			const options = buildOptions(workingState, taskMemory, constraints, uncertainties);
+			const options = buildOptions(
+				workingState,
+				taskMemory,
+				constraints,
+				uncertainties,
+			);
 			const state = createEmptyCognitiveState(taskFrame);
 			state.beliefs = beliefs;
 			state.constraints = constraints;
@@ -389,7 +518,12 @@ export function createDefaultCognitiveCore(): CognitiveCore {
 					id: `hypothesis-${index + 1}`,
 					statement: normalizeLine(statement),
 					status: "rejected" as const,
-					evidence: [createEvidenceRef(`task-memory.eliminatedHypotheses[${index}]`, "task_memory")],
+					evidence: [
+						createEvidenceRef(
+							`task-memory.eliminatedHypotheses[${index}]`,
+							"task_memory",
+						),
+					],
 				}))
 				.filter((hypothesis) => hypothesis.statement.length > 0);
 			state.decision = buildSelectedDecision(options);
@@ -399,11 +533,17 @@ export function createDefaultCognitiveCore(): CognitiveCore {
 
 		renderResponse(state): CognitiveRenderedResponse {
 			const selected = state.decision?.selectedOptionId
-				? state.options.find((option) => option.id === state.decision?.selectedOptionId)
+				? state.options.find(
+						(option) => option.id === state.decision?.selectedOptionId,
+					)
 				: undefined;
 			const summary = [
-				state.taskFrame.goal ? `Goal: ${state.taskFrame.goal}.` : "Goal is still being reconstructed.",
-				state.taskFrame.currentObjective ? `Objective: ${state.taskFrame.currentObjective}.` : undefined,
+				state.taskFrame.goal
+					? `Goal: ${state.taskFrame.goal}.`
+					: "Goal is still being reconstructed.",
+				state.taskFrame.currentObjective
+					? `Objective: ${state.taskFrame.currentObjective}.`
+					: undefined,
 				`${state.beliefs.length} belief(s), ${state.uncertainties.length} uncertainty(ies), ${state.options.length} option(s).`,
 				selected ? `Selected next move: ${selected.title}.` : undefined,
 			]

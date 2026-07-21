@@ -11,7 +11,11 @@
  */
 
 import { routeAssistantCompanion } from "../companion/companion-routing.js";
-import { type MemoryCandidate, memoryItemsFromTaskMemory, retrieveMemory } from "../memory/index.js";
+import {
+	type MemoryCandidate,
+	memoryItemsFromTaskMemory,
+	retrieveMemory,
+} from "../memory/index.js";
 import { estimateTokens } from "./skill-slicer.js";
 import type { CheckpointArtifact, TaskMemory, TaskPhase } from "./types.js";
 
@@ -80,7 +84,9 @@ export function formatCompanionOrientation(
 	}
 }
 
-function buildCompanionRationale(orientation: TaskMemory["companionOrientation"]): string {
+function buildCompanionRationale(
+	orientation: TaskMemory["companionOrientation"],
+): string {
 	if (orientation === "blended") {
 		return truncateField(
 			"The opening task signal mixes exploration and execution pressure, so the continuity lens stays blended.",
@@ -94,7 +100,11 @@ function buildCompanionRationale(orientation: TaskMemory["companionOrientation"]
 	);
 }
 
-export function initTaskMemory(goal: string, activeSkill: string | null, activeRole: string | null = null): TaskMemory {
+export function initTaskMemory(
+	goal: string,
+	activeSkill: string | null,
+	activeRole: string | null = null,
+): TaskMemory {
 	const companionDecision = routeAssistantCompanion(goal);
 	return {
 		taskId: crypto.randomUUID(),
@@ -131,7 +141,11 @@ export function initTaskMemory(goal: string, activeSkill: string | null, activeR
  * - Total ≤ 500 tokens when all fields are at capacity
  */
 function summarizeCheckpoint(checkpoint: CheckpointArtifact): string {
-	const head = checkpoint.nextMove ?? checkpoint.whatChanged[0] ?? checkpoint.whatLearned[0] ?? "checkpoint";
+	const head =
+		checkpoint.nextMove ??
+		checkpoint.whatChanged[0] ??
+		checkpoint.whatLearned[0] ??
+		"checkpoint";
 	return truncateField(head, MAX_ITEM_CHARS);
 }
 
@@ -144,7 +158,9 @@ function preferredMemoryObjective(memory: TaskMemory): string {
 	return checkpoint?.nextMove ?? memory.currentObjective;
 }
 
-function renderContinueTaskSelection(candidates: readonly MemoryCandidate[]): string[] {
+function renderContinueTaskSelection(
+	candidates: readonly MemoryCandidate[],
+): string[] {
 	if (candidates.length === 0) {
 		return [];
 	}
@@ -170,20 +186,31 @@ function renderContinueTaskSelection(candidates: readonly MemoryCandidate[]): st
 									: candidate.item.kind === "doctrine_anchor"
 										? candidate.item.path
 										: candidate.item.query;
-		lines.push(`- ${candidate.item.kind}: ${truncateField(preview, MAX_ITEM_CHARS)}`);
+		lines.push(
+			`- ${candidate.item.kind}: ${truncateField(preview, MAX_ITEM_CHARS)}`,
+		);
 	}
 	return lines;
 }
 
 export function serializeMemory(memory: TaskMemory): string {
 	const objective = preferredMemoryObjective(memory);
-	const retrieval = retrieveMemory(memoryItemsFromTaskMemory({ memory }), "continue-task", {
-		query: [objective, ...memory.openItems.slice(0, 2)].filter(Boolean).join("\n"),
-		activePaths: [...memory.touchedFiles.modified, ...memory.touchedFiles.read],
-		taskId: memory.taskId,
-		sessionId: memory.taskId,
-		maxItems: 6,
-	});
+	const retrieval = retrieveMemory(
+		memoryItemsFromTaskMemory({ memory }),
+		"continue-task",
+		{
+			query: [objective, ...memory.openItems.slice(0, 2)]
+				.filter(Boolean)
+				.join("\n"),
+			activePaths: [
+				...memory.touchedFiles.modified,
+				...memory.touchedFiles.read,
+			],
+			taskId: memory.taskId,
+			sessionId: memory.taskId,
+			maxItems: 6,
+		},
+	);
 	const lines: string[] = [
 		`━━━ TASK MEMORY — TURN ${memory.turnIndex} ━━━`,
 		`Memory Goal: ${memory.originalGoal}`,
@@ -266,13 +293,19 @@ export function validateMemory(memory: TaskMemory): string[] {
 		errors.push("originalGoal is required");
 	}
 	if (memory.originalGoal && memory.originalGoal.length > MAX_GOAL_CHARS) {
-		errors.push(`originalGoal exceeds ${MAX_GOAL_CHARS} chars (got ${memory.originalGoal.length})`);
+		errors.push(
+			`originalGoal exceeds ${MAX_GOAL_CHARS} chars (got ${memory.originalGoal.length})`,
+		);
 	}
 	if (memory.currentObjective.length > MAX_OBJECTIVE_CHARS) {
-		errors.push(`currentObjective exceeds ${MAX_OBJECTIVE_CHARS} chars (got ${memory.currentObjective.length})`);
+		errors.push(
+			`currentObjective exceeds ${MAX_OBJECTIVE_CHARS} chars (got ${memory.currentObjective.length})`,
+		);
 	}
 	if (!["solaris", "atoman", "blended"].includes(memory.companionOrientation)) {
-		errors.push(`invalid companionOrientation: "${memory.companionOrientation}"`);
+		errors.push(
+			`invalid companionOrientation: "${memory.companionOrientation}"`,
+		);
 	}
 	if (memory.companionRationale.length > MAX_COMPANION_RATIONALE_CHARS) {
 		errors.push(
@@ -304,7 +337,12 @@ export function validateMemory(memory: TaskMemory): string[] {
 		errors.push("turnIndex must be >= 0");
 	}
 
-	const validPhases: TaskPhase[] = ["planning", "executing", "verifying", "done"];
+	const validPhases: TaskPhase[] = [
+		"planning",
+		"executing",
+		"verifying",
+		"done",
+	];
 	if (!validPhases.includes(memory.taskPhase)) {
 		errors.push(`invalid taskPhase: "${memory.taskPhase}"`);
 	}
@@ -325,7 +363,9 @@ export function validateMemory(memory: TaskMemory): string[] {
 		errors.push(`touchedFiles.read exceeds max ${MAX_TOUCHED_FILES} entries`);
 	}
 	if (memory.touchedFiles.modified.length > MAX_TOUCHED_FILES) {
-		errors.push(`touchedFiles.modified exceeds max ${MAX_TOUCHED_FILES} entries`);
+		errors.push(
+			`touchedFiles.modified exceeds max ${MAX_TOUCHED_FILES} entries`,
+		);
 	}
 	if (memory.recentCheckpoints.length > MAX_CHECKPOINTS) {
 		errors.push(`recentCheckpoints exceeds max ${MAX_CHECKPOINTS} entries`);
@@ -338,17 +378,23 @@ export function validateMemory(memory: TaskMemory): string[] {
 	}
 	for (const h of memory.eliminatedHypotheses) {
 		if (h.length > MAX_ITEM_CHARS) {
-			errors.push(`hypothesis exceeds ${MAX_ITEM_CHARS} chars: "${h.slice(0, 30)}…"`);
+			errors.push(
+				`hypothesis exceeds ${MAX_ITEM_CHARS} chars: "${h.slice(0, 30)}…"`,
+			);
 		}
 	}
 	for (const o of memory.openItems) {
 		if (o.length > MAX_ITEM_CHARS) {
-			errors.push(`openItem exceeds ${MAX_ITEM_CHARS} chars: "${o.slice(0, 30)}…"`);
+			errors.push(
+				`openItem exceeds ${MAX_ITEM_CHARS} chars: "${o.slice(0, 30)}…"`,
+			);
 		}
 	}
 	for (const s of memory.completedSteps) {
 		if (s.summary.length > MAX_STEP_SUMMARY_CHARS) {
-			errors.push(`completedStep summary exceeds ${MAX_STEP_SUMMARY_CHARS} chars`);
+			errors.push(
+				`completedStep summary exceeds ${MAX_STEP_SUMMARY_CHARS} chars`,
+			);
 		}
 		if (!["success", "partial", "failed"].includes(s.outcome)) {
 			errors.push(`invalid step outcome: "${s.outcome}"`);
@@ -362,13 +408,17 @@ export function validateMemory(memory: TaskMemory): string[] {
 			errors.push("checkpoint createdAt is required");
 		}
 		if (checkpoint.whatChanged.length > MAX_OPEN_ITEMS) {
-			errors.push(`checkpoint whatChanged exceeds max ${MAX_OPEN_ITEMS} entries`);
+			errors.push(
+				`checkpoint whatChanged exceeds max ${MAX_OPEN_ITEMS} entries`,
+			);
 		}
 		if (checkpoint.whatLearned.length > MAX_FACTS) {
 			errors.push(`checkpoint whatLearned exceeds max ${MAX_FACTS} entries`);
 		}
 		if (checkpoint.unresolved.length > MAX_OPEN_ITEMS) {
-			errors.push(`checkpoint unresolved exceeds max ${MAX_OPEN_ITEMS} entries`);
+			errors.push(
+				`checkpoint unresolved exceeds max ${MAX_OPEN_ITEMS} entries`,
+			);
 		}
 	}
 

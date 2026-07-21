@@ -23,14 +23,26 @@ const extendParseSchema = Type.Object({
 	}),
 	sourceType: Type.Optional(
 		Type.Union([Type.Literal("url"), Type.Literal("fileId")], {
-			description: "Force source interpretation. Defaults to fileId for file_* values, otherwise url.",
+			description:
+				"Force source interpretation. Defaults to fileId for file_* values, otherwise url.",
 		}),
 	),
-	fileName: Type.Optional(Type.String({ description: "Optional filename for URL sources." })),
-	password: Type.Optional(Type.String({ description: "Optional password for password-protected PDF URL sources." })),
+	fileName: Type.Optional(
+		Type.String({ description: "Optional filename for URL sources." }),
+	),
+	password: Type.Optional(
+		Type.String({
+			description: "Optional password for password-protected PDF URL sources.",
+		}),
+	),
 	preset: Type.Optional(
 		Type.Union(
-			[Type.Literal("balanced"), Type.Literal("fast"), Type.Literal("highAccuracy"), Type.Literal("spatial")],
+			[
+				Type.Literal("balanced"),
+				Type.Literal("fast"),
+				Type.Literal("highAccuracy"),
+				Type.Literal("spatial"),
+			],
 			{
 				description: "Parse configuration preset. Defaults to balanced.",
 			},
@@ -38,7 +50,8 @@ const extendParseSchema = Type.Object({
 	),
 	responseType: Type.Optional(
 		Type.Union([Type.Literal("json"), Type.Literal("url")], {
-			description: "Return parsed output inline as json or as a presigned outputUrl. Defaults to json.",
+			description:
+				"Return parsed output inline as json or as a presigned outputUrl. Defaults to json.",
 		}),
 	),
 	pageRanges: Type.Optional(
@@ -58,13 +71,18 @@ const extendParseSchema = Type.Object({
 	),
 	maxWaitMs: Type.Optional(
 		Type.Number({
-			description: "Maximum polling wait in milliseconds. Defaults to 120000. Set to 0 to create without polling.",
+			description:
+				"Maximum polling wait in milliseconds. Defaults to 120000. Set to 0 to create without polling.",
 		}),
 	),
 });
 
 export type ExtendParseToolInput = Static<typeof extendParseSchema>;
-export type ExtendParsePreset = "balanced" | "fast" | "highAccuracy" | "spatial";
+export type ExtendParsePreset =
+	| "balanced"
+	| "fast"
+	| "highAccuracy"
+	| "spatial";
 
 export interface ExtendParsedChunkSummary {
 	readonly type: string;
@@ -99,7 +117,9 @@ export interface ExtendParseToolOptions {
 
 const DEFAULT_MAX_WAIT_MS = 120_000;
 
-export function getExtendParsePresetConfig(preset: ExtendParsePreset): ExtendParseConfig {
+export function getExtendParsePresetConfig(
+	preset: ExtendParsePreset,
+): ExtendParseConfig {
 	switch (preset) {
 		case "fast":
 			return {
@@ -108,7 +128,10 @@ export function getExtendParsePresetConfig(preset: ExtendParsePreset): ExtendPar
 				blockOptions: {
 					figures: { enabled: false },
 					tables: { targetFormat: "markdown" },
-					text: { signatureDetectionEnabled: false, agentic: { enabled: false } },
+					text: {
+						signatureDetectionEnabled: false,
+						agentic: { enabled: false },
+					},
 				},
 				advancedOptions: { pageRotationEnabled: false },
 			};
@@ -118,7 +141,11 @@ export function getExtendParsePresetConfig(preset: ExtendParsePreset): ExtendPar
 				chunkingStrategy: { type: "section" },
 				blockOptions: {
 					figures: { enabled: true, figureImageClippingEnabled: true },
-					tables: { targetFormat: "html", tableHeaderContinuationEnabled: true, agentic: { enabled: true } },
+					tables: {
+						targetFormat: "html",
+						tableHeaderContinuationEnabled: true,
+						agentic: { enabled: true },
+					},
 					text: { signatureDetectionEnabled: true, agentic: { enabled: true } },
 				},
 				advancedOptions: { pageRotationEnabled: true },
@@ -137,11 +164,20 @@ export function getExtendParsePresetConfig(preset: ExtendParsePreset): ExtendPar
 		case "balanced":
 			return {
 				target: "markdown",
-				chunkingStrategy: { type: "section", options: { minCharacters: 500, maxCharacters: 10_000 } },
+				chunkingStrategy: {
+					type: "section",
+					options: { minCharacters: 500, maxCharacters: 10_000 },
+				},
 				blockOptions: {
 					figures: { enabled: true, figureImageClippingEnabled: false },
-					tables: { targetFormat: "html", tableHeaderContinuationEnabled: true },
-					text: { signatureDetectionEnabled: false, agentic: { enabled: false } },
+					tables: {
+						targetFormat: "html",
+						tableHeaderContinuationEnabled: true,
+					},
+					text: {
+						signatureDetectionEnabled: false,
+						agentic: { enabled: false },
+					},
 				},
 				advancedOptions: { pageRotationEnabled: true },
 			};
@@ -165,15 +201,22 @@ export function createExtendParseToolDefinition(
 		async execute(_toolCallId, params, signal) {
 			const client = options.client ?? createClientFromOptions(options);
 			const preset = params.preset ?? "balanced";
-			const config = applyToolConfigOverrides(getExtendParsePresetConfig(preset), params);
+			const config = applyToolConfigOverrides(
+				getExtendParsePresetConfig(preset),
+				params,
+			);
 			const file = resolveFileInput(params);
 			const responseType = params.responseType ?? "json";
-			const maxWaitMs = params.maxWaitMs ?? options.defaultMaxWaitMs ?? DEFAULT_MAX_WAIT_MS;
+			const maxWaitMs =
+				params.maxWaitMs ?? options.defaultMaxWaitMs ?? DEFAULT_MAX_WAIT_MS;
 
 			const run =
 				maxWaitMs === 0
 					? await client.createParseRun({ file, config, responseType, signal })
-					: await client.createAndPoll({ file, config, responseType, signal }, { maxWaitMs, signal });
+					: await client.createAndPoll(
+							{ file, config, responseType, signal },
+							{ maxWaitMs, signal },
+						);
 
 			return {
 				content: [{ type: "text", text: formatRunForModel(run, responseType) }],
@@ -189,15 +232,23 @@ export function createExtendParseTool(
 	return wrapToolDefinition(createExtendParseToolDefinition(options));
 }
 
-function createClientFromOptions(options: ExtendParseToolOptions): ExtendParseClient {
+function createClientFromOptions(
+	options: ExtendParseToolOptions,
+): ExtendParseClient {
 	const apiKey = options.apiKey ?? process.env.EXTEND_API_KEY;
 	if (!apiKey) {
 		throw new Error("EXTEND_API_KEY is required to use extend_parse");
 	}
 	return createExtendParseClient({
 		apiKey,
-		apiVersion: options.apiVersion ?? process.env.EXTEND_API_VERSION ?? DEFAULT_EXTEND_API_VERSION,
-		baseUrl: options.baseUrl ?? process.env.EXTEND_API_BASE_URL ?? DEFAULT_EXTEND_API_BASE_URL,
+		apiVersion:
+			options.apiVersion ??
+			process.env.EXTEND_API_VERSION ??
+			DEFAULT_EXTEND_API_VERSION,
+		baseUrl:
+			options.baseUrl ??
+			process.env.EXTEND_API_BASE_URL ??
+			DEFAULT_EXTEND_API_BASE_URL,
 		workspaceId: options.workspaceId ?? process.env.EXTEND_WORKSPACE_ID,
 		fetch: options.fetch,
 	});
@@ -209,7 +260,8 @@ function resolveFileInput(params: ExtendParseToolInput): ExtendParseFile {
 		throw new Error("source is required");
 	}
 
-	const sourceType = params.sourceType ?? (source.startsWith("file_") ? "fileId" : "url");
+	const sourceType =
+		params.sourceType ?? (source.startsWith("file_") ? "fileId" : "url");
 	if (sourceType === "fileId") {
 		if (!source.startsWith("file_")) {
 			throw new Error("Extend file ids must start with file_");
@@ -219,7 +271,9 @@ function resolveFileInput(params: ExtendParseToolInput): ExtendParseFile {
 
 	const url = new URL(source);
 	if (url.protocol !== "https:" && url.protocol !== "http:") {
-		throw new Error("extend_parse only accepts http(s) URLs or Extend file ids");
+		throw new Error(
+			"extend_parse only accepts http(s) URLs or Extend file ids",
+		);
 	}
 
 	return {
@@ -229,7 +283,10 @@ function resolveFileInput(params: ExtendParseToolInput): ExtendParseFile {
 	};
 }
 
-function applyToolConfigOverrides(config: ExtendParseConfig, params: ExtendParseToolInput): ExtendParseConfig {
+function applyToolConfigOverrides(
+	config: ExtendParseConfig,
+	params: ExtendParseToolInput,
+): ExtendParseConfig {
 	const advancedOptions = {
 		...config.advancedOptions,
 		pageRanges: normalizePageRanges(params.pageRanges),
@@ -257,14 +314,20 @@ function normalizePageRanges(
 			range.start < 1 ||
 			range.end < range.start
 		) {
-			throw new Error("pageRanges must use 1-based inclusive integer ranges with end >= start");
+			throw new Error(
+				"pageRanges must use 1-based inclusive integer ranges with end >= start",
+			);
 		}
 		return { start: range.start, end: range.end };
 	});
 }
 
-function removeUndefinedValues<T extends Readonly<Record<string, unknown>>>(value: T): T {
-	return Object.fromEntries(Object.entries(value).filter((entry) => entry[1] !== undefined)) as T;
+function removeUndefinedValues<T extends Readonly<Record<string, unknown>>>(
+	value: T,
+): T {
+	return Object.fromEntries(
+		Object.entries(value).filter((entry) => entry[1] !== undefined),
+	) as T;
 }
 
 function summarizeRun(run: ExtendParseRun): ExtendParseToolDetails {
@@ -289,7 +352,10 @@ function summarizeChunk(chunk: ExtendParseChunk): ExtendParsedChunkSummary {
 	};
 }
 
-function formatRunForModel(run: ExtendParseRun, responseType: ExtendParseResponseType): string {
+function formatRunForModel(
+	run: ExtendParseRun,
+	responseType: ExtendParseResponseType,
+): string {
 	if (run.status !== "PROCESSED") {
 		return `Extend parse run ${run.id} is ${run.status}.`;
 	}

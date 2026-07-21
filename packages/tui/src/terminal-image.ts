@@ -44,7 +44,10 @@ export function detectCapabilities(): TerminalCapabilities {
 
 	if (process.env.AURELIAN_EMBEDDED_TERMINAL === "1") {
 		const forcedProtocol = process.env.AURELIAN_TERMINAL_IMAGES?.toLowerCase();
-		if (process.env.TWIN_SPARROW_STARTUP_IMAGE !== "0" && (forcedProtocol === "kitty" || forcedProtocol === "iterm2")) {
+		if (
+			process.env.TWIN_SPARROW_STARTUP_IMAGE !== "0" &&
+			(forcedProtocol === "kitty" || forcedProtocol === "iterm2")
+		) {
 			return { images: forcedProtocol, trueColor: true, hyperlinks: true };
 		}
 		return { images: null, trueColor: true, hyperlinks: true };
@@ -54,7 +57,11 @@ export function detectCapabilities(): TerminalCapabilities {
 		return { images: "kitty", trueColor: true, hyperlinks: true };
 	}
 
-	if (termProgram === "ghostty" || term.includes("ghostty") || process.env.GHOSTTY_RESOURCES_DIR) {
+	if (
+		termProgram === "ghostty" ||
+		term.includes("ghostty") ||
+		process.env.GHOSTTY_RESOURCES_DIR
+	) {
 		return { images: "kitty", trueColor: true, hyperlinks: true };
 	}
 
@@ -215,7 +222,12 @@ export function getPngDimensions(base64Data: string): ImageDimensions | null {
 			return null;
 		}
 
-		if (buffer[0] !== 0x89 || buffer[1] !== 0x50 || buffer[2] !== 0x4e || buffer[3] !== 0x47) {
+		if (
+			buffer[0] !== 0x89 ||
+			buffer[1] !== 0x50 ||
+			buffer[2] !== 0x4e ||
+			buffer[3] !== 0x47
+		) {
 			return null;
 		}
 
@@ -332,7 +344,10 @@ export function getWebpDimensions(base64Data: string): ImageDimensions | null {
 	}
 }
 
-export function getImageDimensions(base64Data: string, mimeType: string): ImageDimensions | null {
+export function getImageDimensions(
+	base64Data: string,
+	mimeType: string,
+): ImageDimensions | null {
 	if (mimeType === "image/png") {
 		return getPngDimensions(base64Data);
 	}
@@ -360,11 +375,19 @@ export function renderImage(
 	}
 
 	const maxWidth = options.maxWidthCells ?? 80;
-	const rows = calculateImageRows(imageDimensions, maxWidth, getCellDimensions());
+	const rows = calculateImageRows(
+		imageDimensions,
+		maxWidth,
+		getCellDimensions(),
+	);
 
 	if (caps.images === "kitty") {
 		// Only use imageId if explicitly provided - static images don't need IDs
-		const sequence = encodeKitty(base64Data, { columns: maxWidth, rows, imageId: options.imageId });
+		const sequence = encodeKitty(base64Data, {
+			columns: maxWidth,
+			rows,
+			imageId: options.imageId,
+		});
 		return { sequence, rows, imageId: options.imageId };
 	}
 
@@ -380,7 +403,11 @@ export function renderImage(
 	return null;
 }
 
-export function imageFallback(mimeType: string, dimensions?: ImageDimensions, filename?: string): string {
+export function imageFallback(
+	mimeType: string,
+	dimensions?: ImageDimensions,
+	filename?: string,
+): string {
 	const parts: string[] = [];
 	if (filename) parts.push(filename);
 	parts.push(`[${mimeType}]`);

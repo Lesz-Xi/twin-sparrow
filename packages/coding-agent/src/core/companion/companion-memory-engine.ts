@@ -26,7 +26,9 @@ export interface PromotionDecision {
 }
 
 export interface RetrievalOptions {
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>;
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>;
 	sourceCompanion?: CompanionRecord["sourceCompanion"];
 	maxResults?: number;
 	includeSubjective?: boolean;
@@ -54,7 +56,11 @@ const STAGE_ORDER: Record<PromotionStage, number> = {
 	superseded: 6,
 };
 
-const SUBJECTIVE_FAMILIES: MemoryFamily[] = ["interpretation", "reflection", "trait_hypothesis"];
+const SUBJECTIVE_FAMILIES: MemoryFamily[] = [
+	"interpretation",
+	"reflection",
+	"trait_hypothesis",
+];
 const STRONG_CLAIMS: ClaimLevel[] = ["fact", "confirmed"];
 const HIGH_SENSITIVITY: Sensitivity[] = ["high", "sacred"];
 
@@ -86,12 +92,21 @@ export function assessPromotion(
 	}
 
 	if (targetStage === "candidate") {
-		reasons.push("Candidate promotion is allowed for validated captured records");
-		return { allowed: true, currentStage: record.promotionStage, targetStage, reasons };
+		reasons.push(
+			"Candidate promotion is allowed for validated captured records",
+		);
+		return {
+			allowed: true,
+			currentStage: record.promotionStage,
+			targetStage,
+			reasons,
+		};
 	}
 
 	if (targetStage === "scoped") {
-		const hasNonGlobalScope = record.scopes.some((scope) => scope.type !== "global");
+		const hasNonGlobalScope = record.scopes.some(
+			(scope) => scope.type !== "global",
+		);
 		if (!hasNonGlobalScope) {
 			return {
 				allowed: false,
@@ -101,7 +116,12 @@ export function assessPromotion(
 			};
 		}
 		reasons.push("Record has a non-global scope and can be promoted to scoped");
-		return { allowed: true, currentStage: record.promotionStage, targetStage, reasons };
+		return {
+			allowed: true,
+			currentStage: record.promotionStage,
+			targetStage,
+			reasons,
+		};
 	}
 
 	if (targetStage === "durable") {
@@ -124,7 +144,12 @@ export function assessPromotion(
 
 	if (targetStage === "deprecated" || targetStage === "superseded") {
 		reasons.push("Administrative stage change is allowed");
-		return { allowed: true, currentStage: record.promotionStage, targetStage, reasons };
+		return {
+			allowed: true,
+			currentStage: record.promotionStage,
+			targetStage,
+			reasons,
+		};
 	}
 
 	return {
@@ -143,7 +168,9 @@ export function promoteRecord(
 ): CompanionRecord {
 	const decision = assessPromotion(record, targetStage, supportRecords);
 	if (!decision.allowed) {
-		throw new Error(`Cannot promote record ${record.id} to ${targetStage}: ${decision.reasons.join("; ")}`);
+		throw new Error(
+			`Cannot promote record ${record.id} to ${targetStage}: ${decision.reasons.join("; ")}`,
+		);
 	}
 
 	return {
@@ -153,14 +180,20 @@ export function promoteRecord(
 	};
 }
 
-export function resolveConflict(current: CompanionRecord, incoming: CompanionRecord): ConflictResolution | null {
+export function resolveConflict(
+	current: CompanionRecord,
+	incoming: CompanionRecord,
+): ConflictResolution | null {
 	const currentKey = logicalIdentityKey(current);
 	const incomingKey = logicalIdentityKey(incoming);
 	if (!currentKey || !incomingKey || currentKey !== incomingKey) {
 		return null;
 	}
 
-	if (current.family === "authorization" && incoming.family === "authorization") {
+	if (
+		current.family === "authorization" &&
+		incoming.family === "authorization"
+	) {
 		if (
 			current.granted !== incoming.granted ||
 			current.actionTier !== incoming.actionTier ||
@@ -168,16 +201,26 @@ export function resolveConflict(current: CompanionRecord, incoming: CompanionRec
 		) {
 			return {
 				type: "authorization_conflict",
-				reasons: ["Authorization records with the same logical key disagree on grant state or action tier"],
+				reasons: [
+					"Authorization records with the same logical key disagree on grant state or action tier",
+				],
 			};
 		}
 	}
 
-	if (current.family === "interpretation" && incoming.family === "interpretation") {
-		if (current.content !== incoming.content || current.interpreter !== incoming.interpreter) {
+	if (
+		current.family === "interpretation" &&
+		incoming.family === "interpretation"
+	) {
+		if (
+			current.content !== incoming.content ||
+			current.interpreter !== incoming.interpreter
+		) {
 			return {
 				type: "interpretive_tension",
-				reasons: ["Interpretations share a target but differ in content or companion perspective"],
+				reasons: [
+					"Interpretations share a target but differ in content or companion perspective",
+				],
 			};
 		}
 	}
@@ -185,7 +228,9 @@ export function resolveConflict(current: CompanionRecord, incoming: CompanionRec
 	if (hasScopeMismatch(current, incoming)) {
 		return {
 			type: "scope_mismatch",
-			reasons: ["Records describe the same logical entity but carry different scopes"],
+			reasons: [
+				"Records describe the same logical entity but carry different scopes",
+			],
 		};
 	}
 
@@ -200,7 +245,10 @@ export function resolveConflict(current: CompanionRecord, incoming: CompanionRec
 		};
 	}
 
-	if (incoming.updatedAt > current.updatedAt && textualValue(current) !== textualValue(incoming)) {
+	if (
+		incoming.updatedAt > current.updatedAt &&
+		textualValue(current) !== textualValue(incoming)
+	) {
 		return {
 			type: "temporal_update",
 			reasons: ["Incoming record is newer and updates the same logical entity"],
@@ -230,18 +278,30 @@ export function applySupersession(
 	};
 }
 
-export function retrieveRelevantRecords(records: CompanionRecord[], options: RetrievalOptions = {}): RetrievalResult[] {
+export function retrieveRelevantRecords(
+	records: CompanionRecord[],
+	options: RetrievalOptions = {},
+): RetrievalResult[] {
 	const filtered = records.filter((record) => {
-		if (!options.includeSubjective && SUBJECTIVE_FAMILIES.includes(record.family)) {
+		if (
+			!options.includeSubjective &&
+			SUBJECTIVE_FAMILIES.includes(record.family)
+		) {
 			return false;
 		}
-		if (options.sourceCompanion && record.sourceCompanion !== options.sourceCompanion) {
+		if (
+			options.sourceCompanion &&
+			record.sourceCompanion !== options.sourceCompanion
+		) {
 			return false;
 		}
 		if (options.query && !matchesQuery(record, options.query)) {
 			return false;
 		}
-		if (record.promotionStage === "deprecated" || record.promotionStage === "superseded") {
+		if (
+			record.promotionStage === "deprecated" ||
+			record.promotionStage === "superseded"
+		) {
 			return false;
 		}
 		return true;
@@ -249,13 +309,18 @@ export function retrieveRelevantRecords(records: CompanionRecord[], options: Ret
 
 	const scored = filtered.map((record) => scoreRecord(record, options));
 	scored.sort(
-		(left, right) => right.score - left.score || right.record.updatedAt.localeCompare(left.record.updatedAt),
+		(left, right) =>
+			right.score - left.score ||
+			right.record.updatedAt.localeCompare(left.record.updatedAt),
 	);
 
 	return options.maxResults ? scored.slice(0, options.maxResults) : scored;
 }
 
-function scoreRecord(record: CompanionRecord, options: RetrievalOptions): RetrievalResult {
+function scoreRecord(
+	record: CompanionRecord,
+	options: RetrievalOptions,
+): RetrievalResult {
 	let score = 0;
 	const reasons: string[] = [];
 
@@ -279,7 +344,10 @@ function scoreRecord(record: CompanionRecord, options: RetrievalOptions): Retrie
 		reasons.push(`scope:${scopeScoreValue}`);
 	}
 
-	if (options.sourceCompanion && record.sourceCompanion === options.sourceCompanion) {
+	if (
+		options.sourceCompanion &&
+		record.sourceCompanion === options.sourceCompanion
+	) {
 		score += 8;
 		reasons.push(`companion:${options.sourceCompanion}`);
 	}
@@ -295,13 +363,21 @@ function scoreRecord(record: CompanionRecord, options: RetrievalOptions): Retrie
 	return { record, score, reasons };
 }
 
-function canPromoteToDurable(record: CompanionRecord, supportRecords: CompanionRecord[], reasons: string[]): boolean {
+function canPromoteToDurable(
+	record: CompanionRecord,
+	supportRecords: CompanionRecord[],
+	reasons: string[],
+): boolean {
 	if (record.claimLevel === "hypothesis" && !record.userConfirmed) {
-		reasons.push("Hypotheses require explicit user confirmation before durable promotion");
+		reasons.push(
+			"Hypotheses require explicit user confirmation before durable promotion",
+		);
 		return false;
 	}
 	if (HIGH_SENSITIVITY.includes(record.sensitivity) && !record.userConfirmed) {
-		reasons.push("High- and sacred-sensitivity records require user confirmation before durable promotion");
+		reasons.push(
+			"High- and sacred-sensitivity records require user confirmation before durable promotion",
+		);
 		return false;
 	}
 	if (record.userConfirmed) {
@@ -316,17 +392,25 @@ function canPromoteToDurable(record: CompanionRecord, supportRecords: CompanionR
 		reasons.push("Operational significance allows durable promotion");
 		return true;
 	}
-	reasons.push("Durable promotion requires confirmation, repeated support, or operational significance");
+	reasons.push(
+		"Durable promotion requires confirmation, repeated support, or operational significance",
+	);
 	return false;
 }
 
-function canPromoteToCanonical(record: CompanionRecord, supportRecords: CompanionRecord[], reasons: string[]): boolean {
+function canPromoteToCanonical(
+	record: CompanionRecord,
+	supportRecords: CompanionRecord[],
+	reasons: string[],
+): boolean {
 	if (record.claimLevel === "hypothesis") {
 		reasons.push("Hypotheses cannot be promoted directly to canonical");
 		return false;
 	}
 	if (HIGH_SENSITIVITY.includes(record.sensitivity) && !record.userConfirmed) {
-		reasons.push("High- and sacred-sensitivity records require user confirmation before canonical promotion");
+		reasons.push(
+			"High- and sacred-sensitivity records require user confirmation before canonical promotion",
+		);
 		return false;
 	}
 	if (record.userConfirmed) {
@@ -340,15 +424,21 @@ function canPromoteToCanonical(record: CompanionRecord, supportRecords: Companio
 	if (record.family === "authorization") {
 		const authorization = record as AuthorizationRecord;
 		if (authorization.granted) {
-			reasons.push("Granted authorization records may be canonical due to continuity significance");
+			reasons.push(
+				"Granted authorization records may be canonical due to continuity significance",
+			);
 			return true;
 		}
 	}
 	if (record.family === "commitment" && record.claimLevel === "confirmed") {
-		reasons.push("Confirmed commitments may be canonical when they shape continuity");
+		reasons.push(
+			"Confirmed commitments may be canonical when they shape continuity",
+		);
 		return true;
 	}
-	reasons.push("Canonical promotion requires confirmation, broad support, or continuity-defining significance");
+	reasons.push(
+		"Canonical promotion requires confirmation, broad support, or continuity-defining significance",
+	);
 	return false;
 }
 
@@ -381,10 +471,13 @@ function matchesQuery(
 ): boolean {
 	if (query.family && record.family !== query.family) return false;
 	if (query.claimLevel && record.claimLevel !== query.claimLevel) return false;
-	if (query.promotionStage && record.promotionStage !== query.promotionStage) return false;
+	if (query.promotionStage && record.promotionStage !== query.promotionStage)
+		return false;
 	if (query.authoredBy && record.authoredBy !== query.authoredBy) return false;
-	if (query.sensitivity && record.sensitivity !== query.sensitivity) return false;
-	if (query.tags && !query.tags.every((tag) => record.tags.includes(tag))) return false;
+	if (query.sensitivity && record.sensitivity !== query.sensitivity)
+		return false;
+	if (query.tags && !query.tags.every((tag) => record.tags.includes(tag)))
+		return false;
 	return true;
 }
 
@@ -422,7 +515,9 @@ function claimScore(level: ClaimLevel): number {
 
 function scopeScore(
 	record: CompanionRecord,
-	queryScopes: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>,
+	queryScopes: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>,
 ): number {
 	let score = 0;
 	for (const queryScope of queryScopes) {
@@ -492,12 +587,19 @@ function textualValue(record: CompanionRecord): string {
 	}
 }
 
-function hasScopeMismatch(current: CompanionRecord, incoming: CompanionRecord): boolean {
+function hasScopeMismatch(
+	current: CompanionRecord,
+	incoming: CompanionRecord,
+): boolean {
 	if (textualValue(current) !== textualValue(incoming)) {
 		return false;
 	}
-	const currentScopeKeys = new Set(current.scopes.map((scope) => `${scope.type}:${scope.id}`));
-	const incomingScopeKeys = new Set(incoming.scopes.map((scope) => `${scope.type}:${scope.id}`));
+	const currentScopeKeys = new Set(
+		current.scopes.map((scope) => `${scope.type}:${scope.id}`),
+	);
+	const incomingScopeKeys = new Set(
+		incoming.scopes.map((scope) => `${scope.type}:${scope.id}`),
+	);
 	if (currentScopeKeys.size !== incomingScopeKeys.size) {
 		return true;
 	}

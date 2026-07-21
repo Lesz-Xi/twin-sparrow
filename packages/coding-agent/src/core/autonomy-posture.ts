@@ -16,7 +16,9 @@ export const AUTONOMY_POSTURE_CYCLE = [
 	"always-approve",
 ] as const satisfies readonly AutonomyPosture[];
 
-const POSTURE_GLYPHS: Readonly<Record<Exclude<AutonomyPosture, "default">, string>> = {
+const POSTURE_GLYPHS: Readonly<
+	Record<Exclude<AutonomyPosture, "default">, string>
+> = {
 	plan: "▤", // document-with-lines — written plan brief
 	auto: "▸",
 	"always-approve": "◎",
@@ -40,13 +42,17 @@ export function normalizeAutonomyPosture(value: unknown): AutonomyPosture {
 	return isAutonomyPosture(value) ? value : DEFAULT_AUTONOMY_POSTURE;
 }
 
-export function getNextAutonomyPosture(current: AutonomyPosture): AutonomyPosture {
+export function getNextAutonomyPosture(
+	current: AutonomyPosture,
+): AutonomyPosture {
 	const index = AUTONOMY_POSTURE_CYCLE.indexOf(current);
 	const nextIndex = index < 0 ? 0 : (index + 1) % AUTONOMY_POSTURE_CYCLE.length;
 	return AUTONOMY_POSTURE_CYCLE[nextIndex] ?? DEFAULT_AUTONOMY_POSTURE;
 }
 
-export function autonomyPostureGlyph(posture: AutonomyPosture): string | undefined {
+export function autonomyPostureGlyph(
+	posture: AutonomyPosture,
+): string | undefined {
 	if (posture === "default") {
 		return undefined;
 	}
@@ -57,7 +63,9 @@ export function formatAutonomyPostureStatus(posture: AutonomyPosture): string {
 	return POSTURE_STATUS[posture];
 }
 
-export function formatAutonomyPostureSignal(posture: AutonomyPosture): string | undefined {
+export function formatAutonomyPostureSignal(
+	posture: AutonomyPosture,
+): string | undefined {
 	const glyph = autonomyPostureGlyph(posture);
 	if (!glyph) {
 		return undefined;
@@ -79,7 +87,7 @@ export function formatAutonomyPosturePromptSection(
 			return [
 				"# Autonomy Posture: plan",
 				"Design-first when work needs structure — not every message is a plan document.",
-				"Casual conversation, greetings, clarifications, status checks, and short Q&A are normal chat replies in the main transcript. Do not manufacture a plan for social turns (e.g. \"Hey, Chief\").",
+				'Casual conversation, greetings, clarifications, status checks, and short Q&A are normal chat replies in the main transcript. Do not manufacture a plan for social turns (e.g. "Hey, Chief").',
 				"When Chief asks for multi-step work, implementation, design, or an explicit plan, respond with a single structured plan (headings, phases, verification).",
 				"The TUI may present structured plans in the Plan Aperture for Chief approval — do not assume tools should execute until approved.",
 				"Avoid irreversible mutations and multi-file edits until a plan is approved (or Chief explicitly directs execution).",

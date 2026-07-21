@@ -7,7 +7,10 @@ import type {
 	RetrievalMode,
 } from "./memory-types.js";
 
-const MODE_KIND_WEIGHTS: Record<RetrievalMode, Partial<Record<MemoryItem["kind"], number>>> = {
+const MODE_KIND_WEIGHTS: Record<
+	RetrievalMode,
+	Partial<Record<MemoryItem["kind"], number>>
+> = {
 	"wake-up": {
 		doctrine_anchor: 30,
 		goal: 24,
@@ -58,12 +61,50 @@ const MODE_KIND_WEIGHTS: Record<RetrievalMode, Partial<Record<MemoryItem["kind"]
 	},
 };
 
-const SOURCE_WEIGHTS: Record<RetrievalMode, Partial<Record<MemorySource, number>>> = {
-	"wake-up": { doctrine: 18, journal: 12, system: 10, conversation: 6, workspace: 4, tool: 2 },
-	"continue-task": { workspace: 16, system: 12, conversation: 8, tool: 6, journal: 4, doctrine: 2 },
-	"answer-from-memory": { conversation: 12, system: 10, journal: 8, doctrine: 6, workspace: 4, tool: 2 },
-	"search-workspace": { workspace: 20, tool: 12, system: 6, conversation: 2, journal: 0, doctrine: -2 },
-	"deep-retrieve": { workspace: 12, tool: 10, system: 8, conversation: 6, journal: 6, doctrine: 2 },
+const SOURCE_WEIGHTS: Record<
+	RetrievalMode,
+	Partial<Record<MemorySource, number>>
+> = {
+	"wake-up": {
+		doctrine: 18,
+		journal: 12,
+		system: 10,
+		conversation: 6,
+		workspace: 4,
+		tool: 2,
+	},
+	"continue-task": {
+		workspace: 16,
+		system: 12,
+		conversation: 8,
+		tool: 6,
+		journal: 4,
+		doctrine: 2,
+	},
+	"answer-from-memory": {
+		conversation: 12,
+		system: 10,
+		journal: 8,
+		doctrine: 6,
+		workspace: 4,
+		tool: 2,
+	},
+	"search-workspace": {
+		workspace: 20,
+		tool: 12,
+		system: 6,
+		conversation: 2,
+		journal: 0,
+		doctrine: -2,
+	},
+	"deep-retrieve": {
+		workspace: 12,
+		tool: 10,
+		system: 8,
+		conversation: 6,
+		journal: 6,
+		doctrine: 2,
+	},
 };
 
 function tokenize(text: string | undefined): string[] {
@@ -84,7 +125,12 @@ function itemText(item: MemoryItem): string {
 		case "goal":
 			return item.summary;
 		case "checkpoint":
-			return [...item.whatChanged, ...item.whatLearned, ...item.unresolved, item.nextMove ?? ""]
+			return [
+				...item.whatChanged,
+				...item.whatLearned,
+				...item.unresolved,
+				item.nextMove ?? "",
+			]
 				.filter(Boolean)
 				.join(" ");
 		case "fact":
@@ -92,7 +138,11 @@ function itemText(item: MemoryItem): string {
 		case "question":
 			return item.question;
 		case "decision":
-			return [item.decision, ...item.rationale, ...item.alternativesRejected].join(" ");
+			return [
+				item.decision,
+				...item.rationale,
+				...item.alternativesRejected,
+			].join(" ");
 		case "file_evidence":
 			return `${item.path} ${item.excerpt}`;
 		case "doctrine_anchor":
@@ -133,18 +183,28 @@ function statusPenalty(item: MemoryItem, includeStale: boolean): number {
 	return 0;
 }
 
-function taskAndSessionScore(item: MemoryItem, options: MemoryRetrievalOptions): number {
+function taskAndSessionScore(
+	item: MemoryItem,
+	options: MemoryRetrievalOptions,
+): number {
 	let score = 0;
 	if (options.taskId && item.taskId && item.taskId === options.taskId) {
 		score += 12;
 	}
-	if (options.sessionId && item.sessionId && item.sessionId === options.sessionId) {
+	if (
+		options.sessionId &&
+		item.sessionId &&
+		item.sessionId === options.sessionId
+	) {
 		score += 8;
 	}
 	return score;
 }
 
-function queryScore(item: MemoryItem, options: MemoryRetrievalOptions): { score: number; reasons: string[] } {
+function queryScore(
+	item: MemoryItem,
+	options: MemoryRetrievalOptions,
+): { score: number; reasons: string[] } {
 	const reasons: string[] = [];
 	const queryTokens = unique(tokenize(options.query));
 	if (queryTokens.length === 0) {
@@ -159,22 +219,33 @@ function queryScore(item: MemoryItem, options: MemoryRetrievalOptions): { score:
 	return { score: matches.length * 6, reasons };
 }
 
-function activePathScore(item: MemoryItem, options: MemoryRetrievalOptions): { score: number; reasons: string[] } {
+function activePathScore(
+	item: MemoryItem,
+	options: MemoryRetrievalOptions,
+): { score: number; reasons: string[] } {
 	if (!options.activePaths || options.activePaths.length === 0) {
 		return { score: 0, reasons: [] };
 	}
-	const normalizedPaths = options.activePaths.map((value) => value.toLowerCase());
+	const normalizedPaths = options.activePaths.map((value) =>
+		value.toLowerCase(),
+	);
 	if (item.kind === "file_evidence") {
 		const path = item.path.toLowerCase();
 		if (normalizedPaths.includes(path)) {
 			return { score: 18, reasons: ["active path exact match"] };
 		}
-		if (normalizedPaths.some((candidate) => path.includes(candidate) || candidate.includes(path))) {
+		if (
+			normalizedPaths.some(
+				(candidate) => path.includes(candidate) || candidate.includes(path),
+			)
+		) {
 			return { score: 8, reasons: ["active path partial match"] };
 		}
 	}
 	const text = itemText(item).toLowerCase();
-	const matchedPath = normalizedPaths.find((candidate) => text.includes(candidate));
+	const matchedPath = normalizedPaths.find((candidate) =>
+		text.includes(candidate),
+	);
 	if (matchedPath) {
 		return { score: 4, reasons: ["references active path"] };
 	}
@@ -189,7 +260,11 @@ function sourceWeight(mode: RetrievalMode, item: MemoryItem): number {
 	return SOURCE_WEIGHTS[mode][item.source] ?? 0;
 }
 
-function scoreItem(item: MemoryItem, mode: RetrievalMode, options: MemoryRetrievalOptions): MemoryCandidate {
+function scoreItem(
+	item: MemoryItem,
+	mode: RetrievalMode,
+	options: MemoryRetrievalOptions,
+): MemoryCandidate {
 	const reasons: string[] = [];
 	let score = 0;
 
@@ -235,7 +310,8 @@ export function retrieveMemory(
 ): MemoryRetrievalResult {
 	const filtered = items.filter((item) => {
 		if (item.status === "superseded") return false;
-		if (!(options.includeStale ?? false) && item.status === "stale") return false;
+		if (!(options.includeStale ?? false) && item.status === "stale")
+			return false;
 		return true;
 	});
 
@@ -248,7 +324,9 @@ export function retrieveMemory(
 	);
 
 	const maxItems = options.maxItems ?? defaultMaxItems(mode);
-	const selected = candidates.filter((candidate) => candidate.score > 0).slice(0, maxItems);
+	const selected = candidates
+		.filter((candidate) => candidate.score > 0)
+		.slice(0, maxItems);
 	const conflictingItems = selected
 		.filter((candidate) => candidate.item.status === "conflicting")
 		.map((candidate) => candidate.item);
@@ -260,7 +338,11 @@ export function retrieveMemory(
 				? "empty"
 				: conflictingItems.length > 0
 					? "conflict"
-					: selected.length < Math.min(maxItems, candidates.filter((candidate) => candidate.score > 0).length)
+					: selected.length <
+							Math.min(
+								maxItems,
+								candidates.filter((candidate) => candidate.score > 0).length,
+							)
 						? "partial"
 						: "ok",
 		query: options.query,

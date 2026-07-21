@@ -5,7 +5,9 @@ import { theme } from "../theme/theme.js";
  * Parse diff line to extract prefix, line number, and content.
  * Format: "+123 content" or "-123 content" or " 123 content" or "     ..."
  */
-function parseDiffLine(line: string): { prefix: string; lineNum: string; content: string } | null {
+function parseDiffLine(
+	line: string,
+): { prefix: string; lineNum: string; content: string } | null {
 	const match = line.match(/^([+-\s])(\s*\d*)\s(.*)$/);
 	if (!match) return null;
 	return { prefix: match[1], lineNum: match[2], content: match[3] };
@@ -23,7 +25,10 @@ function replaceTabs(text: string): string {
  * Uses diffWords which groups whitespace with adjacent words for cleaner highlighting.
  * Strips leading whitespace from inverse to avoid highlighting indentation.
  */
-function renderIntraLineDiff(oldContent: string, newContent: string): { removedLine: string; addedLine: string } {
+function renderIntraLineDiff(
+	oldContent: string,
+	newContent: string,
+): { removedLine: string; addedLine: string } {
 	const wordDiff = Diff.diffWords(oldContent, newContent);
 
 	let removedLine = "";
@@ -76,7 +81,10 @@ export interface RenderDiffOptions {
  * - Removed lines: red, with inverse on changed tokens
  * - Added lines: green, with inverse on changed tokens
  */
-export function renderDiff(diffText: string, _options: RenderDiffOptions = {}): string {
+export function renderDiff(
+	diffText: string,
+	_options: RenderDiffOptions = {},
+): string {
 	const lines = diffText.split("\n");
 	const result: string[] = [];
 
@@ -121,24 +129,48 @@ export function renderDiff(diffText: string, _options: RenderDiffOptions = {}): 
 					replaceTabs(added.content),
 				);
 
-				result.push(theme.fg("toolDiffRemoved", `-${removed.lineNum} ${removedLine}`));
-				result.push(theme.fg("toolDiffAdded", `+${added.lineNum} ${addedLine}`));
+				result.push(
+					theme.fg("toolDiffRemoved", `-${removed.lineNum} ${removedLine}`),
+				);
+				result.push(
+					theme.fg("toolDiffAdded", `+${added.lineNum} ${addedLine}`),
+				);
 			} else {
 				// Show all removed lines first, then all added lines
 				for (const removed of removedLines) {
-					result.push(theme.fg("toolDiffRemoved", `-${removed.lineNum} ${replaceTabs(removed.content)}`));
+					result.push(
+						theme.fg(
+							"toolDiffRemoved",
+							`-${removed.lineNum} ${replaceTabs(removed.content)}`,
+						),
+					);
 				}
 				for (const added of addedLines) {
-					result.push(theme.fg("toolDiffAdded", `+${added.lineNum} ${replaceTabs(added.content)}`));
+					result.push(
+						theme.fg(
+							"toolDiffAdded",
+							`+${added.lineNum} ${replaceTabs(added.content)}`,
+						),
+					);
 				}
 			}
 		} else if (parsed.prefix === "+") {
 			// Standalone added line
-			result.push(theme.fg("toolDiffAdded", `+${parsed.lineNum} ${replaceTabs(parsed.content)}`));
+			result.push(
+				theme.fg(
+					"toolDiffAdded",
+					`+${parsed.lineNum} ${replaceTabs(parsed.content)}`,
+				),
+			);
 			i++;
 		} else {
 			// Context line
-			result.push(theme.fg("toolDiffContext", ` ${parsed.lineNum} ${replaceTabs(parsed.content)}`));
+			result.push(
+				theme.fg(
+					"toolDiffContext",
+					` ${parsed.lineNum} ${replaceTabs(parsed.content)}`,
+				),
+			);
 			i++;
 		}
 	}

@@ -6,7 +6,10 @@ import type { AgentMessage } from "@twin-sparrow/agent";
 import type { ImageContent, Model } from "@twin-sparrow/ai";
 import type { KeyId } from "@twin-sparrow/tui";
 import { type Theme, theme } from "../../modes/interactive/theme/theme.js";
-import type { CrucibleOrchestrator, CrucibleResult } from "../crucible/crucible-orchestrator.js";
+import type {
+	CrucibleOrchestrator,
+	CrucibleResult,
+} from "../crucible/crucible-orchestrator.js";
 import type { ResourceDiagnostic } from "../diagnostics.js";
 import { DEFAULT_FOCUS_MODE, type FocusMode } from "../focus-mode-context.js";
 import type { KeybindingsConfig } from "../keybindings.js";
@@ -78,14 +81,20 @@ const RESERVED_KEYBINDINGS_FOR_EXTENSION_CONFLICTS = [
 	"tui.editor.deleteToLineEnd",
 ] as const;
 
-type BuiltInKeyBindings = Partial<Record<KeyId, { keybinding: string; restrictOverride: boolean }>>;
+type BuiltInKeyBindings = Partial<
+	Record<KeyId, { keybinding: string; restrictOverride: boolean }>
+>;
 
-const buildBuiltinKeybindings = (resolvedKeybindings: KeybindingsConfig): BuiltInKeyBindings => {
+const buildBuiltinKeybindings = (
+	resolvedKeybindings: KeybindingsConfig,
+): BuiltInKeyBindings => {
 	const builtinKeybindings = {} as BuiltInKeyBindings;
 	for (const [keybinding, keys] of Object.entries(resolvedKeybindings)) {
 		if (keys === undefined) continue;
 		const keyList = Array.isArray(keys) ? keys : [keys];
-		const restrictOverride = (RESERVED_KEYBINDINGS_FOR_EXTENSION_CONFLICTS as readonly string[]).includes(keybinding);
+		const restrictOverride = (
+			RESERVED_KEYBINDINGS_FOR_EXTENSION_CONFLICTS as readonly string[]
+		).includes(keybinding);
 		for (const key of keyList) {
 			const normalizedKey = key.toLowerCase() as KeyId;
 			builtinKeybindings[normalizedKey] = {
@@ -121,12 +130,23 @@ type RunnerEmitEvent = Exclude<
 
 type SessionBeforeEvent = Extract<
 	RunnerEmitEvent,
-	{ type: "session_before_switch" | "session_before_fork" | "session_before_compact" | "session_before_tree" }
+	{
+		type:
+			| "session_before_switch"
+			| "session_before_fork"
+			| "session_before_compact"
+			| "session_before_tree";
+	}
 >;
 
-type SessionBeforeEventResult = SessionBeforeSwitchResult | SessionBeforeCompactResult | SessionBeforeTreeResult;
+type SessionBeforeEventResult =
+	| SessionBeforeSwitchResult
+	| SessionBeforeCompactResult
+	| SessionBeforeTreeResult;
 
-type RunnerEmitResult<TEvent extends RunnerEmitEvent> = TEvent extends { type: "session_before_switch" }
+type RunnerEmitResult<TEvent extends RunnerEmitEvent> = TEvent extends {
+	type: "session_before_switch";
+}
 	? SessionBeforeSwitchResult | undefined
 	: TEvent extends { type: "session_before_compact" }
 		? SessionBeforeCompactResult | undefined
@@ -145,10 +165,17 @@ export type ForkHandler = (entryId: string) => Promise<{ cancelled: boolean }>;
 
 export type NavigateTreeHandler = (
 	targetId: string,
-	options?: { summarize?: boolean; customInstructions?: string; replaceInstructions?: boolean; label?: string },
+	options?: {
+		summarize?: boolean;
+		customInstructions?: string;
+		replaceInstructions?: boolean;
+		label?: string;
+	},
 ) => Promise<{ cancelled: boolean }>;
 
-export type SwitchSessionHandler = (sessionPath: string) => Promise<{ cancelled: boolean }>;
+export type SwitchSessionHandler = (
+	sessionPath: string,
+) => Promise<{ cancelled: boolean }>;
 
 export type ReloadHandler = () => Promise<void>;
 
@@ -158,7 +185,9 @@ export type ShutdownHandler = () => void;
  * Helper function to emit session_shutdown event to extensions.
  * Returns true if the event was emitted, false if there were no handlers.
  */
-export async function emitSessionShutdownEvent(extensionRunner: ExtensionRunner | undefined): Promise<boolean> {
+export async function emitSessionShutdownEvent(
+	extensionRunner: ExtensionRunner | undefined,
+): Promise<boolean> {
 	if (extensionRunner?.hasHandlers("session_shutdown")) {
 		await extensionRunner.emit({
 			type: "session_shutdown",
@@ -193,7 +222,10 @@ const noOpUIContext: ExtensionUIContext = {
 	},
 	getAllThemes: () => [],
 	getTheme: () => undefined,
-	setTheme: (_theme: string | Theme) => ({ success: false, error: "UI not available" }),
+	setTheme: (_theme: string | Theme) => ({
+		success: false,
+		error: "UI not available",
+	}),
 	getToolsExpanded: () => false,
 	setToolsExpanded: () => {},
 };
@@ -229,15 +261,23 @@ export class ExtensionRunner {
 	private getRuntimeClaimsFn: () => RuntimeClaimState[] = () => [];
 	private getWorkingStatePromptSectionFn: () => string = () => "";
 	private getFocusModeFn: () => FocusMode = () => DEFAULT_FOCUS_MODE;
-	private runCruciblePassFn: (task: string) => Promise<CrucibleResult> = async () => ({
-		success: false,
-		error: "Crucible runtime not bound",
-		cycles: 0,
+	private runCruciblePassFn: (task: string) => Promise<CrucibleResult> =
+		async () => ({
+			success: false,
+			error: "Crucible runtime not bound",
+			cycles: 0,
+		});
+	private getCrucibleFn: () => CrucibleOrchestrator = () =>
+		({}) as CrucibleOrchestrator;
+	private newSessionHandler: NewSessionHandler = async () => ({
+		cancelled: false,
 	});
-	private getCrucibleFn: () => CrucibleOrchestrator = () => ({}) as CrucibleOrchestrator;
-	private newSessionHandler: NewSessionHandler = async () => ({ cancelled: false });
-	private navigateTreeHandler: NavigateTreeHandler = async () => ({ cancelled: false });
-	private switchSessionHandler: SwitchSessionHandler = async () => ({ cancelled: false });
+	private navigateTreeHandler: NavigateTreeHandler = async () => ({
+		cancelled: false,
+	});
+	private switchSessionHandler: SwitchSessionHandler = async () => ({
+		cancelled: false,
+	});
 	private reloadHandler: ReloadHandler = async () => {};
 	private shutdownHandler: ShutdownHandler = () => {};
 	private shortcutDiagnostics: ResourceDiagnostic[] = [];
@@ -294,13 +334,15 @@ export class ExtensionRunner {
 		this.getSystemPromptFn = contextActions.getSystemPrompt;
 		this.getWorkingStateFn = contextActions.getWorkingState;
 		this.getRuntimeClaimsFn = contextActions.getRuntimeClaims;
-		this.getWorkingStatePromptSectionFn = contextActions.getWorkingStatePromptSection;
+		this.getWorkingStatePromptSectionFn =
+			contextActions.getWorkingStatePromptSection;
 		this.getFocusModeFn = contextActions.getFocusMode;
 		this.runCruciblePassFn = contextActions.runCruciblePass;
 		this.getCrucibleFn = contextActions.getCrucible;
 
 		// Flush provider registrations queued during extension loading
-		for (const { name, config, extensionPath } of this.runtime.pendingProviderRegistrations) {
+		for (const { name, config, extensionPath } of this.runtime
+			.pendingProviderRegistrations) {
 			try {
 				if (providerActions?.registerProvider) {
 					providerActions.registerProvider(name, config);
@@ -383,7 +425,9 @@ export class ExtensionRunner {
 	}
 
 	/** Get a tool definition by name. Returns undefined if not found. */
-	getToolDefinition(toolName: string): RegisteredTool["definition"] | undefined {
+	getToolDefinition(
+		toolName: string,
+	): RegisteredTool["definition"] | undefined {
 		for (const ext of this.extensions) {
 			const tool = ext.tools.get(toolName);
 			if (tool) {
@@ -413,13 +457,19 @@ export class ExtensionRunner {
 		return new Map(this.runtime.flagValues);
 	}
 
-	getShortcuts(resolvedKeybindings: KeybindingsConfig): Map<KeyId, ExtensionShortcut> {
+	getShortcuts(
+		resolvedKeybindings: KeybindingsConfig,
+	): Map<KeyId, ExtensionShortcut> {
 		this.shortcutDiagnostics = [];
 		const builtinKeybindings = buildBuiltinKeybindings(resolvedKeybindings);
 		const extensionShortcuts = new Map<KeyId, ExtensionShortcut>();
 
 		const addDiagnostic = (message: string, extensionPath: string) => {
-			this.shortcutDiagnostics.push({ type: "warning", message, path: extensionPath });
+			this.shortcutDiagnostics.push({
+				type: "warning",
+				message,
+				path: extensionPath,
+			});
 			if (!this.hasUI()) {
 				console.warn(message);
 			}
@@ -514,7 +564,10 @@ export class ExtensionRunner {
 			const occurrence = (seen.get(command.name) ?? 0) + 1;
 			seen.set(command.name, occurrence);
 
-			let invocationName = (counts.get(command.name) ?? 0) > 1 ? `${command.name}:${occurrence}` : command.name;
+			let invocationName =
+				(counts.get(command.name) ?? 0) > 1
+					? `${command.name}:${occurrence}`
+					: command.name;
 
 			if (takenInvocationNames.has(invocationName)) {
 				let suffix = occurrence;
@@ -542,7 +595,9 @@ export class ExtensionRunner {
 	}
 
 	getCommand(name: string): ResolvedCommand | undefined {
-		return this.resolveRegisteredCommands().find((command) => command.invocationName === name);
+		return this.resolveRegisteredCommands().find(
+			(command) => command.invocationName === name,
+		);
 	}
 
 	/**
@@ -575,7 +630,8 @@ export class ExtensionRunner {
 			shutdown: () => this.shutdownHandler(),
 			getContextUsage: () => this.getContextUsageFn(),
 			compact: (options) => this.compactFn(options),
-			appendEntry: (customType, data) => this.runtime.appendEntry(customType, data),
+			appendEntry: (customType, data) =>
+				this.runtime.appendEntry(customType, data),
 			getSystemPrompt: () => this.getSystemPromptFn(),
 			getWorkingState: () => this.getWorkingStateFn(),
 			getRuntimeClaims: () => this.getRuntimeClaimsFn(),
@@ -591,13 +647,16 @@ export class ExtensionRunner {
 			...this.createContext(),
 			waitForIdle: () => this.waitForIdleFn(),
 			newSession: (options) => this.newSessionHandler(options),
-			navigateTree: (targetId, options) => this.navigateTreeHandler(targetId, options),
+			navigateTree: (targetId, options) =>
+				this.navigateTreeHandler(targetId, options),
 			switchSession: (sessionPath) => this.switchSessionHandler(sessionPath),
 			reload: () => this.reloadHandler(),
 		};
 	}
 
-	private isSessionBeforeEvent(event: RunnerEmitEvent): event is SessionBeforeEvent {
+	private isSessionBeforeEvent(
+		event: RunnerEmitEvent,
+	): event is SessionBeforeEvent {
 		return (
 			event.type === "session_before_switch" ||
 			event.type === "session_before_compact" ||
@@ -605,7 +664,9 @@ export class ExtensionRunner {
 		);
 	}
 
-	async emit<TEvent extends RunnerEmitEvent>(event: TEvent): Promise<RunnerEmitResult<TEvent>> {
+	async emit<TEvent extends RunnerEmitEvent>(
+		event: TEvent,
+	): Promise<RunnerEmitResult<TEvent>> {
 		const ctx = this.createContext();
 		let result: SessionBeforeEventResult | undefined;
 
@@ -639,7 +700,9 @@ export class ExtensionRunner {
 		return result as RunnerEmitResult<TEvent>;
 	}
 
-	async emitToolResult(event: ToolResultEvent): Promise<ToolResultEventResult | undefined> {
+	async emitToolResult(
+		event: ToolResultEvent,
+	): Promise<ToolResultEventResult | undefined> {
 		const ctx = this.createContext();
 		const currentEvent: ToolResultEvent = { ...event };
 		let modified = false;
@@ -650,7 +713,9 @@ export class ExtensionRunner {
 
 			for (const handler of handlers) {
 				try {
-					const handlerResult = (await handler(currentEvent, ctx)) as ToolResultEventResult | undefined;
+					const handlerResult = (await handler(currentEvent, ctx)) as
+						| ToolResultEventResult
+						| undefined;
 					if (!handlerResult) continue;
 
 					if (handlerResult.content !== undefined) {
@@ -689,7 +754,9 @@ export class ExtensionRunner {
 		};
 	}
 
-	async emitToolCall(event: ToolCallEvent): Promise<ToolCallEventResult | undefined> {
+	async emitToolCall(
+		event: ToolCallEvent,
+	): Promise<ToolCallEventResult | undefined> {
 		const ctx = this.createContext();
 		let result: ToolCallEventResult | undefined;
 
@@ -712,7 +779,9 @@ export class ExtensionRunner {
 		return result;
 	}
 
-	async emitUserBash(event: UserBashEvent): Promise<UserBashEventResult | undefined> {
+	async emitUserBash(
+		event: UserBashEvent,
+	): Promise<UserBashEventResult | undefined> {
 		const ctx = this.createContext();
 
 		for (const ext of this.extensions) {
@@ -751,7 +820,10 @@ export class ExtensionRunner {
 
 			for (const handler of handlers) {
 				try {
-					const event: ContextEvent = { type: "context", messages: currentMessages };
+					const event: ContextEvent = {
+						type: "context",
+						messages: currentMessages,
+					};
 					const handlerResult = await handler(event, ctx);
 
 					if (handlerResult && (handlerResult as ContextEventResult).messages) {
@@ -883,18 +955,37 @@ export class ExtensionRunner {
 
 			for (const handler of handlers) {
 				try {
-					const event: ResourcesDiscoverEvent = { type: "resources_discover", cwd, reason };
+					const event: ResourcesDiscoverEvent = {
+						type: "resources_discover",
+						cwd,
+						reason,
+					};
 					const handlerResult = await handler(event, ctx);
 					const result = handlerResult as ResourcesDiscoverResult | undefined;
 
 					if (result?.skillPaths?.length) {
-						skillPaths.push(...result.skillPaths.map((path) => ({ path, extensionPath: ext.path })));
+						skillPaths.push(
+							...result.skillPaths.map((path) => ({
+								path,
+								extensionPath: ext.path,
+							})),
+						);
 					}
 					if (result?.promptPaths?.length) {
-						promptPaths.push(...result.promptPaths.map((path) => ({ path, extensionPath: ext.path })));
+						promptPaths.push(
+							...result.promptPaths.map((path) => ({
+								path,
+								extensionPath: ext.path,
+							})),
+						);
 					}
 					if (result?.themePaths?.length) {
-						themePaths.push(...result.themePaths.map((path) => ({ path, extensionPath: ext.path })));
+						themePaths.push(
+							...result.themePaths.map((path) => ({
+								path,
+								extensionPath: ext.path,
+							})),
+						);
 					}
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);
@@ -913,7 +1004,11 @@ export class ExtensionRunner {
 	}
 
 	/** Emit input event. Transforms chain, "handled" short-circuits. */
-	async emitInput(text: string, images: ImageContent[] | undefined, source: InputSource): Promise<InputEventResult> {
+	async emitInput(
+		text: string,
+		images: ImageContent[] | undefined,
+		source: InputSource,
+	): Promise<InputEventResult> {
 		const ctx = this.createContext();
 		let currentText = text;
 		let currentImages = images;
@@ -921,8 +1016,15 @@ export class ExtensionRunner {
 		for (const ext of this.extensions) {
 			for (const handler of ext.handlers.get("input") ?? []) {
 				try {
-					const event: InputEvent = { type: "input", text: currentText, images: currentImages, source };
-					const result = (await handler(event, ctx)) as InputEventResult | undefined;
+					const event: InputEvent = {
+						type: "input",
+						text: currentText,
+						images: currentImages,
+						source,
+					};
+					const result = (await handler(event, ctx)) as
+						| InputEventResult
+						| undefined;
 					if (result?.action === "handled") return result;
 					if (result?.action === "transform") {
 						currentText = result.text;

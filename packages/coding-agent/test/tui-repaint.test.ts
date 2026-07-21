@@ -1,0 +1,423 @@
+import { Container, type Terminal, Text, TUI } from "@twin-sparrow/tui";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
+import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.js";
+import { resolveToolRowClick } from "../src/modes/interactive/components/tool-row-hit-test.js";
+import { ToolTraceCardComponent } from "../src/modes/interactive/components/tool-trace-card.js";
+import { initTheme } from "../src/modes/interactive/theme/theme.js";
+
+beforeAll(() => {
+	initTheme("dark", true);
+});
+
+const ED2 = "\x1b[2J";
+const ED3 = "\x1b[3J";
+
+class FakeTerminal implements Terminal {
+	writes: string[] = [];
+	constructor(
+		public cols = 100,
+		public rowCount = 12,
+	) {}
+	start(): void {}
+	stop(): void {}
+	async drainInput(): Promise<void> {}
+	write(data: string): void {
+		this.writes.push(data);
+	}
+	get columns(): number {
+		return this.cols;
+	}
+	get rows(): number {
+		return this.rowCount;
+	}
+	get kittyProtocolActive(): boolean {
+		return false;
+	}
+	moveBy(): void {}
+	hideCursor(): void {}
+	showCursor(): void {}
+	clearLine(): void {}
+	clearFromCursor(): void {}
+	clearScreen(): void {}
+	setTitle(): void {}
+	/** All output since the last mark. */
+	takeOutput(): string {
+		const out = this.writes.join("");
+		this.writes = [];
+		return out;
+	}
+}
+
+function flush(): Promise<void> {
+	return new Promise((resolve) => process.nextTick(resolve));
+}
+
+function makeRows(count: number, tag: string): Text[] {
+	return Array.from(
+		{ length: count },
+		(_, i) => new Text(`${tag} row ${i}`, 0, 0),
+	);
+}
+
+function makeReadTool(
+	id: string,
+	path: string,
+	body: string,
+	ui: TUI,
+): ToolExecutionComponent {
+	const tool = new ToolExecutionComponent(
+		"read",
+		id,
+		{ path },
+		{},
+		undefined,
+		ui,
+		"/tmp",
+	);
+	tool.setArgsComplete();
+	tool.updateResult({
+		content: [{ type: "text", text: body }],
+		isError: false,
+	});
+	return tool;
+}
+
+let activeUi: TUI | undefined;
+afterEach(() => {
+	activeUi?.stop();
+	activeUi = undefined;
+});
+
+describe("in-place repaint (no ED 2 screen blank)", () => {
+	it("expand-style repaint rewrites rows absolutely without \\x1b[2J", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(40, "A");
+		for (const row of rows) ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		term.takeOutput(); // first render may clear — not under test
+
+		// Accordion-shaped change: a mid row mutates and content height grows.
+		rows[20]!.setText("A row 20 EXPANDED");
+		ui.addChild(new Text("appended body line", 0, 0));
+		ui.requestRender({ repaint: true, preserveViewport: true });
+		await flush();
+
+		const out = term.takeOutput();
+		expect(out).not.toContain(ED2);
+		expect(out).not.toContain(ED3);
+		// Absolute per-row rewrite addressing must be present.
+		expect(out).toMatch(/\x1b\[\d+;1H\x1b\[2K/);
+	});
+
+	it("manual-scroll content renders repaint in place (no repeated \\x1b[2J while reading scrollback)", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(60, "B");
+		for (const row of rows) ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		ui.scrollViewport(-10); // user scrolls up → manual viewport
+		await flush();
+		expect(ui.isViewportFrozen()).toBe(true);
+		term.takeOutput();
+
+		// Streaming tick / loader-style content change while scrolled.
+		rows[59]!.setText("B row 59 stream growth");
+		ui.requestRender();
+		await flush();
+
+		const out = term.takeOutput();
+		expect(out).not.toContain(ED2);
+		expect(out).not.toContain(ED3);
+		expect(out).toMatch(/\x1b\[\d+;1H\x1b\[2K/);
+	});
+});
+
+describe("scrolled hit-test frame (dead-click regression)", () => {
+	it("getPaintedContentFrame returns FULL content after idle viewport scrolls", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		for (const row of makeRows(50, "C")) ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		ui.scrollViewport(-9); // wheel up → viewport-only diff render
+		await flush();
+		ui.scrollViewport(-9);
+		await flush();
+
+		const metrics = ui.getViewportMetrics();
+		expect(metrics.top).toBeGreaterThan(0);
+		const frame = ui.getPaintedContentFrame();
+		expect(frame).not.toBeNull();
+		// The regression: previousLines held a height-sized slice; full-content
+		// indices (metrics.top + screenRow) then indexed past the array.
+		expect(frame!.lines.length).toBe(metrics.contentLines);
+		// Full-content index must land on the row the user sees at screen row 0.
+		expect(stripAnsiForHitTest(frame!.lines[metrics.top] ?? "")).toContain(
+			`C row ${metrics.top}`,
+		);
+	});
+
+	it("a › header click resolves after scrolling up (idle)", async () => {
+		const term = new FakeTerminal(120, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+
+		for (const row of makeRows(20, "top")) ui.addChild(row);
+		const card = new ToolTraceCardComponent();
+		const tool = makeReadTool(
+			"t1",
+			"/tmp/alpha/SKILL.md",
+			"# Alpha\nbody\n",
+			ui,
+		);
+		card.addTool(tool);
+		const chat = new Container();
+		chat.addChild(card);
+		ui.addChild(chat);
+		for (const row of makeRows(20, "bottom")) ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		// Scroll up until the tool header (around content index 20) is inside
+		// the visible window.
+		for (let i = 0; i < 8 && ui.getViewportMetrics().top > 14; i++) {
+			ui.scrollViewport(-3);
+			await flush();
+		}
+
+		const frame = ui.getPaintedContentFrame();
+		expect(frame).not.toBeNull();
+		const metrics = ui.getViewportMetrics();
+		expect(frame!.lines.length).toBe(metrics.contentLines);
+
+		// Locate the painted header row (full-content index) like a user click:
+		// contentLine = metrics.top + (screenRow - 1).
+		const headerIndex = frame!.lines.findIndex((line) => {
+			const plain = stripAnsiForHitTest(line);
+			return /alpha\/SKILL\.md/.test(plain);
+		});
+		expect(headerIndex).toBeGreaterThanOrEqual(0);
+		// Header must be inside the visible window for a real click.
+		expect(headerIndex).toBeGreaterThanOrEqual(metrics.top);
+		expect(headerIndex).toBeLessThan(metrics.top + metrics.height);
+
+		const hit = resolveToolRowClick({
+			root: ui,
+			contentWidth: frame!.contentWidth,
+			contentLine: headerIndex,
+			paintedLine: frame!.lines[headerIndex],
+			paintedLines: frame!.lines as string[],
+		});
+		expect(hit?.tool).toBe(tool);
+	});
+});
+
+describe("image-plane policy on in-place repaint", () => {
+	const IMAGE_LINE = "\x1b_Gf=100,a=T;payload\x1b\\";
+
+	it("skips a STABLE image row (no rewrite addressing for it) and avoids \\x1b[2J", async () => {
+		const term = new FakeTerminal(100, 10);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(9, "img");
+		const image = new Text(IMAGE_LINE, 0, 0);
+		// Image at content index 2 → physical row 3 (1-based) in a short frame.
+		ui.addChild(rows[0]!);
+		ui.addChild(rows[1]!);
+		ui.addChild(image);
+		for (let i = 2; i < 9; i++) ui.addChild(rows[i]!);
+
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+
+		rows[5]!.setText("img row 5 changed");
+		ui.requestRender({ repaint: true, preserveViewport: true });
+		await flush();
+
+		const out = term.takeOutput();
+		expect(out).not.toContain(ED2);
+		// The stable image row must never be EL-rewritten (plane restack).
+		expect(out).not.toContain("\x1b[3;1H");
+		// Non-image rows are rewritten.
+		expect(out).toContain("\x1b[1;1H");
+	});
+
+	it("falls back to the clear path when the image row moves", async () => {
+		const term = new FakeTerminal(100, 10);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const container = new Container();
+		ui.addChild(container);
+		const image = new Text(IMAGE_LINE, 0, 0);
+		const filler = makeRows(8, "mv");
+		container.addChild(filler[0]!);
+		container.addChild(image);
+		for (let i = 1; i < 8; i++) container.addChild(filler[i]!);
+
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+
+		// Move the image: insert a row above it → image shifts down one row.
+		container.children.splice(1, 0, new Text("inserted above image", 0, 0));
+		ui.requestRender({ repaint: true, preserveViewport: true });
+		await flush();
+
+		const out = term.takeOutput();
+		expect(out).toContain(ED2);
+	});
+});
+
+/**
+ * Minimal physical-cursor emulation over emitted escape sequences.
+ * Tracks the ROW the terminal cursor is on and records where visible text
+ * lands — enough to catch relative-move desync after absolute-addressed
+ * frames (the frozen-transcript regression).
+ */
+function emulateWrites(
+	writes: readonly string[],
+	height: number,
+): { finalRow: number; records: Array<{ row: number; text: string }> } {
+	let row = 0;
+	const records: Array<{ row: number; text: string }> = [];
+	const tokenRe =
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI parsing
+		/\x1b\[([0-9;?]*)([A-Za-z])|\x1b.|([^\x1b]+)/g;
+	for (const chunk of writes) {
+		tokenRe.lastIndex = 0;
+		let match = tokenRe.exec(chunk);
+		while (match) {
+			const [, params, final, text] = match;
+			if (final) {
+				const nums = (params ?? "")
+					.split(";")
+					.map((p) => Number.parseInt(p, 10));
+				const n = Number.isFinite(nums[0]) ? (nums[0] as number) : 1;
+				if (final === "H" || final === "f") {
+					row = Math.max(
+						0,
+						(Number.isFinite(nums[0]) ? (nums[0] as number) : 1) - 1,
+					);
+				} else if (final === "A") {
+					row = Math.max(0, row - Math.max(1, n));
+				} else if (final === "B") {
+					row = Math.min(height - 1, row + Math.max(1, n));
+				}
+				// EL/ED/SGR/G/2026 — no row change.
+			} else if (text) {
+				for (const segment of text.split("\n")) {
+					const visible = segment.replace(/\r/g, "");
+					if (visible.trim().length > 0) {
+						records.push({ row, text: visible });
+					}
+					if (segment !== text.split("\n").at(-1)) {
+						// handled below
+					}
+				}
+				const newlineCount = text.split("\n").length - 1;
+				// Re-walk to attribute rows correctly: simple two-pass — record
+				// segments with incremental rows.
+				if (newlineCount > 0) {
+					// Recompute records for this chunk precisely.
+					for (
+						let k = records.length - 1, seen = 0;
+						k >= 0 &&
+						seen <
+							text
+								.split("\n")
+								.filter((s) => s.replace(/\r/g, "").trim().length > 0).length;
+						k--, seen++
+					) {
+						records.pop();
+					}
+					let localRow = row;
+					const segments = text.split("\n");
+					for (let s = 0; s < segments.length; s++) {
+						const visible = (segments[s] ?? "").replace(/\r/g, "");
+						if (visible.trim().length > 0) {
+							records.push({ row: localRow, text: visible });
+						}
+						if (s < segments.length - 1) {
+							localRow = Math.min(height - 1, localRow + 1);
+						}
+					}
+					row = localRow;
+				}
+			}
+			match = tokenRe.exec(chunk);
+		}
+	}
+	return { finalRow: row, records };
+}
+
+describe("short-frame in-place cursor parity (frozen transcript regression)", () => {
+	it("parks the cursor at end-of-content, and the next streamed row lands on the correct physical row", async () => {
+		const HEIGHT = 12;
+		const term = new FakeTerminal(80, HEIGHT);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(5, "S"); // SHORT frame: 5 rows in a 12-row viewport
+		for (const row of rows) ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+
+		// Repaint-shaped render on the short frame (expand toggle / ctrl+o).
+		ui.requestRender({ repaint: true, preserveViewport: true });
+		await flush();
+		const afterRepaint = emulateWrites(term.writes, HEIGHT);
+		// Clear path leaves the cursor at end-of-content (row 4); the in-place
+		// path must park there too — NOT at the viewport bottom (row 11).
+		expect(afterRepaint.finalRow).toBe(4);
+
+		// Streamed append: relative soft moves must land the new row at row 5.
+		ui.addChild(new Text("S row 5 appended", 0, 0));
+		ui.requestRender();
+		await flush();
+		const after = emulateWrites(term.writes, HEIGHT);
+		const appended = after.records.filter((r) =>
+			r.text.includes("S row 5 appended"),
+		);
+		expect(appended.length).toBeGreaterThan(0);
+		expect(appended.at(-1)?.row).toBe(5);
+	});
+
+	it("manual-branch in-place on a short frame keeps parity too", async () => {
+		const HEIGHT = 10;
+		const term = new FakeTerminal(80, HEIGHT);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(4, "M");
+		for (const row of rows) ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		// scrollViewportToBottom on submit sets viewportNeedsFullRedraw even
+		// when nothing is scrolled — routes through the manual/in-place branch.
+		ui.scrollViewportToBottom();
+		rows[3]!.setText("M row 3 edited");
+		ui.requestRender();
+		await flush();
+		expect(emulateWrites(term.writes, HEIGHT).finalRow).toBe(3);
+
+		ui.addChild(new Text("M row 4 appended", 0, 0));
+		ui.requestRender();
+		await flush();
+		const after = emulateWrites(term.writes, HEIGHT);
+		const appended = after.records.filter((r) =>
+			r.text.includes("M row 4 appended"),
+		);
+		expect(appended.at(-1)?.row).toBe(4);
+	});
+});

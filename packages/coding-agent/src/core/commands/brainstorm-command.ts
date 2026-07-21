@@ -8,13 +8,18 @@ export type ParsedBrainstormCommand = {
 	prompt?: string;
 };
 
-const BRAINSTORM_COMMAND_PATTERN = /^\/brainstorm(?::([a-z-]+))?(?:\s+([\s\S]*))?$/i;
+const BRAINSTORM_COMMAND_PATTERN =
+	/^\/brainstorm(?::([a-z-]+))?(?:\s+([\s\S]*))?$/i;
 
-function isBrainstormCommandMode(value: string): value is BrainstormCommandMode {
+function isBrainstormCommandMode(
+	value: string,
+): value is BrainstormCommandMode {
 	return BRAINSTORM_COMMAND_MODES.includes(value as BrainstormCommandMode);
 }
 
-export function parseBrainstormCommand(text: string): ParsedBrainstormCommand | { error: string } | null {
+export function parseBrainstormCommand(
+	text: string,
+): ParsedBrainstormCommand | { error: string } | null {
 	const trimmed = text.trim();
 	const match = BRAINSTORM_COMMAND_PATTERN.exec(trimmed);
 	if (!match) {
@@ -26,7 +31,8 @@ export function parseBrainstormCommand(text: string): ParsedBrainstormCommand | 
 	if (rawMode) {
 		if (!isBrainstormCommandMode(rawMode)) {
 			return {
-				error: "Unsupported /brainstorm mode. Supported forms: /brainstorm <topic or problem>, /brainstorm:wide <topic or problem>",
+				error:
+					"Unsupported /brainstorm mode. Supported forms: /brainstorm <topic or problem>, /brainstorm:wide <topic or problem>",
 			};
 		}
 		mode = rawMode;
@@ -40,7 +46,9 @@ export function parseBrainstormCommand(text: string): ParsedBrainstormCommand | 
 	};
 }
 
-export function buildBrainstormCommandPrompt(input: { subject: string }): string {
+export function buildBrainstormCommandPrompt(input: {
+	subject: string;
+}): string {
 	return [
 		'<command kind="brainstorm">',
 		"You are handling an explicit /brainstorm request.",

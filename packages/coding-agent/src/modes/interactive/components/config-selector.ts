@@ -15,8 +15,15 @@ import {
 	visibleWidth,
 } from "@twin-sparrow/tui";
 import { CONFIG_DIR_NAME } from "../../../config.js";
-import type { PathMetadata, ResolvedPaths, ResolvedResource } from "../../../core/package-manager.js";
-import type { PackageSource, SettingsManager } from "../../../core/settings-manager.js";
+import type {
+	PathMetadata,
+	ResolvedPaths,
+	ResolvedResource,
+} from "../../../core/package-manager.js";
+import type {
+	PackageSource,
+	SettingsManager,
+} from "../../../core/settings-manager.js";
 import { theme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 import { rawKeyHint } from "./keybinding-hints.js";
@@ -61,7 +68,9 @@ function getGroupLabel(metadata: PathMetadata): string {
 	}
 	// Top-level resources
 	if (metadata.source === "auto") {
-		return metadata.scope === "user" ? `User (~/${CONFIG_DIR_NAME}/agent/)` : `Project (${CONFIG_DIR_NAME}/)`;
+		return metadata.scope === "user"
+			? `User (~/${CONFIG_DIR_NAME}/agent/)`
+			: `Project (${CONFIG_DIR_NAME}/)`;
 	}
 	return metadata.scope === "user" ? "User settings" : "Project settings";
 }
@@ -69,7 +78,10 @@ function getGroupLabel(metadata: PathMetadata): string {
 function buildGroups(resolved: ResolvedPaths): ResourceGroup[] {
 	const groupMap = new Map<string, ResourceGroup>();
 
-	const addToGroup = (resources: ResolvedResource[], resourceType: ResourceType) => {
+	const addToGroup = (
+		resources: ResolvedResource[],
+		resourceType: ResourceType,
+	) => {
 		for (const res of resources) {
 			const { path, enabled, metadata } = res;
 			const groupKey = `${metadata.origin}:${metadata.scope}:${metadata.source}`;
@@ -138,7 +150,12 @@ function buildGroups(resolved: ResolvedPaths): ResourceGroup[] {
 	});
 
 	// Sort subgroups within each group by type order, and items by name
-	const typeOrder: Record<ResourceType, number> = { extensions: 0, skills: 1, prompts: 2, themes: 3 };
+	const typeOrder: Record<ResourceType, number> = {
+		extensions: 0,
+		skills: 1,
+		prompts: 2,
+		themes: 3,
+	};
 	for (const group of groups) {
 		group.subgroups.sort((a, b) => typeOrder[a.type] - typeOrder[b.type]);
 		for (const subgroup of group.subgroups) {
@@ -160,7 +177,8 @@ class ConfigSelectorHeader implements Component {
 	render(width: number): string[] {
 		const title = theme.bold("Resource Configuration");
 		const sep = theme.fg("muted", " · ");
-		const hint = rawKeyHint("space", "toggle") + sep + rawKeyHint("esc", "close");
+		const hint =
+			rawKeyHint("space", "toggle") + sep + rawKeyHint("esc", "close");
 		const hintWidth = visibleWidth(hint);
 		const titleWidth = visibleWidth(title);
 		const spacing = Math.max(1, width - titleWidth - hintWidth);
@@ -196,7 +214,12 @@ class ResourceList implements Component, Focusable {
 		this.searchInput.focused = value;
 	}
 
-	constructor(groups: ResourceGroup[], settingsManager: SettingsManager, cwd: string, agentDir: string) {
+	constructor(
+		groups: ResourceGroup[],
+		settingsManager: SettingsManager,
+		cwd: string,
+		agentDir: string,
+	) {
 		this.groups = groups;
 		this.settingsManager = settingsManager;
 		this.cwd = cwd;
@@ -274,7 +297,10 @@ class ResourceList implements Component, Focusable {
 		for (const entry of this.flatItems) {
 			if (entry.type === "group" && matchingGroups.has(entry.group)) {
 				this.filteredItems.push(entry);
-			} else if (entry.type === "subgroup" && matchingSubgroups.has(entry.subgroup)) {
+			} else if (
+				entry.type === "subgroup" &&
+				matchingSubgroups.has(entry.subgroup)
+			) {
 				this.filteredItems.push(entry);
 			} else if (entry.type === "item" && matchingItems.has(entry.item)) {
 				this.filteredItems.push(entry);
@@ -285,7 +311,9 @@ class ResourceList implements Component, Focusable {
 	}
 
 	private selectFirstItem(): void {
-		const firstItemIndex = this.filteredItems.findIndex((e) => e.type === "item");
+		const firstItemIndex = this.filteredItems.findIndex(
+			(e) => e.type === "item",
+		);
 		this.selectedIndex = firstItemIndex >= 0 ? firstItemIndex : 0;
 	}
 
@@ -294,7 +322,9 @@ class ResourceList implements Component, Focusable {
 		// Update in groups too
 		for (const group of this.groups) {
 			for (const subgroup of group.subgroups) {
-				const found = subgroup.items.find((i) => i.path === item.path && i.resourceType === item.resourceType);
+				const found = subgroup.items.find(
+					(i) => i.path === item.path && i.resourceType === item.resourceType,
+				);
 				if (found) {
 					found.enabled = enabled;
 					return;
@@ -320,9 +350,15 @@ class ResourceList implements Component, Focusable {
 		// Calculate visible range
 		const startIndex = Math.max(
 			0,
-			Math.min(this.selectedIndex - Math.floor(this.maxVisible / 2), this.filteredItems.length - this.maxVisible),
+			Math.min(
+				this.selectedIndex - Math.floor(this.maxVisible / 2),
+				this.filteredItems.length - this.maxVisible,
+			),
 		);
-		const endIndex = Math.min(startIndex + this.maxVisible, this.filteredItems.length);
+		const endIndex = Math.min(
+			startIndex + this.maxVisible,
+			this.filteredItems.length,
+		);
 
 		for (let i = startIndex; i < endIndex; i++) {
 			const entry = this.filteredItems[i];
@@ -340,15 +376,26 @@ class ResourceList implements Component, Focusable {
 				// Resource item (cursor only on items)
 				const item = entry.item;
 				const cursor = isSelected ? "> " : "  ";
-				const checkbox = item.enabled ? theme.fg("success", "[x]") : theme.fg("dim", "[ ]");
-				const name = isSelected ? theme.bold(item.displayName) : item.displayName;
-				lines.push(truncateToWidth(`${cursor}    ${checkbox} ${name}`, width, "..."));
+				const checkbox = item.enabled
+					? theme.fg("success", "[x]")
+					: theme.fg("dim", "[ ]");
+				const name = isSelected
+					? theme.bold(item.displayName)
+					: item.displayName;
+				lines.push(
+					truncateToWidth(`${cursor}    ${checkbox} ${name}`, width, "..."),
+				);
 			}
 		}
 
 		// Scroll indicator
 		if (startIndex > 0 || endIndex < this.filteredItems.length) {
-			lines.push(theme.fg("dim", `  (${this.selectedIndex + 1}/${this.filteredItems.length})`));
+			lines.push(
+				theme.fg(
+					"dim",
+					`  (${this.selectedIndex + 1}/${this.filteredItems.length})`,
+				),
+			);
 		}
 
 		return lines;
@@ -368,7 +415,10 @@ class ResourceList implements Component, Focusable {
 		if (kb.matches(data, "tui.select.pageUp")) {
 			// Jump up by maxVisible, then find nearest item
 			let target = Math.max(0, this.selectedIndex - this.maxVisible);
-			while (target < this.filteredItems.length && this.filteredItems[target].type !== "item") {
+			while (
+				target < this.filteredItems.length &&
+				this.filteredItems[target].type !== "item"
+			) {
 				target++;
 			}
 			if (target < this.filteredItems.length) {
@@ -378,7 +428,10 @@ class ResourceList implements Component, Focusable {
 		}
 		if (kb.matches(data, "tui.select.pageDown")) {
 			// Jump down by maxVisible, then find nearest item
-			let target = Math.min(this.filteredItems.length - 1, this.selectedIndex + this.maxVisible);
+			let target = Math.min(
+				this.filteredItems.length - 1,
+				this.selectedIndex + this.maxVisible,
+			);
 			while (target >= 0 && this.filteredItems[target].type !== "item") {
 				target--;
 			}
@@ -422,9 +475,15 @@ class ResourceList implements Component, Focusable {
 	private toggleTopLevelResource(item: ResourceItem, enabled: boolean): void {
 		const scope = item.metadata.scope as "user" | "project";
 		const settings =
-			scope === "project" ? this.settingsManager.getProjectSettings() : this.settingsManager.getGlobalSettings();
+			scope === "project"
+				? this.settingsManager.getProjectSettings()
+				: this.settingsManager.getGlobalSettings();
 
-		const arrayKey = item.resourceType as "extensions" | "skills" | "prompts" | "themes";
+		const arrayKey = item.resourceType as
+			| "extensions"
+			| "skills"
+			| "prompts"
+			| "themes";
 		const current = (settings[arrayKey] ?? []) as string[];
 
 		// Generate pattern for this resource
@@ -434,7 +493,10 @@ class ResourceList implements Component, Focusable {
 
 		// Filter out existing patterns for this resource
 		const updated = current.filter((p) => {
-			const stripped = p.startsWith("!") || p.startsWith("+") || p.startsWith("-") ? p.slice(1) : p;
+			const stripped =
+				p.startsWith("!") || p.startsWith("+") || p.startsWith("-")
+					? p.slice(1)
+					: p;
 			return stripped !== pattern;
 		});
 
@@ -470,7 +532,9 @@ class ResourceList implements Component, Focusable {
 	private togglePackageResource(item: ResourceItem, enabled: boolean): void {
 		const scope = item.metadata.scope as "user" | "project";
 		const settings =
-			scope === "project" ? this.settingsManager.getProjectSettings() : this.settingsManager.getGlobalSettings();
+			scope === "project"
+				? this.settingsManager.getProjectSettings()
+				: this.settingsManager.getGlobalSettings();
 
 		const packages = [...(settings.packages ?? [])] as PackageSource[];
 		const pkgIndex = packages.findIndex((pkg) => {
@@ -489,7 +553,11 @@ class ResourceList implements Component, Focusable {
 		}
 
 		// Get the resource array for this type
-		const arrayKey = item.resourceType as "extensions" | "skills" | "prompts" | "themes";
+		const arrayKey = item.resourceType as
+			| "extensions"
+			| "skills"
+			| "prompts"
+			| "themes";
 		const current = (pkg[arrayKey] ?? []) as string[];
 
 		// Generate pattern relative to package root
@@ -499,7 +567,10 @@ class ResourceList implements Component, Focusable {
 
 		// Filter out existing patterns for this resource
 		const updated = current.filter((p) => {
-			const stripped = p.startsWith("!") || p.startsWith("+") || p.startsWith("-") ? p.slice(1) : p;
+			const stripped =
+				p.startsWith("!") || p.startsWith("+") || p.startsWith("-")
+					? p.slice(1)
+					: p;
 			return stripped !== pattern;
 		});
 
@@ -509,7 +580,8 @@ class ResourceList implements Component, Focusable {
 			updated.push(disablePattern);
 		}
 
-		(pkg as Record<string, unknown>)[arrayKey] = updated.length > 0 ? updated : undefined;
+		(pkg as Record<string, unknown>)[arrayKey] =
+			updated.length > 0 ? updated : undefined;
 
 		// Clean up empty filter object
 		const hasFilters = ["extensions", "skills", "prompts", "themes"].some(
@@ -527,7 +599,9 @@ class ResourceList implements Component, Focusable {
 	}
 
 	private getTopLevelBaseDir(scope: "user" | "project"): string {
-		return scope === "project" ? join(this.cwd, CONFIG_DIR_NAME) : this.agentDir;
+		return scope === "project"
+			? join(this.cwd, CONFIG_DIR_NAME)
+			: this.agentDir;
 	}
 
 	private getResourcePattern(item: ResourceItem): string {
@@ -575,7 +649,12 @@ export class ConfigSelectorComponent extends Container implements Focusable {
 		this.addChild(new Spacer(1));
 
 		// Resource list
-		this.resourceList = new ResourceList(groups, settingsManager, cwd, agentDir);
+		this.resourceList = new ResourceList(
+			groups,
+			settingsManager,
+			cwd,
+			agentDir,
+		);
 		this.resourceList.onCancel = onClose;
 		this.resourceList.onExit = onExit;
 		this.resourceList.onToggle = () => requestRender();

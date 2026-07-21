@@ -9,7 +9,12 @@ export type OverlayState =
 	| "focused"
 	| "hovered";
 
-export type SupportStrength = "strong" | "moderate" | "weak" | "conflicted" | "unknown";
+export type SupportStrength =
+	| "strong"
+	| "moderate"
+	| "weak"
+	| "conflicted"
+	| "unknown";
 
 export interface EpistemicState {
 	base: BaseEpistemicState;
@@ -37,7 +42,12 @@ export interface CompareContext {
 	candidateLabel?: string;
 }
 
-export type SupportState = "direct" | "indirect" | "weak" | "conflicted" | "unknown";
+export type SupportState =
+	| "direct"
+	| "indirect"
+	| "weak"
+	| "conflicted"
+	| "unknown";
 
 export type BadgeKey =
 	| "observed"

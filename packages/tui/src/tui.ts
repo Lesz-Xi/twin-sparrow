@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { isKeyRelease, matchesKey } from "./keys.js";
-import { type Terminal, shouldUseAlternateScreen } from "./terminal.js";
+import type { Terminal } from "./terminal.js";
 import {
 	getCapabilities,
 	isImageLine,
@@ -65,6 +65,13 @@ export interface Component {
 	 * can re-arm themselves before the TUI performs its clear full redraw.
 	 */
 	prepareForTerminalResize?(): void;
+
+	/**
+	 * When true, TUI force-clears after this component handles input.
+	 * Use for settings/select lists whose up/down navigation rewrites a large
+	 * window of lines — soft differential leaves ghost rows (dual (i/N) lists).
+	 */
+	requiresStructuralRender?: boolean;
 }
 
 type InputListenerResult = { consume?: boolean; data?: string } | undefined;
@@ -74,6 +81,14 @@ export interface RenderRequestOptions {
 	force?: boolean;
 	preserveViewport?: boolean;
 	viewportOnly?: boolean;
+	/**
+	 * Repaint the whole visible frame in place (absolute per-row rewrite) rather
+	 * than a clear-based full redraw. Realigns every row and clears vacated rows
+	 * for a mid-transcript height change (expand/collapse) without the full-screen
+	 * ED 2 blank that flickers on terminals not honoring DEC 2026 synchronized
+	 * output. Falls back to the clear path when an inline image row is involved.
+	 */
+	repaint?: boolean;
 }
 
 export interface ViewportMetrics {
@@ -88,6 +103,34 @@ export interface ViewportMetrics {
 const VIEWPORT_SCROLL_IDLE_MS = 120;
 const VIEWPORT_TOP_SNAP_LINES = 0;
 const DEFAULT_MOUSE_WHEEL_SCROLL_LINES = 3;
+
+/**
+ * Convert a physical cursor row after a full paint into the logical row used by
+ * differential soft updates.
+ *
+ * Tall clear paints write only the bottom `height` lines. Physical rows
+ * `0..height-1` map to logical `[len-height, len)`. Leaving a physical-only
+ * cursor makes `hardwareCursorRow - previousViewportTop` largely negative and
+ * stacks dual Working/Thinking lines on the next Loader tick.
+ */
+export function toLogicalHardwareCursorRow(args: {
+	readonly outputLineCount: number;
+	readonly height: number;
+	readonly clear: boolean;
+	readonly physicalCursorRow: number;
+}): number {
+	const { outputLineCount, height, clear, physicalCursorRow } = args;
+	if (!clear || outputLineCount <= height || height <= 0) {
+		return Math.max(0, physicalCursorRow);
+	}
+	const writeLineCount = Math.min(height, outputLineCount);
+	const logicalStart = Math.max(0, outputLineCount - writeLineCount);
+	const clampedPhysical = Math.max(
+		0,
+		Math.min(physicalCursorRow, writeLineCount - 1),
+	);
+	return logicalStart + clampedPhysical;
+}
 
 type TwinScrollTracePayload = Record<string, unknown>;
 
@@ -119,7 +162,10 @@ function stripImagePayloadsForViewportCache(lines: string[]): string[] {
 	return lines.map((line) => (isImageLine(line) ? "" : line));
 }
 
-function stripImagePayloadsAboveVisibleViewport(lines: string[], height: number): string[] {
+function stripImagePayloadsAboveVisibleViewport(
+	lines: string[],
+	height: number,
+): string[] {
 	if (!shouldStripImagePayloadsFromViewportCache()) {
 		return lines;
 	}
@@ -127,11 +173,16 @@ function stripImagePayloadsAboveVisibleViewport(lines: string[], height: number)
 	if (visibleTop === 0) {
 		return lines;
 	}
-	return lines.map((line, index) => (index < visibleTop && isImageLine(line) ? "" : line));
+	return lines.map((line, index) =>
+		index < visibleTop && isImageLine(line) ? "" : line,
+	);
 }
 
 function getMouseWheelScrollLines(): number {
-	const parsed = Number.parseInt(process.env.PI_TUI_MOUSE_SCROLL_LINES ?? "", 10);
+	const parsed = Number.parseInt(
+		process.env.PI_TUI_MOUSE_SCROLL_LINES ?? "",
+		10,
+	);
 	if (!Number.isFinite(parsed) || parsed <= 0) {
 		return DEFAULT_MOUSE_WHEEL_SCROLL_LINES;
 	}
@@ -150,6 +201,44 @@ function imageLineIndexes(lines: readonly string[]): number[] {
 		}
 	}
 	return indexes;
+}
+
+/**
+ * Full host image-plane footprint: the Kitty/iTerm sequence row plus the
+ * empty spacer rows reserved by multi-row images (`CSI n A` on the payload line).
+ * Soft differential must never EL/rewrite these — Aurelian re-composites the
+ * Metal image plane when those cells are dirtied (Working-loader blink).
+ */
+function imagePlaneRowSet(lines: readonly string[]): Set<number> {
+	const rows = new Set<number>();
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i] ?? "";
+		if (!isImageLine(line)) continue;
+		rows.add(i);
+		const match = line.match(/\x1b\[(\d+)A/);
+		const up = match ? Number.parseInt(match[1] ?? "0", 10) : 0;
+		if (!Number.isFinite(up) || up <= 0) continue;
+		for (let j = 1; j <= up && i - j >= 0; j++) {
+			rows.add(i - j);
+		}
+	}
+	return rows;
+}
+
+/** Soft-diff equality: image-plane rows are never a reason to soft-rewrite. */
+function softDiffLinesEqual(
+	oldLine: string,
+	newLine: string,
+	row: number,
+	oldImagePlane: Set<number>,
+	newImagePlane: Set<number>,
+): boolean {
+	if (oldLine === newLine) return true;
+	if (oldImagePlane.has(row) || newImagePlane.has(row)) {
+		// Same plane footprint — leave host placement alone on soft paints.
+		return oldImagePlane.has(row) && newImagePlane.has(row);
+	}
+	return false;
 }
 
 function parseSgrMouseWheelScroll(data: string): MouseWheelDeltas | undefined {
@@ -384,6 +473,17 @@ export class Container implements Component {
 export class TUI extends Container {
 	public terminal: Terminal;
 	private previousLines: string[] = [];
+	/**
+	 * Stable hit-test snapshot of the last fully painted *logical* content frame.
+	 * Survives force-clear gaps (previousLines is wiped before nextTick paint) so
+	 * mouse clicks during Working / redraw still map to the rows the user sees.
+	 */
+	private hitTestFrame:
+		| {
+				lines: string[];
+				contentWidth: number;
+		  }
+		| undefined;
 	private previousWidth = 0;
 	private previousHeight = 0;
 	private focusedComponent: Component | null = null;
@@ -415,6 +515,12 @@ export class TUI extends Container {
 		| undefined;
 	private lastContentLineCount = 0;
 	private fullRedrawCount = 0;
+	/**
+	 * Next content render should repaint the whole visible frame in place (absolute
+	 * per-row EL) instead of a clear-based full redraw, so a coherent height change
+	 * (click-to-expand accordion) refreshes every row without the ED 2 blank flash.
+	 */
+	private pendingInPlaceRepaint = false;
 	private stopped = false;
 	/** Coalesce rapid sidebar open/close resize storms into one redraw. */
 	private resizeDebounceTimer: NodeJS.Timeout | undefined;
@@ -489,6 +595,81 @@ export class TUI extends Container {
 		const atBottom = this.manualViewportTop === undefined || top >= bottomTop;
 		const percent = bottomTop === 0 ? 1 : top / bottomTop;
 		return { contentLines, height, top, bottomTop, atBottom, percent };
+	}
+
+	/**
+	 * Last fully painted content frame — use for mouse hit-testing so width and
+	 * line indices match what the user sees (including scrollbar-reserved width).
+	 *
+	 * Always returns FULL logical content lines. `viewportTop` is a full-content
+	 * coordinate (metrics.top), so callers compute `viewportTop + screenRow` as a
+	 * full-content index — the returned lines must be indexed the same way.
+	 * Viewport-diff renders leave `previousLines` as a height-sized physical
+	 * SLICE (the diff reference frame), which made scrolled clicks index past the
+	 * array and die. Prefer the sources that hold the full frame:
+	 * cachedViewportContent (rebuilt every content render, length matches
+	 * metrics.contentLines by construction), then previousLines / hitTestFrame
+	 * only when their length matches full content.
+	 */
+	getPaintedContentFrame(): {
+		lines: readonly string[];
+		contentWidth: number;
+		viewportTop: number;
+		height: number;
+	} | null {
+		const metrics = this.getViewportMetrics();
+		const fullLength = metrics.contentLines;
+		const cachedLines = this.cachedViewportContent?.lines;
+		const termWidth =
+			this.cachedViewportContent?.width ??
+			(this.previousWidth > 0 ? this.previousWidth : this.terminal.columns);
+		// When the scrollbar gutter is reserved, content was rendered at width-N.
+		const contentWidthFromCache =
+			this.cachedViewportContent?.scrollbarReserved === true
+				? Math.max(1, termWidth - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
+				: Math.max(1, termWidth);
+
+		let lines: readonly string[] | undefined;
+		let contentWidth = contentWidthFromCache;
+		if (cachedLines && cachedLines.length === fullLength) {
+			lines = cachedLines;
+		} else if (this.previousLines.length === fullLength && fullLength > 0) {
+			lines = this.previousLines;
+		} else if (
+			this.hitTestFrame &&
+			this.hitTestFrame.lines.length === fullLength
+		) {
+			lines = this.hitTestFrame.lines;
+			contentWidth = this.hitTestFrame.contentWidth;
+		} else if (cachedLines && cachedLines.length > 0) {
+			// Length drifted mid-render — the cache is still the full logical frame.
+			lines = cachedLines;
+		} else if (this.previousLines.length > 0) {
+			lines = this.previousLines;
+		} else if (this.hitTestFrame && this.hitTestFrame.lines.length > 0) {
+			lines = this.hitTestFrame.lines;
+			contentWidth = this.hitTestFrame.contentWidth;
+		}
+		if (!lines || lines.length === 0) {
+			return null;
+		}
+		return {
+			lines,
+			contentWidth,
+			viewportTop: metrics.top,
+			height: metrics.height,
+		};
+	}
+
+	/** Record logical content lines for mouse hit-testing (no scrollbar cells). */
+	private rememberHitTestFrame(lines: string[], contentWidth: number): void {
+		if (lines.length === 0) {
+			return;
+		}
+		this.hitTestFrame = {
+			lines: lines.slice(),
+			contentWidth: Math.max(1, contentWidth),
+		};
 	}
 
 	private applyViewportScroll(lines: number): void {
@@ -571,6 +752,27 @@ export class TUI extends Container {
 		this.manualViewportTop = undefined;
 		this.viewportNeedsFullRedraw = true;
 		this.requestRender();
+	}
+
+	/**
+	 * Stop auto-following the bottom so live growth / loader ticks do not slide
+	 * rows under the cursor (click-to-expand while Working).
+	 * Pins the currently visible top. Scroll to bottom to resume follow.
+	 */
+	freezeViewport(): void {
+		const metrics = this.getViewportMetrics();
+		if (metrics.contentLines <= metrics.height) {
+			// Short frame: entire content is visible; nothing to pin yet.
+			return;
+		}
+		// Pin exact visible top — including when we were following the bottom
+		// (top === bottomTop). After growth, bottomTop rises and we stay put.
+		this.manualViewportTop = metrics.top;
+	}
+
+	/** True when the viewport is not auto-following the live bottom. */
+	isViewportFrozen(): boolean {
+		return this.manualViewportTop !== undefined;
 	}
 
 	setFocus(component: Component | null): void {
@@ -683,6 +885,17 @@ export class TUI extends Container {
 		return this.overlayStack.some((o) => this.isOverlayVisible(o));
 	}
 
+	/**
+	 * True when a visible exclusive overlay owns the full terminal frame
+	 * (e.g. Plan Aperture). Soft range-diffs are unsafe here: chrome can
+	 * reflow while streaming and leave ghost Phase TODO / dual cards.
+	 */
+	hasVisibleExclusiveOverlay(): boolean {
+		return this.overlayStack.some(
+			(o) => this.isOverlayVisible(o) && o.options?.exclusive === true,
+		);
+	}
+
 	/** Check if an overlay entry is currently visible */
 	private isOverlayVisible(entry: (typeof this.overlayStack)[number]): boolean {
 		if (entry.hidden) return false;
@@ -710,7 +923,12 @@ export class TUI extends Container {
 		for (const overlay of this.overlayStack) overlay.component.invalidate?.();
 	}
 
-	start(): void {
+	/**
+	 * @param options.deferFirstRender - When true, start the terminal without painting.
+	 *   Use for resume/continue so the first frame is the full transcript, not an empty
+	 *   chrome frame that later stacks a second dump in primary-screen scrollback.
+	 */
+	start(options?: { deferFirstRender?: boolean }): void {
 		this.stopped = false;
 		this.terminal.start(
 			(data) => this.handleInput(data),
@@ -718,7 +936,9 @@ export class TUI extends Container {
 		);
 		this.terminal.hideCursor();
 		this.queryCellSize();
-		this.requestRender();
+		if (!options?.deferFirstRender) {
+			this.requestRender();
+		}
 	}
 
 	private handleTerminalResize(): void {
@@ -837,6 +1057,13 @@ export class TUI extends Container {
 			typeof options === "boolean" ? false : options.preserveViewport === true;
 		const viewportOnly =
 			typeof options !== "boolean" && options.viewportOnly === true && !force;
+		const repaint =
+			typeof options !== "boolean" && options.repaint === true && !force;
+		if (repaint) {
+			// Coherent in-place repaint of the visible frame — no state wipe (the real
+			// previous frame is needed for vacated-row clearing and image-row safety).
+			this.pendingInPlaceRepaint = true;
+		}
 		traceTwinScroll("render.requested", {
 			force,
 			preserveViewport,
@@ -961,7 +1188,13 @@ export class TUI extends Container {
 				return;
 			}
 			this.focusedComponent.handleInput(data);
-			this.requestRender();
+			// Structural force only when the focused component opts in (settings).
+			// Autocomplete never opts in — full clear re-composites Aurelian's mascot plane.
+			if (this.focusedComponent.requiresStructuralRender) {
+				this.requestRender(true);
+			} else {
+				this.requestRender();
+			}
 		}
 	}
 
@@ -1181,7 +1414,9 @@ export class TUI extends Container {
 		visibleEntries.sort((a, b) => a.focusOrder - b.focusOrder);
 
 		// Exclusive overlay: replace the entire frame (no transcript composite bleed)
-		const exclusiveEntry = [...visibleEntries].reverse().find((e) => e.options?.exclusive);
+		const exclusiveEntry = [...visibleEntries]
+			.reverse()
+			.find((e) => e.options?.exclusive);
 		if (exclusiveEntry) {
 			const { width, maxHeight } = this.resolveOverlayLayout(
 				exclusiveEntry.options,
@@ -1490,18 +1725,19 @@ export class TUI extends Container {
 			};
 		}
 
+		// Always lay out content at the scrollbar-gutter width on standalone terminals.
+		// Flipping between width and width−2 when content crosses the viewport height
+		// (slash skill type/delete loops) reflows the entire frame — including mascot
+		// padding — and re-emits Kitty/iTerm image sequences (delayed banner flicker).
+		// Draw the track only when content actually exceeds the viewport.
 		const reservedContentWidth = width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS;
 		const reservedWidthLines = this.renderContentLines(
 			reservedContentWidth,
 			height,
 		);
-		if (reservedWidthLines.length > height) {
-			return { lines: reservedWidthLines, scrollbarReserved: true };
-		}
-
 		return {
-			lines: this.renderContentLines(width, height),
-			scrollbarReserved: false,
+			lines: reservedWidthLines,
+			scrollbarReserved: reservedWidthLines.length > height,
 		};
 	}
 
@@ -1568,6 +1804,16 @@ export class TUI extends Container {
 			});
 			this.writeFullRender(renderedLines, width, height, null, true);
 		}
+
+		// Both paths above may leave previousLines / writeFullRender's internal
+		// hit-test frame holding a viewport SLICE. Mouse hit-testing needs the
+		// full logical frame — refresh it from the cache (which is full content).
+		this.rememberHitTestFrame(
+			cached.lines,
+			cached.scrollbarReserved
+				? Math.max(1, width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
+				: Math.max(1, width),
+		);
 
 		if (this.contentRenderPending) {
 			this.scheduleDeferredContentRender();
@@ -1670,56 +1916,200 @@ export class TUI extends Container {
 		return true;
 	}
 
+	/**
+	 * Exclusive overlay owns the full surface. Home + per-line EL rewrite every
+	 * physical row so streaming plan reflow cannot leave ghost chrome. Avoids
+	 * CSI 3J/2J (no mascot plane while exclusive; no scrollback purge thrash).
+	 */
+	private writeExclusiveOverlayFrame(
+		renderedLines: string[],
+		width: number,
+		height: number,
+		effectiveCursorPos: { row: number; col: number } | null,
+	): void {
+		const writeLines =
+			renderedLines.length > height
+				? renderedLines.slice(0, height)
+				: renderedLines;
+		let buffer = "\x1b[?2026h";
+		// Absolute origin — never cursor-relative (desync → dual cards)
+		buffer += "\x1b[H";
+		for (let i = 0; i < height; i++) {
+			if (i > 0) buffer += "\r\n";
+			buffer += "\x1b[2K";
+			const line = writeLines[i] ?? "";
+			if (line.length > 0) {
+				if (visibleWidth(line) > width) {
+					buffer += sliceByColumn(line, 0, width, true);
+				} else {
+					buffer += line;
+				}
+			}
+		}
+		buffer += "\x1b[?2026l";
+		traceTwinScroll("terminalOutput.emitted", {
+			type: "exclusive-overlay-frame",
+			bytes: buffer.length,
+			lineCount: height,
+			logicalLineCount: renderedLines.length,
+			width,
+			height,
+		});
+		this.terminal.write(buffer);
+
+		this.hardwareCursorRow = Math.max(0, height - 1);
+		this.cursorRow = this.hardwareCursorRow;
+		this.previousViewportTop = 0;
+		this.positionHardwareCursor(effectiveCursorPos, height);
+		// Exclusive frames are physical-height; keep logical cursor in-frame.
+		if (!effectiveCursorPos) {
+			this.hardwareCursorRow = Math.max(0, height - 1);
+			this.cursorRow = this.hardwareCursorRow;
+		} else {
+			this.hardwareCursorRow = Math.max(
+				0,
+				Math.min(height - 1, effectiveCursorPos.row),
+			);
+			this.cursorRow = this.hardwareCursorRow;
+		}
+	}
+
 	private writeFullRender(
 		renderedLines: string[],
 		width: number,
 		height: number,
 		effectiveCursorPos: { row: number; col: number } | null,
 		clear: boolean,
+		inPlace = false,
 	): void {
 		this.fullRedrawCount += 1;
 		// If a full frame is taller than the viewport, top rows are not part of the
 		// final visible app screen. Strip image payloads from those offscreen rows so
 		// the mascot behaves like startup-banner content instead of a sticky overlay.
-		const outputLines = stripImagePayloadsAboveVisibleViewport(renderedLines, height);
-		let buffer = "\x1b[?2026h"; // Begin synchronized output
-		if (clear) {
-			// Aurelian/xterm keeps app-screen scrollback for full-screen TUI redraws.
-			// Clear it there so resize/sidebar/theme redraws don't leave duplicate
-			// historical frames above the active viewport.
-			//
-			// Also purge scrollback whenever the frame carries inline images. The TUI
-			// paints full frames on the primary screen, so each clearing redraw pushes
-			// the previous frame — banner image included — into terminal scrollback,
-			// where \x1b[2J cannot reach it. Font-size zoom (cmd +/-) triggers a
-			// clearing redraw per keypress and would otherwise stack one image copy
-			// per zoom step. Text-only sessions keep their terminal scrollback.
-			const frameHasImages =
-				outputLines.some(isImageLine) ||
-				this.previousLines.some(isImageLine);
-			buffer +=
-				shouldClearTerminalScrollbackOnFullRedraw() || frameHasImages
-					? "\x1b[3J\x1b[2J\x1b[H"
-					: "\x1b[2J\x1b[H";
+		const outputLines = stripImagePayloadsAboveVisibleViewport(
+			renderedLines,
+			height,
+		);
+
+		// Tall clear paints: emit only the visible bottom slice. Writing the full
+		// transcript into primary-screen scrollback on every full redraw is what
+		// stacks dump1's footer above dump2's first message after resume / theme /
+		// settings repaints. Logical previousLines still store the full frame so
+		// differential growth and TUI viewport scroll keep working.
+		const contentExceedsViewport = outputLines.length > height;
+		const writeLines =
+			clear && contentExceedsViewport
+				? outputLines.slice(outputLines.length - height)
+				: outputLines;
+
+		// In-place repaint: overwrite each physical row (absolute address + EL) and
+		// clear vacated rows without a full-screen ED 2/3. Removes the blank-then-fill
+		// flash of clear-based full redraws (click-to-expand accordion while Working)
+		// on terminals that don't honor DEC 2026 synchronized output.
+		//
+		// Image policy (mirrors writeViewportDiff): rewriting a Kitty/iTerm image row
+		// restacks the host image plane, so STABLE image rows (identical content at
+		// the identical physical index on both sides) are skipped, not rewritten.
+		// Any image row that moved / changed / appeared / vanished falls back to the
+		// clear path — the only coherent way to relocate an image plane.
+		const previousVisible = this.getPreviousViewportLines(height);
+		let inPlaceSafe = inPlace && clear;
+		let skipImageRows: Set<number> | undefined;
+		if (inPlaceSafe) {
+			// Skip the FULL plane footprint (payload row + reserved spacer rows) —
+			// EL on a spacer row dirties cells the host image plane occupies.
+			const nextPlane = imagePlaneRowSet(writeLines);
+			const prevPlane = imagePlaneRowSet(previousVisible);
+			if (nextPlane.size > 0 || prevPlane.size > 0) {
+				for (let row = 0; row < height; row++) {
+					const inNext = nextPlane.has(row);
+					const inPrev = prevPlane.has(row);
+					if (!inNext && !inPrev) {
+						continue;
+					}
+					// Plane footprint must be identical row-for-row, and payload
+					// rows must carry identical bytes — otherwise the image moved
+					// or changed, and only a clear can relocate it coherently.
+					if (
+						inNext &&
+						inPrev &&
+						(writeLines[row] ?? "") === (previousVisible[row] ?? "")
+					) {
+						continue;
+					}
+					inPlaceSafe = false;
+					break;
+				}
+				if (inPlaceSafe) {
+					skipImageRows = nextPlane;
+				}
+			}
 		}
-		for (let i = 0; i < outputLines.length; i++) {
-			if (i > 0) buffer += "\r\n";
-			buffer += outputLines[i];
+
+		let buffer = "\x1b[?2026h"; // Begin synchronized output
+		if (inPlaceSafe) {
+			for (let row = 0; row < height; row++) {
+				if (skipImageRows?.has(row)) {
+					continue;
+				}
+				buffer += `\x1b[${row + 1};1H\x1b[2K`;
+				buffer += writeLines[row] ?? "";
+			}
+			// Park the physical cursor where the clear path leaves it (end of
+			// writeLines). The loop ends at the BOTTOM viewport row; on short
+			// frames that desyncs hardwareCursorRow (recorded as N-1) from the
+			// real cursor (height-1), and every later RELATIVE move (soft
+			// differential stream rows, IME positioning) lands height-N rows too
+			// low — new content clamps invisibly at the bottom line while the
+			// frame looks frozen. Absolute park restores row parity.
+			buffer += `\x1b[${Math.max(1, writeLines.length)};1H`;
+		} else {
+			if (clear) {
+				// ED 2 always clears the grid. ED 3 (3J) also marks the entire grid dirty
+				// and purges scrollback on Aurelian — necessary for theme/session rebuilds
+				// that would otherwise stack dump1 under dump2, but never for soft bottom
+				// chrome (autocomplete). Gate 3J to hosts that need scrollback purge.
+				if (shouldClearTerminalScrollbackOnFullRedraw()) {
+					buffer += "\x1b[3J\x1b[2J\x1b[H";
+				} else {
+					buffer += "\x1b[2J\x1b[H";
+				}
+			}
+			for (let i = 0; i < writeLines.length; i++) {
+				if (i > 0) buffer += "\r\n";
+				buffer += writeLines[i];
+			}
 		}
 		buffer += "\x1b[?2026l"; // End synchronized output
 		traceTwinScroll("terminalOutput.emitted", {
 			type: "full-render",
 			bytes: buffer.length,
 			clear,
-			lineCount: outputLines.length,
+			lineCount: writeLines.length,
+			logicalLineCount: outputLines.length,
+			viewportOnlyWrite: clear && contentExceedsViewport,
 			fullRedrawCount: this.fullRedrawCount,
 			width,
 			height,
 		});
 		this.terminal.write(buffer);
-		this.cursorRow = Math.max(0, outputLines.length - 1);
-		this.hardwareCursorRow = this.cursorRow;
-		// Reset max lines when clearing, otherwise track growth
+
+		// After the physical write, the terminal cursor sits at the end of writeLines
+		// (physical index). IME positioning also works in physical space for this frame.
+		// Differential soft updates (Loader ticks, streaming) treat hardwareCursorRow as a
+		// LOGICAL index into previousLines with previousViewportTop as the logical top of
+		// the visible slice. Leaving a physical-only cursor after a viewport-sliced clear
+		// makes computeLineDiff go largely negative → dual Working/Thinking ghosts on the
+		// next soft tick (ctrl+o expand on tall transcripts).
+		const viewportSlicedWrite = clear && contentExceedsViewport;
+		const logicalStart = viewportSlicedWrite
+			? Math.max(0, outputLines.length - writeLines.length)
+			: 0;
+		const physicalEnd = Math.max(0, writeLines.length - 1);
+		this.hardwareCursorRow = physicalEnd;
+		this.cursorRow = physicalEnd;
+
+		// Logical max tracks full content height for viewport metrics / scroll.
 		if (clear) {
 			this.maxLinesRendered = outputLines.length;
 		} else {
@@ -1730,10 +2120,43 @@ export class TUI extends Container {
 		}
 		const bufferLength = Math.max(height, outputLines.length);
 		this.previousViewportTop = Math.max(0, bufferLength - height);
-		this.positionHardwareCursor(effectiveCursorPos, outputLines.length);
+
+		// Map logical IME cursor onto the physical write, position, then restore logical.
+		const mappedCursor =
+			effectiveCursorPos && viewportSlicedWrite
+				? {
+						row: Math.max(0, effectiveCursorPos.row - logicalStart),
+						col: effectiveCursorPos.col,
+					}
+				: effectiveCursorPos;
+		this.positionHardwareCursor(mappedCursor, writeLines.length);
+
+		// Invariant: hardwareCursorRow is always a logical index into previousLines.
+		// Full-frame writes already used logical coordinates for IME positioning.
+		// Viewport-sliced writes must lift the physical IME row back into logical space.
+		if (viewportSlicedWrite) {
+			this.hardwareCursorRow = toLogicalHardwareCursorRow({
+				outputLineCount: outputLines.length,
+				height,
+				clear: true,
+				physicalCursorRow: this.hardwareCursorRow,
+			});
+		} else if (!effectiveCursorPos) {
+			this.hardwareCursorRow = Math.max(0, outputLines.length - 1);
+		}
+		this.cursorRow = this.hardwareCursorRow;
 		this.previousLines = outputLines;
 		this.previousWidth = width;
 		this.previousHeight = height;
+		// Hit-test uses logical content (pre-scrollbar). Width is the content render width.
+		const hitWidth =
+			this.cachedViewportContent?.scrollbarReserved === true
+				? Math.max(1, width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
+				: Math.max(1, width);
+		// Prefer un-sliced full frame for line indices when write sliced a viewport.
+		// outputLines here is already the logical full frame passed into writeFullRender
+		// after image strip — same line count as content.
+		this.rememberHitTestFrame(outputLines, hitWidth);
 	}
 
 	private doRender(): void {
@@ -1822,15 +2245,42 @@ export class TUI extends Container {
 		// don't lose history during a mid-stream redraw. In Aurelian embedded mode,
 		// app-screen scrollback stores stale full-screen frames, so writeFullRender
 		// clears that terminal-side history on clear redraws.
-		const fullRender = (clear: boolean): void => {
+		const contentHitWidth =
+			viewportContent.scrollbarReserved === true
+				? Math.max(1, width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
+				: Math.max(1, width);
+		const fullRender = (clear: boolean, inPlace = false): void => {
 			this.writeFullRender(
 				renderedLines,
 				width,
 				height,
 				effectiveCursorPos,
 				clear,
+				inPlace,
 			);
+			// Invariant: previousLines mirrors the PHYSICAL frame that was written.
+			// In manual-scroll mode writeFullRender received a viewport slice and
+			// left previousLines = slice with previousViewportTop = 0 — overriding
+			// it with full content here made the next writeViewportDiff compare the
+			// visible window against the TOP of the document, skipping rows that
+			// happened to match and leaving cleared cells unpainted ("stays black").
+			// Full-content mouse hit-testing is served by cachedViewportContent /
+			// hitTestFrame (refreshed below), not previousLines.
+			if (!manualViewportActive) {
+				this.previousLines = newLines;
+			}
+			this.lastContentLineCount = newLines.length;
+			this.rememberHitTestFrame(newLines, contentHitWidth);
 		};
+
+		// Consume the in-place repaint request captured at requestRender time. A
+		// coherent height change (expand/collapse accordion) must repaint the whole
+		// visible frame — realign rows below the toggled row and clear vacated rows —
+		// but without the ED 2 blank of a clear-based redraw. writeFullRender emits an
+		// absolute per-row rewrite when image-safe and falls back to the clear path
+		// otherwise, so this stays ghost-free (unlike a bottom-window soft diff).
+		const inPlaceRepaint = this.pendingInPlaceRepaint;
+		this.pendingInPlaceRepaint = false;
 
 		const debugRedraw = process.env.PI_DEBUG_REDRAW === "1";
 		const logRedraw = (reason: string): void => {
@@ -1839,6 +2289,61 @@ export class TUI extends Container {
 			const msg = `[${new Date().toISOString()}] fullRender: ${reason} (prev=${this.previousLines.length}, new=${newLines.length}, height=${height})\n`;
 			fs.appendFileSync(logPath, msg);
 		};
+
+		// Exclusive instruments (Plan Aperture) own the entire terminal surface.
+		// Mid-stream body growth / Phase TODO chrome reflow changes many rows; soft
+		// firstChanged..lastChanged range paints (and cursor-relative moves) leave
+		// ghost footers and dual cards. Esc+reopen force-clears — that is the proof.
+		// Rewrite every physical row from absolute home without ED 3/2 thrash so
+		// streaming stays smooth while remaining ghost-free.
+		if (this.hasVisibleExclusiveOverlay() && !widthChanged && !heightChanged) {
+			logRedraw("exclusive-overlay full-frame rewrite");
+			traceTwinScroll("render.path.selected", {
+				path: "exclusive-overlay-full-frame",
+				lineCount: renderedLines.length,
+				height,
+			});
+			this.writeExclusiveOverlayFrame(
+				renderedLines,
+				width,
+				height,
+				effectiveCursorPos,
+			);
+			this.previousLines = newLines;
+			this.lastContentLineCount = newLines.length;
+			this.previousWidth = width;
+			this.previousHeight = height;
+			this.previousViewportTop = 0;
+			this.maxLinesRendered = Math.max(this.maxLinesRendered, newLines.length);
+			this.rememberHitTestFrame(newLines, contentHitWidth);
+			traceTwinScroll("render.completed", {
+				path: "exclusive-overlay-full-frame",
+				durationMs: Date.now() - renderStartedAt,
+				metrics: this.getViewportMetrics(),
+			});
+			return;
+		}
+
+		// Requested in-place repaint (expand/collapse accordion). Repaint the visible
+		// frame coherently — every row rewritten, vacated rows cleared — but via an
+		// absolute per-row rewrite instead of ED 2, so the surface never blanks. Reads
+		// the real previous frame for image-row safety, so it must run before any state
+		// reset. writeFullRender falls back to the clear path when images are present.
+		if (inPlaceRepaint && !widthChanged && !heightChanged) {
+			logRedraw("in-place repaint (accordion)");
+			traceTwinScroll("render.path.selected", {
+				path: "in-place-repaint",
+				lineCount: renderedLines.length,
+				height,
+			});
+			fullRender(true, true);
+			traceTwinScroll("render.completed", {
+				path: "in-place-repaint",
+				durationMs: Date.now() - renderStartedAt,
+				metrics: this.getViewportMetrics(),
+			});
+			return;
+		}
 
 		// Content taller than the viewport while a startup/mascot image is present.
 		// Only full-clear when image *rows moved* (true offscreen transition). If the
@@ -1882,14 +2387,23 @@ export class TUI extends Container {
 		}
 
 		if (manualViewportActive || this.viewportNeedsFullRedraw) {
+			// Scrolled + streaming: content renders (loader ticks, stream growth)
+			// land here on EVERY frame. A clear-based redraw emitted \x1b[2J each
+			// time — the repeated black flash while reading scrollback. Same-geometry
+			// frames repaint in place (absolute per-row rewrite, stable image rows
+			// skipped); geometry changes / empty prev keep the coherent clear.
+			const manualInPlace =
+				!widthChanged && !heightChanged && this.previousLines.length > 0;
 			traceTwinScroll("render.path.selected", {
-				path: "manual-viewport-full",
+				path: manualInPlace
+					? "manual-viewport-in-place"
+					: "manual-viewport-full",
 				manualViewportActive,
 				viewportNeedsFullRedraw: this.viewportNeedsFullRedraw,
 				metrics: viewportMetrics,
 			});
 			this.viewportNeedsFullRedraw = false;
-			fullRender(true);
+			fullRender(true, manualInPlace);
 			traceTwinScroll("render.completed", {
 				path: "manual-viewport-full",
 				durationMs: Date.now() - renderStartedAt,
@@ -1898,25 +2412,121 @@ export class TUI extends Container {
 			return;
 		}
 
-		// First render normally assumes a clean screen. In embedded/alternate-screen hosts,
-		// the terminal can enter with the hardware cursor still at the shell launch row;
-		// clear+home there so the first TUI frame is anchored before any resize fixes it.
+		// First render always clear+home. Primary-screen hosts otherwise keep shell
+		// residue, quit/suspend recipes, and prior session frames above a resumed
+		// transcript. Tall first frames also purge scrollback via writeFullRender.
 		if (this.previousLines.length === 0 && !widthChanged && !heightChanged) {
 			logRedraw("first render");
-			const firstRenderNeedsHome =
-				process.env.AURELIAN_EMBEDDED_TERMINAL === "1" ||
-				shouldUseAlternateScreen();
 			traceTwinScroll("render.path.selected", {
 				path: "first-full-render",
-				clear: firstRenderNeedsHome,
+				clear: true,
 			});
-			fullRender(firstRenderNeedsHome);
+			fullRender(true);
 			traceTwinScroll("render.completed", {
 				path: "first-full-render",
 				durationMs: Date.now() - renderStartedAt,
 				metrics: this.getViewportMetrics(),
 			});
 			return;
+		}
+
+		// Tall frames never use differential updates. Theme recolor, settings open/
+		// close, and force paints change lines across the whole transcript; diffing
+		// against a prior tall frame (or a viewport-only physical write) appends a
+		// second dump under the footer. Clear + viewport slice is the only safe path.
+		// Streaming growth that only touches the bottom window is handled below once
+		// we know firstChanged — but any tall previous/new content with uncertainty
+		// takes the clear path here when either side exceeds the viewport.
+		if (
+			!manualViewportActive &&
+			(newLines.length > height || this.previousLines.length > height)
+		) {
+			// Soft differential when the mascot/image plane is stable and changes
+			// land in the visible window (Working ticks, streaming tail, slash filter).
+			// Full clear re-emits Kitty/iTerm sequences → mascot blink on Aurelian.
+			// Image-plane payload byte churn is ignored for soft firstChanged (host
+			// keeps the placement); only true row-index moves force a clear.
+			const prevImagePlane = imagePlaneRowSet(this.previousLines);
+			const nextImagePlane = imagePlaneRowSet(newLines);
+			let firstChangedTall = -1;
+			const maxTall = Math.max(newLines.length, this.previousLines.length);
+			let imageRowsStable = true;
+			const prevImageRows = imageLineIndexes(this.previousLines);
+			const nextImageRows = imageLineIndexes(newLines);
+			if (
+				prevImageRows.length !== nextImageRows.length ||
+				prevImageRows.some((row, i) => row !== nextImageRows[i])
+			) {
+				imageRowsStable = false;
+			}
+			for (let i = 0; i < maxTall; i++) {
+				const oldLine =
+					i < this.previousLines.length ? this.previousLines[i] : "";
+				const newLine = i < newLines.length ? newLines[i] : "";
+				if (
+					firstChangedTall === -1 &&
+					!softDiffLinesEqual(
+						oldLine,
+						newLine,
+						i,
+						prevImagePlane,
+						nextImagePlane,
+					)
+				) {
+					firstChangedTall = i;
+				}
+			}
+			const bottomTop = Math.max(0, newLines.length - height);
+			const prevBottomTop = Math.max(0, this.previousLines.length - height);
+			const heightDelta = Math.abs(newLines.length - this.previousLines.length);
+
+			const prevBottom = this.previousLines.slice(-height);
+			const nextBottom = newLines.slice(-height);
+			const bottomCompare = Math.max(prevBottom.length, nextBottom.length);
+			let bottomDiffs = 0;
+			for (let i = 0; i < bottomCompare; i++) {
+				if ((prevBottom[i] ?? "") !== (nextBottom[i] ?? "")) {
+					bottomDiffs += 1;
+				}
+			}
+			const bottomRewriteRatio =
+				bottomCompare > 0 ? bottomDiffs / bottomCompare : 0;
+
+			const changesOnlyInBottomWindow =
+				firstChangedTall >= 0 &&
+				firstChangedTall >= Math.min(bottomTop, prevBottomTop);
+			// Soft when image plane is fixed and the first real change is still in
+			// the currently visible viewport (Working morph / stream tail).
+			const changesInVisibleWindow =
+				firstChangedTall >= 0 && firstChangedTall >= prevViewportTop;
+			const allowSoftDifferential =
+				imageRowsStable &&
+				(changesOnlyInBottomWindow || changesInVisibleWindow);
+
+			if (!allowSoftDifferential) {
+				logRedraw(
+					`tall-frame full clear (firstChanged=${firstChangedTall}, bottomTop=${bottomTop}, heightDelta=${heightDelta}, bottomRewrite=${bottomRewriteRatio.toFixed(2)}, imagesStable=${imageRowsStable}, prev=${this.previousLines.length}, new=${newLines.length})`,
+				);
+				traceTwinScroll("render.path.selected", {
+					path: "tall-frame-full-clear",
+					firstChanged: firstChangedTall,
+					bottomTop,
+					heightDelta,
+					bottomRewriteRatio,
+					imageRowsStable,
+					previousLines: this.previousLines.length,
+					newLines: newLines.length,
+					height,
+				});
+				fullRender(true);
+				traceTwinScroll("render.completed", {
+					path: "tall-frame-full-clear",
+					durationMs: Date.now() - renderStartedAt,
+					metrics: this.getViewportMetrics(),
+				});
+				return;
+			}
+			// else: fall through to differential for bottom-only filter/stream updates
 		}
 
 		// Width changes always need a full re-render because wrapping changes.
@@ -1979,16 +2589,26 @@ export class TUI extends Container {
 			return;
 		}
 
-		// Find first and last changed lines
+		// Find first and last changed lines (image plane ignored for soft paints)
 		let firstChanged = -1;
 		let lastChanged = -1;
 		const maxLines = Math.max(newLines.length, this.previousLines.length);
+		const prevImagePlaneSoft = imagePlaneRowSet(this.previousLines);
+		const nextImagePlaneSoft = imagePlaneRowSet(newLines);
 		for (let i = 0; i < maxLines; i++) {
 			const oldLine =
 				i < this.previousLines.length ? this.previousLines[i] : "";
 			const newLine = i < newLines.length ? newLines[i] : "";
 
-			if (oldLine !== newLine) {
+			if (
+				!softDiffLinesEqual(
+					oldLine,
+					newLine,
+					i,
+					prevImagePlaneSoft,
+					nextImagePlaneSoft,
+				)
+			) {
 				if (firstChanged === -1) {
 					firstChanged = i;
 				}
@@ -2064,6 +2684,11 @@ export class TUI extends Container {
 			this.previousWidth = width;
 			this.previousHeight = height;
 			this.previousViewportTop = prevViewportTop;
+			const hitWidth =
+				viewportContent.scrollbarReserved === true
+					? Math.max(1, width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
+					: Math.max(1, width);
+			this.rememberHitTestFrame(newLines, hitWidth);
 			return;
 		}
 
@@ -2117,9 +2742,15 @@ export class TUI extends Container {
 			const prevLine =
 				i < this.previousLines.length ? this.previousLines[i] : "";
 			const isImage = isImageLine(line);
-			// Skip rewrite of unchanged image rows — clearing + re-emitting Kitty/iTerm
-			// sequences is the main mascot banner flicker when the agent starts working.
-			if (isImage && line === prevLine) {
+			// Never EL/rewrite the host image plane on soft paints — including spacer
+			// rows and payload byte churn. Working-loader ticks used to re-dirty these
+			// and blink the mascot on Aurelian Metal.
+			if (
+				prevImagePlaneSoft.has(i) ||
+				nextImagePlaneSoft.has(i) ||
+				isImage ||
+				isImageLine(prevLine)
+			) {
 				continue;
 			}
 			buffer += "\x1b[2K"; // Clear current line
@@ -2237,9 +2868,21 @@ export class TUI extends Container {
 		// Position hardware cursor for IME
 		this.positionHardwareCursor(cursorPos, newLines.length);
 
-		this.previousLines = newLines;
+		// Preserve previously emitted image-plane payloads in the soft cache so the
+		// next tick still treats those rows as stable (component may re-encode).
+		const softCachedLines = newLines.slice();
+		for (const row of prevImagePlaneSoft) {
+			if (row < this.previousLines.length && row < softCachedLines.length) {
+				const prev = this.previousLines[row] ?? "";
+				if (isImageLine(prev) || prevImagePlaneSoft.has(row)) {
+					softCachedLines[row] = prev;
+				}
+			}
+		}
+		this.previousLines = softCachedLines;
 		this.previousWidth = width;
 		this.previousHeight = height;
+		this.rememberHitTestFrame(softCachedLines, contentHitWidth);
 		traceTwinScroll("render.completed", {
 			path: "differential-render",
 			durationMs: Date.now() - renderStartedAt,

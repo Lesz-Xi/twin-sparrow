@@ -2,7 +2,12 @@ import { createLearnedSkillDraft } from "./retrospective.js";
 import type { SkillLoopStore } from "./skillStore.js";
 import { validateLearnedSkillDraft } from "./skillValidator.js";
 import { detectSkillLearningTrigger } from "./triggerDetector.js";
-import type { LearnedSkill, SkillValidationIssue, TaskExecutionTrace, TriggerDetectionResult } from "./types.js";
+import type {
+	LearnedSkill,
+	SkillValidationIssue,
+	TaskExecutionTrace,
+	TriggerDetectionResult,
+} from "./types.js";
 
 export type SkillLoopPipelineResult =
 	| {

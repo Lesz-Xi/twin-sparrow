@@ -1,6 +1,11 @@
 import { getHighestPriorityOverlay } from "./precedence.js";
 import { getSupportState } from "./support-state.js";
-import type { CompareContext, DeltaSummary, EpistemicState, ProvenanceSummary } from "./types.js";
+import type {
+	CompareContext,
+	DeltaSummary,
+	EpistemicState,
+	ProvenanceSummary,
+} from "./types.js";
 
 export type InspectorSectionKey =
 	| "identity"
@@ -31,8 +36,17 @@ export function getInspectorVisualState(input: {
 	const warningTone = getWarningTone(supportState, warnings);
 
 	return {
-		headerAccentToken: getHeaderAccentToken(highestOverlay, supportState, compare),
-		summaryBadgeKeys: getSummaryBadgeKeys(highestOverlay, epistemic, supportState, delta),
+		headerAccentToken: getHeaderAccentToken(
+			highestOverlay,
+			supportState,
+			compare,
+		),
+		summaryBadgeKeys: getSummaryBadgeKeys(
+			highestOverlay,
+			epistemic,
+			supportState,
+			delta,
+		),
 		warningTone,
 		copyOrder: getCopyOrder(warningTone, provenance),
 	};
@@ -92,7 +106,11 @@ function getWarningTone(
 	if (supportState === "conflicted") {
 		return "conflict";
 	}
-	if (supportState === "weak" || supportState === "unknown" || (warnings?.length ?? 0) > 0) {
+	if (
+		supportState === "weak" ||
+		supportState === "unknown" ||
+		(warnings?.length ?? 0) > 0
+	) {
 		return "caution";
 	}
 	return "none";
@@ -102,11 +120,19 @@ function getCopyOrder(
 	warningTone: InspectorVisualState["warningTone"],
 	provenance?: ProvenanceSummary,
 ): InspectorSectionKey[] {
-	const baseOrder: InspectorSectionKey[] = ["identity", "epistemic-summary", "provenance-summary"];
+	const baseOrder: InspectorSectionKey[] = [
+		"identity",
+		"epistemic-summary",
+		"provenance-summary",
+	];
 	if (warningTone !== "none") {
 		baseOrder.push("warnings");
 	}
-	if (provenance?.hasDirectEvidence === false || provenance?.hasAssumptions || provenance?.hasConflicts) {
+	if (
+		provenance?.hasDirectEvidence === false ||
+		provenance?.hasAssumptions ||
+		provenance?.hasConflicts
+	) {
 		baseOrder.push("mechanism", "interpretation", "related-actions");
 		return baseOrder;
 	}

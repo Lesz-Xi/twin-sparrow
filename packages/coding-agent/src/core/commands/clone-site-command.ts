@@ -4,14 +4,19 @@ export type ParsedCloneSiteCommand = {
 	depth?: "quick" | "strict" | "max";
 };
 
-const CLONE_SITE_COMMAND_PATTERN = /^\/clone-site(?::([a-z-]+))?(?:\s+([\s\S]*))?$/i;
+const CLONE_SITE_COMMAND_PATTERN =
+	/^\/clone-site(?::([a-z-]+))?(?:\s+([\s\S]*))?$/i;
 const SUPPORTED_DEPTHS = ["quick", "strict", "max"] as const;
 
-function parseSupportedDepth(value: string): ParsedCloneSiteCommand["depth"] | undefined {
+function parseSupportedDepth(
+	value: string,
+): ParsedCloneSiteCommand["depth"] | undefined {
 	return SUPPORTED_DEPTHS.find((depth) => depth === value);
 }
 
-export function getCloneSiteTargetValidationError(subject: string): string | undefined {
+export function getCloneSiteTargetValidationError(
+	subject: string,
+): string | undefined {
 	const target = subject.trim().split(/\s+/)[0] ?? "";
 	if (!target) {
 		return undefined;
@@ -29,7 +34,9 @@ export function getCloneSiteTargetValidationError(subject: string): string | und
 	return undefined;
 }
 
-export function parseCloneSiteCommand(text: string): ParsedCloneSiteCommand | { error: string } | null {
+export function parseCloneSiteCommand(
+	text: string,
+): ParsedCloneSiteCommand | { error: string } | null {
 	const trimmed = text.trim();
 	const match = CLONE_SITE_COMMAND_PATTERN.exec(trimmed);
 	if (!match) {
@@ -40,7 +47,8 @@ export function parseCloneSiteCommand(text: string): ParsedCloneSiteCommand | { 
 	const depth = rawDepth ? parseSupportedDepth(rawDepth) : undefined;
 	if (rawDepth && !depth) {
 		return {
-			error: "Unsupported /clone-site depth. Supported forms: /clone-site <url>, /clone-site:quick <url>, /clone-site:strict <url>, /clone-site:max <url>",
+			error:
+				"Unsupported /clone-site depth. Supported forms: /clone-site <url>, /clone-site:quick <url>, /clone-site:strict <url>, /clone-site:max <url>",
 		};
 	}
 
@@ -59,7 +67,9 @@ export function parseCloneSiteCommand(text: string): ParsedCloneSiteCommand | { 
 	};
 }
 
-export function buildCloneSiteCommandPrompt(input: { subject: string }): string {
+export function buildCloneSiteCommandPrompt(input: {
+	subject: string;
+}): string {
 	return [
 		'<command kind="clone-site">',
 		"You are handling an explicit /clone-site request.",

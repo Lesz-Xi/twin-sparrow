@@ -9,7 +9,9 @@ export type ClipboardModule = {
 const require = createRequire(import.meta.url);
 let clipboard: ClipboardModule | null = null;
 
-const hasDisplay = process.platform !== "linux" || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+const hasDisplay =
+	process.platform !== "linux" ||
+	Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
 
 if (!process.env.TERMUX_VERSION && hasDisplay) {
 	try {

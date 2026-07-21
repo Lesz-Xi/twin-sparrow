@@ -58,8 +58,14 @@ export const KEYBINDINGS = {
 	...TUI_KEYBINDINGS,
 	"app.interrupt": { defaultKeys: "escape", description: "Cancel or abort" },
 	"app.clear": { defaultKeys: "ctrl+c", description: "Clear editor" },
-	"app.exit": { defaultKeys: "ctrl+d", description: "Exit when editor is empty" },
-	"app.suspend": { defaultKeys: "ctrl+z", description: "Suspend to background" },
+	"app.exit": {
+		defaultKeys: "ctrl+d",
+		description: "Exit when editor is empty",
+	},
+	"app.suspend": {
+		defaultKeys: "ctrl+z",
+		description: "Suspend to background",
+	},
 	"app.thinking.cycle": {
 		defaultKeys: "shift+tab",
 		description: "Cycle thinking level",
@@ -72,8 +78,14 @@ export const KEYBINDINGS = {
 		defaultKeys: "shift+ctrl+p",
 		description: "Cycle to previous model",
 	},
-	"app.model.select": { defaultKeys: "ctrl+l", description: "Open model selector" },
-	"app.tools.expand": { defaultKeys: "ctrl+o", description: "Cycle proof visibility" },
+	"app.model.select": {
+		defaultKeys: "ctrl+l",
+		description: "Open model selector",
+	},
+	"app.tools.expand": {
+		defaultKeys: "ctrl+o",
+		description: "Expand or collapse the latest tool operation",
+	},
 	"app.thinking.toggle": {
 		defaultKeys: "ctrl+t",
 		description: "Toggle thinking blocks",
@@ -87,7 +99,8 @@ export const KEYBINDINGS = {
 		// legacy terminals only send "~" (also bound — always cycles, even with input text).
 		// ctrl+shift+a is a disambiguated fallback that never types a character.
 		defaultKeys: ["shift+~", "shift+`", "~", "ctrl+shift+a"],
-		description: "Cycle autonomy posture (default / plan / auto / always-approve)",
+		description:
+			"Cycle autonomy posture (default / plan / auto / always-approve)",
 	},
 	"app.session.toggleNamedFilter": {
 		defaultKeys: "ctrl+n",
@@ -245,7 +258,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isLegacyKeybindingName(key: string): key is keyof typeof KEYBINDING_NAME_MIGRATIONS {
+function isLegacyKeybindingName(
+	key: string,
+): key is keyof typeof KEYBINDING_NAME_MIGRATIONS {
 	return key in KEYBINDING_NAME_MIGRATIONS;
 }
 
@@ -258,7 +273,10 @@ function toKeybindingsConfig(value: unknown): KeybindingsConfig {
 			config[key] = binding as KeyId;
 			continue;
 		}
-		if (Array.isArray(binding) && binding.every((entry) => typeof entry === "string")) {
+		if (
+			Array.isArray(binding) &&
+			binding.every((entry) => typeof entry === "string")
+		) {
 			config[key] = binding as KeyId[];
 		}
 	}
@@ -273,7 +291,9 @@ export function migrateKeybindingsConfig(rawConfig: Record<string, unknown>): {
 	let migrated = false;
 
 	for (const [key, value] of Object.entries(rawConfig)) {
-		const nextKey = isLegacyKeybindingName(key) ? KEYBINDING_NAME_MIGRATIONS[key] : key;
+		const nextKey = isLegacyKeybindingName(key)
+			? KEYBINDING_NAME_MIGRATIONS[key]
+			: key;
 		if (nextKey !== key) {
 			migrated = true;
 		}
@@ -281,7 +301,10 @@ export function migrateKeybindingsConfig(rawConfig: Record<string, unknown>): {
 			migrated = true;
 			continue;
 		}
-		if (nextKey === "app.focusMode.cycle" && (value === "shift+m" || value === "meta+shift+m")) {
+		if (
+			nextKey === "app.focusMode.cycle" &&
+			(value === "shift+m" || value === "meta+shift+m")
+		) {
 			config[nextKey] = "shift+ctrl+m";
 			migrated = true;
 			continue;
@@ -292,7 +315,9 @@ export function migrateKeybindingsConfig(rawConfig: Record<string, unknown>): {
 	return { config: orderKeybindingsConfig(config), migrated };
 }
 
-function orderKeybindingsConfig(config: Record<string, unknown>): Record<string, unknown> {
+function orderKeybindingsConfig(
+	config: Record<string, unknown>,
+): Record<string, unknown> {
 	const ordered: Record<string, unknown> = {};
 	for (const keybinding of Object.keys(KEYBINDINGS)) {
 		if (Object.hasOwn(config, keybinding)) {

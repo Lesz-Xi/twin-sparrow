@@ -1,4 +1,7 @@
-import { compareMemoryScope, getDefaultMemoryScopeForStatus } from "../../claim-status.js";
+import {
+	compareMemoryScope,
+	getDefaultMemoryScopeForStatus,
+} from "../../claim-status.js";
 import type {
 	ObligationEvaluationResult,
 	ObligationVerifier,
@@ -8,7 +11,13 @@ import type {
 function buildResult(
 	result: Pick<
 		ObligationEvaluationResult,
-		"obligationId" | "obligationType" | "required" | "verifierTarget" | "decision" | "rationale" | "evidenceRefs"
+		| "obligationId"
+		| "obligationType"
+		| "required"
+		| "verifierTarget"
+		| "decision"
+		| "rationale"
+		| "evidenceRefs"
 	>,
 ): ObligationEvaluationResult {
 	return {
@@ -20,7 +29,11 @@ function buildResult(
 export class InternalMemoryPolicyVerifier implements ObligationVerifier {
 	readonly target = "internal-memory-policy-verifier" as const;
 
-	evaluate({ claim, obligation, priorStatus }: ObligationVerifierContext): ObligationEvaluationResult {
+	evaluate({
+		claim,
+		obligation,
+		priorStatus,
+	}: ObligationVerifierContext): ObligationEvaluationResult {
 		const defaultScope = getDefaultMemoryScopeForStatus(priorStatus);
 		const override = claim.memoryOverride;
 		if (!override) {
@@ -47,7 +60,8 @@ export class InternalMemoryPolicyVerifier implements ObligationVerifier {
 			});
 		}
 
-		const widening = compareMemoryScope(override.requestedScope, defaultScope) > 0;
+		const widening =
+			compareMemoryScope(override.requestedScope, defaultScope) > 0;
 		return buildResult({
 			obligationId: obligation.id,
 			obligationType: obligation.type,

@@ -1,6 +1,13 @@
-import type { EpistemicState, ProvenanceSummary, SupportState } from "./types.js";
+import type {
+	EpistemicState,
+	ProvenanceSummary,
+	SupportState,
+} from "./types.js";
 
-export function getSupportState(epistemic: EpistemicState, provenance?: ProvenanceSummary): SupportState {
+export function getSupportState(
+	epistemic: EpistemicState,
+	provenance?: ProvenanceSummary,
+): SupportState {
 	if (provenance?.hasConflicts || epistemic.supportStrength === "conflicted") {
 		return "conflicted";
 	}

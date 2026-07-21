@@ -5,12 +5,19 @@
  * Responses and events are emitted as JSON lines on stdout.
  */
 
-import type { AgentEvent, AgentMessage, ThinkingLevel } from "@twin-sparrow/agent";
+import type {
+	AgentEvent,
+	AgentMessage,
+	ThinkingLevel,
+} from "@twin-sparrow/agent";
 import type { ImageContent, Model } from "@twin-sparrow/ai";
 import type { SessionStats } from "../../core/agent-session.js";
 import type { BashResult } from "../../core/bash-executor.js";
 import type { CompactionResult } from "../../core/compaction/index.js";
-import type { RuntimeClaimQuery, RuntimeClaimState } from "../../core/proof-obligations/index.js";
+import type {
+	RuntimeClaimQuery,
+	RuntimeClaimState,
+} from "../../core/proof-obligations/index.js";
 import type { SourceInfo } from "../../core/source-info.js";
 import type { WorkingState } from "../../core/working-state.js";
 
@@ -52,8 +59,20 @@ export type RpcCommand =
 			streamingBehavior?: "steer" | "followUp";
 			audio?: RpcAudioRequest;
 	  }
-	| { id?: string; type: "steer"; message: string; images?: ImageContent[]; audio?: RpcAudioRequest }
-	| { id?: string; type: "follow_up"; message: string; images?: ImageContent[]; audio?: RpcAudioRequest }
+	| {
+			id?: string;
+			type: "steer";
+			message: string;
+			images?: ImageContent[];
+			audio?: RpcAudioRequest;
+	  }
+	| {
+			id?: string;
+			type: "follow_up";
+			message: string;
+			images?: ImageContent[];
+			audio?: RpcAudioRequest;
+	  }
 	| { id?: string; type: "abort" }
 	| { id?: string; type: "new_session"; parentSession?: string }
 
@@ -149,16 +168,32 @@ export type RpcResponse =
 	| { id?: string; type: "response"; command: "steer"; success: true }
 	| { id?: string; type: "response"; command: "follow_up"; success: true }
 	| { id?: string; type: "response"; command: "abort"; success: true }
-	| { id?: string; type: "response"; command: "new_session"; success: true; data: { cancelled: boolean } }
+	| {
+			id?: string;
+			type: "response";
+			command: "new_session";
+			success: true;
+			data: { cancelled: boolean };
+	  }
 
 	// State
-	| { id?: string; type: "response"; command: "get_state"; success: true; data: RpcSessionState }
+	| {
+			id?: string;
+			type: "response";
+			command: "get_state";
+			success: true;
+			data: RpcSessionState;
+	  }
 	| {
 			id?: string;
 			type: "response";
 			command: "get_working_state";
 			success: true;
-			data: { workingState: WorkingState; runtimeClaims: RuntimeClaimState[]; promptSection: string };
+			data: {
+				workingState: WorkingState;
+				runtimeClaims: RuntimeClaimState[];
+				promptSection: string;
+			};
 	  }
 	| {
 			id?: string;
@@ -181,7 +216,11 @@ export type RpcResponse =
 			type: "response";
 			command: "cycle_model";
 			success: true;
-			data: { model: Model<any>; thinkingLevel: ThinkingLevel; isScoped: boolean } | null;
+			data: {
+				model: Model<any>;
+				thinkingLevel: ThinkingLevel;
+				isScoped: boolean;
+			} | null;
 	  }
 	| {
 			id?: string;
@@ -192,7 +231,12 @@ export type RpcResponse =
 	  }
 
 	// Thinking
-	| { id?: string; type: "response"; command: "set_thinking_level"; success: true }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_thinking_level";
+			success: true;
+	  }
 	| {
 			id?: string;
 			type: "response";
@@ -202,25 +246,70 @@ export type RpcResponse =
 	  }
 
 	// Queue modes
-	| { id?: string; type: "response"; command: "set_steering_mode"; success: true }
-	| { id?: string; type: "response"; command: "set_follow_up_mode"; success: true }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_steering_mode";
+			success: true;
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_follow_up_mode";
+			success: true;
+	  }
 
 	// Compaction
-	| { id?: string; type: "response"; command: "compact"; success: true; data: CompactionResult }
-	| { id?: string; type: "response"; command: "set_auto_compaction"; success: true }
+	| {
+			id?: string;
+			type: "response";
+			command: "compact";
+			success: true;
+			data: CompactionResult;
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_auto_compaction";
+			success: true;
+	  }
 
 	// Retry
 	| { id?: string; type: "response"; command: "set_auto_retry"; success: true }
 	| { id?: string; type: "response"; command: "abort_retry"; success: true }
 
 	// Bash
-	| { id?: string; type: "response"; command: "bash"; success: true; data: BashResult }
+	| {
+			id?: string;
+			type: "response";
+			command: "bash";
+			success: true;
+			data: BashResult;
+	  }
 	| { id?: string; type: "response"; command: "abort_bash"; success: true }
 
 	// Session
-	| { id?: string; type: "response"; command: "get_session_stats"; success: true; data: SessionStats }
-	| { id?: string; type: "response"; command: "export_html"; success: true; data: { path: string } }
-	| { id?: string; type: "response"; command: "switch_session"; success: true; data: { cancelled: boolean } }
+	| {
+			id?: string;
+			type: "response";
+			command: "get_session_stats";
+			success: true;
+			data: SessionStats;
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "export_html";
+			success: true;
+			data: { path: string };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "switch_session";
+			success: true;
+			data: { cancelled: boolean };
+	  }
 	| {
 			id?: string;
 			type: "response";
@@ -228,10 +317,21 @@ export type RpcResponse =
 			success: true;
 			data: { text: string | null };
 	  }
-	| { id?: string; type: "response"; command: "set_session_name"; success: true }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_session_name";
+			success: true;
+	  }
 
 	// Messages
-	| { id?: string; type: "response"; command: "get_messages"; success: true; data: { messages: AgentMessage[] } }
+	| {
+			id?: string;
+			type: "response";
+			command: "get_messages";
+			success: true;
+			data: { messages: AgentMessage[] };
+	  }
 
 	// Commands
 	| {
@@ -243,7 +343,13 @@ export type RpcResponse =
 	  }
 
 	// Error response (any command can fail)
-	| { id?: string; type: "response"; command: string; success: false; error: string };
+	| {
+			id?: string;
+			type: "response";
+			command: string;
+			success: false;
+			error: string;
+	  };
 
 // ============================================================================
 // Extension UI Events (stdout)
@@ -251,8 +357,22 @@ export type RpcResponse =
 
 /** Emitted when an extension needs user input */
 export type RpcExtensionUIRequest =
-	| { type: "extension_ui_request"; id: string; method: "select"; title: string; options: string[]; timeout?: number }
-	| { type: "extension_ui_request"; id: string; method: "confirm"; title: string; message: string; timeout?: number }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "select";
+			title: string;
+			options: string[];
+			timeout?: number;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "confirm";
+			title: string;
+			message: string;
+			timeout?: number;
+	  }
 	| {
 			type: "extension_ui_request";
 			id: string;
@@ -261,7 +381,13 @@ export type RpcExtensionUIRequest =
 			placeholder?: string;
 			timeout?: number;
 	  }
-	| { type: "extension_ui_request"; id: string; method: "editor"; title: string; prefill?: string }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "editor";
+			title: string;
+			prefill?: string;
+	  }
 	| {
 			type: "extension_ui_request";
 			id: string;
@@ -284,8 +410,18 @@ export type RpcExtensionUIRequest =
 			widgetLines: string[] | undefined;
 			widgetPlacement?: "aboveEditor" | "belowEditor";
 	  }
-	| { type: "extension_ui_request"; id: string; method: "setTitle"; title: string }
-	| { type: "extension_ui_request"; id: string; method: "set_editor_text"; text: string };
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "setTitle";
+			title: string;
+	  }
+	| {
+			type: "extension_ui_request";
+			id: string;
+			method: "set_editor_text";
+			text: string;
+	  };
 
 // ============================================================================
 // Extension UI Commands (stdin)

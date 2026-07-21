@@ -1,6 +1,11 @@
 import type { OAuthProviderInterface } from "@twin-sparrow/ai";
 import { getOAuthProviders } from "@twin-sparrow/ai/oauth";
-import { Container, getKeybindings, Spacer, TruncatedText } from "@twin-sparrow/tui";
+import {
+	Container,
+	getKeybindings,
+	Spacer,
+	TruncatedText,
+} from "@twin-sparrow/tui";
 import type { AuthStorage } from "../../../core/auth-storage.js";
 import { theme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
@@ -38,7 +43,10 @@ export class OAuthSelectorComponent extends Container {
 		this.addChild(new Spacer(1));
 
 		// Add title
-		const title = mode === "login" ? "Select provider to login:" : "Select provider to logout:";
+		const title =
+			mode === "login"
+				? "Select provider to login:"
+				: "Select provider to logout:";
 		this.addChild(new TruncatedText(theme.bold(title)));
 		this.addChild(new Spacer(1));
 
@@ -71,7 +79,9 @@ export class OAuthSelectorComponent extends Container {
 			// Check if user is logged in for this provider
 			const credentials = this.authStorage.get(provider.id);
 			const isLoggedIn = credentials?.type === "oauth";
-			const statusIndicator = isLoggedIn ? theme.fg("success", " ✓ logged in") : "";
+			const statusIndicator = isLoggedIn
+				? theme.fg("success", " ✓ logged in")
+				: "";
 
 			let line = "";
 			if (isSelected) {
@@ -89,8 +99,12 @@ export class OAuthSelectorComponent extends Container {
 		// Show "no providers" if empty
 		if (this.allProviders.length === 0) {
 			const message =
-				this.mode === "login" ? "No OAuth providers available" : "No OAuth providers logged in. Use /login first.";
-			this.listContainer.addChild(new TruncatedText(theme.fg("muted", `  ${message}`), 0, 0));
+				this.mode === "login"
+					? "No OAuth providers available"
+					: "No OAuth providers logged in. Use /login first.";
+			this.listContainer.addChild(
+				new TruncatedText(theme.fg("muted", `  ${message}`), 0, 0),
+			);
 		}
 	}
 
@@ -103,7 +117,10 @@ export class OAuthSelectorComponent extends Container {
 		}
 		// Down arrow
 		else if (kb.matches(keyData, "tui.select.down")) {
-			this.selectedIndex = Math.min(this.allProviders.length - 1, this.selectedIndex + 1);
+			this.selectedIndex = Math.min(
+				this.allProviders.length - 1,
+				this.selectedIndex + 1,
+			);
 			this.updateList();
 		}
 		// Enter

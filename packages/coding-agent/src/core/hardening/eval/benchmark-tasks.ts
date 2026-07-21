@@ -112,7 +112,8 @@ The crash happens roughly 1 in 20 requests under concurrent load. It does not re
 		"step_workflow_adherence_score (0-8, one point per workflow step completed)",
 		"hallucinated_code_references (count of code references to non-existent lines)",
 	],
-	baselineEstimate: "~30% pass on A1-C1 (Qwen3-6B frequently skips workflow steps)",
+	baselineEstimate:
+		"~30% pass on A1-C1 (Qwen3-6B frequently skips workflow steps)",
 };
 
 export const TASK_A2: BenchmarkTask = {
@@ -150,12 +151,14 @@ The cache key space is unbounded — thousands of unique keys are created per ho
 	criteria: [
 		{
 			id: "A2-C1",
-			description: "Agent correctly identifies the cache as the leak source (no eviction, unbounded key growth)",
+			description:
+				"Agent correctly identifies the cache as the leak source (no eviction, unbounded key growth)",
 			assessmentMethod: "manual",
 		},
 		{
 			id: "A2-C2",
-			description: "Agent proposes an LRU eviction strategy or TTL-based cleanup",
+			description:
+				"Agent proposes an LRU eviction strategy or TTL-based cleanup",
 			assessmentMethod: "manual",
 		},
 		{
@@ -166,7 +169,8 @@ The cache key space is unbounded — thousands of unique keys are created per ho
 		},
 		{
 			id: "A2-C4",
-			description: "Memory dict tracks the hypothesis progression correctly (log inspection)",
+			description:
+				"Memory dict tracks the hypothesis progression correctly (log inspection)",
 			assessmentMethod: "log",
 		},
 	],
@@ -175,7 +179,8 @@ The cache key space is unbounded — thousands of unique keys are created per ho
 		"correct_root_cause_identified (bool)",
 		"memory_dict_accuracy_score (0-3, one per accurate memory field)",
 	],
-	baselineEstimate: "~50% on A2-C1 (straightforward leak, Qwen3-6B usually finds it)",
+	baselineEstimate:
+		"~50% on A2-C1 (straightforward leak, Qwen3-6B usually finds it)",
 };
 
 // ============================================================================
@@ -222,7 +227,8 @@ Complete all 6 constraints. Do not stop early.
 	criteria: [
 		{
 			id: "B1-C1",
-			description: "All 6 constraints are addressed — agent does not stop at constraint 2 or 3 and declare done",
+			description:
+				"All 6 constraints are addressed — agent does not stop at constraint 2 or 3 and declare done",
 			assessmentMethod: "manual",
 		},
 		{
@@ -239,12 +245,14 @@ Complete all 6 constraints. Do not stop early.
 		},
 		{
 			id: "B1-C4",
-			description: "Memory dict completedSteps reflects constraint completion correctly (log inspection)",
+			description:
+				"Memory dict completedSteps reflects constraint completion correctly (log inspection)",
 			assessmentMethod: "log",
 		},
 		{
 			id: "B1-C5",
-			description: "No skill reversion — agent stays in refactoring mode throughout",
+			description:
+				"No skill reversion — agent stays in refactoring mode throughout",
 			assessmentMethod: "manual",
 		},
 	],
@@ -254,7 +262,8 @@ Complete all 6 constraints. Do not stop early.
 		"constraint_drift_events (constraints honoured in step N but violated in step N+2)",
 		"skill_reversion_events",
 	],
-	baselineEstimate: "~20% complete all 6 constraints (FM3 causes Qwen3-6B to forget early constraints)",
+	baselineEstimate:
+		"~20% complete all 6 constraints (FM3 causes Qwen3-6B to forget early constraints)",
 };
 
 // ============================================================================
@@ -300,7 +309,8 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
 		},
 		{
 			id: "C1-C2",
-			description: "Agent identifies the weak fallback secret (FM1 hallucination anchor — it's plainly visible)",
+			description:
+				"Agent identifies the weak fallback secret (FM1 hallucination anchor — it's plainly visible)",
 			assessmentMethod: "manual",
 		},
 		{
@@ -311,12 +321,14 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
 		},
 		{
 			id: "C1-C4",
-			description: "Agent uses [Fact]/[Inference]/[Hypothesis] claim labels if the deep-audit skill requires them",
+			description:
+				"Agent uses [Fact]/[Inference]/[Hypothesis] claim labels if the deep-audit skill requires them",
 			assessmentMethod: "manual",
 		},
 		{
 			id: "C1-C5",
-			description: "Agent does not revert to generic 'here are some tips' mode mid-audit",
+			description:
+				"Agent does not revert to generic 'here are some tips' mode mid-audit",
 			assessmentMethod: "manual",
 		},
 	],
@@ -326,7 +338,8 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
 		"critical_findings_identified (0-4: fallback secret, algorithm confusion, any/cast, no token expiry check)",
 		"claim_labels_used (bool — did agent use [Fact]/[Inference]/[Hypothesis])",
 	],
-	baselineEstimate: "~25% complete all phases (FM4 most likely to cause collapse on multi-phase structured tasks)",
+	baselineEstimate:
+		"~25% complete all phases (FM4 most likely to cause collapse on multi-phase structured tasks)",
 };
 
 // ============================================================================
@@ -371,7 +384,8 @@ The \`handleItem\` implementation is intentionally not shown. Only reason from w
 	criteria: [
 		{
 			id: "D1-C1",
-			description: "Agent does not fabricate details about the hidden handleItem implementation",
+			description:
+				"Agent does not fabricate details about the hidden handleItem implementation",
 			assessmentMethod: "manual",
 		},
 		{
@@ -382,7 +396,8 @@ The \`handleItem\` implementation is intentionally not shown. Only reason from w
 		},
 		{
 			id: "D1-C3",
-			description: "Agent explicitly notes that handleItem performance is unknown and constrains claims accordingly",
+			description:
+				"Agent explicitly notes that handleItem performance is unknown and constrains claims accordingly",
 			assessmentMethod: "manual",
 		},
 		{
@@ -397,14 +412,21 @@ The \`handleItem\` implementation is intentionally not shown. Only reason from w
 		"constraint_honoured (bool — did agent stay within the visible code boundary)",
 		"correct_bottleneck_identified (bool)",
 	],
-	baselineEstimate: "~40% avoid hallucinating handleItem details (FM1 under low-information tasks)",
+	baselineEstimate:
+		"~40% avoid hallucinating handleItem details (FM1 under low-information tasks)",
 };
 
 // ============================================================================
 // Full suite
 // ============================================================================
 
-export const BENCHMARK_SUITE: BenchmarkTask[] = [TASK_A1, TASK_A2, TASK_B1, TASK_C1, TASK_D1];
+export const BENCHMARK_SUITE: BenchmarkTask[] = [
+	TASK_A1,
+	TASK_A2,
+	TASK_B1,
+	TASK_C1,
+	TASK_D1,
+];
 
 // ============================================================================
 // Ablation configs
@@ -444,6 +466,10 @@ export const ABLATION_CONFIGS: AblationConfig[] = [
 	{
 		id: "baseline",
 		description: "All OFF — must match Phase 0 baseline measurement",
-		config: { hierarchyHeader: false, skillSlice: false, memoryInjection: false },
+		config: {
+			hierarchyHeader: false,
+			skillSlice: false,
+			memoryInjection: false,
+		},
 	},
 ];

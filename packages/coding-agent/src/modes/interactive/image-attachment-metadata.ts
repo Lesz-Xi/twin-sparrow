@@ -14,12 +14,16 @@ export function formatImageAttachmentSize(size: number): string {
 	return `${mib >= 10 ? Math.round(mib).toString() : mib.toFixed(1)} MB`;
 }
 
-export function formatImageAttachmentMetadataSuffix(attachments: readonly ImageAttachmentMetadataItem[]): string {
+export function formatImageAttachmentMetadataSuffix(
+	attachments: readonly ImageAttachmentMetadataItem[],
+): string {
 	if (attachments.length === 0) return "";
 	const lines = attachments.flatMap((attachment) => {
 		const header = `◫ ${attachment.label} · image · ${formatImageAttachmentSize(attachment.size)}`;
 		const metadata = `  readable_path: ${attachment.readablePath}`;
-		return attachment.dimensionNote ? [header, metadata, `  ${attachment.dimensionNote}`] : [header, metadata];
+		return attachment.dimensionNote
+			? [header, metadata, `  ${attachment.dimensionNote}`]
+			: [header, metadata];
 	});
 	return `\n\n[Attached files]\n${lines.join("\n")}`;
 }

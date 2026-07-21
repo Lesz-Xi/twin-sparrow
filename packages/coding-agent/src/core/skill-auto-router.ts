@@ -5,20 +5,70 @@ import {
 	EMPTY_CONSTRUCTOR_CONTRACT,
 	mergeConstructorContracts,
 } from "./constructor-contract.js";
-import { getSkillCommandConstructorContract, type PublicSkillAlias } from "./skill-command-routes.js";
+import {
+	getSkillCommandConstructorContract,
+	type PublicSkillAlias,
+} from "./skill-command-routes.js";
 import type { Skill } from "./skills.js";
 
 const AUTO_SKILL_COMMAND = /^\/(?:auto-skill|auto-skills)(?:\s+([\s\S]+))?$/i;
 const AUTO_SKILL_BACKSLASH = /^\\skill:auto-skill(?:\s+([\s\S]+))?$/i;
-const EXPANDED_SKILL_BLOCK = /<skill name="([^"]+)" location="([^"]+)">[\s\S]*?<\/skill>/g;
+const EXPANDED_SKILL_BLOCK =
+	/<skill name="([^"]+)" location="([^"]+)">[\s\S]*?<\/skill>/g;
 
 const SKILL_KEYWORDS: Record<string, readonly string[]> = {
-	"architect-review": ["architecture", "architect", "system design", "tradeoff", "distributed", "api", "backend"],
-	"code-quality-skill": ["quality", "maintainability", "cleanup", "refactor", "testability", "harden"],
-	"deep-audit": ["audit", "security", "critical", "production", "formal", "threat"],
-	"design-engineer": ["ui", "ux", "frontend", "component", "design system", "restyle", "react", "css"],
-	"expert-engineer": ["implement", "build", "fix", "debug", "refactor", "typescript", "backend"],
-	"expert-review": ["review", "audit", "refactor", "quality", "architecture", "code review"],
+	"architect-review": [
+		"architecture",
+		"architect",
+		"system design",
+		"tradeoff",
+		"distributed",
+		"api",
+		"backend",
+	],
+	"code-quality-skill": [
+		"quality",
+		"maintainability",
+		"cleanup",
+		"refactor",
+		"testability",
+		"harden",
+	],
+	"deep-audit": [
+		"audit",
+		"security",
+		"critical",
+		"production",
+		"formal",
+		"threat",
+	],
+	"design-engineer": [
+		"ui",
+		"ux",
+		"frontend",
+		"component",
+		"design system",
+		"restyle",
+		"react",
+		"css",
+	],
+	"expert-engineer": [
+		"implement",
+		"build",
+		"fix",
+		"debug",
+		"refactor",
+		"typescript",
+		"backend",
+	],
+	"expert-review": [
+		"review",
+		"audit",
+		"refactor",
+		"quality",
+		"architecture",
+		"code review",
+	],
 	"japanese-design": [
 		"design language",
 		"visual doctrine",
@@ -40,30 +90,65 @@ const SKILL_KEYWORDS: Record<string, readonly string[]> = {
 		"seijaku",
 		"kanso",
 	],
-	"oppus-reasoning-contract": ["analyze", "reasoning", "strict", "tradeoff", "causal", "first principles"],
-	"rigorous-audit": ["audit", "contract", "verify", "overclaim", "compliance", "review"],
-	"sequential-thinking": ["step by step", "break this down", "deep analysis", "multi-step", "reason"],
-	"tui-expert": ["tui", "terminal", "ui", "interface", "cli", "command line", "theme"],
+	"oppus-reasoning-contract": [
+		"analyze",
+		"reasoning",
+		"strict",
+		"tradeoff",
+		"causal",
+		"first principles",
+	],
+	"rigorous-audit": [
+		"audit",
+		"contract",
+		"verify",
+		"overclaim",
+		"compliance",
+		"review",
+	],
+	"sequential-thinking": [
+		"step by step",
+		"break this down",
+		"deep analysis",
+		"multi-step",
+		"reason",
+	],
+	"tui-expert": [
+		"tui",
+		"terminal",
+		"ui",
+		"interface",
+		"cli",
+		"command line",
+		"theme",
+	],
 };
 
 const DOMAIN_PATTERNS: Array<{ pattern: RegExp; skills: readonly string[] }> = [
 	{
-		pattern: /\b(frontend|ui|ux|component|design system|react|css|tailwind|layout)\b/,
+		pattern:
+			/\b(frontend|ui|ux|component|design system|react|css|tailwind|layout)\b/,
 		skills: ["design-engineer", "japanese-design"],
 	},
 	{
-		pattern: /\b(backend|api|service|server|database|db|query|migration|typescript)\b/,
+		pattern:
+			/\b(backend|api|service|server|database|db|query|migration|typescript)\b/,
 		skills: ["expert-engineer", "architect-review"],
 	},
 	{
-		pattern: /\b(architecture|system design|tradeoff|distributed|topology|boundary)\b/,
+		pattern:
+			/\b(architecture|system design|tradeoff|distributed|topology|boundary)\b/,
 		skills: ["architect-review", "oppus-reasoning-contract"],
 	},
 	{
-		pattern: /\b(audit|security|threat|compliance|validate|verify|vulnerability)\b/,
+		pattern:
+			/\b(audit|security|threat|compliance|validate|verify|vulnerability)\b/,
 		skills: ["deep-audit", "rigorous-audit"],
 	},
-	{ pattern: /\b(review|pr|code review)\b/, skills: ["expert-review", "code-quality-skill"] },
+	{
+		pattern: /\b(review|pr|code review)\b/,
+		skills: ["expert-review", "code-quality-skill"],
+	},
 ];
 
 const PREFERRED_SECONDARY_SKILL: Partial<Record<string, string>> = {
@@ -73,7 +158,9 @@ const PREFERRED_SECONDARY_SKILL: Partial<Record<string, string>> = {
 	"code-quality-skill": "expert-engineer",
 };
 
-const AUTO_SKILL_COMMAND_ALIASES_BY_SKILL_NAME: Partial<Record<string, PublicSkillAlias>> = {
+const AUTO_SKILL_COMMAND_ALIASES_BY_SKILL_NAME: Partial<
+	Record<string, PublicSkillAlias>
+> = {
 	"architect-review": "plan",
 	"code-quality-skill": "ship-safe",
 	"deep-audit": "audit",
@@ -88,18 +175,34 @@ const AUTO_SKILL_COMMAND_ALIASES_BY_SKILL_NAME: Partial<Record<string, PublicSki
 	"youtube-transcript": "yt-transcript",
 };
 
-const AUTO_SKILL_CONSTRUCTOR_CONTRACTS: Readonly<Record<string, ConstructorContract>> = {
+const AUTO_SKILL_CONSTRUCTOR_CONTRACTS: Readonly<
+	Record<string, ConstructorContract>
+> = {
 	"design-engineer": {
-		possibleTransformations: ["turn interface requirements into production-quality UI implementation"],
-		refusedTransformations: ["treat visual polish as correct without usability or implementation evidence"],
+		possibleTransformations: [
+			"turn interface requirements into production-quality UI implementation",
+		],
+		refusedTransformations: [
+			"treat visual polish as correct without usability or implementation evidence",
+		],
 		scaleAnchors: ["file", "runtime-output", "invariant", "risk"],
-		verificationSignals: ["component behavior is named", "design-system constraints remain explicit"],
+		verificationSignals: [
+			"component behavior is named",
+			"design-system constraints remain explicit",
+		],
 	},
 	"sequential-thinking": {
-		possibleTransformations: ["decompose a complex task into revisable reasoning steps"],
-		refusedTransformations: ["mistake a reasoning trace for verified outcome evidence"],
+		possibleTransformations: [
+			"decompose a complex task into revisable reasoning steps",
+		],
+		refusedTransformations: [
+			"mistake a reasoning trace for verified outcome evidence",
+		],
 		scaleAnchors: ["source", "uncertainty", "invariant"],
-		verificationSignals: ["hypotheses and revisions remain visible", "final move follows from checked steps"],
+		verificationSignals: [
+			"hypotheses and revisions remain visible",
+			"final move follows from checked steps",
+		],
 	},
 };
 
@@ -126,7 +229,9 @@ export interface AutoSkillDecision {
 }
 
 function getAutoSkillCandidateCount(skills: readonly Skill[]): number {
-	return skills.filter((skill) => skill.name !== "auto-skill" && !skill.disableModelInvocation).length;
+	return skills.filter(
+		(skill) => skill.name !== "auto-skill" && !skill.disableModelInvocation,
+	).length;
 }
 
 function getAutoSkillContract(skill: Skill): ConstructorContract {
@@ -135,18 +240,26 @@ function getAutoSkillContract(skill: Skill): ConstructorContract {
 		return directContract;
 	}
 	const alias = AUTO_SKILL_COMMAND_ALIASES_BY_SKILL_NAME[skill.name];
-	return alias ? getSkillCommandConstructorContract(alias) : EMPTY_CONSTRUCTOR_CONTRACT;
+	return alias
+		? getSkillCommandConstructorContract(alias)
+		: EMPTY_CONSTRUCTOR_CONTRACT;
 }
 
-export function getAutoSkillDecisionConstructorContract(decision: AutoSkillDecision): ConstructorContract {
-	return mergeConstructorContracts(decision.selectedSkills.map(getAutoSkillContract));
+export function getAutoSkillDecisionConstructorContract(
+	decision: AutoSkillDecision,
+): ConstructorContract {
+	return mergeConstructorContracts(
+		decision.selectedSkills.map(getAutoSkillContract),
+	);
 }
 
 function formatMarkdownListItems(items: readonly string[]): string[] {
 	return items.length > 0 ? items.map((item) => `- ${item}`) : ["- none"];
 }
 
-function formatConstructorContractMarkdown(contract: ConstructorContract): string[] {
+function formatConstructorContractMarkdown(
+	contract: ConstructorContract,
+): string[] {
 	return [
 		"### Constructor contract",
 		"",
@@ -154,7 +267,9 @@ function formatConstructorContractMarkdown(contract: ConstructorContract): strin
 		...formatMarkdownListItems(contract.possibleTransformations),
 		"",
 		"#### Scale anchors",
-		...formatMarkdownListItems(contract.scaleAnchors.map((anchor) => `\`${anchor}\``)),
+		...formatMarkdownListItems(
+			contract.scaleAnchors.map((anchor) => `\`${anchor}\``),
+		),
 		"",
 		"#### Verification signals",
 		...formatMarkdownListItems(contract.verificationSignals),
@@ -164,7 +279,10 @@ function formatConstructorContractMarkdown(contract: ConstructorContract): strin
 	];
 }
 
-export function describeAutoSkillDecision(decision: AutoSkillDecision, skills: readonly Skill[]): string {
+export function describeAutoSkillDecision(
+	decision: AutoSkillDecision,
+	skills: readonly Skill[],
+): string {
 	const candidateCount = getAutoSkillCandidateCount(skills);
 	if (!decision.taskText) {
 		return `Auto-skill route: no task text provided (${candidateCount} available skills).`;
@@ -172,11 +290,16 @@ export function describeAutoSkillDecision(decision: AutoSkillDecision, skills: r
 	if (decision.selectedSkills.length === 0) {
 		return `Auto-skill route: no strong skill match across ${candidateCount} available skills.`;
 	}
-	const selected = decision.selectedSkills.map((skill) => skill.name).join(" + ");
+	const selected = decision.selectedSkills
+		.map((skill) => skill.name)
+		.join(" + ");
 	return `Auto-skill route: ${selected} (selected from ${candidateCount} available skills).`;
 }
 
-export function buildAutoSkillRouteMarkdown(decision: AutoSkillDecision, skills: readonly Skill[]): string {
+export function buildAutoSkillRouteMarkdown(
+	decision: AutoSkillDecision,
+	skills: readonly Skill[],
+): string {
 	const candidateCount = getAutoSkillCandidateCount(skills);
 	const lines = ["## Auto-skill route", ""];
 
@@ -193,9 +316,16 @@ export function buildAutoSkillRouteMarkdown(decision: AutoSkillDecision, skills:
 	}
 
 	lines.push("- Status: resolved locally");
-	lines.push(`- Selected: ${decision.selectedSkills.map((skill) => `\`${skill.name}\``).join(" + ")}`);
+	lines.push(
+		`- Selected: ${decision.selectedSkills.map((skill) => `\`${skill.name}\``).join(" + ")}`,
+	);
 	lines.push(`- Available skills: ${candidateCount}`);
-	lines.push("", ...formatConstructorContractMarkdown(getAutoSkillDecisionConstructorContract(decision)));
+	lines.push(
+		"",
+		...formatConstructorContractMarkdown(
+			getAutoSkillDecisionConstructorContract(decision),
+		),
+	);
 	return lines.join("\n");
 }
 
@@ -203,7 +333,9 @@ function buildAutoSkillExecutionNote(decision: AutoSkillDecision): string {
 	if (decision.selectedSkills.length === 0) {
 		return "";
 	}
-	const selected = decision.selectedSkills.map((skill) => skill.name).join(", ");
+	const selected = decision.selectedSkills
+		.map((skill) => skill.name)
+		.join(", ");
 	return [
 		"[Auto-skill route resolved locally]",
 		`Selected skills: ${selected}`,
@@ -232,7 +364,9 @@ function isDesignLanguageSkill(skillName: string): boolean {
 
 function isMinorPolishTask(normalizedTask: string): boolean {
 	return (
-		/\b(minor|small|tiny|simple|surgical)\b.*\b(polish|tweak|change|patch|fix|adjustment)\b/.test(normalizedTask) ||
+		/\b(minor|small|tiny|simple|surgical)\b.*\b(polish|tweak|change|patch|fix|adjustment)\b/.test(
+			normalizedTask,
+		) ||
 		/\b(main view foreground|foreground token|color token|theme token|css variable|label color|terminal foreground)\b/.test(
 			normalizedTask,
 		)
@@ -271,13 +405,22 @@ function scoreSkill(taskText: string, skill: Skill): number {
 		}
 	}
 
-	if (skill.name.includes("audit") && /audit|security|verify|validate|compliance|threat/.test(normalizedTask)) {
+	if (
+		skill.name.includes("audit") &&
+		/audit|security|verify|validate|compliance|threat/.test(normalizedTask)
+	) {
 		score += 4;
 	}
-	if (skill.name.includes("review") && /review|architecture|design|tradeoff/.test(normalizedTask)) {
+	if (
+		skill.name.includes("review") &&
+		/review|architecture|design|tradeoff/.test(normalizedTask)
+	) {
 		score += 3;
 	}
-	if (skill.name === "expert-engineer" && /implement|build|debug|fix|patch|refactor/.test(normalizedTask)) {
+	if (
+		skill.name === "expert-engineer" &&
+		/implement|build|debug|fix|patch|refactor/.test(normalizedTask)
+	) {
 		score += 4;
 	}
 	if (
@@ -292,7 +435,8 @@ function scoreSkill(taskText: string, skill: Skill): number {
 }
 
 export function parseAutoSkillInvocation(text: string): string | null {
-	const match = text.match(AUTO_SKILL_COMMAND) ?? text.match(AUTO_SKILL_BACKSLASH);
+	const match =
+		text.match(AUTO_SKILL_COMMAND) ?? text.match(AUTO_SKILL_BACKSLASH);
 	if (!match) {
 		return null;
 	}
@@ -302,11 +446,17 @@ export function parseAutoSkillInvocation(text: string): string | null {
 export function routeAutoSkills(taskText: string, skills: Skill[]): Skill[] {
 	const normalizedTask = normalizeText(taskText);
 	const matchedDomainSkills = getMatchedDomainSkills(normalizedTask);
-	const candidates = skills.filter((skill) => skill.name !== "auto-skill" && !skill.disableModelInvocation);
+	const candidates = skills.filter(
+		(skill) => skill.name !== "auto-skill" && !skill.disableModelInvocation,
+	);
 	const ranked = candidates
 		.map((skill) => ({ skill, score: scoreSkill(taskText, skill) }))
 		.filter((entry) => entry.score > 0)
-		.sort((left, right) => right.score - left.score || left.skill.name.localeCompare(right.skill.name));
+		.sort(
+			(left, right) =>
+				right.score - left.score ||
+				left.skill.name.localeCompare(right.skill.name),
+		);
 
 	const primary = ranked[0];
 	if (!primary) {
@@ -316,30 +466,46 @@ export function routeAutoSkills(taskText: string, skills: Skill[]): Skill[] {
 	const selected = [primary.skill];
 	const preferredSecondarySkill = PREFERRED_SECONDARY_SKILL[primary.skill.name];
 	const secondary =
-		ranked.slice(1).find((entry) => entry.skill.name === preferredSecondarySkill) ??
 		ranked
 			.slice(1)
-			.find((entry) => matchedDomainSkills.has(primary.skill.name) && matchedDomainSkills.has(entry.skill.name)) ??
-		ranked.slice(1).find((entry) => entry.score >= Math.max(4, primary.score - 2));
+			.find((entry) => entry.skill.name === preferredSecondarySkill) ??
+		ranked
+			.slice(1)
+			.find(
+				(entry) =>
+					matchedDomainSkills.has(primary.skill.name) &&
+					matchedDomainSkills.has(entry.skill.name),
+			) ??
+		ranked
+			.slice(1)
+			.find((entry) => entry.score >= Math.max(4, primary.score - 2));
 	if (!secondary) {
 		return selected;
 	}
 
-	const isClearWinner = primary.score >= secondary.score * 2 && primary.score >= 8;
+	const isClearWinner =
+		primary.score >= secondary.score * 2 && primary.score >= 8;
 	const isStrongContender = secondary.score >= Math.max(4, primary.score - 2);
 	const isDomainMatchedPair =
-		matchedDomainSkills.has(primary.skill.name) && matchedDomainSkills.has(secondary.skill.name);
+		matchedDomainSkills.has(primary.skill.name) &&
+		matchedDomainSkills.has(secondary.skill.name);
 	if (primary.skill.name === "expert-engineer" && isClearWinner) {
 		return selected;
 	}
 	const shouldSkipSecondaryInEngineeringContext =
-		secondary.skill.name === "design-engineer" || secondary.skill.name === "tui-expert";
+		secondary.skill.name === "design-engineer" ||
+		secondary.skill.name === "tui-expert";
 	const isEngineeringContext = ranked.some(
 		(entry) =>
-			["expert-engineer", "code-quality-skill", "architect-review"].includes(entry.skill.name) && entry.score >= 5,
+			["expert-engineer", "code-quality-skill", "architect-review"].includes(
+				entry.skill.name,
+			) && entry.score >= 5,
 	);
 
-	if ((isDomainMatchedPair || !isClearWinner) && (isStrongContender || isDomainMatchedPair)) {
+	if (
+		(isDomainMatchedPair || !isClearWinner) &&
+		(isStrongContender || isDomainMatchedPair)
+	) {
 		if (!(isEngineeringContext && shouldSkipSecondaryInEngineeringContext)) {
 			selected.push(secondary.skill);
 		}
@@ -374,12 +540,16 @@ export function expandAutoSkillPrompt(
 }
 
 export function renderAutoSkillPrompt(decision: AutoSkillDecision): string {
-	const skillBlocks = decision.selectedSkills.map((skill) => buildExpandedSkillBlock(skill));
+	const skillBlocks = decision.selectedSkills.map((skill) =>
+		buildExpandedSkillBlock(skill),
+	);
 	if (skillBlocks.length === 0) {
 		return decision.taskText;
 	}
 	const executionNote = buildAutoSkillExecutionNote(decision);
-	const suffixParts = [executionNote, decision.taskText].filter((part) => part.trim().length > 0);
+	const suffixParts = [executionNote, decision.taskText].filter(
+		(part) => part.trim().length > 0,
+	);
 	return suffixParts.length > 0
 		? `${skillBlocks.join("\n\n")}\n\n${suffixParts.join("\n\n")}`
 		: skillBlocks.join("\n\n");

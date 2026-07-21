@@ -1,5 +1,9 @@
 import { getHighestPriorityOverlay } from "./precedence.js";
-import type { BaseEpistemicState, OverlayState, SupportState } from "./types.js";
+import type {
+	BaseEpistemicState,
+	OverlayState,
+	SupportState,
+} from "./types.js";
 
 export interface EpistemicTokenSet {
 	fillToken: string;
@@ -47,7 +51,10 @@ function getFillToken(base: BaseEpistemicState): string {
 	}
 }
 
-function getBorderToken(highestOverlay: OverlayState | null, supportState: SupportState): string {
+function getBorderToken(
+	highestOverlay: OverlayState | null,
+	supportState: SupportState,
+): string {
 	switch (highestOverlay) {
 		case "intervened":
 			return "crucible.semantic.border.intervention";
@@ -67,7 +74,10 @@ function getBorderToken(highestOverlay: OverlayState | null, supportState: Suppo
 	return "crucible.semantic.border.base";
 }
 
-function getTextToken(base: BaseEpistemicState, supportState: SupportState): string {
+function getTextToken(
+	base: BaseEpistemicState,
+	supportState: SupportState,
+): string {
 	if (supportState === "conflicted") {
 		return "crucible.semantic.text.conflict";
 	}
@@ -84,7 +94,10 @@ function getTextToken(base: BaseEpistemicState, supportState: SupportState): str
 	}
 }
 
-function getBadgeToken(highestOverlay: OverlayState | null, supportState: SupportState): string | undefined {
+function getBadgeToken(
+	highestOverlay: OverlayState | null,
+	supportState: SupportState,
+): string | undefined {
 	if (highestOverlay === "intervened") {
 		return "crucible.semantic.badge.intervention";
 	}

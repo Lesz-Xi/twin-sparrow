@@ -22,7 +22,13 @@ export async function getKinship(
 		// %H is the commit hash
 		const { stdout: commitList } = await execCommand(
 			"git",
-			["log", `--max-count=${maxCommits}`, "--pretty=format:%H", "--", targetFile],
+			[
+				"log",
+				`--max-count=${maxCommits}`,
+				"--pretty=format:%H",
+				"--",
+				targetFile,
+			],
 			projectRoot,
 		);
 

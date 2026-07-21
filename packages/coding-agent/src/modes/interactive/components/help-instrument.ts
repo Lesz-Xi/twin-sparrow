@@ -156,10 +156,7 @@ export function formatHelpBodyLines(
 	const keyW = computeGlobalKeyWidth(active);
 	const actionBudget =
 		maxWidth !== undefined
-			? Math.max(
-					12,
-					maxWidth - ROW_INDENT.length - keyW - COL_GAP.length - 2,
-				)
+			? Math.max(12, maxWidth - ROW_INDENT.length - keyW - COL_GAP.length - 2)
 			: undefined;
 
 	const lines: string[] = [];

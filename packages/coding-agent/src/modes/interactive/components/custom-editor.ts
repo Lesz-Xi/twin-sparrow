@@ -1,5 +1,13 @@
-import { Editor, type EditorOptions, type EditorTheme, type TUI } from "@twin-sparrow/tui";
-import type { AppKeybinding, KeybindingsManager } from "../../../core/keybindings.js";
+import {
+	Editor,
+	type EditorOptions,
+	type EditorTheme,
+	type TUI,
+} from "@twin-sparrow/tui";
+import type {
+	AppKeybinding,
+	KeybindingsManager,
+} from "../../../core/keybindings.js";
 
 /**
  * Custom editor that handles app-level keybindings for coding-agent.
@@ -20,11 +28,21 @@ export class CustomEditor extends Editor {
 	 */
 	public onEmptyEditorKey?: (data: string) => boolean;
 
-	constructor(tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager, options?: EditorOptions) {
+	constructor(
+		tui: TUI,
+		theme: EditorTheme,
+		keybindings: KeybindingsManager,
+		options?: EditorOptions,
+	) {
 		// Keep the primary prompt compact and use the Codex-like input bar surface.
 		// The single-glyph chevron is optically centered against the terminal cursor,
 		// unlike the ASCII ">" which sits low in many terminal fonts.
-		super(tui, theme, { promptPrefix: "› ", renderStyle: "input-bar", inputBarMinHeight: 1, ...options });
+		super(tui, theme, {
+			promptPrefix: "› ",
+			renderStyle: "input-bar",
+			inputBarMinHeight: 1,
+			...options,
+		});
 		this.keybindings = keybindings;
 	}
 
@@ -53,7 +71,8 @@ export class CustomEditor extends Editor {
 		if (this.keybindings.matches(data, "app.interrupt")) {
 			if (!this.isShowingAutocomplete()) {
 				// Use dynamic onEscape if set, otherwise registered handler
-				const handler = this.onEscape ?? this.actionHandlers.get("app.interrupt");
+				const handler =
+					this.onEscape ?? this.actionHandlers.get("app.interrupt");
 				if (handler) {
 					handler();
 					return;

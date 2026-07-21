@@ -11,7 +11,8 @@ export const COGNITIVE_EVIDENCE_SOURCES = [
 	"assistant",
 	"derived",
 ] as const;
-export type CognitiveEvidenceSource = (typeof COGNITIVE_EVIDENCE_SOURCES)[number];
+export type CognitiveEvidenceSource =
+	(typeof COGNITIVE_EVIDENCE_SOURCES)[number];
 
 export interface CognitiveEvidenceRef {
 	ref: string;
@@ -32,8 +33,13 @@ export interface CognitiveBelief {
 	contradictedBy?: string[];
 }
 
-export const COGNITIVE_HYPOTHESIS_STATUSES = ["open", "supported", "rejected"] as const;
-export type CognitiveHypothesisStatus = (typeof COGNITIVE_HYPOTHESIS_STATUSES)[number];
+export const COGNITIVE_HYPOTHESIS_STATUSES = [
+	"open",
+	"supported",
+	"rejected",
+] as const;
+export type CognitiveHypothesisStatus =
+	(typeof COGNITIVE_HYPOTHESIS_STATUSES)[number];
 
 export interface CognitiveHypothesis {
 	id: string;
@@ -42,8 +48,14 @@ export interface CognitiveHypothesis {
 	evidence: CognitiveEvidenceRef[];
 }
 
-export const COGNITIVE_CONSTRAINT_SOURCES = ["policy", "continuity", "runtime", "user"] as const;
-export type CognitiveConstraintSource = (typeof COGNITIVE_CONSTRAINT_SOURCES)[number];
+export const COGNITIVE_CONSTRAINT_SOURCES = [
+	"policy",
+	"continuity",
+	"runtime",
+	"user",
+] as const;
+export type CognitiveConstraintSource =
+	(typeof COGNITIVE_CONSTRAINT_SOURCES)[number];
 
 export interface CognitiveConstraint {
 	id: string;
@@ -52,7 +64,12 @@ export interface CognitiveConstraint {
 	evidence: CognitiveEvidenceRef[];
 }
 
-export const COGNITIVE_OPTION_KINDS = ["observe", "clarify", "plan", "act"] as const;
+export const COGNITIVE_OPTION_KINDS = [
+	"observe",
+	"clarify",
+	"plan",
+	"act",
+] as const;
 export type CognitiveOptionKind = (typeof COGNITIVE_OPTION_KINDS)[number];
 
 export interface CognitiveActionCandidate {
@@ -100,7 +117,9 @@ export interface CognitiveState {
 	updatedAt: string;
 }
 
-export function createEmptyCognitiveState(taskFrame: CognitiveTaskFrame = {}): CognitiveState {
+export function createEmptyCognitiveState(
+	taskFrame: CognitiveTaskFrame = {},
+): CognitiveState {
 	return {
 		taskFrame,
 		beliefs: [],

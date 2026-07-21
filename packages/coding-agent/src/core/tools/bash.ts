@@ -2,19 +2,32 @@ import { randomBytes } from "node:crypto";
 import { createWriteStream, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type Static, Type } from "@sinclair/typebox";
 import type { AgentTool } from "@twin-sparrow/agent";
 import { Container, Text, truncateToWidth } from "@twin-sparrow/tui";
-import { type Static, Type } from "@sinclair/typebox";
 import { spawn } from "child_process";
 import { keyHint } from "../../modes/interactive/components/keybinding-hints.js";
 import { truncateToVisualLines } from "../../modes/interactive/components/visual-truncate.js";
 import { theme } from "../../modes/interactive/theme/theme.js";
 import { waitForChildProcess } from "../../utils/child-process.js";
-import { getShellConfig, getShellEnv, killProcessTree } from "../../utils/shell.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";
+import {
+	getShellConfig,
+	getShellEnv,
+	killProcessTree,
+} from "../../utils/shell.js";
+import type {
+	ToolDefinition,
+	ToolRenderResultOptions,
+} from "../extensions/types.js";
 import { getTextOutput, invalidArgText, str } from "./render-utils.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
-import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult, truncateTail } from "./truncate.js";
+import {
+	DEFAULT_MAX_BYTES,
+	DEFAULT_MAX_LINES,
+	formatSize,
+	type TruncationResult,
+	truncateTail,
+} from "./truncate.js";
 
 /**
  * Generate a unique temp file path for bash output.
@@ -26,7 +39,11 @@ function getTempFilePath(): string {
 
 const bashSchema = Type.Object({
 	command: Type.String({ description: "Bash command to execute" }),
-	timeout: Type.Optional(Type.Number({ description: "Timeout in seconds (optional, no default timeout)" })),
+	timeout: Type.Optional(
+		Type.Number({
+			description: "Timeout in seconds (optional, no default timeout)",
+		}),
+	),
 });
 
 export type BashToolInput = Static<typeof bashSchema>;
@@ -72,7 +89,11 @@ export function createLocalBashOperations(): BashOperations {
 			return new Promise((resolve, reject) => {
 				const { shell, args } = getShellConfig();
 				if (!existsSync(cwd)) {
-					reject(new Error(`Working directory does not exist: ${cwd}\nCannot execute bash commands.`));
+					reject(
+						new Error(
+							`Working directory does not exist: ${cwd}\nCannot execute bash commands.`,
+						),
+					);
 					return;
 				}
 				const child = spawn(shell, [...args, command], {
@@ -135,8 +156,16 @@ export interface BashSpawnContext {
 
 export type BashSpawnHook = (context: BashSpawnContext) => BashSpawnContext;
 
-function resolveSpawnContext(command: string, cwd: string, spawnHook?: BashSpawnHook): BashSpawnContext {
-	const baseContext: BashSpawnContext = { command, cwd, env: { ...getShellEnv() } };
+function resolveSpawnContext(
+	command: string,
+	cwd: string,
+	spawnHook?: BashSpawnHook,
+): BashSpawnContext {
+	const baseContext: BashSpawnContext = {
+		command,
+		cwd,
+		env: { ...getShellEnv() },
+	};
 	return spawnHook ? spawnHook(baseContext) : baseContext;
 }
 
@@ -175,18 +204,34 @@ function formatDuration(ms: number): string {
 	return `${(ms / 1000).toFixed(1)}s`;
 }
 
-function formatBashCall(args: { command?: string; timeout?: number } | undefined): string {
+function formatBashCall(
+	args: { command?: string; timeout?: number } | undefined,
+): string {
 	const command = str(args?.command);
 	const timeout = args?.timeout as number | undefined;
-	const timeoutSuffix = timeout ? theme.fg("muted", ` (timeout ${timeout}s)`) : "";
-	const commandDisplay = command === null ? invalidArgText(theme) : command ? command : theme.fg("toolOutput", "...");
-	return theme.fg("toolTitle", theme.bold(`$ ${commandDisplay}`)) + timeoutSuffix;
+	const timeoutSuffix = timeout
+		? theme.fg("muted", ` (timeout ${timeout}s)`)
+		: "";
+	const commandDisplay =
+		command === null
+			? invalidArgText(theme)
+			: command
+				? command
+				: theme.fg("toolOutput", "...");
+	return (
+		theme.fg("toolTitle", theme.bold(`$ ${commandDisplay}`)) + timeoutSuffix
+	);
 }
 
 function rebuildBashResultRenderComponent(
 	component: BashResultRenderComponent,
 	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		content: Array<{
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}>;
 		details?: BashToolDetails;
 	},
 	options: ToolRenderResultOptions,
@@ -211,7 +256,11 @@ function rebuildBashResultRenderComponent(
 			component.addChild({
 				render: (width: number) => {
 					if (state.cachedLines === undefined || state.cachedWidth !== width) {
-						const preview = truncateToVisualLines(styledOutput, BASH_PREVIEW_LINES, width);
+						const preview = truncateToVisualLines(
+							styledOutput,
+							BASH_PREVIEW_LINES,
+							width,
+						);
 						state.cachedLines = preview.visualLines;
 						state.cachedSkipped = preview.skippedCount;
 						state.cachedWidth = width;
@@ -220,7 +269,11 @@ function rebuildBashResultRenderComponent(
 						const hint =
 							theme.fg("muted", `... (${state.cachedSkipped} earlier lines,`) +
 							` ${keyHint("app.tools.expand", "to expand")})`;
-						return ["", truncateToWidth(hint, width, "..."), ...(state.cachedLines ?? [])];
+						return [
+							"",
+							truncateToWidth(hint, width, "..."),
+							...(state.cachedLines ?? []),
+						];
 					}
 					return ["", ...(state.cachedLines ?? [])];
 				},
@@ -242,27 +295,41 @@ function rebuildBashResultRenderComponent(
 		}
 		if (truncation?.truncated) {
 			if (truncation.truncatedBy === "lines") {
-				warnings.push(`Truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines`);
+				warnings.push(
+					`Truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines`,
+				);
 			} else {
 				warnings.push(
 					`Truncated: ${truncation.outputLines} lines shown (${formatSize(truncation.maxBytes ?? DEFAULT_MAX_BYTES)} limit)`,
 				);
 			}
 		}
-		component.addChild(new Text(`\n${theme.fg("warning", `[${warnings.join(". ")}]`)}`, 0, 0));
+		component.addChild(
+			new Text(`\n${theme.fg("warning", `[${warnings.join(". ")}]`)}`, 0, 0),
+		);
 	}
 
 	if (startedAt !== undefined) {
 		const label = options.isPartial ? "Elapsed" : "Took";
 		const endTime = endedAt ?? Date.now();
-		component.addChild(new Text(`\n${theme.fg("muted", `${label} ${formatDuration(endTime - startedAt)}`)}`, 0, 0));
+		component.addChild(
+			new Text(
+				`\n${theme.fg("muted", `${label} ${formatDuration(endTime - startedAt)}`)}`,
+				0,
+				0,
+			),
+		);
 	}
 }
 
 export function createBashToolDefinition(
 	cwd: string,
 	options?: BashToolOptions,
-): ToolDefinition<typeof bashSchema, BashToolDetails | undefined, BashRenderState> {
+): ToolDefinition<
+	typeof bashSchema,
+	BashToolDetails | undefined,
+	BashRenderState
+> {
 	const ops = options?.operations ?? createLocalBashOperations();
 	const commandPrefix = options?.commandPrefix;
 	const spawnHook = options?.spawnHook;
@@ -279,7 +346,9 @@ export function createBashToolDefinition(
 			onUpdate?,
 			_ctx?,
 		) {
-			const resolvedCommand = commandPrefix ? `${commandPrefix}\n${command}` : command;
+			const resolvedCommand = commandPrefix
+				? `${commandPrefix}\n${command}`
+				: command;
 			const spawnContext = resolveSpawnContext(resolvedCommand, cwd, spawnHook);
 			if (onUpdate) {
 				onUpdate({ content: [], details: undefined });
@@ -326,12 +395,13 @@ export function createBashToolDefinition(
 					}
 				};
 
-				ops.exec(spawnContext.command, spawnContext.cwd, {
-					onData: handleData,
-					signal,
-					timeout,
-					env: spawnContext.env,
-				})
+				ops
+					.exec(spawnContext.command, spawnContext.cwd, {
+						onData: handleData,
+						signal,
+						timeout,
+						env: spawnContext.env,
+					})
 					.then(({ exitCode }) => {
 						// Close temp file stream before building the final result.
 						if (tempFileStream) tempFileStream.end();
@@ -345,11 +415,17 @@ export function createBashToolDefinition(
 						if (truncation.truncated) {
 							// Build truncation details and an actionable notice.
 							details = { truncation, fullOutputPath: tempFilePath };
-							const startLine = truncation.totalLines - truncation.outputLines + 1;
+							const startLine =
+								truncation.totalLines - truncation.outputLines + 1;
 							const endLine = truncation.totalLines;
 							if (truncation.lastLinePartial) {
 								// Edge case: the last line alone is larger than the byte limit.
-								const lastLineSize = formatSize(Buffer.byteLength(fullOutput.split("\n").pop() || "", "utf-8"));
+								const lastLineSize = formatSize(
+									Buffer.byteLength(
+										fullOutput.split("\n").pop() || "",
+										"utf-8",
+									),
+								);
 								outputText += `\n\n[Showing last ${formatSize(truncation.outputBytes)} of line ${endLine} (line is ${lastLineSize}). Full output: ${tempFilePath}]`;
 							} else if (truncation.truncatedBy === "lines") {
 								outputText += `\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines}. Full output: ${tempFilePath}]`;
@@ -361,7 +437,10 @@ export function createBashToolDefinition(
 							outputText += `\n\nCommand exited with code ${exitCode}`;
 							reject(new Error(outputText));
 						} else {
-							resolve({ content: [{ type: "text", text: outputText }], details });
+							resolve({
+								content: [{ type: "text", text: outputText }],
+								details,
+							});
 						}
 					})
 					.catch((err: Error) => {
@@ -390,13 +469,18 @@ export function createBashToolDefinition(
 				state.startedAt = Date.now();
 				state.endedAt = undefined;
 			}
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			text.setText(formatBashCall(args));
 			return text;
 		},
 		renderResult(result, options, _theme, context) {
 			const state = context.state;
-			if (state.startedAt !== undefined && options.isPartial && !state.interval) {
+			if (
+				state.startedAt !== undefined &&
+				options.isPartial &&
+				!state.interval
+			) {
 				state.interval = setInterval(() => context.invalidate(), 1000);
 			}
 			if (!options.isPartial || context.isError) {
@@ -407,7 +491,8 @@ export function createBashToolDefinition(
 				}
 			}
 			const component =
-				(context.lastComponent as BashResultRenderComponent | undefined) ?? new BashResultRenderComponent();
+				(context.lastComponent as BashResultRenderComponent | undefined) ??
+				new BashResultRenderComponent();
 			rebuildBashResultRenderComponent(
 				component,
 				result as any,
@@ -422,7 +507,10 @@ export function createBashToolDefinition(
 	};
 }
 
-export function createBashTool(cwd: string, options?: BashToolOptions): AgentTool<typeof bashSchema> {
+export function createBashTool(
+	cwd: string,
+	options?: BashToolOptions,
+): AgentTool<typeof bashSchema> {
 	return wrapToolDefinition(createBashToolDefinition(cwd, options));
 }
 

@@ -27,7 +27,15 @@ export function getProvenanceVisualState(input: {
 	conflicts?: string[];
 	interpretation?: string;
 }): ProvenanceVisualState {
-	const { epistemic, supportStrength, sources, assumptions, limitations, conflicts, interpretation } = input;
+	const {
+		epistemic,
+		supportStrength,
+		sources,
+		assumptions,
+		limitations,
+		conflicts,
+		interpretation,
+	} = input;
 	const supportState = getSupportState(
 		{ ...epistemic, supportStrength },
 		{
@@ -43,13 +51,22 @@ export function getProvenanceVisualState(input: {
 	return {
 		frameToken: getFrameToken(supportState),
 		sourceSectionTone: hasDirectEvidence ? "documentary" : "empty",
-		interpretationTone: hasDirectEvidence && interpretation ? "subordinate" : "suppressed",
+		interpretationTone:
+			hasDirectEvidence && interpretation ? "subordinate" : "suppressed",
 		warningTone,
-		copyOrder: getCopyOrder(hasDirectEvidence, assumptions, limitations, conflicts, interpretation),
+		copyOrder: getCopyOrder(
+			hasDirectEvidence,
+			assumptions,
+			limitations,
+			conflicts,
+			interpretation,
+		),
 	};
 }
 
-function getFrameToken(supportState: ReturnType<typeof getSupportState>): string {
+function getFrameToken(
+	supportState: ReturnType<typeof getSupportState>,
+): string {
 	switch (supportState) {
 		case "conflicted":
 			return "crucible.provenance.frame.conflict";
@@ -71,7 +88,11 @@ function getWarningTone(
 	if (supportState === "conflicted" || (conflicts?.length ?? 0) > 0) {
 		return "conflict";
 	}
-	if (supportState === "weak" || supportState === "unknown" || (limitations?.length ?? 0) > 0) {
+	if (
+		supportState === "weak" ||
+		supportState === "unknown" ||
+		(limitations?.length ?? 0) > 0
+	) {
 		return "caution";
 	}
 	return "none";
@@ -84,7 +105,10 @@ function getCopyOrder(
 	conflicts: readonly string[] | undefined,
 	interpretation: string | undefined,
 ): ProvenanceSectionKey[] {
-	const copyOrder: ProvenanceSectionKey[] = ["support-verdict", "source-evidence"];
+	const copyOrder: ProvenanceSectionKey[] = [
+		"support-verdict",
+		"source-evidence",
+	];
 	if ((assumptions?.length ?? 0) > 0) {
 		copyOrder.push("assumptions");
 	}

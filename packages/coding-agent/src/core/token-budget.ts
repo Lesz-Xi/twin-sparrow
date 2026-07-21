@@ -64,7 +64,9 @@ function normalizeModelId(modelId: string | undefined): string | undefined {
 	return slashIndex >= 0 ? trimmed.slice(slashIndex + 1) : trimmed;
 }
 
-function resolveTokenizer(options: TokenCountOptions = {}): TokenizerResolution {
+function resolveTokenizer(
+	options: TokenCountOptions = {},
+): TokenizerResolution {
 	if (options.encoding) {
 		const tokenizer = getCachedEncoding(options.encoding);
 		return {
@@ -102,7 +104,10 @@ function resolveTokenizer(options: TokenCountOptions = {}): TokenizerResolution 
 	return { kind: "approximate", descriptor: "approximate:chars/4" };
 }
 
-export function countTextTokens(text: string, options: TokenCountOptions = {}): TokenCountResult {
+export function countTextTokens(
+	text: string,
+	options: TokenCountOptions = {},
+): TokenCountResult {
 	const resolved = resolveTokenizer(options);
 	if (resolved.kind === "exact") {
 		return {
@@ -123,7 +128,11 @@ export interface EnforceTokenBudgetOptions extends TokenCountOptions {
 	truncationNotice?: string;
 }
 
-export function enforceTokenBudget(text: string, maxTokens: number, options: EnforceTokenBudgetOptions = {}): string {
+export function enforceTokenBudget(
+	text: string,
+	maxTokens: number,
+	options: EnforceTokenBudgetOptions = {},
+): string {
 	if (maxTokens <= 0) {
 		return text;
 	}
@@ -133,7 +142,9 @@ export function enforceTokenBudget(text: string, maxTokens: number, options: Enf
 		return text;
 	}
 
-	const notice = options.truncationNotice ?? buildTruncationNotice(maxTokens, initialCount.exact);
+	const notice =
+		options.truncationNotice ??
+		buildTruncationNotice(maxTokens, initialCount.exact);
 	if (countTextTokens(notice, options).tokens > maxTokens) {
 		return "";
 	}
@@ -157,7 +168,10 @@ export function enforceTokenBudget(text: string, maxTokens: number, options: Enf
 	return best;
 }
 
-export function buildTruncationNotice(maxTokens: number, exact: boolean): string {
+export function buildTruncationNotice(
+	maxTokens: number,
+	exact: boolean,
+): string {
 	return exact
 		? `\n\n[Truncated to stay within ${maxTokens} tokens.]`
 		: `\n\n[Truncated to stay within about ${maxTokens} tokens.]`;

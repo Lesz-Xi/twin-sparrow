@@ -52,6 +52,9 @@ export interface EditorComponent extends Component {
 	 */
 	getExpandedText?(): string;
 
+	/** Clear any inline ghost/suggestion text (implemented by the default Editor). */
+	clearGhostText?(): void;
+
 	// =========================================================================
 	// Autocomplete support (optional)
 	// =========================================================================

@@ -140,11 +140,34 @@ import {
 	createBrowserHarnessRunTool,
 	createBrowserHarnessRunToolDefinition,
 } from "./browser-harness-run.js";
-import { createEditTool, createEditToolDefinition, editTool, editToolDefinition } from "./edit.js";
-import { createExtendParseTool, createExtendParseToolDefinition } from "./extend-parse.js";
-import { createFindTool, createFindToolDefinition, findTool, findToolDefinition } from "./find.js";
-import { createGrepTool, createGrepToolDefinition, grepTool, grepToolDefinition } from "./grep.js";
-import { createLsTool, createLsToolDefinition, lsTool, lsToolDefinition } from "./ls.js";
+import {
+	createEditTool,
+	createEditToolDefinition,
+	editTool,
+	editToolDefinition,
+} from "./edit.js";
+import {
+	createExtendParseTool,
+	createExtendParseToolDefinition,
+} from "./extend-parse.js";
+import {
+	createFindTool,
+	createFindToolDefinition,
+	findTool,
+	findToolDefinition,
+} from "./find.js";
+import {
+	createGrepTool,
+	createGrepToolDefinition,
+	grepTool,
+	grepToolDefinition,
+} from "./grep.js";
+import {
+	createLsTool,
+	createLsToolDefinition,
+	lsTool,
+	lsToolDefinition,
+} from "./ls.js";
 import {
 	createReadTool,
 	createReadToolDefinition,
@@ -152,7 +175,12 @@ import {
 	readTool,
 	readToolDefinition,
 } from "./read.js";
-import { createWriteTool, createWriteToolDefinition, writeTool, writeToolDefinition } from "./write.js";
+import {
+	createWriteTool,
+	createWriteToolDefinition,
+	writeTool,
+	writeToolDefinition,
+} from "./write.js";
 
 export type Tool = AgentTool<any, any>;
 export type ToolDef = ToolDefinition<any, any>;
@@ -186,11 +214,15 @@ export const allToolDefinitions = {
 
 export type ToolName = keyof typeof allTools;
 
-export function isExtendParseConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+export function isExtendParseConfigured(
+	env: NodeJS.ProcessEnv = process.env,
+): boolean {
 	return Boolean(env.EXTEND_API_KEY?.trim());
 }
 
-export function getDefaultActiveToolNames(env: NodeJS.ProcessEnv = process.env): ToolName[] {
+export function getDefaultActiveToolNames(
+	env: NodeJS.ProcessEnv = process.env,
+): ToolName[] {
 	return isExtendParseConfigured(env)
 		? ["read", "bash", "edit", "write", "extend_parse"]
 		: ["read", "bash", "edit", "write"];
@@ -201,7 +233,10 @@ export interface ToolsOptions {
 	bash?: BashToolOptions;
 }
 
-export function createCodingToolDefinitions(cwd: string, options?: ToolsOptions): ToolDef[] {
+export function createCodingToolDefinitions(
+	cwd: string,
+	options?: ToolsOptions,
+): ToolDef[] {
 	return [
 		createReadToolDefinition(cwd, options?.read),
 		createBashToolDefinition(cwd, options?.bash),
@@ -210,7 +245,10 @@ export function createCodingToolDefinitions(cwd: string, options?: ToolsOptions)
 	];
 }
 
-export function createReadOnlyToolDefinitions(cwd: string, options?: ToolsOptions): ToolDef[] {
+export function createReadOnlyToolDefinitions(
+	cwd: string,
+	options?: ToolsOptions,
+): ToolDef[] {
 	return [
 		createReadToolDefinition(cwd, options?.read),
 		createGrepToolDefinition(cwd),
@@ -219,7 +257,10 @@ export function createReadOnlyToolDefinitions(cwd: string, options?: ToolsOption
 	];
 }
 
-export function createAllToolDefinitions(cwd: string, options?: ToolsOptions): Record<ToolName, ToolDef> {
+export function createAllToolDefinitions(
+	cwd: string,
+	options?: ToolsOptions,
+): Record<ToolName, ToolDef> {
 	return {
 		read: createReadToolDefinition(cwd, options?.read),
 		bash: createBashToolDefinition(cwd, options?.bash),
@@ -242,11 +283,22 @@ export function createCodingTools(cwd: string, options?: ToolsOptions): Tool[] {
 	];
 }
 
-export function createReadOnlyTools(cwd: string, options?: ToolsOptions): Tool[] {
-	return [createReadTool(cwd, options?.read), createGrepTool(cwd), createFindTool(cwd), createLsTool(cwd)];
+export function createReadOnlyTools(
+	cwd: string,
+	options?: ToolsOptions,
+): Tool[] {
+	return [
+		createReadTool(cwd, options?.read),
+		createGrepTool(cwd),
+		createFindTool(cwd),
+		createLsTool(cwd),
+	];
 }
 
-export function createAllTools(cwd: string, options?: ToolsOptions): Record<ToolName, Tool> {
+export function createAllTools(
+	cwd: string,
+	options?: ToolsOptions,
+): Record<ToolName, Tool> {
 	return {
 		read: createReadTool(cwd, options?.read),
 		bash: createBashTool(cwd, options?.bash),

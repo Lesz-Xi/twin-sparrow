@@ -1,4 +1,8 @@
-import type { LearnedSkillDraft, TaskExecutionTrace, ToolCallTrace } from "./types.js";
+import type {
+	LearnedSkillDraft,
+	TaskExecutionTrace,
+	ToolCallTrace,
+} from "./types.js";
 
 const MAX_SKILL_NAME_LENGTH = 64;
 const DEFAULT_NOW = "1970-01-01T00:00:00.000Z";
@@ -18,7 +22,10 @@ function truncateSkillName(value: string): string {
 }
 
 function createSkillName(goal: string): string {
-	const withoutPolitePrefix = goal.replace(/^(please|can you|could you|chief)[\s,:-]+/i, "");
+	const withoutPolitePrefix = goal.replace(
+		/^(please|can you|could you|chief)[\s,:-]+/i,
+		"",
+	);
 	const kebab = toKebabCase(withoutPolitePrefix);
 	const prefixed = kebab.startsWith("learned-") ? kebab : `learned-${kebab}`;
 	return truncateSkillName(prefixed);
@@ -29,18 +36,29 @@ function createDescription(goal: string): string {
 	return `Reusable procedure learned from task: ${trimmed}`;
 }
 
-function summarizeSuccessfulToolStep(toolCall: ToolCallTrace, index: number): string {
-	const input = toolCall.inputSummary ? ` Input: ${toolCall.inputSummary}.` : "";
-	const output = toolCall.outputSummary ? ` Output: ${toolCall.outputSummary}.` : "";
+function summarizeSuccessfulToolStep(
+	toolCall: ToolCallTrace,
+	index: number,
+): string {
+	const input = toolCall.inputSummary
+		? ` Input: ${toolCall.inputSummary}.`
+		: "";
+	const output = toolCall.outputSummary
+		? ` Output: ${toolCall.outputSummary}.`
+		: "";
 	return `${index + 1}. Run \`${toolCall.name}\` successfully.${input}${output}`;
 }
 
 function createProcedure(trace: TaskExecutionTrace): string {
-	const successful = trace.toolCalls.filter((toolCall) => toolCall.status === "success");
+	const successful = trace.toolCalls.filter(
+		(toolCall) => toolCall.status === "success",
+	);
 	if (successful.length === 0) {
 		return "1. Reconstruct the task context.\n2. Identify the smallest verifiable next action.\n3. Execute and verify the result.";
 	}
-	return successful.map((toolCall, index) => summarizeSuccessfulToolStep(toolCall, index)).join("\n");
+	return successful
+		.map((toolCall, index) => summarizeSuccessfulToolStep(toolCall, index))
+		.join("\n");
 }
 
 function createPitfalls(trace: TaskExecutionTrace): readonly string[] {
@@ -48,7 +66,9 @@ function createPitfalls(trace: TaskExecutionTrace): readonly string[] {
 		"Do not assume stale file state; re-read files before editing.",
 		"Treat failed tool calls as evidence, not noise.",
 	];
-	const failed = trace.toolCalls.filter((toolCall) => toolCall.status === "failed" || toolCall.status === "partial");
+	const failed = trace.toolCalls.filter(
+		(toolCall) => toolCall.status === "failed" || toolCall.status === "partial",
+	);
 	for (const toolCall of failed) {
 		pitfalls.push(
 			`Previous \`${toolCall.name}\` call had status \`${toolCall.status}\`; verify that failure mode before reusing this procedure.`,
@@ -63,7 +83,9 @@ function createPitfalls(trace: TaskExecutionTrace): readonly string[] {
 }
 
 function createTags(trace: TaskExecutionTrace): readonly string[] {
-	const toolTags = [...new Set(trace.toolCalls.map((toolCall) => toolCall.name.toLowerCase()))].slice(0, 5);
+	const toolTags = [
+		...new Set(trace.toolCalls.map((toolCall) => toolCall.name.toLowerCase())),
+	].slice(0, 5);
 	const goalTags = toKebabCase(trace.userGoal)
 		.split("-")
 		.filter((token) => token.length >= 4)
@@ -71,7 +93,10 @@ function createTags(trace: TaskExecutionTrace): readonly string[] {
 	return [...new Set(["learned-skill", ...toolTags, ...goalTags])];
 }
 
-export function createLearnedSkillDraft(trace: TaskExecutionTrace, now: string = DEFAULT_NOW): LearnedSkillDraft {
+export function createLearnedSkillDraft(
+	trace: TaskExecutionTrace,
+	now: string = DEFAULT_NOW,
+): LearnedSkillDraft {
 	const name = createSkillName(trace.userGoal);
 	const pitfalls = createPitfalls(trace);
 	const body = [

@@ -7,11 +7,24 @@ import { globSync } from "glob";
 import path from "path";
 import { keyHint } from "../../modes/interactive/components/keybinding-hints.js";
 import { ensureTool } from "../../utils/tools-manager.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";
+import type {
+	ToolDefinition,
+	ToolRenderResultOptions,
+} from "../extensions/types.js";
 import { resolveToCwd } from "./path-utils.js";
-import { getTextOutput, invalidArgText, shortenPath, str } from "./render-utils.js";
+import {
+	getTextOutput,
+	invalidArgText,
+	shortenPath,
+	str,
+} from "./render-utils.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
-import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateHead } from "./truncate.js";
+import {
+	DEFAULT_MAX_BYTES,
+	formatSize,
+	type TruncationResult,
+	truncateHead,
+} from "./truncate.js";
 
 function toPosixPath(value: string): string {
 	return value.split(path.sep).join("/");
@@ -19,10 +32,17 @@ function toPosixPath(value: string): string {
 
 const findSchema = Type.Object({
 	pattern: Type.String({
-		description: "Glob pattern to match files, e.g. '*.ts', '**/*.json', or 'src/**/*.spec.ts'",
+		description:
+			"Glob pattern to match files, e.g. '*.ts', '**/*.json', or 'src/**/*.spec.ts'",
 	}),
-	path: Type.Optional(Type.String({ description: "Directory to search in (default: current directory)" })),
-	limit: Type.Optional(Type.Number({ description: "Maximum number of results (default: 1000)" })),
+	path: Type.Optional(
+		Type.String({
+			description: "Directory to search in (default: current directory)",
+		}),
+	),
+	limit: Type.Optional(
+		Type.Number({ description: "Maximum number of results (default: 1000)" }),
+	),
 });
 
 export type FindToolInput = Static<typeof findSchema>;
@@ -42,7 +62,11 @@ export interface FindOperations {
 	/** Check if path exists */
 	exists: (absolutePath: string) => Promise<boolean> | boolean;
 	/** Find files matching glob pattern. Returns relative or absolute paths. */
-	glob: (pattern: string, cwd: string, options: { ignore: string[]; limit: number }) => Promise<string[]> | string[];
+	glob: (
+		pattern: string,
+		cwd: string,
+		options: { ignore: string[]; limit: number },
+	) => Promise<string[]> | string[];
 }
 
 const defaultFindOperations: FindOperations = {
@@ -78,7 +102,12 @@ function formatFindCall(
 
 function formatFindResult(
 	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		content: Array<{
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}>;
 		details?: FindToolDetails;
 	},
 	options: ToolRenderResultOptions,
@@ -103,7 +132,10 @@ function formatFindResult(
 	if (resultLimit || truncation?.truncated) {
 		const warnings: string[] = [];
 		if (resultLimit) warnings.push(`${resultLimit} results limit`);
-		if (truncation?.truncated) warnings.push(`${formatSize(truncation.maxBytes ?? DEFAULT_MAX_BYTES)} limit`);
+		if (truncation?.truncated)
+			warnings.push(
+				`${formatSize(truncation.maxBytes ?? DEFAULT_MAX_BYTES)} limit`,
+			);
 		text += `\n${theme.fg("warning", `[Truncated: ${warnings.join(", ")}]`)}`;
 	}
 	return text;
@@ -122,7 +154,11 @@ export function createFindToolDefinition(
 		parameters: findSchema,
 		async execute(
 			_toolCallId,
-			{ pattern, path: searchDir, limit }: { pattern: string; path?: string; limit?: number },
+			{
+				pattern,
+				path: searchDir,
+				limit,
+			}: { pattern: string; path?: string; limit?: number },
 			signal?: AbortSignal,
 			_onUpdate?,
 			_ctx?,
@@ -155,7 +191,9 @@ export function createFindToolDefinition(
 							signal?.removeEventListener("abort", onAbort);
 							if (results.length === 0) {
 								resolve({
-									content: [{ type: "text", text: "No files found matching pattern" }],
+									content: [
+										{ type: "text", text: "No files found matching pattern" },
+									],
 									details: undefined,
 								});
 								return;
@@ -163,12 +201,15 @@ export function createFindToolDefinition(
 
 							// Relativize paths against the search root for stable output.
 							const relativized = results.map((p) => {
-								if (p.startsWith(searchPath)) return toPosixPath(p.slice(searchPath.length + 1));
+								if (p.startsWith(searchPath))
+									return toPosixPath(p.slice(searchPath.length + 1));
 								return toPosixPath(path.relative(searchPath, p));
 							});
 							const resultLimitReached = relativized.length >= effectiveLimit;
 							const rawOutput = relativized.join("\n");
-							const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
+							const truncation = truncateHead(rawOutput, {
+								maxLines: Number.MAX_SAFE_INTEGER,
+							});
 							let resultOutput = truncation.content;
 							const details: FindToolDetails = {};
 							const notices: string[] = [];
@@ -193,7 +234,9 @@ export function createFindToolDefinition(
 						// Default implementation uses fd.
 						const fdPath = await ensureTool("fd", true);
 						if (!fdPath) {
-							reject(new Error("fd is not available and could not be downloaded"));
+							reject(
+								new Error("fd is not available and could not be downloaded"),
+							);
 							return;
 						}
 
@@ -220,10 +263,14 @@ export function createFindToolDefinition(
 						} catch {
 							// ignore
 						}
-						for (const gitignorePath of gitignoreFiles) args.push("--ignore-file", gitignorePath);
+						for (const gitignorePath of gitignoreFiles)
+							args.push("--ignore-file", gitignorePath);
 						args.push(pattern, searchPath);
 
-						const result = spawnSync(fdPath, args, { encoding: "utf-8", maxBuffer: 10 * 1024 * 1024 });
+						const result = spawnSync(fdPath, args, {
+							encoding: "utf-8",
+							maxBuffer: 10 * 1024 * 1024,
+						});
 						signal?.removeEventListener("abort", onAbort);
 						if (result.error) {
 							reject(new Error(`Failed to run fd: ${result.error.message}`));
@@ -232,7 +279,8 @@ export function createFindToolDefinition(
 
 						const output = result.stdout?.trim() || "";
 						if (result.status !== 0) {
-							const errorMsg = result.stderr?.trim() || `fd exited with code ${result.status}`;
+							const errorMsg =
+								result.stderr?.trim() || `fd exited with code ${result.status}`;
 							if (!output) {
 								reject(new Error(errorMsg));
 								return;
@@ -240,7 +288,9 @@ export function createFindToolDefinition(
 						}
 						if (!output) {
 							resolve({
-								content: [{ type: "text", text: "No files found matching pattern" }],
+								content: [
+									{ type: "text", text: "No files found matching pattern" },
+								],
 								details: undefined,
 							});
 							return;
@@ -251,20 +301,24 @@ export function createFindToolDefinition(
 						for (const rawLine of lines) {
 							const line = rawLine.replace(/\r$/, "").trim();
 							if (!line) continue;
-							const hadTrailingSlash = line.endsWith("/") || line.endsWith("\\");
+							const hadTrailingSlash =
+								line.endsWith("/") || line.endsWith("\\");
 							let relativePath = line;
 							if (line.startsWith(searchPath)) {
 								relativePath = line.slice(searchPath.length + 1);
 							} else {
 								relativePath = path.relative(searchPath, line);
 							}
-							if (hadTrailingSlash && !relativePath.endsWith("/")) relativePath += "/";
+							if (hadTrailingSlash && !relativePath.endsWith("/"))
+								relativePath += "/";
 							relativized.push(toPosixPath(relativePath));
 						}
 
 						const resultLimitReached = relativized.length >= effectiveLimit;
 						const rawOutput = relativized.join("\n");
-						const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
+						const truncation = truncateHead(rawOutput, {
+							maxLines: Number.MAX_SAFE_INTEGER,
+						});
 						let resultOutput = truncation.content;
 						const details: FindToolDetails = {};
 						const notices: string[] = [];
@@ -293,19 +347,26 @@ export function createFindToolDefinition(
 			});
 		},
 		renderCall(args, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			text.setText(formatFindCall(args, theme));
 			return text;
 		},
 		renderResult(result, options, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
-			text.setText(formatFindResult(result as any, options, theme, context.showImages));
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			text.setText(
+				formatFindResult(result as any, options, theme, context.showImages),
+			);
 			return text;
 		},
 	};
 }
 
-export function createFindTool(cwd: string, options?: FindToolOptions): AgentTool<typeof findSchema> {
+export function createFindTool(
+	cwd: string,
+	options?: FindToolOptions,
+): AgentTool<typeof findSchema> {
 	return wrapToolDefinition(createFindToolDefinition(cwd, options));
 }
 

@@ -1,4 +1,8 @@
-import type { AdmissionStatus, SubagentRole, SubagentRunSummary } from "./types.js";
+import type {
+	AdmissionStatus,
+	SubagentRole,
+	SubagentRunSummary,
+} from "./types.js";
 
 export const ADMISSION_DELEGATION_CUSTOM_TYPE = "admission.delegation_dock";
 
@@ -40,7 +44,10 @@ function isString(value: unknown): value is string {
 	return typeof value === "string";
 }
 
-function isOneOf<T extends string>(value: unknown, values: readonly T[]): value is T {
+function isOneOf<T extends string>(
+	value: unknown,
+	values: readonly T[],
+): value is T {
 	return isString(value) && values.includes(value as T);
 }
 
@@ -67,15 +74,23 @@ function parseRun(value: unknown): SubagentRunSummary | undefined {
 	return { id, role, label, boundary, outputContract, status };
 }
 
-export function createAdmissionDelegationSnapshot(runs: readonly SubagentRunSummary[]): AdmissionDelegationSnapshot {
+export function createAdmissionDelegationSnapshot(
+	runs: readonly SubagentRunSummary[],
+): AdmissionDelegationSnapshot {
 	return {
 		schemaVersion: 1,
 		runs,
 	};
 }
 
-export function parseAdmissionDelegationSnapshot(value: unknown): AdmissionDelegationSnapshot | undefined {
-	if (!isRecord(value) || value.schemaVersion !== 1 || !Array.isArray(value.runs)) {
+export function parseAdmissionDelegationSnapshot(
+	value: unknown,
+): AdmissionDelegationSnapshot | undefined {
+	if (
+		!isRecord(value) ||
+		value.schemaVersion !== 1 ||
+		!Array.isArray(value.runs)
+	) {
 		return undefined;
 	}
 	const runs = value.runs.map(parseRun);
@@ -90,7 +105,10 @@ export function restoreAdmissionDelegationSnapshot(
 ): AdmissionDelegationSnapshot | undefined {
 	for (let index = entries.length - 1; index >= 0; index -= 1) {
 		const entry = entries[index];
-		if (entry?.type !== "custom" || entry.customType !== ADMISSION_DELEGATION_CUSTOM_TYPE) {
+		if (
+			entry?.type !== "custom" ||
+			entry.customType !== ADMISSION_DELEGATION_CUSTOM_TYPE
+		) {
 			continue;
 		}
 		const snapshot = parseAdmissionDelegationSnapshot(entry.data);

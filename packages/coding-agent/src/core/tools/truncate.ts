@@ -64,7 +64,10 @@ export function formatSize(bytes: number): string {
  * Never returns partial lines. If first line exceeds byte limit,
  * returns empty content with firstLineExceedsLimit=true.
  */
-export function truncateHead(content: string, options: TruncationOptions = {}): TruncationResult {
+export function truncateHead(
+	content: string,
+	options: TruncationOptions = {},
+): TruncationResult {
 	const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
 	const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
 
@@ -154,7 +157,10 @@ export function truncateHead(content: string, options: TruncationOptions = {}): 
  *
  * May return partial first line if the last line of original content exceeds byte limit.
  */
-export function truncateTail(content: string, options: TruncationOptions = {}): TruncationResult {
+export function truncateTail(
+	content: string,
+	options: TruncationOptions = {},
+): TruncationResult {
 	const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
 	const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
 
@@ -185,9 +191,14 @@ export function truncateTail(content: string, options: TruncationOptions = {}): 
 	let truncatedBy: "lines" | "bytes" = "lines";
 	let lastLinePartial = false;
 
-	for (let i = lines.length - 1; i >= 0 && outputLinesArr.length < maxLines; i--) {
+	for (
+		let i = lines.length - 1;
+		i >= 0 && outputLinesArr.length < maxLines;
+		i--
+	) {
 		const line = lines[i];
-		const lineBytes = Buffer.byteLength(line, "utf-8") + (outputLinesArr.length > 0 ? 1 : 0); // +1 for newline
+		const lineBytes =
+			Buffer.byteLength(line, "utf-8") + (outputLinesArr.length > 0 ? 1 : 0); // +1 for newline
 
 		if (outputBytesCount + lineBytes > maxBytes) {
 			truncatedBy = "bytes";
@@ -261,5 +272,8 @@ export function truncateLine(
 	if (line.length <= maxChars) {
 		return { text: line, wasTruncated: false };
 	}
-	return { text: `${line.slice(0, maxChars)}... [truncated]`, wasTruncated: true };
+	return {
+		text: `${line.slice(0, maxChars)}... [truncated]`,
+		wasTruncated: true,
+	};
 }

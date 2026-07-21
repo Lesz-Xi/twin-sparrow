@@ -26,7 +26,9 @@ function normalizeText(value: string | undefined, maxLength = 220): string {
 }
 
 function unique(values: readonly string[]): string[] {
-	return Array.from(new Set(values.map((value) => normalizeText(value)).filter(Boolean)));
+	return Array.from(
+		new Set(values.map((value) => normalizeText(value)).filter(Boolean)),
+	);
 }
 
 function normalizeIdPart(value: string): string {
@@ -37,12 +39,19 @@ function normalizeIdPart(value: string): string {
 		.slice(0, 80);
 }
 
-function createMemoryId(prefix: string, ...parts: Array<string | undefined>): string {
-	const normalizedParts = parts.map((part) => normalizeIdPart(part ?? "")).filter(Boolean);
+function createMemoryId(
+	prefix: string,
+	...parts: Array<string | undefined>
+): string {
+	const normalizedParts = parts
+		.map((part) => normalizeIdPart(part ?? ""))
+		.filter(Boolean);
 	return [prefix, ...normalizedParts].join(":");
 }
 
-function resolveContext(context: MemoryAdapterContext | undefined): Required<MemoryAdapterContext> {
+function resolveContext(
+	context: MemoryAdapterContext | undefined,
+): Required<MemoryAdapterContext> {
 	return {
 		now: context?.now ?? new Date().toISOString(),
 		source: context?.source ?? "system",
@@ -57,9 +66,15 @@ function inferConfidenceFromCount(count: number): MemoryConfidence {
 	return "low";
 }
 
-function factItem(claim: string, context: Required<MemoryAdapterContext>, overrides: Partial<Fact> = {}): Fact {
+function factItem(
+	claim: string,
+	context: Required<MemoryAdapterContext>,
+	overrides: Partial<Fact> = {},
+): Fact {
 	return {
-		id: overrides.id ?? createMemoryId("fact", claim, context.taskId, context.sessionId),
+		id:
+			overrides.id ??
+			createMemoryId("fact", claim, context.taskId, context.sessionId),
 		kind: "fact",
 		createdAt: overrides.createdAt ?? context.now,
 		updatedAt: overrides.updatedAt,
@@ -81,7 +96,9 @@ function questionItem(
 	overrides: Partial<Question> = {},
 ): Question {
 	return {
-		id: overrides.id ?? createMemoryId("question", question, context.taskId, context.sessionId),
+		id:
+			overrides.id ??
+			createMemoryId("question", question, context.taskId, context.sessionId),
 		kind: "question",
 		createdAt: overrides.createdAt ?? context.now,
 		updatedAt: overrides.updatedAt,
@@ -103,7 +120,9 @@ function fileEvidenceItem(
 	overrides: Partial<FileEvidence> = {},
 ): FileEvidence {
 	return {
-		id: overrides.id ?? createMemoryId("file", path, context.taskId, context.sessionId),
+		id:
+			overrides.id ??
+			createMemoryId("file", path, context.taskId, context.sessionId),
 		kind: "file_evidence",
 		createdAt: overrides.createdAt ?? context.now,
 		updatedAt: overrides.updatedAt,
@@ -121,7 +140,9 @@ function fileEvidenceItem(
 	};
 }
 
-export function memoryItemsFromWorkingState(input: WorkingStateAdapterInput): MemoryItem[] {
+export function memoryItemsFromWorkingState(
+	input: WorkingStateAdapterInput,
+): MemoryItem[] {
 	const context = resolveContext({ source: "system", ...input.context });
 	const state: WorkingState = input.state;
 	const items: MemoryItem[] = [];
@@ -177,9 +198,18 @@ export function memoryItemsFromWorkingState(input: WorkingStateAdapterInput): Me
 		);
 	}
 
-	if (state.nextStep || state.pendingActions.length > 0 || state.verification.required.length > 0) {
+	if (
+		state.nextStep ||
+		state.pendingActions.length > 0 ||
+		state.verification.required.length > 0
+	) {
 		const checkpoint: Checkpoint = {
-			id: createMemoryId("checkpoint", state.goal || state.nextStep, context.taskId, context.sessionId),
+			id: createMemoryId(
+				"checkpoint",
+				state.goal || state.nextStep,
+				context.taskId,
+				context.sessionId,
+			),
 			kind: "checkpoint",
 			createdAt: context.now,
 			sessionId: context.sessionId || undefined,
@@ -190,7 +220,10 @@ export function memoryItemsFromWorkingState(input: WorkingStateAdapterInput): Me
 			tags: ["working-state"],
 			whatChanged: [],
 			whatLearned: unique(state.establishedFacts).slice(0, 5),
-			unresolved: unique([...state.openQuestions, ...state.verification.required]).slice(0, 5),
+			unresolved: unique([
+				...state.openQuestions,
+				...state.verification.required,
+			]).slice(0, 5),
 			nextMove: normalizeText(state.nextStep || state.pendingActions[0]),
 		};
 		items.push(checkpoint);
@@ -199,7 +232,9 @@ export function memoryItemsFromWorkingState(input: WorkingStateAdapterInput): Me
 	return items;
 }
 
-export function memoryItemsFromTaskMemory(input: TaskMemoryAdapterInput): MemoryItem[] {
+export function memoryItemsFromTaskMemory(
+	input: TaskMemoryAdapterInput,
+): MemoryItem[] {
 	const context = resolveContext({
 		source: "conversation",
 		sessionId: input.memory.taskId,
@@ -247,7 +282,12 @@ export function memoryItemsFromTaskMemory(input: TaskMemoryAdapterInput): Memory
 
 	for (const step of memory.completedSteps) {
 		const checkpoint: Checkpoint = {
-			id: createMemoryId("checkpoint", step.summary, String(step.turn), memory.taskId),
+			id: createMemoryId(
+				"checkpoint",
+				step.summary,
+				String(step.turn),
+				memory.taskId,
+			),
 			kind: "checkpoint",
 			createdAt: context.now,
 			sessionId: context.sessionId || undefined,
@@ -283,11 +323,16 @@ export function memoryItemsFromTaskMemory(input: TaskMemoryAdapterInput): Memory
 		});
 	}
 
-	for (const path of unique([...memory.touchedFiles.modified, ...memory.touchedFiles.read])) {
+	for (const path of unique([
+		...memory.touchedFiles.modified,
+		...memory.touchedFiles.read,
+	])) {
 		items.push(
 			fileEvidenceItem(path, "touched during active task memory", context, {
 				taskId: memory.taskId,
-				status: memory.touchedFiles.modified.includes(path) ? "active" : "resolved",
+				status: memory.touchedFiles.modified.includes(path)
+					? "active"
+					: "resolved",
 				tags: ["task-memory"],
 			}),
 		);
@@ -295,7 +340,12 @@ export function memoryItemsFromTaskMemory(input: TaskMemoryAdapterInput): Memory
 
 	const latestCheckpoint = memory.recentCheckpoints.at(-1);
 	items.push({
-		id: createMemoryId("checkpoint", memory.currentObjective, memory.taskId, "current"),
+		id: createMemoryId(
+			"checkpoint",
+			memory.currentObjective,
+			memory.taskId,
+			"current",
+		),
 		kind: "checkpoint",
 		createdAt: context.now,
 		updatedAt: context.now,
@@ -306,10 +356,17 @@ export function memoryItemsFromTaskMemory(input: TaskMemoryAdapterInput): Memory
 		status: memory.taskPhase === "done" ? "resolved" : "active",
 		tags: ["task-memory", memory.taskPhase],
 		whatChanged:
-			latestCheckpoint?.whatChanged?.slice(0, 5) ?? memory.completedSteps.slice(-3).map((step) => step.summary),
-		whatLearned: latestCheckpoint?.whatLearned?.slice(0, 5) ?? unique(memory.establishedFacts).slice(0, 5),
-		unresolved: latestCheckpoint?.unresolved?.slice(0, 5) ?? unique(memory.openItems).slice(0, 5),
-		nextMove: normalizeText(latestCheckpoint?.nextMove ?? memory.currentObjective),
+			latestCheckpoint?.whatChanged?.slice(0, 5) ??
+			memory.completedSteps.slice(-3).map((step) => step.summary),
+		whatLearned:
+			latestCheckpoint?.whatLearned?.slice(0, 5) ??
+			unique(memory.establishedFacts).slice(0, 5),
+		unresolved:
+			latestCheckpoint?.unresolved?.slice(0, 5) ??
+			unique(memory.openItems).slice(0, 5),
+		nextMove: normalizeText(
+			latestCheckpoint?.nextMove ?? memory.currentObjective,
+		),
 	});
 
 	return items;
@@ -329,7 +386,10 @@ function companionRecordSummary(record: CompanionRecord): {
 		case "trait_hypothesis":
 			return { text: record.statement, kind: "question" };
 		case "commitment":
-			return { text: record.statement, kind: record.commitmentType === "goal" ? "goal" : "decision" };
+			return {
+				text: record.statement,
+				kind: record.commitmentType === "goal" ? "goal" : "decision",
+			};
 		case "ritual":
 			return { text: record.statement, kind: "decision" };
 		case "topic_thread":
@@ -344,13 +404,21 @@ function companionRecordSummary(record: CompanionRecord): {
 				kind: "decision",
 			};
 		case "artifact":
-			return { text: record.extractedText ?? record.title ?? record.path ?? record.id, kind: "fact" };
+			return {
+				text: record.extractedText ?? record.title ?? record.path ?? record.id,
+				kind: "fact",
+			};
 		case "event":
-			return { text: `${record.eventType}: ${normalizeText(JSON.stringify(record.payload), 180)}`, kind: "fact" };
+			return {
+				text: `${record.eventType}: ${normalizeText(JSON.stringify(record.payload), 180)}`,
+				kind: "fact",
+			};
 	}
 }
 
-export function memoryItemsFromCompanionRecords(input: CompanionRecordAdapterInput): MemoryItem[] {
+export function memoryItemsFromCompanionRecords(
+	input: CompanionRecordAdapterInput,
+): MemoryItem[] {
 	const context = resolveContext({ source: "system", ...input.context });
 	const items: MemoryItem[] = [];
 
@@ -364,7 +432,8 @@ export function memoryItemsFromCompanionRecords(input: CompanionRecordAdapterInp
 		};
 		const tags = [record.family, ...record.tags].slice(0, 8);
 		const status =
-			record.promotionStage === "superseded" || record.promotionStage === "deprecated"
+			record.promotionStage === "superseded" ||
+			record.promotionStage === "deprecated"
 				? "superseded"
 				: record.contradictsIds.length > 0
 					? "conflicting"
@@ -442,7 +511,9 @@ export function memoryItemsFromCompanionRecords(input: CompanionRecordAdapterInp
 	return items;
 }
 
-export function doctrineAnchorToMemoryItem(input: DoctrineAnchorInput): DoctrineAnchor {
+export function doctrineAnchorToMemoryItem(
+	input: DoctrineAnchorInput,
+): DoctrineAnchor {
 	const context = resolveContext({ source: "doctrine", ...input.context });
 	return {
 		id: createMemoryId("doctrine", input.path, input.priority),

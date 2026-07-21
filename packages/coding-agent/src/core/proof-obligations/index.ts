@@ -16,7 +16,10 @@ export {
 	type EvaluateRuntimeClaimResult,
 	evaluateRuntimeClaim,
 } from "./evaluate-runtime-claim.js";
-export { type EvaluateProofCompilationOptions, ObligationEvaluator } from "./obligation-evaluator.js";
+export {
+	type EvaluateProofCompilationOptions,
+	ObligationEvaluator,
+} from "./obligation-evaluator.js";
 export type { ObligationVerifier } from "./obligation-verifier.js";
 export { compileProofObligations } from "./proof-obligation-compiler.js";
 export { toTuiClaimRenderModel } from "./render-model.js";

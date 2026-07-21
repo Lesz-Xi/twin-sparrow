@@ -1,11 +1,20 @@
 import { join } from "node:path";
-import { Agent, type AgentMessage, type ThinkingLevel } from "@twin-sparrow/agent";
+import {
+	Agent,
+	type AgentMessage,
+	type ThinkingLevel,
+} from "@twin-sparrow/agent";
 import { type Message, type Model, streamSimple } from "@twin-sparrow/ai";
 import { getAgentDir, getDocsPath } from "../config.js";
 import { AgentSession } from "./agent-session.js";
 import { AuthStorage } from "./auth-storage.js";
 import { DEFAULT_THINKING_LEVEL } from "./defaults.js";
-import type { ExtensionRunner, LoadExtensionsResult, SessionStartEvent, ToolDefinition } from "./extensions/index.js";
+import type {
+	ExtensionRunner,
+	LoadExtensionsResult,
+	SessionStartEvent,
+	ToolDefinition,
+} from "./extensions/index.js";
 import { convertToLlm } from "./messages.js";
 import { ModelRegistry } from "./model-registry.js";
 import { findInitialModel } from "./model-resolver.js";
@@ -174,22 +183,34 @@ function getDefaultAgentDir(): string {
  * });
  * ```
  */
-export async function createAgentSession(options: CreateAgentSessionOptions = {}): Promise<CreateAgentSessionResult> {
+export async function createAgentSession(
+	options: CreateAgentSessionOptions = {},
+): Promise<CreateAgentSessionResult> {
 	const cwd = options.cwd ?? process.cwd();
 	const agentDir = options.agentDir ?? getDefaultAgentDir();
 	let resourceLoader = options.resourceLoader;
 
 	// Use provided or create AuthStorage and ModelRegistry
 	const authPath = options.agentDir ? join(agentDir, "auth.json") : undefined;
-	const modelsPath = options.agentDir ? join(agentDir, "models.json") : undefined;
+	const modelsPath = options.agentDir
+		? join(agentDir, "models.json")
+		: undefined;
 	const authStorage = options.authStorage ?? AuthStorage.create(authPath);
-	const modelRegistry = options.modelRegistry ?? ModelRegistry.create(authStorage, modelsPath);
+	const modelRegistry =
+		options.modelRegistry ?? ModelRegistry.create(authStorage, modelsPath);
 
-	const settingsManager = options.settingsManager ?? SettingsManager.create(cwd, agentDir);
-	const sessionManager = options.sessionManager ?? SessionManager.create(cwd, getDefaultSessionDir(cwd, agentDir));
+	const settingsManager =
+		options.settingsManager ?? SettingsManager.create(cwd, agentDir);
+	const sessionManager =
+		options.sessionManager ??
+		SessionManager.create(cwd, getDefaultSessionDir(cwd, agentDir));
 
 	if (!resourceLoader) {
-		resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager });
+		resourceLoader = new DefaultResourceLoader({
+			cwd,
+			agentDir,
+			settingsManager,
+		});
 		await resourceLoader.reload();
 		time("resourceLoader.reload");
 	}
@@ -197,14 +218,19 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	// Check if session has existing data to restore
 	const existingSession = sessionManager.buildSessionContext();
 	const hasExistingSession = existingSession.messages.length > 0;
-	const hasThinkingEntry = sessionManager.getBranch().some((entry) => entry.type === "thinking_level_change");
+	const hasThinkingEntry = sessionManager
+		.getBranch()
+		.some((entry) => entry.type === "thinking_level_change");
 
 	let model = options.model;
 	let modelFallbackMessage: string | undefined;
 
 	// If session has data, try to restore model from it
 	if (!model && hasExistingSession && existingSession.model) {
-		const restoredModel = modelRegistry.find(existingSession.model.provider, existingSession.model.modelId);
+		const restoredModel = modelRegistry.find(
+			existingSession.model.provider,
+			existingSession.model.modelId,
+		);
 		if (restoredModel && modelRegistry.hasConfiguredAuth(restoredModel)) {
 			model = restoredModel;
 		}
@@ -231,7 +257,9 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		}
 	}
 
-	const activeTokenProfile = model ? settingsManager.getActiveTokenProfileForModel(model) : undefined;
+	const activeTokenProfile = model
+		? settingsManager.getActiveTokenProfileForModel(model)
+		: undefined;
 	if (model) {
 		model = settingsManager.applyTokenProfileToModel(model, activeTokenProfile);
 	}
@@ -243,12 +271,17 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	if (thinkingLevel === undefined && hasExistingSession) {
 		thinkingLevel = hasThinkingEntry
 			? (existingSession.thinkingLevel as ThinkingLevel)
-			: (profileThinkingLevel ?? settingsManager.getDefaultThinkingLevel() ?? DEFAULT_THINKING_LEVEL);
+			: (profileThinkingLevel ??
+				settingsManager.getDefaultThinkingLevel() ??
+				DEFAULT_THINKING_LEVEL);
 	}
 
 	// Fall back to profile/settings default
 	if (thinkingLevel === undefined) {
-		thinkingLevel = profileThinkingLevel ?? settingsManager.getDefaultThinkingLevel() ?? DEFAULT_THINKING_LEVEL;
+		thinkingLevel =
+			profileThinkingLevel ??
+			settingsManager.getDefaultThinkingLevel() ??
+			DEFAULT_THINKING_LEVEL;
 	}
 
 	// Clamp to model capabilities
@@ -258,7 +291,9 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 
 	const defaultActiveToolNames = getDefaultActiveToolNames();
 	const initialActiveToolNames: ToolName[] = options.tools
-		? options.tools.map((t) => t.name).filter((n): n is ToolName => n in allTools)
+		? options.tools
+				.map((t) => t.name)
+				.filter((n): n is ToolName => n in allTools)
 		: defaultActiveToolNames;
 
 	let agent: Agent;
@@ -279,7 +314,12 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 					if (hasImages) {
 						const filteredContent = content
 							.map((c) =>
-								c.type === "image" ? { type: "text" as const, text: "Image reading is disabled." } : c,
+								c.type === "image"
+									? {
+											type: "text" as const,
+											text: "Image reading is disabled.",
+										}
+									: c,
 							)
 							.filter(
 								(c, i, arr) =>
@@ -289,7 +329,8 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 										c.text === "Image reading is disabled." &&
 										i > 0 &&
 										arr[i - 1].type === "text" &&
-										(arr[i - 1] as { type: "text"; text: string }).text === "Image reading is disabled."
+										(arr[i - 1] as { type: "text"; text: string }).text ===
+											"Image reading is disabled."
 									),
 							);
 						return { ...msg, content: filteredContent };
@@ -312,7 +353,8 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		convertToLlm: convertToLlmWithBlockImages,
 		streamFn: async (model, context, options) => {
 			const auth = await modelRegistry.getApiKeyAndHeaders(model);
-			if (!auth.ok) {
+			// `in` discriminant narrows under strict:false (see agent-session).
+			if ("error" in auth) {
 				throw new Error(auth.error);
 			}
 			const tokenProfile = settingsManager.getActiveTokenProfileForModel(model);
@@ -320,7 +362,10 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 				...options,
 				maxTokens: options?.maxTokens ?? tokenProfile?.maxTokens,
 				apiKey: auth.apiKey,
-				headers: auth.headers || options?.headers ? { ...auth.headers, ...options?.headers } : undefined,
+				headers:
+					auth.headers || options?.headers
+						? { ...auth.headers, ...options?.headers }
+						: undefined,
 			});
 		},
 		onPayload: async (payload, _model) => {

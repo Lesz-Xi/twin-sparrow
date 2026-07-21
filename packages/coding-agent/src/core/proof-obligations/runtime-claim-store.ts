@@ -1,5 +1,9 @@
 import type { CustomMessage } from "../messages.js";
-import type { ClaimDomain, ClaimKind, RuntimeClaimState } from "./obligation-verifier.js";
+import type {
+	ClaimDomain,
+	ClaimKind,
+	RuntimeClaimState,
+} from "./obligation-verifier.js";
 
 export type ProofObligationEvaluationDetails = {
 	claimId: string;
@@ -16,7 +20,9 @@ export type ProofObligationEvaluationDetails = {
 	updatedAt: string;
 };
 
-export function isProofObligationEvaluationDetails(details: unknown): details is ProofObligationEvaluationDetails {
+export function isProofObligationEvaluationDetails(
+	details: unknown,
+): details is ProofObligationEvaluationDetails {
 	if (!details || typeof details !== "object") {
 		return false;
 	}
@@ -57,7 +63,9 @@ export function toProofObligationEvaluationDetails(
 	};
 }
 
-export function toStoredRuntimeClaimState(details: ProofObligationEvaluationDetails): RuntimeClaimState {
+export function toStoredRuntimeClaimState(
+	details: ProofObligationEvaluationDetails,
+): RuntimeClaimState {
 	return {
 		claimId: details.claimId,
 		text: details.text,
@@ -76,7 +84,8 @@ export function toStoredRuntimeClaimState(details: ProofObligationEvaluationDeta
 	};
 }
 
-export const PROOF_OBLIGATION_EVALUATION_CUSTOM_TYPE = "proof-obligation-evaluation";
+export const PROOF_OBLIGATION_EVALUATION_CUSTOM_TYPE =
+	"proof-obligation-evaluation";
 
 export class RuntimeClaimStore {
 	private readonly claims = new Map<string, RuntimeClaimState>();
@@ -97,7 +106,9 @@ export class RuntimeClaimStore {
 		return Array.from(this.claims.values());
 	}
 
-	toAcceptedClaims(): Array<Pick<RuntimeClaimState, "claimId" | "text" | "status" | "kind" | "domain">> {
+	toAcceptedClaims(): Array<
+		Pick<RuntimeClaimState, "claimId" | "text" | "status" | "kind" | "domain">
+	> {
 		return this.values().map((runtimeClaimState) => ({
 			claimId: runtimeClaimState.claimId,
 			text: runtimeClaimState.text,

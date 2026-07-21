@@ -14,7 +14,11 @@
  * - High-signal artifacts only (Rule 5)
  */
 
-import { FOCUS_MODES, type FocusMode, formatFocusModeList } from "../focus-mode-context.js";
+import {
+	FOCUS_MODES,
+	type FocusMode,
+	formatFocusModeList,
+} from "../focus-mode-context.js";
 
 // ============================================================================
 // Controlled enums
@@ -63,7 +67,8 @@ export const CompanionRoutingSignal = [
 export type CompanionRoutingSignal = (typeof CompanionRoutingSignal)[number];
 
 export const CompanionRoutingCertainty = ["high", "medium", "low"] as const;
-export type CompanionRoutingCertainty = (typeof CompanionRoutingCertainty)[number];
+export type CompanionRoutingCertainty =
+	(typeof CompanionRoutingCertainty)[number];
 
 // ============================================================================
 // Schema types — top-level keys are fixed and ordered
@@ -277,11 +282,18 @@ export function validateJournalEntry(entry: unknown): ValidationError[] {
 	// Rule 1: All top-level keys must be present and in order
 	const actualKeys = Object.keys(obj);
 	for (const key of JOURNAL_TOP_LEVEL_KEYS) {
-		if (!obj[key]) errors.push({ section: "root", field: key, message: `Missing required section: ${key}` });
+		if (!obj[key])
+			errors.push({
+				section: "root",
+				field: key,
+				message: `Missing required section: ${key}`,
+			});
 	}
 
 	// Rule 1: key ordering
-	const actualOrdered = actualKeys.filter((k) => JOURNAL_TOP_LEVEL_KEYS.includes(k as keyof JournalEntryV1));
+	const actualOrdered = actualKeys.filter((k) =>
+		JOURNAL_TOP_LEVEL_KEYS.includes(k as keyof JournalEntryV1),
+	);
 	for (let i = 0; i < JOURNAL_TOP_LEVEL_KEYS.length - 1; i++) {
 		const ai = actualOrdered.indexOf(JOURNAL_TOP_LEVEL_KEYS[i]);
 		const bi = actualOrdered.indexOf(JOURNAL_TOP_LEVEL_KEYS[i + 1]);
@@ -298,16 +310,32 @@ export function validateJournalEntry(entry: unknown): ValidationError[] {
 	const sh = obj.session_header as Record<string, unknown> | undefined;
 	if (sh) {
 		if (sh.journal_version !== "1.0")
-			errors.push({ section: "session_header", field: "journal_version", message: 'Must be "1.0"' });
-		if (!sh.session_id || typeof sh.session_id !== "string" || sh.session_id.length === 0)
-			errors.push({ section: "session_header", field: "session_id", message: "Required, non-empty string" });
+			errors.push({
+				section: "session_header",
+				field: "journal_version",
+				message: 'Must be "1.0"',
+			});
+		if (
+			!sh.session_id ||
+			typeof sh.session_id !== "string" ||
+			sh.session_id.length === 0
+		)
+			errors.push({
+				section: "session_header",
+				field: "session_id",
+				message: "Required, non-empty string",
+			});
 		if (!SessionOutcome.includes(sh.session_outcome as SessionOutcome))
 			errors.push({
 				section: "session_header",
 				field: "session_outcome",
 				message: `Must be one of: ${SessionOutcome.join(", ")}`,
 			});
-		if (!CompanionOrientation.includes(sh.companion_orientation as CompanionOrientation))
+		if (
+			!CompanionOrientation.includes(
+				sh.companion_orientation as CompanionOrientation,
+			)
+		)
 			errors.push({
 				section: "session_header",
 				field: "companion_orientation",
@@ -319,13 +347,21 @@ export function validateJournalEntry(entry: unknown): ValidationError[] {
 				field: "companion_rationale",
 				message: "Required, non-empty string",
 			});
-		if (!CompanionRoutingSignal.includes(sh.companion_signal as CompanionRoutingSignal))
+		if (
+			!CompanionRoutingSignal.includes(
+				sh.companion_signal as CompanionRoutingSignal,
+			)
+		)
 			errors.push({
 				section: "session_header",
 				field: "companion_signal",
 				message: `Must be one of: ${CompanionRoutingSignal.join(", ")}`,
 			});
-		if (!CompanionRoutingCertainty.includes(sh.companion_certainty as CompanionRoutingCertainty))
+		if (
+			!CompanionRoutingCertainty.includes(
+				sh.companion_certainty as CompanionRoutingCertainty,
+			)
+		)
 			errors.push({
 				section: "session_header",
 				field: "companion_certainty",
@@ -337,7 +373,10 @@ export function validateJournalEntry(entry: unknown): ValidationError[] {
 				field: "companion_preserved_continuity",
 				message: "Required boolean",
 			});
-		if (sh.focus_mode !== undefined && !FOCUS_MODES.includes(sh.focus_mode as FocusMode)) {
+		if (
+			sh.focus_mode !== undefined &&
+			!FOCUS_MODES.includes(sh.focus_mode as FocusMode)
+		) {
 			errors.push({
 				section: "session_header",
 				field: "focus_mode",
@@ -345,7 +384,11 @@ export function validateJournalEntry(entry: unknown): ValidationError[] {
 			});
 		}
 		if (!Array.isArray(sh.models_or_agents_used))
-			errors.push({ section: "session_header", field: "models_or_agents_used", message: "Must be an array" });
+			errors.push({
+				section: "session_header",
+				field: "models_or_agents_used",
+				message: "Must be an array",
+			});
 	}
 
 	// workstream_state

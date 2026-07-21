@@ -11,7 +11,11 @@ import {
 	Spacer,
 	Text,
 } from "@twin-sparrow/tui";
-import { getSelectListTheme, getSettingsListTheme, theme } from "../theme/theme.js";
+import {
+	getSelectListTheme,
+	getSettingsListTheme,
+	theme,
+} from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 
 const SETTINGS_SUBMENU_SELECT_LIST_LAYOUT: SelectListLayoutOptions = {
@@ -44,7 +48,9 @@ export interface SettingsConfig {
 	hideThinkingBlock: boolean;
 	hideThinkingForcedHidden?: boolean;
 	collapseChangelog: boolean;
-	doubleEscapeAction: "tree" | "none";
+	// "fork" is config-only (handled at runtime) — displayable here even though
+	// the picker only cycles tree/none.
+	doubleEscapeAction: "fork" | "tree" | "none";
 	treeFilterMode: "default" | "no-tools" | "user-only" | "labeled-only" | "all";
 	showHardwareCursor: boolean;
 	editorPaddingX: number;
@@ -68,7 +74,9 @@ export interface SettingsCallbacks {
 	onHideThinkingBlockChange: (hidden: boolean) => void;
 	onCollapseChangelogChange: (collapsed: boolean) => void;
 	onDoubleEscapeActionChange: (action: "tree" | "none") => void;
-	onTreeFilterModeChange: (mode: "default" | "no-tools" | "user-only" | "labeled-only" | "all") => void;
+	onTreeFilterModeChange: (
+		mode: "default" | "no-tools" | "user-only" | "labeled-only" | "all",
+	) => void;
 	onShowHardwareCursorChange: (enabled: boolean) => void;
 	onEditorPaddingXChange: (padding: number) => void;
 	onAutocompleteMaxVisibleChange: (maxVisible: number) => void;
@@ -136,7 +144,9 @@ class SelectSubmenu extends Container {
 
 		// Hint
 		this.addChild(new Spacer(1));
-		this.addChild(new Text(theme.fg("dim", "  Enter to select · Esc to go back"), 0, 0));
+		this.addChild(
+			new Text(theme.fg("dim", "  Enter to select · Esc to go back"), 0, 0),
+		);
 	}
 
 	handleInput(data: string): void {
@@ -154,7 +164,8 @@ export class SettingsSelectorComponent extends Container {
 		super();
 
 		const supportsImages = getCapabilities().images;
-		const supportsInlineTerminalImages = supportsImages && process.env.AURELIAN_EMBEDDED_TERMINAL !== "1";
+		const supportsInlineTerminalImages =
+			supportsImages && process.env.AURELIAN_EMBEDDED_TERMINAL !== "1";
 		const hideThinkingDescription = config.hideThinkingForcedHidden
 			? "Saved preference for standalone terminals. Aurelian embedded terminal still hides thinking blocks in the current session."
 			: "Hide thinking blocks in assistant responses";
@@ -186,7 +197,8 @@ export class SettingsSelectorComponent extends Container {
 			{
 				id: "transport",
 				label: "Transport",
-				description: "Preferred transport for providers that support multiple transports",
+				description:
+					"Preferred transport for providers that support multiple transports",
 				currentValue: config.transport,
 				values: ["sse", "websocket", "auto"],
 			},
@@ -295,13 +307,16 @@ export class SettingsSelectorComponent extends Container {
 		items.splice(supportsInlineTerminalImages ? 2 : 1, 0, {
 			id: "auto-resize-images",
 			label: "Auto-resize images",
-			description: "Resize large images to 2000x2000 max for better model compatibility",
+			description:
+				"Resize large images to 2000x2000 max for better model compatibility",
 			currentValue: config.autoResizeImages ? "true" : "false",
 			values: ["true", "false"],
 		});
 
 		// Block images toggle (always available, insert after auto-resize-images)
-		const autoResizeIndex = items.findIndex((item) => item.id === "auto-resize-images");
+		const autoResizeIndex = items.findIndex(
+			(item) => item.id === "auto-resize-images",
+		);
 		items.splice(autoResizeIndex + 1, 0, {
 			id: "block-images",
 			label: "Block images",
@@ -311,7 +326,9 @@ export class SettingsSelectorComponent extends Container {
 		});
 
 		// Skill commands toggle (insert after block-images)
-		const blockImagesIndex = items.findIndex((item) => item.id === "block-images");
+		const blockImagesIndex = items.findIndex(
+			(item) => item.id === "block-images",
+		);
 		items.splice(blockImagesIndex + 1, 0, {
 			id: "skill-commands",
 			label: theme.fg("accent", "Skill commands"),
@@ -321,17 +338,22 @@ export class SettingsSelectorComponent extends Container {
 		});
 
 		// Hardware cursor toggle (insert after skill-commands)
-		const skillCommandsIndex = items.findIndex((item) => item.id === "skill-commands");
+		const skillCommandsIndex = items.findIndex(
+			(item) => item.id === "skill-commands",
+		);
 		items.splice(skillCommandsIndex + 1, 0, {
 			id: "show-hardware-cursor",
 			label: "Show hardware cursor",
-			description: "Show the terminal cursor while still positioning it for IME support",
+			description:
+				"Show the terminal cursor while still positioning it for IME support",
 			currentValue: config.showHardwareCursor ? "true" : "false",
 			values: ["true", "false"],
 		});
 
 		// Editor padding toggle (insert after show-hardware-cursor)
-		const hardwareCursorIndex = items.findIndex((item) => item.id === "show-hardware-cursor");
+		const hardwareCursorIndex = items.findIndex(
+			(item) => item.id === "show-hardware-cursor",
+		);
 		items.splice(hardwareCursorIndex + 1, 0, {
 			id: "editor-padding",
 			label: "Editor padding",
@@ -341,7 +363,9 @@ export class SettingsSelectorComponent extends Container {
 		});
 
 		// Autocomplete max visible toggle (insert after editor-padding)
-		const editorPaddingIndex = items.findIndex((item) => item.id === "editor-padding");
+		const editorPaddingIndex = items.findIndex(
+			(item) => item.id === "editor-padding",
+		);
 		items.splice(editorPaddingIndex + 1, 0, {
 			id: "autocomplete-max-visible",
 			label: "Autocomplete max items",
@@ -351,7 +375,9 @@ export class SettingsSelectorComponent extends Container {
 		});
 
 		// Clear on shrink toggle (insert after autocomplete-max-visible)
-		const autocompleteIndex = items.findIndex((item) => item.id === "autocomplete-max-visible");
+		const autocompleteIndex = items.findIndex(
+			(item) => item.id === "autocomplete-max-visible",
+		);
 		items.splice(autocompleteIndex + 1, 0, {
 			id: "clear-on-shrink",
 			label: "Clear on shrink",
@@ -407,7 +433,12 @@ export class SettingsSelectorComponent extends Container {
 						break;
 					case "tree-filter-mode":
 						callbacks.onTreeFilterModeChange(
-							newValue as "default" | "no-tools" | "user-only" | "labeled-only" | "all",
+							newValue as
+								| "default"
+								| "no-tools"
+								| "user-only"
+								| "labeled-only"
+								| "all",
 						);
 						break;
 					case "show-hardware-cursor":

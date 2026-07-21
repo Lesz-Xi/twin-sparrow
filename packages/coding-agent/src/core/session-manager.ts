@@ -15,7 +15,10 @@ import {
 } from "fs";
 import { readdir, readFile, stat } from "fs/promises";
 import { join, resolve } from "path";
-import { getAgentDir as getDefaultAgentDir, getSessionsDir } from "../config.js";
+import {
+	getAgentDir as getDefaultAgentDir,
+	getSessionsDir,
+} from "../config.js";
 import {
 	type BashExecutionMessage,
 	type CustomMessage,
@@ -247,7 +250,10 @@ function migrateV2ToV3(entries: FileEntry[]): void {
 		// Update message entries with hookMessage role
 		if (entry.type === "message") {
 			const msgEntry = entry as SessionMessageEntry;
-			if (msgEntry.message && (msgEntry.message as { role: string }).role === "hookMessage") {
+			if (
+				msgEntry.message &&
+				(msgEntry.message as { role: string }).role === "hookMessage"
+			) {
 				(msgEntry.message as { role: string }).role = "custom";
 			}
 		}
@@ -259,7 +265,9 @@ function migrateV2ToV3(entries: FileEntry[]): void {
  * Mutates entries in place. Returns true if any migration was applied.
  */
 function migrateToCurrentVersion(entries: FileEntry[]): boolean {
-	const header = entries.find((e) => e.type === "session") as SessionHeader | undefined;
+	const header = entries.find((e) => e.type === "session") as
+		| SessionHeader
+		| undefined;
 	const version = header?.version ?? 1;
 
 	if (version >= CURRENT_SESSION_VERSION) return false;
@@ -293,7 +301,9 @@ export function parseSessionEntries(content: string): FileEntry[] {
 	return entries;
 }
 
-export function getLatestCompactionEntry(entries: SessionEntry[]): CompactionEntry | null {
+export function getLatestCompactionEntry(
+	entries: SessionEntry[],
+): CompactionEntry | null {
 	for (let i = entries.length - 1; i >= 0; i--) {
 		if (entries[i].type === "compaction") {
 			return entries[i] as CompactionEntry;
@@ -357,7 +367,10 @@ export function buildSessionContext(
 		} else if (entry.type === "model_change") {
 			model = { provider: entry.provider, modelId: entry.modelId };
 		} else if (entry.type === "message" && entry.message.role === "assistant") {
-			model = { provider: entry.message.provider, modelId: entry.message.model };
+			model = {
+				provider: entry.message.provider,
+				modelId: entry.message.model,
+			};
 		} else if (entry.type === "compaction") {
 			compaction = entry;
 		}
@@ -375,19 +388,39 @@ export function buildSessionContext(
 			messages.push(entry.message);
 		} else if (entry.type === "custom_message") {
 			messages.push(
-				createCustomMessage(entry.customType, entry.content, entry.display, entry.details, entry.timestamp),
+				createCustomMessage(
+					entry.customType,
+					entry.content,
+					entry.display,
+					entry.details,
+					entry.timestamp,
+				),
 			);
 		} else if (entry.type === "branch_summary" && entry.summary) {
-			messages.push(createBranchSummaryMessage(entry.summary, entry.fromId, entry.timestamp));
+			messages.push(
+				createBranchSummaryMessage(
+					entry.summary,
+					entry.fromId,
+					entry.timestamp,
+				),
+			);
 		}
 	};
 
 	if (compaction) {
 		// Emit summary first
-		messages.push(createCompactionSummaryMessage(compaction.summary, compaction.tokensBefore, compaction.timestamp));
+		messages.push(
+			createCompactionSummaryMessage(
+				compaction.summary,
+				compaction.tokensBefore,
+				compaction.timestamp,
+			),
+		);
 
 		// Find compaction index in path
-		const compactionIdx = path.findIndex((e) => e.type === "compaction" && e.id === compaction.id);
+		const compactionIdx = path.findIndex(
+			(e) => e.type === "compaction" && e.id === compaction.id,
+		);
 
 		// Emit kept messages (before compaction, starting from firstKeptEntryId)
 		let foundFirstKept = false;
@@ -420,7 +453,10 @@ export function buildSessionContext(
  * Compute the default session directory for a cwd.
  * Encodes cwd into a safe directory name under ~/.pi/agent/sessions/.
  */
-export function getDefaultSessionDir(cwd: string, agentDir: string = getDefaultAgentDir()): string {
+export function getDefaultSessionDir(
+	cwd: string,
+	agentDir: string = getDefaultAgentDir(),
+): string {
 	const safePath = `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
 	const sessionDir = join(agentDir, "sessions", safePath);
 	if (!existsSync(sessionDir)) {
@@ -531,13 +567,20 @@ function getLastActivityTime(entries: FileEntry[]): number | undefined {
 	return lastActivityTime;
 }
 
-function getSessionModifiedDate(entries: FileEntry[], header: SessionHeader, statsMtime: Date): Date {
+function getSessionModifiedDate(
+	entries: FileEntry[],
+	header: SessionHeader,
+	statsMtime: Date,
+): Date {
 	const lastActivityTime = getLastActivityTime(entries);
 	if (typeof lastActivityTime === "number" && lastActivityTime > 0) {
 		return new Date(lastActivityTime);
 	}
 
-	const headerTime = typeof header.timestamp === "string" ? new Date(header.timestamp).getTime() : NaN;
+	const headerTime =
+		typeof header.timestamp === "string"
+			? new Date(header.timestamp).getTime()
+			: NaN;
 	return !Number.isNaN(headerTime) ? new Date(headerTime) : statsMtime;
 }
 
@@ -589,10 +632,17 @@ async function buildSessionInfo(filePath: string): Promise<SessionInfo | null> {
 			}
 		}
 
-		const cwd = typeof (header as SessionHeader).cwd === "string" ? (header as SessionHeader).cwd : "";
+		const cwd =
+			typeof (header as SessionHeader).cwd === "string"
+				? (header as SessionHeader).cwd
+				: "";
 		const parentSessionPath = (header as SessionHeader).parentSession;
 
-		const modified = getSessionModifiedDate(entries, header as SessionHeader, stats.mtime);
+		const modified = getSessionModifiedDate(
+			entries,
+			header as SessionHeader,
+			stats.mtime,
+		);
 
 		return {
 			path: filePath,
@@ -626,7 +676,9 @@ async function listSessionsFromDir(
 
 	try {
 		const dirEntries = await readdir(dir);
-		const files = dirEntries.filter((f) => f.endsWith(".jsonl")).map((f) => join(dir, f));
+		const files = dirEntries
+			.filter((f) => f.endsWith(".jsonl"))
+			.map((f) => join(dir, f));
 		const total = progressTotal ?? files.length;
 
 		let loaded = 0;
@@ -674,7 +726,12 @@ export class SessionManager {
 	private labelTimestampsById: Map<string, string> = new Map();
 	private leafId: string | null = null;
 
-	private constructor(cwd: string, sessionDir: string, sessionFile: string | undefined, persist: boolean) {
+	private constructor(
+		cwd: string,
+		sessionDir: string,
+		sessionFile: string | undefined,
+		persist: boolean,
+	) {
 		this.cwd = cwd;
 		this.sessionDir = sessionDir;
 		this.persist = persist;
@@ -706,7 +763,9 @@ export class SessionManager {
 				return;
 			}
 
-			const header = this.fileEntries.find((e) => e.type === "session") as SessionHeader | undefined;
+			const header = this.fileEntries.find((e) => e.type === "session") as
+				| SessionHeader
+				| undefined;
 			this.sessionId = header?.id ?? randomUUID();
 
 			if (migrateToCurrentVersion(this.fileEntries)) {
@@ -741,7 +800,10 @@ export class SessionManager {
 
 		if (this.persist) {
 			const fileTimestamp = timestamp.replace(/[:.]/g, "-");
-			this.sessionFile = join(this.getSessionDir(), `${fileTimestamp}_${this.sessionId}.jsonl`);
+			this.sessionFile = join(
+				this.getSessionDir(),
+				`${fileTimestamp}_${this.sessionId}.jsonl`,
+			);
 		}
 		return this.sessionFile;
 	}
@@ -796,7 +858,9 @@ export class SessionManager {
 	_persist(entry: SessionEntry): void {
 		if (!this.persist || !this.sessionFile) return;
 
-		const hasAssistant = this.fileEntries.some((e) => e.type === "message" && e.message.role === "assistant");
+		const hasAssistant = this.fileEntries.some(
+			(e) => e.type === "message" && e.message.role === "assistant",
+		);
 		if (!hasAssistant) {
 			// Mark as not flushed so when assistant arrives, all entries get written
 			this.flushed = false;
@@ -826,7 +890,9 @@ export class SessionManager {
 	 * so it is easier to find them.
 	 * These need to be appended via appendCompaction() and appendBranchSummary() methods.
 	 */
-	appendMessage(message: Message | CustomMessage | BashExecutionMessage): string {
+	appendMessage(
+		message: Message | CustomMessage | BashExecutionMessage,
+	): string {
 		const entry: SessionMessageEntry = {
 			type: "message",
 			id: generateId(this.byId),
@@ -1059,7 +1125,9 @@ export class SessionManager {
 	 * change the leaf pointer. Entries cannot be modified or deleted.
 	 */
 	getEntries(): SessionEntry[] {
-		return this.fileEntries.filter((e): e is SessionEntry => e.type !== "session");
+		return this.fileEntries.filter(
+			(e): e is SessionEntry => e.type !== "session",
+		);
 	}
 
 	/**
@@ -1100,7 +1168,11 @@ export class SessionManager {
 		const stack: SessionTreeNode[] = [...roots];
 		while (stack.length > 0) {
 			const node = stack.pop()!;
-			node.children.sort((a, b) => new Date(a.entry.timestamp).getTime() - new Date(b.entry.timestamp).getTime());
+			node.children.sort(
+				(a, b) =>
+					new Date(a.entry.timestamp).getTime() -
+					new Date(b.entry.timestamp).getTime(),
+			);
 			stack.push(...node.children);
 		}
 
@@ -1138,7 +1210,12 @@ export class SessionManager {
 	 * Same as branch(), but also appends a branch_summary entry that captures
 	 * context from the abandoned conversation path.
 	 */
-	branchWithSummary(branchFromId: string | null, summary: string, details?: unknown, fromHook?: boolean): string {
+	branchWithSummary(
+		branchFromId: string | null,
+		summary: string,
+		details?: unknown,
+		fromHook?: boolean,
+	): string {
 		if (branchFromId !== null && !this.byId.has(branchFromId)) {
 			throw new Error(`Entry ${branchFromId} not found`);
 		}
@@ -1175,7 +1252,10 @@ export class SessionManager {
 		const newSessionId = randomUUID();
 		const timestamp = new Date().toISOString();
 		const fileTimestamp = timestamp.replace(/[:.]/g, "-");
-		const newSessionFile = join(this.getSessionDir(), `${fileTimestamp}_${newSessionId}.jsonl`);
+		const newSessionFile = join(
+			this.getSessionDir(),
+			`${fileTimestamp}_${newSessionId}.jsonl`,
+		);
 
 		const header: SessionHeader = {
 			type: "session",
@@ -1188,19 +1268,32 @@ export class SessionManager {
 
 		// Collect labels for entries in the path
 		const pathEntryIds = new Set(pathWithoutLabels.map((e) => e.id));
-		const labelsToWrite: Array<{ targetId: string; label: string; timestamp: string }> = [];
+		const labelsToWrite: Array<{
+			targetId: string;
+			label: string;
+			timestamp: string;
+		}> = [];
 		for (const [targetId, label] of this.labelsById) {
 			if (pathEntryIds.has(targetId)) {
-				labelsToWrite.push({ targetId, label, timestamp: this.labelTimestampsById.get(targetId)! });
+				labelsToWrite.push({
+					targetId,
+					label,
+					timestamp: this.labelTimestampsById.get(targetId)!,
+				});
 			}
 		}
 
 		if (this.persist) {
 			// Build label entries
-			const lastEntryId = pathWithoutLabels[pathWithoutLabels.length - 1]?.id || null;
+			const lastEntryId =
+				pathWithoutLabels[pathWithoutLabels.length - 1]?.id || null;
 			let parentId = lastEntryId;
 			const labelEntries: LabelEntry[] = [];
-			for (const { targetId, label, timestamp: labelTimestamp } of labelsToWrite) {
+			for (const {
+				targetId,
+				label,
+				timestamp: labelTimestamp,
+			} of labelsToWrite) {
 				const labelEntry: LabelEntry = {
 					type: "label",
 					id: generateId(new Set(pathEntryIds)),
@@ -1224,7 +1317,9 @@ export class SessionManager {
 			// first assistant response, matching the newSession() contract
 			// and avoiding the duplicate-header bug when _persist()'s
 			// no-assistant guard later resets flushed to false.
-			const hasAssistant = this.fileEntries.some((e) => e.type === "message" && e.message.role === "assistant");
+			const hasAssistant = this.fileEntries.some(
+				(e) => e.type === "message" && e.message.role === "assistant",
+			);
 			if (hasAssistant) {
 				this._rewriteFile();
 				this.flushed = true;
@@ -1238,10 +1333,16 @@ export class SessionManager {
 		// In-memory mode: replace current session with the path + labels
 		const labelEntries: LabelEntry[] = [];
 		let parentId = pathWithoutLabels[pathWithoutLabels.length - 1]?.id || null;
-		for (const { targetId, label, timestamp: labelTimestamp } of labelsToWrite) {
+		for (const {
+			targetId,
+			label,
+			timestamp: labelTimestamp,
+		} of labelsToWrite) {
 			const labelEntry: LabelEntry = {
 				type: "label",
-				id: generateId(new Set([...pathEntryIds, ...labelEntries.map((e) => e.id)])),
+				id: generateId(
+					new Set([...pathEntryIds, ...labelEntries.map((e) => e.id)]),
+				),
 				parentId,
 				timestamp: labelTimestamp,
 				targetId,
@@ -1274,7 +1375,9 @@ export class SessionManager {
 	static open(path: string, sessionDir?: string): SessionManager {
 		// Extract cwd from session header if possible, otherwise use process.cwd()
 		const entries = loadEntriesFromFile(path);
-		const header = entries.find((e) => e.type === "session") as SessionHeader | undefined;
+		const header = entries.find((e) => e.type === "session") as
+			| SessionHeader
+			| undefined;
 		const cwd = header?.cwd ?? process.cwd();
 		// If no sessionDir provided, derive from file's parent directory
 		const dir = sessionDir ?? resolve(path, "..");
@@ -1307,15 +1410,25 @@ export class SessionManager {
 	 * @param targetCwd Target working directory (where the new session will be stored)
 	 * @param sessionDir Optional session directory. If omitted, uses default for targetCwd.
 	 */
-	static forkFrom(sourcePath: string, targetCwd: string, sessionDir?: string): SessionManager {
+	static forkFrom(
+		sourcePath: string,
+		targetCwd: string,
+		sessionDir?: string,
+	): SessionManager {
 		const sourceEntries = loadEntriesFromFile(sourcePath);
 		if (sourceEntries.length === 0) {
-			throw new Error(`Cannot fork: source session file is empty or invalid: ${sourcePath}`);
+			throw new Error(
+				`Cannot fork: source session file is empty or invalid: ${sourcePath}`,
+			);
 		}
 
-		const sourceHeader = sourceEntries.find((e) => e.type === "session") as SessionHeader | undefined;
+		const sourceHeader = sourceEntries.find((e) => e.type === "session") as
+			| SessionHeader
+			| undefined;
 		if (!sourceHeader) {
-			throw new Error(`Cannot fork: source session has no header: ${sourcePath}`);
+			throw new Error(
+				`Cannot fork: source session has no header: ${sourcePath}`,
+			);
 		}
 
 		const dir = sessionDir ?? getDefaultSessionDir(targetCwd);
@@ -1356,7 +1469,11 @@ export class SessionManager {
 	 * @param sessionDir Optional session directory. If omitted, uses default (~/.pi/agent/sessions/<encoded-cwd>/).
 	 * @param onProgress Optional callback for progress updates (loaded, total)
 	 */
-	static async list(cwd: string, sessionDir?: string, onProgress?: SessionListProgress): Promise<SessionInfo[]> {
+	static async list(
+		cwd: string,
+		sessionDir?: string,
+		onProgress?: SessionListProgress,
+	): Promise<SessionInfo[]> {
 		const dir = sessionDir ?? getDefaultSessionDir(cwd);
 		const sessions = await listSessionsFromDir(dir, onProgress);
 		sessions.sort((a, b) => b.modified.getTime() - a.modified.getTime());
@@ -1367,7 +1484,9 @@ export class SessionManager {
 	 * List all sessions across all project directories.
 	 * @param onProgress Optional callback for progress updates (loaded, total)
 	 */
-	static async listAll(onProgress?: SessionListProgress): Promise<SessionInfo[]> {
+	static async listAll(
+		onProgress?: SessionListProgress,
+	): Promise<SessionInfo[]> {
 		const sessionsDir = getSessionsDir();
 
 		try {
@@ -1375,14 +1494,18 @@ export class SessionManager {
 				return [];
 			}
 			const entries = await readdir(sessionsDir, { withFileTypes: true });
-			const dirs = entries.filter((e) => e.isDirectory()).map((e) => join(sessionsDir, e.name));
+			const dirs = entries
+				.filter((e) => e.isDirectory())
+				.map((e) => join(sessionsDir, e.name));
 
 			// Count total files first for accurate progress
 			let totalFiles = 0;
 			const dirFiles: string[][] = [];
 			for (const dir of dirs) {
 				try {
-					const files = (await readdir(dir)).filter((f) => f.endsWith(".jsonl"));
+					const files = (await readdir(dir)).filter((f) =>
+						f.endsWith(".jsonl"),
+					);
 					dirFiles.push(files.map((f) => join(dir, f)));
 					totalFiles += files.length;
 				} catch {

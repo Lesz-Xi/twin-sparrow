@@ -142,9 +142,10 @@ export function parseGitUrl(source: string): GitSource | null {
 
 	const split = splitRef(url);
 
-	const hostedCandidates = [split.ref ? `${split.repo}#${split.ref}` : undefined, url].filter(
-		(value): value is string => Boolean(value),
-	);
+	const hostedCandidates = [
+		split.ref ? `${split.repo}#${split.ref}` : undefined,
+		url,
+	].filter((value): value is string => Boolean(value));
 	for (const candidate of hostedCandidates) {
 		const info = hostedGitInfo.fromUrl(candidate);
 		if (info) {
@@ -168,9 +169,10 @@ export function parseGitUrl(source: string): GitSource | null {
 		}
 	}
 
-	const httpsCandidates = [split.ref ? `https://${split.repo}#${split.ref}` : undefined, `https://${url}`].filter(
-		(value): value is string => Boolean(value),
-	);
+	const httpsCandidates = [
+		split.ref ? `https://${split.repo}#${split.ref}` : undefined,
+		`https://${url}`,
+	].filter((value): value is string => Boolean(value));
 	for (const candidate of httpsCandidates) {
 		const info = hostedGitInfo.fromUrl(candidate);
 		if (info) {

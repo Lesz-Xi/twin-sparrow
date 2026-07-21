@@ -3,14 +3,29 @@
  */
 
 import chalk from "chalk";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "fs";
 import { basename, dirname, join } from "path";
-import { CONFIG_DIR_NAME, getAgentDir, getBinDir, getLegacyPiAgentDir } from "./config.js";
+import {
+	CONFIG_DIR_NAME,
+	getAgentDir,
+	getBinDir,
+	getLegacyPiAgentDir,
+} from "./config.js";
 import { migrateKeybindingsConfig } from "./core/keybindings.js";
 
 const MIGRATION_GUIDE_URL =
 	"https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/CHANGELOG.md#extensions-migration";
-const EXTENSIONS_DOC_URL = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/extensions.md";
+const EXTENSIONS_DOC_URL =
+	"https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/extensions.md";
 
 const LEGACY_PI_MIGRATION_ENTRIES = [
 	"AGENTS.md",
@@ -34,7 +49,10 @@ const LEGACY_PI_MIGRATION_ENTRIES = [
  * left untouched for rollback, and any existing Twin-Sparrow file remains the
  * source of truth.
  */
-export function migrateLegacyPiAgentDirFromPaths(legacyDir: string, agentDir: string): string[] {
+export function migrateLegacyPiAgentDirFromPaths(
+	legacyDir: string,
+	agentDir: string,
+): string[] {
 	if (legacyDir === agentDir || !existsSync(legacyDir)) return [];
 
 	const migrated: string[] = [];
@@ -48,7 +66,12 @@ export function migrateLegacyPiAgentDirFromPaths(legacyDir: string, agentDir: st
 
 		try {
 			mkdirSync(dirname(target), { recursive: true });
-			cpSync(source, target, { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true });
+			cpSync(source, target, {
+				recursive: true,
+				force: false,
+				errorOnExist: true,
+				preserveTimestamps: true,
+			});
 			migrated.push(`${basename(source)} → ${targetName}`);
 		} catch {
 			// Leave legacy state untouched and continue with the rest.
@@ -209,10 +232,16 @@ function migrateKeybindingsConfigFile(): void {
 
 	try {
 		const parsed = JSON.parse(readFileSync(configPath, "utf-8")) as unknown;
-		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+		if (
+			typeof parsed !== "object" ||
+			parsed === null ||
+			Array.isArray(parsed)
+		) {
 			return;
 		}
-		const { config, migrated } = migrateKeybindingsConfig(parsed as Record<string, unknown>);
+		const { config, migrated } = migrateKeybindingsConfig(
+			parsed as Record<string, unknown>,
+		);
 		if (!migrated) return;
 		writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, "utf-8");
 	} catch {
@@ -268,13 +297,18 @@ function migrateToolsToBin(): void {
  * Check for deprecated hooks/ and tools/ directories.
  * Note: tools/ may contain fd/rg binaries extracted by pi, so only warn if it has other files.
  */
-function checkDeprecatedExtensionDirs(baseDir: string, label: string): string[] {
+function checkDeprecatedExtensionDirs(
+	baseDir: string,
+	label: string,
+): string[] {
 	const hooksDir = join(baseDir, "hooks");
 	const toolsDir = join(baseDir, "tools");
 	const warnings: string[] = [];
 
 	if (existsSync(hooksDir)) {
-		warnings.push(`${label} hooks/ directory found. Hooks have been renamed to extensions.`);
+		warnings.push(
+			`${label} hooks/ directory found. Hooks have been renamed to extensions.`,
+		);
 	}
 
 	if (existsSync(toolsDir)) {
@@ -284,7 +318,11 @@ function checkDeprecatedExtensionDirs(baseDir: string, label: string): string[] 
 			const customTools = entries.filter((e) => {
 				const lower = e.toLowerCase();
 				return (
-					lower !== "fd" && lower !== "rg" && lower !== "fd.exe" && lower !== "rg.exe" && !e.startsWith(".") // Ignore .DS_Store and other hidden files
+					lower !== "fd" &&
+					lower !== "rg" &&
+					lower !== "fd.exe" &&
+					lower !== "rg.exe" &&
+					!e.startsWith(".") // Ignore .DS_Store and other hidden files
 				);
 			});
 			if (customTools.length > 0) {
@@ -323,13 +361,17 @@ function migrateExtensionSystem(cwd: string): string[] {
 /**
  * Print deprecation warnings and wait for keypress.
  */
-export async function showDeprecationWarnings(warnings: string[]): Promise<void> {
+export async function showDeprecationWarnings(
+	warnings: string[],
+): Promise<void> {
 	if (warnings.length === 0) return;
 
 	for (const warning of warnings) {
 		console.log(chalk.yellow(`Warning: ${warning}`));
 	}
-	console.log(chalk.yellow(`\nMove your extensions to the extensions/ directory.`));
+	console.log(
+		chalk.yellow(`\nMove your extensions to the extensions/ directory.`),
+	);
 	console.log(chalk.yellow(`Migration guide: ${MIGRATION_GUIDE_URL}`));
 	console.log(chalk.yellow(`Documentation: ${EXTENSIONS_DOC_URL}`));
 	console.log(chalk.dim(`\nPress any key to continue...`));

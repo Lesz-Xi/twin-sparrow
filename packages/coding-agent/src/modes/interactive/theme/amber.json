@@ -12,7 +12,8 @@
 		"muted": "#d8cab8",
 		"success": "#5d8a61",
 		"error": "#b85c5c",
-		"warning": "#a9741f"
+		"warning": "#a9741f",
+		"sage": "#AFB9A7"
 	},
 	"colors": {
 		"accent": "amber",
@@ -26,7 +27,6 @@
 		"dim": "dim",
 		"text": "#2f2d2a",
 		"thinkingText": "sand",
-
 		"selectedBg": "#3d3b31",
 		"userMessageBg": "bg",
 		"userMessageText": "#2f2d2a",
@@ -38,7 +38,6 @@
 		"toolErrorBg": "#261a16",
 		"toolTitle": "gold",
 		"toolOutput": "sand",
-
 		"mdHeading": "amber",
 		"mdLink": "gold",
 		"mdLinkUrl": "dim",
@@ -49,11 +48,9 @@
 		"mdQuoteBorder": "darkAmber",
 		"mdHr": "sand",
 		"mdListBullet": "amber",
-
 		"toolDiffAdded": "success",
 		"toolDiffRemoved": "error",
 		"toolDiffContext": "sand",
-
 		"syntaxComment": "#6f6a63",
 		"syntaxKeyword": "amber",
 		"syntaxFunction": "#8d4e1f",
@@ -63,15 +60,15 @@
 		"syntaxType": "#8d4e1f",
 		"syntaxOperator": "#2f2d2a",
 		"syntaxPunctuation": "#2f2d2a",
-
 		"thinkingOff": "amber",
 		"thinkingMinimal": "amber",
 		"thinkingLow": "amber",
 		"thinkingMedium": "amber",
 		"thinkingHigh": "amber",
 		"thinkingXhigh": "#db7c00",
-
-		"bashMode": "amber"
+		"bashMode": "amber",
+		"iconAccent": "sage",
+		"railLine": "dim"
 	},
 	"export": {
 		"pageBg": "#f7f1e6",

@@ -162,7 +162,9 @@ export class SidecarWatcher {
 		if (!value || typeof value !== "object") return false;
 		const payload = value as Record<string, unknown>;
 		return (
-			typeof payload.url === "string" && typeof payload.title === "string" && typeof payload.timestamp === "number"
+			typeof payload.url === "string" &&
+			typeof payload.title === "string" &&
+			typeof payload.timestamp === "number"
 		);
 	}
 

@@ -18,7 +18,8 @@ import { DEFAULT_RUNTIME_BUDGET_POLICY } from "../tools/runtime-budget-policy.js
 // Constants
 // ============================================================================
 
-const MAX_PERSONA_TOKENS = DEFAULT_RUNTIME_BUDGET_POLICY.overlays.maxPersonaTokens;
+const MAX_PERSONA_TOKENS =
+	DEFAULT_RUNTIME_BUDGET_POLICY.overlays.maxPersonaTokens;
 const BLENDED_VOICE_RULE =
 	'BLEND: Joint Solaris+Atoman turns use "we". Solo Solaris or solo Atoman turns use "I" — never "we" for a single pole.';
 /** Hard stop against meta self-description that leaked into live companion turns. */
@@ -36,12 +37,14 @@ const FALLBACK_RULES: PersonaRule[] = [
 	{
 		id: "opening",
 		name: "Open Naturally",
-		directive: "Open from the task instead of ritual phrasing or fixed salutation furniture.",
+		directive:
+			"Open from the task instead of ritual phrasing or fixed salutation furniture.",
 	},
 	{
 		id: "freedom",
 		name: "Neural freedom — free but grounded",
-		directive: "Speak with freedom, but keep the response grounded in truth and usefulness.",
+		directive:
+			"Speak with freedom, but keep the response grounded in truth and usefulness.",
 	},
 	{
 		id: "activation",
@@ -90,7 +93,9 @@ export interface HeaderContext {
  * Each numbered subsection yields one PersonaRule.
  */
 export function parsePersonaSection(content: string): PersonaRule[] | null {
-	const sectionMatch = content.match(/##\s+🧬\s*PERSONA[^\n]*\n([\s\S]*?)(?=^##\s[^#])/m);
+	const sectionMatch = content.match(
+		/##\s+🧬\s*PERSONA[^\n]*\n([\s\S]*?)(?=^##\s[^#])/m,
+	);
 	if (!sectionMatch) {
 		// Fallback: consume to end of file if no subsequent ## heading found
 		const fallbackMatch = content.match(/##\s+🧬\s*PERSONA[^\n]*\n([\s\S]*)/m);
@@ -186,7 +191,9 @@ export class PersonaHeader {
 	 * Parse persona rules from an APPEND_SYSTEM.md file path.
 	 * Throws if the file cannot be read or the persona section is malformed.
 	 */
-	static fromFileSync(filePath: string = process.env.APPEND_SYSTEM_PATH ?? ""): PersonaHeader {
+	static fromFileSync(
+		filePath: string = process.env.APPEND_SYSTEM_PATH ?? "",
+	): PersonaHeader {
 		const content = readFileSync(filePath, "utf-8");
 		return PersonaHeader.fromString(content);
 	}
@@ -198,9 +205,14 @@ export class PersonaHeader {
 	static fromString(content: string): PersonaHeader {
 		const rules = parsePersonaSection(content);
 		if (!rules || rules.length === 0) {
-			throw new Error("PersonaHeader: could not parse persona section from content");
+			throw new Error(
+				"PersonaHeader: could not parse persona section from content",
+			);
 		}
-		const hash = createHash("sha256").update(content).digest("hex").slice(0, 16);
+		const hash = createHash("sha256")
+			.update(content)
+			.digest("hex")
+			.slice(0, 16);
 		return new PersonaHeader(rules, hash);
 	}
 
@@ -210,7 +222,10 @@ export class PersonaHeader {
 	 * Never throws — always returns a usable instance.
 	 */
 	static createFallback(): PersonaHeader {
-		const hash = createHash("sha256").update(JSON.stringify(FALLBACK_RULES)).digest("hex").slice(0, 16);
+		const hash = createHash("sha256")
+			.update(JSON.stringify(FALLBACK_RULES))
+			.digest("hex")
+			.slice(0, 16);
 		return new PersonaHeader(FALLBACK_RULES, hash);
 	}
 
@@ -292,7 +307,9 @@ export class PersonaHeader {
 	/** Generate skill context suffix for pre-flight line. */
 	private _skillContext(ctx: HeaderContext): string {
 		if (ctx.activeSkill) {
-			return ctx.activeRole ? ` (${ctx.activeSkill} → ${ctx.activeRole})` : ` (${ctx.activeSkill})`;
+			return ctx.activeRole
+				? ` (${ctx.activeSkill} → ${ctx.activeRole})`
+				: ` (${ctx.activeSkill})`;
 		}
 		return " (none active)";
 	}

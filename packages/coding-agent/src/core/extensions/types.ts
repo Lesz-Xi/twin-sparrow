@@ -9,7 +9,12 @@
  */
 
 import type { Static, TSchema } from "@sinclair/typebox";
-import type { AgentMessage, AgentToolResult, AgentToolUpdateCallback, ThinkingLevel } from "@twin-sparrow/agent";
+import type {
+	AgentMessage,
+	AgentToolResult,
+	AgentToolUpdateCallback,
+	ThinkingLevel,
+} from "@twin-sparrow/agent";
 import type {
 	Api,
 	AssistantMessageEvent,
@@ -35,8 +40,14 @@ import type {
 } from "@twin-sparrow/tui";
 import type { Theme } from "../../modes/interactive/theme/theme.js";
 import type { BashResult } from "../bash-executor.js";
-import type { CompactionPreparation, CompactionResult } from "../compaction/index.js";
-import type { CrucibleOrchestrator, CrucibleResult } from "../crucible/crucible-orchestrator.js";
+import type {
+	CompactionPreparation,
+	CompactionResult,
+} from "../compaction/index.js";
+import type {
+	CrucibleOrchestrator,
+	CrucibleResult,
+} from "../crucible/crucible-orchestrator.js";
 import type { EventBus } from "../event-bus.js";
 import type { ExecOptions, ExecResult } from "../exec.js";
 import type { FocusMode } from "../focus-mode-context.js";
@@ -98,7 +109,9 @@ export interface ExtensionWidgetOptions {
 }
 
 /** Raw terminal input listener for extensions. */
-export type TerminalInputHandler = (data: string) => { consume?: boolean; data?: string } | undefined;
+export type TerminalInputHandler = (
+	data: string,
+) => { consume?: boolean; data?: string } | undefined;
 
 /**
  * UI context for extensions to request interactive UI.
@@ -106,13 +119,25 @@ export type TerminalInputHandler = (data: string) => { consume?: boolean; data?:
  */
 export interface ExtensionUIContext {
 	/** Show a selector and return the user's choice. */
-	select(title: string, options: string[], opts?: ExtensionUIDialogOptions): Promise<string | undefined>;
+	select(
+		title: string,
+		options: string[],
+		opts?: ExtensionUIDialogOptions,
+	): Promise<string | undefined>;
 
 	/** Show a confirmation dialog. */
-	confirm(title: string, message: string, opts?: ExtensionUIDialogOptions): Promise<boolean>;
+	confirm(
+		title: string,
+		message: string,
+		opts?: ExtensionUIDialogOptions,
+	): Promise<boolean>;
 
 	/** Show a text input dialog. */
-	input(title: string, placeholder?: string, opts?: ExtensionUIDialogOptions): Promise<string | undefined>;
+	input(
+		title: string,
+		placeholder?: string,
+		opts?: ExtensionUIDialogOptions,
+	): Promise<string | undefined>;
 
 	/** Show a notification to the user. */
 	notify(message: string, type?: "info" | "warning" | "error"): void;
@@ -130,10 +155,16 @@ export interface ExtensionUIContext {
 	setHiddenThinkingLabel(label?: string): void;
 
 	/** Set a widget to display above or below the editor. Accepts string array or component factory. */
-	setWidget(key: string, content: string[] | undefined, options?: ExtensionWidgetOptions): void;
 	setWidget(
 		key: string,
-		content: ((tui: TUI, theme: Theme) => Component & { dispose?(): void }) | undefined,
+		content: string[] | undefined,
+		options?: ExtensionWidgetOptions,
+	): void;
+	setWidget(
+		key: string,
+		content:
+			| ((tui: TUI, theme: Theme) => Component & { dispose?(): void })
+			| undefined,
 		options?: ExtensionWidgetOptions,
 	): void;
 
@@ -145,19 +176,32 @@ export interface ExtensionUIContext {
 	 */
 	setFooter(
 		factory:
-			| ((tui: TUI, theme: Theme, footerData: ReadonlyFooterDataProvider) => Component & { dispose?(): void })
+			| ((
+					tui: TUI,
+					theme: Theme,
+					footerData: ReadonlyFooterDataProvider,
+			  ) => Component & { dispose?(): void })
 			| undefined,
 	): void;
 
 	/** Set a custom header component (shown at startup, above chat), or undefined to restore the built-in header. */
-	setHeader(factory: ((tui: TUI, theme: Theme) => Component & { dispose?(): void }) | undefined): void;
+	setHeader(
+		factory:
+			| ((tui: TUI, theme: Theme) => Component & { dispose?(): void })
+			| undefined,
+	): void;
 
 	/** Set a dedicated main-session surface. Pass undefined to clear it. */
 	setMainSurface(key: string, content: string[] | undefined): void;
-	setMainSurface(key: string, content: ((tui: TUI, theme: Theme) => string[]) | undefined): void;
 	setMainSurface(
 		key: string,
-		content: ((tui: TUI, theme: Theme) => Component & { dispose?(): void }) | undefined,
+		content: ((tui: TUI, theme: Theme) => string[]) | undefined,
+	): void;
+	setMainSurface(
+		key: string,
+		content:
+			| ((tui: TUI, theme: Theme) => Component & { dispose?(): void })
+			| undefined,
 	): void;
 
 	/** Set the terminal window/tab title. */
@@ -170,7 +214,9 @@ export interface ExtensionUIContext {
 			theme: Theme,
 			keybindings: KeybindingsManager,
 			done: (result: T) => void,
-		) => (Component & { dispose?(): void }) | Promise<Component & { dispose?(): void }>,
+		) =>
+			| (Component & { dispose?(): void })
+			| Promise<Component & { dispose?(): void }>,
 		options?: {
 			overlay?: boolean;
 			/** Overlay positioning/sizing options. Can be static or a function for dynamic updates. */
@@ -226,7 +272,13 @@ export interface ExtensionUIContext {
 	 * ```
 	 */
 	setEditorComponent(
-		factory: ((tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager) => EditorComponent) | undefined,
+		factory:
+			| ((
+					tui: TUI,
+					theme: EditorTheme,
+					keybindings: KeybindingsManager,
+			  ) => EditorComponent)
+			| undefined,
 	): void;
 
 	/** Get the current theme for styling. */
@@ -331,7 +383,12 @@ export interface ExtensionCommandContext extends ExtensionContext {
 	/** Navigate to a different point in the session tree. */
 	navigateTree(
 		targetId: string,
-		options?: { summarize?: boolean; customInstructions?: string; replaceInstructions?: boolean; label?: string },
+		options?: {
+			summarize?: boolean;
+			customInstructions?: string;
+			replaceInstructions?: boolean;
+			label?: string;
+		},
 	): Promise<{ cancelled: boolean }>;
 
 	/** Switch to a different session file. */
@@ -384,7 +441,11 @@ export interface ToolRenderContext<TState = any, TArgs = any> {
 /**
  * Tool definition for registerTool().
  */
-export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = unknown, TState = any> {
+export interface ToolDefinition<
+	TParams extends TSchema = TSchema,
+	TDetails = unknown,
+	TState = any,
+> {
 	/** Tool name (used in LLM tool calls) */
 	name: string;
 	/** Human-readable label for UI */
@@ -411,7 +472,11 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
 	): Promise<AgentToolResult<TDetails>>;
 
 	/** Custom rendering for tool call display */
-	renderCall?: (args: Static<TParams>, theme: Theme, context: ToolRenderContext<TState, Static<TParams>>) => Component;
+	renderCall?: (
+		args: Static<TParams>,
+		theme: Theme,
+		context: ToolRenderContext<TState, Static<TParams>>,
+	) => Component;
 
 	/** Custom rendering for tool result display */
 	renderResult?: (
@@ -431,7 +496,11 @@ type AnyToolDefinition = ToolDefinition<any, any, any>;
  * as `customTools`, where contextual typing would otherwise widen params to
  * `unknown`.
  */
-export function defineTool<TParams extends TSchema, TDetails = unknown, TState = any>(
+export function defineTool<
+	TParams extends TSchema,
+	TDetails = unknown,
+	TState = any,
+>(
 	tool: ToolDefinition<TParams, TDetails, TState>,
 ): ToolDefinition<TParams, TDetails, TState> & AnyToolDefinition {
 	return tool;
@@ -818,7 +887,9 @@ export function isReadToolResult(e: ToolResultEvent): e is ReadToolResultEvent {
 export function isEditToolResult(e: ToolResultEvent): e is EditToolResultEvent {
 	return e.toolName === "edit";
 }
-export function isWriteToolResult(e: ToolResultEvent): e is WriteToolResultEvent {
+export function isWriteToolResult(
+	e: ToolResultEvent,
+): e is WriteToolResultEvent {
 	return e.toolName === "write";
 }
 export function isGrepToolResult(e: ToolResultEvent): e is GrepToolResultEvent {
@@ -851,18 +922,45 @@ export function isLsToolResult(e: ToolResultEvent): e is LsToolResultEvent {
  * Note: Direct narrowing via `event.toolName === "bash"` doesn't work because
  * CustomToolCallEvent.toolName is `string` which overlaps with all literals.
  */
-export function isToolCallEventType(toolName: "bash", event: ToolCallEvent): event is BashToolCallEvent;
-export function isToolCallEventType(toolName: "read", event: ToolCallEvent): event is ReadToolCallEvent;
-export function isToolCallEventType(toolName: "edit", event: ToolCallEvent): event is EditToolCallEvent;
-export function isToolCallEventType(toolName: "write", event: ToolCallEvent): event is WriteToolCallEvent;
-export function isToolCallEventType(toolName: "grep", event: ToolCallEvent): event is GrepToolCallEvent;
-export function isToolCallEventType(toolName: "find", event: ToolCallEvent): event is FindToolCallEvent;
-export function isToolCallEventType(toolName: "ls", event: ToolCallEvent): event is LsToolCallEvent;
-export function isToolCallEventType<TName extends string, TInput extends Record<string, unknown>>(
+export function isToolCallEventType(
+	toolName: "bash",
+	event: ToolCallEvent,
+): event is BashToolCallEvent;
+export function isToolCallEventType(
+	toolName: "read",
+	event: ToolCallEvent,
+): event is ReadToolCallEvent;
+export function isToolCallEventType(
+	toolName: "edit",
+	event: ToolCallEvent,
+): event is EditToolCallEvent;
+export function isToolCallEventType(
+	toolName: "write",
+	event: ToolCallEvent,
+): event is WriteToolCallEvent;
+export function isToolCallEventType(
+	toolName: "grep",
+	event: ToolCallEvent,
+): event is GrepToolCallEvent;
+export function isToolCallEventType(
+	toolName: "find",
+	event: ToolCallEvent,
+): event is FindToolCallEvent;
+export function isToolCallEventType(
+	toolName: "ls",
+	event: ToolCallEvent,
+): event is LsToolCallEvent;
+export function isToolCallEventType<
+	TName extends string,
+	TInput extends Record<string, unknown>,
+>(
 	toolName: TName,
 	event: ToolCallEvent,
 ): event is ToolCallEvent & { toolName: TName; input: TInput };
-export function isToolCallEventType(toolName: string, event: ToolCallEvent): boolean {
+export function isToolCallEventType(
+	toolName: string,
+	event: ToolCallEvent,
+): boolean {
 	return event.toolName === toolName;
 }
 
@@ -920,7 +1018,10 @@ export interface ToolResultEventResult {
 }
 
 export interface BeforeAgentStartEventResult {
-	message?: Pick<CustomMessage, "customType" | "content" | "display" | "details">;
+	message?: Pick<
+		CustomMessage,
+		"customType" | "content" | "display" | "details"
+	>;
 	/** Replace the system prompt for this turn. If multiple extensions return this, they are chained. */
 	systemPrompt?: string;
 }
@@ -970,7 +1071,9 @@ export interface RegisteredCommand {
 	name: string;
 	sourceInfo: SourceInfo;
 	description?: string;
-	getArgumentCompletions?: (argumentPrefix: string) => AutocompleteItem[] | null | Promise<AutocompleteItem[] | null>;
+	getArgumentCompletions?: (
+		argumentPrefix: string,
+	) => AutocompleteItem[] | null | Promise<AutocompleteItem[] | null>;
 	handler: (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 }
 
@@ -984,7 +1087,10 @@ export interface ResolvedCommand extends RegisteredCommand {
 
 /** Handler function type for events */
 // biome-ignore lint/suspicious/noConfusingVoidType: void allows bare return statements
-export type ExtensionHandler<E, R = undefined> = (event: E, ctx: ExtensionContext) => Promise<R | void> | R | void;
+export type ExtensionHandler<E, R = undefined> = (
+	event: E,
+	ctx: ExtensionContext,
+) => Promise<R | void> | R | void;
 
 /**
  * ExtensionAPI passed to extension factory functions.
@@ -994,57 +1100,122 @@ export interface ExtensionAPI {
 	// Event Subscription
 	// =========================================================================
 
-	on(event: "resources_discover", handler: ExtensionHandler<ResourcesDiscoverEvent, ResourcesDiscoverResult>): void;
-	on(event: "session_start", handler: ExtensionHandler<SessionStartEvent>): void;
+	on(
+		event: "resources_discover",
+		handler: ExtensionHandler<ResourcesDiscoverEvent, ResourcesDiscoverResult>,
+	): void;
+	on(
+		event: "session_start",
+		handler: ExtensionHandler<SessionStartEvent>,
+	): void;
 	on(
 		event: "session_before_switch",
-		handler: ExtensionHandler<SessionBeforeSwitchEvent, SessionBeforeSwitchResult>,
+		handler: ExtensionHandler<
+			SessionBeforeSwitchEvent,
+			SessionBeforeSwitchResult
+		>,
 	): void;
 	on(
 		event: "session_before_compact",
-		handler: ExtensionHandler<SessionBeforeCompactEvent, SessionBeforeCompactResult>,
+		handler: ExtensionHandler<
+			SessionBeforeCompactEvent,
+			SessionBeforeCompactResult
+		>,
 	): void;
-	on(event: "session_compact", handler: ExtensionHandler<SessionCompactEvent>): void;
-	on(event: "session_shutdown", handler: ExtensionHandler<SessionShutdownEvent>): void;
-	on(event: "session_before_tree", handler: ExtensionHandler<SessionBeforeTreeEvent, SessionBeforeTreeResult>): void;
+	on(
+		event: "session_compact",
+		handler: ExtensionHandler<SessionCompactEvent>,
+	): void;
+	on(
+		event: "session_shutdown",
+		handler: ExtensionHandler<SessionShutdownEvent>,
+	): void;
+	on(
+		event: "session_before_tree",
+		handler: ExtensionHandler<SessionBeforeTreeEvent, SessionBeforeTreeResult>,
+	): void;
 	on(event: "session_tree", handler: ExtensionHandler<SessionTreeEvent>): void;
-	on(event: "context", handler: ExtensionHandler<ContextEvent, ContextEventResult>): void;
+	on(
+		event: "context",
+		handler: ExtensionHandler<ContextEvent, ContextEventResult>,
+	): void;
 	on(
 		event: "before_provider_request",
-		handler: ExtensionHandler<BeforeProviderRequestEvent, BeforeProviderRequestEventResult>,
+		handler: ExtensionHandler<
+			BeforeProviderRequestEvent,
+			BeforeProviderRequestEventResult
+		>,
 	): void;
-	on(event: "before_agent_start", handler: ExtensionHandler<BeforeAgentStartEvent, BeforeAgentStartEventResult>): void;
+	on(
+		event: "before_agent_start",
+		handler: ExtensionHandler<
+			BeforeAgentStartEvent,
+			BeforeAgentStartEventResult
+		>,
+	): void;
 	on(event: "agent_start", handler: ExtensionHandler<AgentStartEvent>): void;
 	on(event: "agent_end", handler: ExtensionHandler<AgentEndEvent>): void;
 	on(event: "turn_start", handler: ExtensionHandler<TurnStartEvent>): void;
 	on(event: "turn_end", handler: ExtensionHandler<TurnEndEvent>): void;
-	on(event: "message_start", handler: ExtensionHandler<MessageStartEvent>): void;
-	on(event: "message_update", handler: ExtensionHandler<MessageUpdateEvent>): void;
+	on(
+		event: "message_start",
+		handler: ExtensionHandler<MessageStartEvent>,
+	): void;
+	on(
+		event: "message_update",
+		handler: ExtensionHandler<MessageUpdateEvent>,
+	): void;
 	on(event: "message_end", handler: ExtensionHandler<MessageEndEvent>): void;
-	on(event: "tool_execution_start", handler: ExtensionHandler<ToolExecutionStartEvent>): void;
-	on(event: "tool_execution_update", handler: ExtensionHandler<ToolExecutionUpdateEvent>): void;
-	on(event: "tool_execution_end", handler: ExtensionHandler<ToolExecutionEndEvent>): void;
+	on(
+		event: "tool_execution_start",
+		handler: ExtensionHandler<ToolExecutionStartEvent>,
+	): void;
+	on(
+		event: "tool_execution_update",
+		handler: ExtensionHandler<ToolExecutionUpdateEvent>,
+	): void;
+	on(
+		event: "tool_execution_end",
+		handler: ExtensionHandler<ToolExecutionEndEvent>,
+	): void;
 	on(event: "model_select", handler: ExtensionHandler<ModelSelectEvent>): void;
-	on(event: "tool_call", handler: ExtensionHandler<ToolCallEvent, ToolCallEventResult>): void;
-	on(event: "tool_result", handler: ExtensionHandler<ToolResultEvent, ToolResultEventResult>): void;
-	on(event: "user_bash", handler: ExtensionHandler<UserBashEvent, UserBashEventResult>): void;
-	on(event: "input", handler: ExtensionHandler<InputEvent, InputEventResult>): void;
+	on(
+		event: "tool_call",
+		handler: ExtensionHandler<ToolCallEvent, ToolCallEventResult>,
+	): void;
+	on(
+		event: "tool_result",
+		handler: ExtensionHandler<ToolResultEvent, ToolResultEventResult>,
+	): void;
+	on(
+		event: "user_bash",
+		handler: ExtensionHandler<UserBashEvent, UserBashEventResult>,
+	): void;
+	on(
+		event: "input",
+		handler: ExtensionHandler<InputEvent, InputEventResult>,
+	): void;
 
 	// =========================================================================
 	// Tool Registration
 	// =========================================================================
 
 	/** Register a tool that the LLM can call. */
-	registerTool<TParams extends TSchema = TSchema, TDetails = unknown, TState = any>(
-		tool: ToolDefinition<TParams, TDetails, TState>,
-	): void;
+	registerTool<
+		TParams extends TSchema = TSchema,
+		TDetails = unknown,
+		TState = any,
+	>(tool: ToolDefinition<TParams, TDetails, TState>): void;
 
 	// =========================================================================
 	// Command, Shortcut, Flag Registration
 	// =========================================================================
 
 	/** Register a custom command. */
-	registerCommand(name: string, options: Omit<RegisteredCommand, "name" | "sourceInfo">): void;
+	registerCommand(
+		name: string,
+		options: Omit<RegisteredCommand, "name" | "sourceInfo">,
+	): void;
 
 	/** Register a keyboard shortcut. */
 	registerShortcut(
@@ -1073,7 +1244,10 @@ export interface ExtensionAPI {
 	// =========================================================================
 
 	/** Register a custom renderer for CustomMessageEntry. */
-	registerMessageRenderer<T = unknown>(customType: string, renderer: MessageRenderer<T>): void;
+	registerMessageRenderer<T = unknown>(
+		customType: string,
+		renderer: MessageRenderer<T>,
+	): void;
 
 	// =========================================================================
 	// Actions
@@ -1081,8 +1255,14 @@ export interface ExtensionAPI {
 
 	/** Send a custom message to the session. */
 	sendMessage<T = unknown>(
-		message: Pick<CustomMessage<T>, "customType" | "content" | "display" | "details">,
-		options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
+		message: Pick<
+			CustomMessage<T>,
+			"customType" | "content" | "display" | "details"
+		>,
+		options?: {
+			triggerTurn?: boolean;
+			deliverAs?: "steer" | "followUp" | "nextTurn";
+		},
 	): void;
 
 	/**
@@ -1111,7 +1291,11 @@ export interface ExtensionAPI {
 	setLabel(entryId: string, label: string | undefined): void;
 
 	/** Execute a shell command. */
-	exec(command: string, args: string[], options?: ExecOptions): Promise<ExecResult>;
+	exec(
+		command: string,
+		args: string[],
+		options?: ExecOptions,
+	): Promise<ExecResult>;
 
 	/** Get the list of currently active tool names. */
 	getActiveTools(): string[];
@@ -1228,7 +1412,11 @@ export interface ProviderConfig {
 	/** API type. Required at provider or model level when defining models. */
 	api?: Api;
 	/** Optional streamSimple handler for custom APIs. */
-	streamSimple?: (model: Model<Api>, context: Context, options?: SimpleStreamOptions) => AssistantMessageEventStream;
+	streamSimple?: (
+		model: Model<Api>,
+		context: Context,
+		options?: SimpleStreamOptions,
+	) => AssistantMessageEventStream;
 	/** Custom headers to include in requests. */
 	headers?: Record<string, string>;
 	/** If true, adds Authorization: Bearer header with the resolved API key. */
@@ -1246,7 +1434,10 @@ export interface ProviderConfig {
 		/** Convert credentials to API key string for the provider. */
 		getApiKey(credentials: OAuthCredentials): string;
 		/** Optional: modify models for this provider (e.g., update baseUrl based on credentials). */
-		modifyModels?(models: Model<Api>[], credentials: OAuthCredentials): Model<Api>[];
+		modifyModels?(
+			models: Model<Api>[],
+			credentials: OAuthCredentials,
+		): Model<Api>[];
 	};
 }
 
@@ -1263,7 +1454,12 @@ export interface ProviderModelConfig {
 	/** Supported input types. */
 	input: ("text" | "image")[];
 	/** Cost per token (for tracking, can be 0). */
-	cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+	cost: {
+		input: number;
+		output: number;
+		cacheRead: number;
+		cacheWrite: number;
+	};
 	/** Maximum context window size in tokens. */
 	contextWindow: number;
 	/** Maximum output tokens. */
@@ -1304,8 +1500,14 @@ export interface ExtensionShortcut {
 type HandlerFn = (...args: unknown[]) => Promise<unknown>;
 
 export type SendMessageHandler = <T = unknown>(
-	message: Pick<CustomMessage<T>, "customType" | "content" | "display" | "details">,
-	options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
+	message: Pick<
+		CustomMessage<T>,
+		"customType" | "content" | "display" | "details"
+	>,
+	options?: {
+		triggerTurn?: boolean;
+		deliverAs?: "steer" | "followUp" | "nextTurn";
+	},
 ) => void;
 
 export type SendUserMessageHandler = (
@@ -1313,7 +1515,10 @@ export type SendUserMessageHandler = (
 	options?: { deliverAs?: "steer" | "followUp" },
 ) => void;
 
-export type AppendEntryHandler = <T = unknown>(customType: string, data?: T) => void;
+export type AppendEntryHandler = <T = unknown>(
+	customType: string,
+	data?: T,
+) => void;
 
 export type SetSessionNameHandler = (name: string) => void;
 
@@ -1322,7 +1527,10 @@ export type GetSessionNameHandler = () => string | undefined;
 export type GetActiveToolsHandler = () => string[];
 
 /** Tool info with name, description, parameter schema, and source metadata */
-export type ToolInfo = Pick<ToolDefinition, "name" | "description" | "parameters"> & {
+export type ToolInfo = Pick<
+	ToolDefinition,
+	"name" | "description" | "parameters"
+> & {
 	sourceInfo: SourceInfo;
 };
 
@@ -1340,7 +1548,10 @@ export type GetThinkingLevelHandler = () => ThinkingLevel;
 
 export type SetThinkingLevelHandler = (level: ThinkingLevel) => void;
 
-export type SetLabelHandler = (entryId: string, label: string | undefined) => void;
+export type SetLabelHandler = (
+	entryId: string,
+	label: string | undefined,
+) => void;
 
 /**
  * Shared state created by loader, used during registration and runtime.
@@ -1349,14 +1560,22 @@ export type SetLabelHandler = (entryId: string, label: string | undefined) => vo
 export interface ExtensionRuntimeState {
 	flagValues: Map<string, boolean | string>;
 	/** Provider registrations queued during extension loading, processed when runner binds */
-	pendingProviderRegistrations: Array<{ name: string; config: ProviderConfig; extensionPath: string }>;
+	pendingProviderRegistrations: Array<{
+		name: string;
+		config: ProviderConfig;
+		extensionPath: string;
+	}>;
 	/**
 	 * Register or unregister a provider.
 	 *
 	 * Before bindCore(): queues registrations / removes from queue.
 	 * After bindCore(): calls ModelRegistry directly for immediate effect.
 	 */
-	registerProvider: (name: string, config: ProviderConfig, extensionPath?: string) => void;
+	registerProvider: (
+		name: string,
+		config: ProviderConfig,
+		extensionPath?: string,
+	) => void;
 	unregisterProvider: (name: string, extensionPath?: string) => void;
 }
 
@@ -1415,7 +1634,12 @@ export interface ExtensionCommandContextActions {
 	}) => Promise<{ cancelled: boolean }>;
 	navigateTree: (
 		targetId: string,
-		options?: { summarize?: boolean; customInstructions?: string; replaceInstructions?: boolean; label?: string },
+		options?: {
+			summarize?: boolean;
+			customInstructions?: string;
+			replaceInstructions?: boolean;
+			label?: string;
+		},
 	) => Promise<{ cancelled: boolean }>;
 	switchSession: (sessionPath: string) => Promise<{ cancelled: boolean }>;
 	reload: () => Promise<void>;
@@ -1425,7 +1649,9 @@ export interface ExtensionCommandContextActions {
  * Full runtime = state + actions.
  * Created by loader with throwing action stubs, completed by runner.initialize().
  */
-export interface ExtensionRuntime extends ExtensionRuntimeState, ExtensionActions {}
+export interface ExtensionRuntime
+	extends ExtensionRuntimeState,
+		ExtensionActions {}
 
 /** Loaded extension with all registered items. */
 export interface Extension {

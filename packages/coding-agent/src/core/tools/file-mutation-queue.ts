@@ -16,7 +16,10 @@ function getMutationQueueKey(filePath: string): string {
  * Serialize file mutation operations targeting the same file.
  * Operations for different files still run in parallel.
  */
-export async function withFileMutationQueue<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
+export async function withFileMutationQueue<T>(
+	filePath: string,
+	fn: () => Promise<T>,
+): Promise<T> {
 	const key = getMutationQueueKey(filePath);
 	const currentQueue = fileMutationQueues.get(key) ?? Promise.resolve();
 

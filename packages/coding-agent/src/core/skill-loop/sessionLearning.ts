@@ -1,6 +1,9 @@
 import type { SessionEntry } from "../session-manager.js";
 import { createLearnedSkillDraft } from "./retrospective.js";
-import { createTaskExecutionTraceFromSessionEntries, type SessionTaskTraceOptions } from "./sessionTraceAdapter.js";
+import {
+	createTaskExecutionTraceFromSessionEntries,
+	type SessionTaskTraceOptions,
+} from "./sessionTraceAdapter.js";
 import type { SkillLoopStore } from "./skillStore.js";
 import { validateLearnedSkillDraft } from "./skillValidator.js";
 import { detectSkillLearningTrigger } from "./triggerDetector.js";

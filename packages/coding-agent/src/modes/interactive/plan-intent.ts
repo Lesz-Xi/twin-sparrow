@@ -61,7 +61,9 @@ export function isConversationalUserTurn(text: string): boolean {
 	if (!t) return true;
 	if (t.length > 120) return false;
 	// Strip trailing honorifics like ", Chief" for greeting match
-	const withoutAddress = t.replace(/[,!]?\s*(chief|team|folks)\s*[!.]*$/i, "").trim();
+	const withoutAddress = t
+		.replace(/[,!]?\s*(chief|team|folks)\s*[!.]*$/i, "")
+		.trim();
 	const candidate = withoutAddress || t;
 	if (GREETING_RE.test(candidate) || GREETING_RE.test(t)) return true;
 	if (SOCIAL_RE.test(t) || SOCIAL_RE.test(candidate)) return true;
@@ -153,3 +155,45 @@ export function shouldCaptureAsPlan(text: string): boolean {
 
 	return false;
 }
+
+/**
+ * Whether an open (or in-progress) plan card should stay exclusive through the
+ * rest of the agent turn instead of closing back to Working TUI mid-stream.
+ *
+ * Heavy multi-step turns often do: plan prose → tools → more prose. Closing the
+ * card on each non-final message_end causes card → Working → card flicker.
+ */
+export type PlanApertureStickinessContext = {
+	/** Exclusive overlay currently visible. */
+	handleOpen: boolean;
+	/** This assistant message is still routed into the aperture. */
+	streamingActive: boolean;
+	/** Agent turn still running (tools / follow-up messages expected). */
+	agentTurnLive: boolean;
+	/** Final body qualifies as a plan (structure-aware). */
+	bodyQualifiesAsPlan: boolean;
+	/** Chief dismissed this turn — never stick. */
+	dismissedThisTurn: boolean;
+	/** Substantive body already captured on the card. */
+	hasSubstantiveBody: boolean;
+};
+
+/**
+ * True when message_end must keep the plan card (or streaming latch) alive.
+ * False only when it is safe to tear down exclusive and return to main TUI.
+ */
+export function shouldKeepPlanApertureSticky(
+	ctx: PlanApertureStickinessContext,
+): boolean {
+	if (ctx.dismissedThisTurn) return false;
+	if (ctx.bodyQualifiesAsPlan) return true;
+	if (ctx.handleOpen) return true;
+	if (ctx.hasSubstantiveBody && ctx.agentTurnLive) return true;
+	// Mid-turn tool phases before first open: keep streaming latch so the next
+	// assistant message re-enters the card without a Working flash gap.
+	if (ctx.streamingActive && ctx.agentTurnLive) return true;
+	return false;
+}
+
+/** Minimum plain-text length treated as a substantive plan body for stickiness. */
+export const PLAN_APERTURE_SUBSTANTIVE_MIN = 40;

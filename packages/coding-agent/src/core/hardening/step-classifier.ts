@@ -266,7 +266,10 @@ const SKILL_SUPPORTED_STEPS: Record<string, StepType[]> = {
  *
  * Returns the original stepType if no override applies.
  */
-export function applySkillOverride(stepType: StepType, skillName: string): StepType {
+export function applySkillOverride(
+	stepType: StepType,
+	skillName: string,
+): StepType {
 	const supported = SKILL_SUPPORTED_STEPS[skillName];
 	if (!supported) return stepType; // Unknown skill — trust the classifier
 	if (supported.includes(stepType)) return stepType; // Compatible

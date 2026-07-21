@@ -1,10 +1,15 @@
-import type { RuntimeClaimState, TuiClaimRenderModel } from "./obligation-verifier.js";
+import type {
+	RuntimeClaimState,
+	TuiClaimRenderModel,
+} from "./obligation-verifier.js";
 
 function compactWhitespace(value: string): string {
 	return value.replace(/\s+/g, " ").trim();
 }
 
-export function toTuiClaimRenderModel(runtimeClaimState: RuntimeClaimState): TuiClaimRenderModel {
+export function toTuiClaimRenderModel(
+	runtimeClaimState: RuntimeClaimState,
+): TuiClaimRenderModel {
 	const label = compactWhitespace(runtimeClaimState.text);
 	return {
 		claimId: runtimeClaimState.claimId,

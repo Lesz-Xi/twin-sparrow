@@ -11,7 +11,10 @@ export interface SourceInfo {
 	baseDir?: string;
 }
 
-export function createSourceInfo(path: string, metadata: PathMetadata): SourceInfo {
+export function createSourceInfo(
+	path: string,
+	metadata: PathMetadata,
+): SourceInfo {
 	return {
 		path,
 		source: metadata.source,

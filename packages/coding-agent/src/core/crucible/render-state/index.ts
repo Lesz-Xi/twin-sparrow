@@ -1,5 +1,8 @@
 export { getEpistemicBadges } from "./badges.js";
-export { getCopyPrioritySections, type RenderSurface } from "./copy-priority.js";
+export {
+	getCopyPrioritySections,
+	type RenderSurface,
+} from "./copy-priority.js";
 export {
 	type EdgePathRole,
 	type EdgeSupportType,
@@ -19,7 +22,11 @@ export {
 	type PredictedEffectType,
 } from "./intervention-visual-state.js";
 export { getNodeVisualState } from "./node-visual-state.js";
-export { getHighestPriorityOverlay, hasOverlay, OVERLAY_PRECEDENCE } from "./precedence.js";
+export {
+	getHighestPriorityOverlay,
+	hasOverlay,
+	OVERLAY_PRECEDENCE,
+} from "./precedence.js";
 export {
 	getProvenanceVisualState,
 	type ProvenanceSectionKey,

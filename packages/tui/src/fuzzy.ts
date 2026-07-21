@@ -27,7 +27,11 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch {
 		let lastMatchIndex = -1;
 		let consecutiveMatches = 0;
 
-		for (let i = 0; i < textLower.length && queryIndex < normalizedQuery.length; i++) {
+		for (
+			let i = 0;
+			i < textLower.length && queryIndex < normalizedQuery.length;
+			i++
+		) {
 			if (textLower[i] === normalizedQuery[queryIndex]) {
 				const isWordBoundary = i === 0 || /[\s\-_./:]/.test(textLower[i - 1]!);
 
@@ -68,8 +72,12 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch {
 		return primaryMatch;
 	}
 
-	const alphaNumericMatch = queryLower.match(/^(?<letters>[a-z]+)(?<digits>[0-9]+)$/);
-	const numericAlphaMatch = queryLower.match(/^(?<digits>[0-9]+)(?<letters>[a-z]+)$/);
+	const alphaNumericMatch = queryLower.match(
+		/^(?<letters>[a-z]+)(?<digits>[0-9]+)$/,
+	);
+	const numericAlphaMatch = queryLower.match(
+		/^(?<digits>[0-9]+)(?<letters>[a-z]+)$/,
+	);
 	const swappedQuery = alphaNumericMatch
 		? `${alphaNumericMatch.groups?.digits ?? ""}${alphaNumericMatch.groups?.letters ?? ""}`
 		: numericAlphaMatch
@@ -92,7 +100,11 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch {
  * Filter and sort items by fuzzy match quality (best matches first).
  * Supports space-separated tokens: all tokens must match.
  */
-export function fuzzyFilter<T>(items: T[], query: string, getText: (item: T) => string): T[] {
+export function fuzzyFilter<T>(
+	items: T[],
+	query: string,
+	getText: (item: T) => string,
+): T[] {
 	if (!query.trim()) {
 		return items;
 	}

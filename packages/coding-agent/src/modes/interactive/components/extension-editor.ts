@@ -83,7 +83,9 @@ export class ExtensionEditorComponent extends Container implements Focusable {
 			keyHint("tui.input.newLine", "newline") +
 			"  " +
 			keyHint("tui.select.cancel", "cancel") +
-			(hasExternalEditor ? `  ${keyHint("app.editor.external", "external editor")}` : "");
+			(hasExternalEditor
+				? `  ${keyHint("app.editor.external", "external editor")}`
+				: "");
 		this.addChild(new Text(hint, 1, 0));
 
 		this.addChild(new Spacer(1));
@@ -117,7 +119,10 @@ export class ExtensionEditorComponent extends Container implements Focusable {
 		}
 
 		const currentText = this.editor.getText();
-		const tmpFile = path.join(os.tmpdir(), `pi-extension-editor-${Date.now()}.md`);
+		const tmpFile = path.join(
+			os.tmpdir(),
+			`pi-extension-editor-${Date.now()}.md`,
+		);
 
 		try {
 			fs.writeFileSync(tmpFile, currentText, "utf-8");

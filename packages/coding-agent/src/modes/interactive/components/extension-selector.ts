@@ -3,7 +3,13 @@
  * Displays a list of string options with keyboard navigation.
  */
 
-import { Container, getKeybindings, Spacer, Text, type TUI } from "@twin-sparrow/tui";
+import {
+	Container,
+	getKeybindings,
+	Spacer,
+	Text,
+	type TUI,
+} from "@twin-sparrow/tui";
 import { theme } from "../theme/theme.js";
 import { CountdownTimer } from "./countdown-timer.js";
 
@@ -32,10 +38,18 @@ function isPermissionOptionPair(options: readonly string[]): boolean {
 	}
 
 	const [first, second] = options.map(normalizeOption);
-	return first !== undefined && second !== undefined && APPROVE_OPTIONS.has(first) && DENY_OPTIONS.has(second);
+	return (
+		first !== undefined &&
+		second !== undefined &&
+		APPROVE_OPTIONS.has(first) &&
+		DENY_OPTIONS.has(second)
+	);
 }
 
-function renderableOption(option: string, usePermissionLabels: boolean): RenderableExtensionOption {
+function renderableOption(
+	option: string,
+	usePermissionLabels: boolean,
+): RenderableExtensionOption {
 	const normalized = normalizeOption(option);
 	if (APPROVE_OPTIONS.has(normalized)) {
 		return { label: usePermissionLabels ? "Allow" : option, role: "allow" };
@@ -85,7 +99,8 @@ export class ExtensionSelectorComponent extends Container {
 			this.countdown = new CountdownTimer(
 				opts.timeout,
 				opts.tui,
-				(s) => this.titleText.setText(theme.fg("text", `${this.baseTitle} (${s}s)`)),
+				(s) =>
+					this.titleText.setText(theme.fg("text", `${this.baseTitle} (${s}s)`)),
 				() => this.onCancelCallback(),
 			);
 		}
@@ -114,7 +129,10 @@ export class ExtensionSelectorComponent extends Container {
 		}
 	}
 
-	private styleOptionLabel(option: RenderableExtensionOption, isSelected: boolean): string {
+	private styleOptionLabel(
+		option: RenderableExtensionOption,
+		isSelected: boolean,
+	): string {
 		const color = option.role === "deny" && !isSelected ? "muted" : "text";
 		const text = theme.fg(color, option.label);
 		return isSelected ? theme.bold(text) : text;
@@ -126,7 +144,10 @@ export class ExtensionSelectorComponent extends Container {
 			this.selectedIndex = Math.max(0, this.selectedIndex - 1);
 			this.updateList();
 		} else if (kb.matches(keyData, "tui.select.down") || keyData === "j") {
-			this.selectedIndex = Math.min(this.options.length - 1, this.selectedIndex + 1);
+			this.selectedIndex = Math.min(
+				this.options.length - 1,
+				this.selectedIndex + 1,
+			);
 			this.updateList();
 		} else if (kb.matches(keyData, "tui.select.confirm") || keyData === "\n") {
 			const selected = this.options[this.selectedIndex];

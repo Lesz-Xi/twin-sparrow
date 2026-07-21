@@ -138,7 +138,9 @@ function isLowSignalTaskText(value: string | null | undefined): boolean {
 	return LOW_SIGNAL_TASK_TEXTS.has(normalizeTaskText(value));
 }
 
-function isContinuitySensitiveMetaQuestion(value: string | null | undefined): boolean {
+function isContinuitySensitiveMetaQuestion(
+	value: string | null | undefined,
+): boolean {
 	if (!value) {
 		return false;
 	}
@@ -178,14 +180,23 @@ function ensureSentence(value: string): string {
 	return /[.!?]$/.test(value) ? value : `${value}.`;
 }
 
-const CREATIVE_NOTEBOOK_TRIGGER_PATTERNS: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
+const CREATIVE_NOTEBOOK_TRIGGER_PATTERNS: ReadonlyArray<{
+	pattern: RegExp;
+	reason: string;
+}> = [
 	{ pattern: /\bcreative loop\b/i, reason: "explicit Creative Loop signal" },
-	{ pattern: /\bupdate (?:the )?notebook\b/i, reason: "explicit Notebook update signal" },
+	{
+		pattern: /\bupdate (?:the )?notebook\b/i,
+		reason: "explicit Notebook update signal",
+	},
 	{ pattern: /\bnotebook\b/i, reason: "Notebook continuity signal" },
 	{ pattern: /\btaste\b/i, reason: "durable taste signal" },
 	{ pattern: /\baesthetic(?:s)?\b/i, reason: "aesthetic judgment signal" },
 	{ pattern: /\bdesign\b/i, reason: "design work signal" },
-	{ pattern: /\bphotograph(?:y|ic)?\b/i, reason: "photography-derived taste signal" },
+	{
+		pattern: /\bphotograph(?:y|ic)?\b/i,
+		reason: "photography-derived taste signal",
+	},
 	{ pattern: /\bsunset(?:s)?\b/i, reason: "sunset/photography taste signal" },
 	{ pattern: /\bAuralis\b/i, reason: "Auralis creative loop signal" },
 	{ pattern: /\bOravia\b/i, reason: "Oravia creative loop signal" },
@@ -209,7 +220,10 @@ const DURABLE_TASTE_RULE_PATTERNS = [
 	/\bnot generic\b/i,
 ] as const;
 
-function collectNotebookCandidateTexts(memory: TaskMemory, workingState?: WorkingState): string[] {
+function collectNotebookCandidateTexts(
+	memory: TaskMemory,
+	workingState?: WorkingState,
+): string[] {
 	return uniqueStrings([
 		memory.originalGoal,
 		memory.currentObjective,
@@ -232,7 +246,9 @@ function collectNotebookCandidateTexts(memory: TaskMemory, workingState?: Workin
 	]).filter((value) => value.trim().length > 0);
 }
 
-function firstNotebookTrigger(texts: readonly string[]): { reason: string; text: string } | null {
+function firstNotebookTrigger(
+	texts: readonly string[],
+): { reason: string; text: string } | null {
 	for (const text of texts) {
 		for (const trigger of CREATIVE_NOTEBOOK_TRIGGER_PATTERNS) {
 			if (trigger.pattern.test(text)) {
@@ -245,17 +261,27 @@ function firstNotebookTrigger(texts: readonly string[]): { reason: string; text:
 
 function isHighConfidenceNotebookSignal(texts: readonly string[]): boolean {
 	return texts.some((text) =>
-		/\b(?:update (?:the )?notebook|creative loop|taste|aesthetic(?:s)?|Auralis|Oravia|TUI observatory)\b/i.test(text),
+		/\b(?:update (?:the )?notebook|creative loop|taste|aesthetic(?:s)?|Auralis|Oravia|TUI observatory)\b/i.test(
+			text,
+		),
 	);
 }
 
-function inferNotebookCandidateType(texts: readonly string[]): StructuredJournalNotebookCandidate["type"] {
-	if (texts.some((text) => /\b(?:TUI observatory|visual doctrine|concept doctrine)\b/i.test(text))) {
+function inferNotebookCandidateType(
+	texts: readonly string[],
+): StructuredJournalNotebookCandidate["type"] {
+	if (
+		texts.some((text) =>
+			/\b(?:TUI observatory|visual doctrine|concept doctrine)\b/i.test(text),
+		)
+	) {
 		return "Concept Doctrine";
 	}
 	if (
 		texts.some((text) =>
-			/\b(?:taste|aesthetic(?:s)?|logo|typograph(?:y|ic)|photograph(?:y|ic)?|sunset(?:s)?)\b/i.test(text),
+			/\b(?:taste|aesthetic(?:s)?|logo|typograph(?:y|ic)|photograph(?:y|ic)?|sunset(?:s)?)\b/i.test(
+				text,
+			),
 		)
 	) {
 		return "Design Taste";
@@ -264,7 +290,11 @@ function inferNotebookCandidateType(texts: readonly string[]): StructuredJournal
 }
 
 function inferNotebookCandidateTarget(texts: readonly string[]): string {
-	if (texts.some((text) => /\b(?:TUI observatory|visual doctrine|concept doctrine)\b/i.test(text))) {
+	if (
+		texts.some((text) =>
+			/\b(?:TUI observatory|visual doctrine|concept doctrine)\b/i.test(text),
+		)
+	) {
 		return "Creative Loop Notebook/Concepts/Explored.md";
 	}
 	if (texts.some((text) => /\b(?:Auralis|Oravia)\b/i.test(text))) {
@@ -283,8 +313,14 @@ function sentenceCandidates(text: string): string[] {
 function extractPossibleDurableTasteRule(texts: readonly string[]): string {
 	for (const text of texts) {
 		for (const sentence of sentenceCandidates(text)) {
-			if (DURABLE_TASTE_RULE_PATTERNS.some((pattern) => pattern.test(sentence))) {
-				return ensureSentence(sentence.length > 220 ? `${sentence.slice(0, 217).trim()}...` : sentence);
+			if (
+				DURABLE_TASTE_RULE_PATTERNS.some((pattern) => pattern.test(sentence))
+			) {
+				return ensureSentence(
+					sentence.length > 220
+						? `${sentence.slice(0, 217).trim()}...`
+						: sentence,
+				);
 			}
 		}
 	}
@@ -339,7 +375,11 @@ function toMeaningfulTaskCandidate(
 	source: TaskAnchorSource,
 ): TaskAnchorCandidate | null {
 	const normalized = value?.trim();
-	if (!normalized || isLowSignalTaskText(normalized) || isContinuitySensitiveMetaQuestion(normalized)) {
+	if (
+		!normalized ||
+		isLowSignalTaskText(normalized) ||
+		isContinuitySensitiveMetaQuestion(normalized)
+	) {
 		return null;
 	}
 	return { text: normalized, source };
@@ -348,7 +388,11 @@ function toMeaningfulTaskCandidate(
 function getMeaningfulCompletedStep(memory: TaskMemory): string | null {
 	for (let index = memory.completedSteps.length - 1; index >= 0; index -= 1) {
 		const summary = memory.completedSteps[index]?.summary?.trim();
-		if (!summary || isLowSignalTaskText(summary) || /^\[[^\]]+\]$/.test(summary)) {
+		if (
+			!summary ||
+			isLowSignalTaskText(summary) ||
+			/^\[[^\]]+\]$/.test(summary)
+		) {
 			continue;
 		}
 		return summary;
@@ -370,7 +414,10 @@ function getMeaningfulFinding(memory: TaskMemory): string | null {
 function buildFallbackTaskAnchors(memory: TaskMemory): TaskAnchorCandidate[] {
 	const completedStep = getMeaningfulCompletedStep(memory);
 	const finding = getMeaningfulFinding(memory);
-	const files = uniqueStrings([...memory.touchedFiles.modified, ...memory.touchedFiles.read]);
+	const files = uniqueStrings([
+		...memory.touchedFiles.modified,
+		...memory.touchedFiles.read,
+	]);
 	const candidates: TaskAnchorCandidate[] = [];
 
 	if (files.length > 0) {
@@ -381,13 +428,17 @@ function buildFallbackTaskAnchors(memory: TaskMemory): TaskAnchorCandidate[] {
 	}
 	if (completedStep) {
 		candidates.push({
-			text: ensureSentence(`Continue from the last completed step: ${completedStep}`),
+			text: ensureSentence(
+				`Continue from the last completed step: ${completedStep}`,
+			),
 			source: "completedStep",
 		});
 	}
 	if (finding) {
 		candidates.push({
-			text: ensureSentence(`Continue the active ${memory.taskPhase} thread around ${finding}`),
+			text: ensureSentence(
+				`Continue the active ${memory.taskPhase} thread around ${finding}`,
+			),
 			source: "fact",
 		});
 	}
@@ -398,7 +449,10 @@ function buildFallbackTaskAnchors(memory: TaskMemory): TaskAnchorCandidate[] {
 	return candidates;
 }
 
-function pickTaskAnchor(memory: TaskMemory, candidates: Array<TaskAnchorCandidate | null>): DerivedTaskAnchor {
+function pickTaskAnchor(
+	memory: TaskMemory,
+	candidates: Array<TaskAnchorCandidate | null>,
+): DerivedTaskAnchor {
 	for (const candidate of candidates) {
 		if (candidate) {
 			return candidate;
@@ -413,7 +467,12 @@ function pickTaskAnchor(memory: TaskMemory, candidates: Array<TaskAnchorCandidat
 }
 
 function isSynthesizedTaskSource(source: TaskAnchorSource): boolean {
-	return source === "completedStep" || source === "fact" || source === "touchedFiles" || source === "genericFallback";
+	return (
+		source === "completedStep" ||
+		source === "fact" ||
+		source === "touchedFiles" ||
+		source === "genericFallback"
+	);
 }
 
 function filterMeaningfulTaskTexts(values: string[]): string[] {
@@ -430,10 +489,18 @@ function deriveTaskAnchors(
 	usedFallback: boolean;
 	meaningfulOpenItems: string[];
 } {
-	const meaningfulOpenItems = filterMeaningfulTaskTexts(uniqueStrings(memory.openItems));
+	const meaningfulOpenItems = filterMeaningfulTaskTexts(
+		uniqueStrings(memory.openItems),
+	);
 	const fallbackAnchors = buildFallbackTaskAnchors(memory);
-	const workingStateGoal = toMeaningfulTaskCandidate(workingState?.goal, "workingStateGoal");
-	const workingStateNextStep = toMeaningfulTaskCandidate(workingState?.nextStep, "workingStateNextStep");
+	const workingStateGoal = toMeaningfulTaskCandidate(
+		workingState?.goal,
+		"workingStateGoal",
+	);
+	const workingStateNextStep = toMeaningfulTaskCandidate(
+		workingState?.nextStep,
+		"workingStateNextStep",
+	);
 	const workingStatePendingAction = toMeaningfulTaskCandidate(
 		workingState?.pendingActions.find((action) => !isLowSignalTaskText(action)),
 		"workingStatePendingAction",
@@ -476,9 +543,11 @@ function deriveTaskAnchors(
 		userGoal: userGoalAnchor.text,
 		activeObjective: activeObjectiveAnchor.text,
 		nextRequiredAction: nextRequiredActionAnchor.text,
-		usedFallback: [userGoalAnchor, activeObjectiveAnchor, nextRequiredActionAnchor].some((anchor) =>
-			isSynthesizedTaskSource(anchor.source),
-		),
+		usedFallback: [
+			userGoalAnchor,
+			activeObjectiveAnchor,
+			nextRequiredActionAnchor,
+		].some((anchor) => isSynthesizedTaskSource(anchor.source)),
 		meaningfulOpenItems,
 	};
 }
@@ -486,7 +555,9 @@ function deriveTaskAnchors(
 function inferArtifactType(filePath: string): string {
 	const extension = extname(filePath).toLowerCase();
 	if ([".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".rs"].includes(extension)) {
-		return filePath.includes("test/") || filePath.endsWith(".test.ts") || filePath.endsWith(".spec.ts")
+		return filePath.includes("test/") ||
+			filePath.endsWith(".test.ts") ||
+			filePath.endsWith(".spec.ts")
 			? "test"
 			: "source";
 	}
@@ -522,7 +593,9 @@ function durationMinutes(startedAt: string, endedAt: string): number {
 	return Math.max(0, Math.round((end - start) / 60000));
 }
 
-function dedupeCheckpointArtifacts(checkpoints: TaskMemory["recentCheckpoints"]): TaskMemory["recentCheckpoints"] {
+function dedupeCheckpointArtifacts(
+	checkpoints: TaskMemory["recentCheckpoints"],
+): TaskMemory["recentCheckpoints"] {
 	const seen = new Set<string>();
 	const result: TaskMemory["recentCheckpoints"] = [];
 	for (const checkpoint of checkpoints) {
@@ -535,8 +608,15 @@ function dedupeCheckpointArtifacts(checkpoints: TaskMemory["recentCheckpoints"])
 	return result;
 }
 
-function summarizeCheckpointHeadline(checkpoint: TaskMemory["recentCheckpoints"][number]): string {
-	return checkpoint.nextMove ?? checkpoint.whatChanged[0] ?? checkpoint.whatLearned[0] ?? checkpoint.id;
+function summarizeCheckpointHeadline(
+	checkpoint: TaskMemory["recentCheckpoints"][number],
+): string {
+	return (
+		checkpoint.nextMove ??
+		checkpoint.whatChanged[0] ??
+		checkpoint.whatLearned[0] ??
+		checkpoint.id
+	);
 }
 
 function resolveJournalDate(timestamp: string, timeZone: string): string {
@@ -553,7 +633,9 @@ function resolveJournalDate(timestamp: string, timeZone: string): string {
 	}).format(parsed);
 }
 
-function formatOrientationLabel(orientation: CompanionOrientation): "Solaris" | "Atoman" | "Atoman & Solaris" {
+function formatOrientationLabel(
+	orientation: CompanionOrientation,
+): "Solaris" | "Atoman" | "Atoman & Solaris" {
 	switch (orientation) {
 		case "solaris":
 			return "Solaris";
@@ -581,7 +663,11 @@ function toYaml(value: unknown, indent = 0): string {
 
 		return value
 			.map((item) => {
-				if (typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+				if (
+					typeof item === "string" ||
+					typeof item === "number" ||
+					typeof item === "boolean"
+				) {
 					return `${pad}- ${yamlScalar(item)}`;
 				}
 				return `${pad}-\n${toYaml(item, indent + 2)}`;
@@ -615,14 +701,20 @@ function toYaml(value: unknown, indent = 0): string {
 	return `${pad}${yamlScalar(String(value ?? ""))}`;
 }
 
-export function buildStructuredJournalEntry(options: StructuredJournalWriteOptions): JournalEntryV1 {
+export function buildStructuredJournalEntry(
+	options: StructuredJournalWriteOptions,
+): JournalEntryV1 {
 	const endedAt = options.endedAt ?? new Date().toISOString();
 	const focusMode = options.focusMode ?? DEFAULT_FOCUS_MODE;
-	const workspaceName = options.workspaceName?.trim() || basename(options.cwd) || "workspace";
-	const { userGoal, activeObjective, nextRequiredAction, usedFallback, meaningfulOpenItems } = deriveTaskAnchors(
-		options.memory,
-		options.workingState,
-	);
+	const workspaceName =
+		options.workspaceName?.trim() || basename(options.cwd) || "workspace";
+	const {
+		userGoal,
+		activeObjective,
+		nextRequiredAction,
+		usedFallback,
+		meaningfulOpenItems,
+	} = deriveTaskAnchors(options.memory, options.workingState);
 	const filesNextAgentMustRead = uniqueStrings([
 		...options.memory.touchedFiles.modified,
 		...options.memory.touchedFiles.read,
@@ -630,16 +722,28 @@ export function buildStructuredJournalEntry(options: StructuredJournalWriteOptio
 	]).slice(0, 10);
 	const criticalFiles = filesNextAgentMustRead.map((filePath) => ({
 		path: filePath,
-		role: options.memory.touchedFiles.modified.includes(filePath) ? "modified during session" : "read during session",
-		status: options.memory.touchedFiles.modified.includes(filePath) ? "modified" : "read",
+		role: options.memory.touchedFiles.modified.includes(filePath)
+			? "modified during session"
+			: "read during session",
+		status: options.memory.touchedFiles.modified.includes(filePath)
+			? "modified"
+			: "read",
 	}));
-	const modifiedArtifacts = options.memory.touchedFiles.modified.slice(0, 10).map((filePath) => ({
-		path: filePath,
-		type: inferArtifactType(filePath),
-		change_summary: "Touched during this session; inspect the latest diff before continuing.",
-	}));
-	const modelsOrAgentsUsed = uniqueStrings([options.modelId, options.activeSkillName, "hardening-extension"]);
-	const activeWorkstream = options.activeSkillName ?? options.currentStepType ?? "general";
+	const modifiedArtifacts = options.memory.touchedFiles.modified
+		.slice(0, 10)
+		.map((filePath) => ({
+			path: filePath,
+			type: inferArtifactType(filePath),
+			change_summary:
+				"Touched during this session; inspect the latest diff before continuing.",
+		}));
+	const modelsOrAgentsUsed = uniqueStrings([
+		options.modelId,
+		options.activeSkillName,
+		"hardening-extension",
+	]);
+	const activeWorkstream =
+		options.activeSkillName ?? options.currentStepType ?? "general";
 	const checkpointArtifacts = dedupeCheckpointArtifacts([
 		checkpointArtifactFromTaskMemory({
 			memory: options.memory,
@@ -671,7 +775,8 @@ export function buildStructuredJournalEntry(options: StructuredJournalWriteOptio
 			companion_rationale: options.memory.companionRationale,
 			companion_signal: options.memory.companionSignal,
 			companion_certainty: options.memory.companionCertainty,
-			companion_preserved_continuity: options.memory.companionPreservedContinuity,
+			companion_preserved_continuity:
+				options.memory.companionPreservedContinuity,
 			focus_mode: focusMode,
 			models_or_agents_used: modelsOrAgentsUsed,
 			tools_used: {
@@ -688,7 +793,9 @@ export function buildStructuredJournalEntry(options: StructuredJournalWriteOptio
 			current_status: inferCurrentStatus(options.memory),
 			active_objective: activeObjective,
 			sub_objectives: meaningfulOpenItems,
-			completed_this_session: options.memory.completedSteps.map((step) => `${step.summary} (${step.outcome})`),
+			completed_this_session: options.memory.completedSteps.map(
+				(step) => `${step.summary} (${step.outcome})`,
+			),
 			in_progress: [activeObjective],
 			deferred: [],
 			next_required_action: nextRequiredAction,
@@ -736,7 +843,9 @@ export function buildStructuredJournalEntry(options: StructuredJournalWriteOptio
 				`Companion rationale: ${options.memory.companionRationale}`,
 				`Focus mode: ${focusMode}`,
 				`Current objective: ${activeObjective}`,
-				latestCheckpoint ? `Checkpoint anchor: ${summarizeCheckpointHeadline(latestCheckpoint)}` : undefined,
+				latestCheckpoint
+					? `Checkpoint anchor: ${summarizeCheckpointHeadline(latestCheckpoint)}`
+					: undefined,
 				filesNextAgentMustRead.length > 0
 					? `Touched files to inspect first: ${formatTaskFiles(filesNextAgentMustRead)}.`
 					: undefined,
@@ -748,7 +857,8 @@ export function buildStructuredJournalEntry(options: StructuredJournalWriteOptio
 			]),
 			open_questions: meaningfulOpenItems,
 			checkpoint_artifacts: checkpointArtifacts,
-			recommended_mode: options.memory.taskPhase === "planning" ? "standard" : "debug",
+			recommended_mode:
+				options.memory.taskPhase === "planning" ? "standard" : "debug",
 		},
 		non_negotiable_current_truths: uniqueStrings([
 			`Workspace: ${options.cwd}`,
@@ -777,7 +887,9 @@ export function buildStructuredJournalEntry(options: StructuredJournalWriteOptio
 	return entry;
 }
 
-function formatNotebookCandidateMarkdown(candidate: StructuredJournalNotebookCandidate | null): string[] {
+function formatNotebookCandidateMarkdown(
+	candidate: StructuredJournalNotebookCandidate | null,
+): string[] {
 	if (!candidate) {
 		return [];
 	}
@@ -804,7 +916,9 @@ export function formatStructuredJournalMarkdown(
 	notebookCandidate: StructuredJournalNotebookCandidate | null = null,
 ): string {
 	const timestamp = entry.session_header.timestamp_end;
-	const orientation = formatOrientationLabel(entry.session_header.companion_orientation);
+	const orientation = formatOrientationLabel(
+		entry.session_header.companion_orientation,
+	);
 	const yaml = toYaml(entry);
 
 	return [
@@ -825,13 +939,18 @@ export function formatStructuredJournalMarkdown(
 	].join("\n");
 }
 
-export function appendStructuredJournalEntry(options: StructuredJournalWriteOptions): string | null {
+export function appendStructuredJournalEntry(
+	options: StructuredJournalWriteOptions,
+): string | null {
 	if (!shouldWriteStructuredJournal(options.memory)) {
 		return null;
 	}
 
 	const entry = buildStructuredJournalEntry(options);
-	const date = resolveJournalDate(entry.session_header.timestamp_end, entry.session_header.timezone);
+	const date = resolveJournalDate(
+		entry.session_header.timestamp_end,
+		entry.session_header.timezone,
+	);
 	const journalPath = join(options.journalDir, `${date}.md`);
 	mkdirSync(options.journalDir, { recursive: true });
 
@@ -846,8 +965,15 @@ export function appendStructuredJournalEntry(options: StructuredJournalWriteOpti
 				"",
 			].join("\n");
 
-	const notebookCandidate = buildNotebookCandidate(options.memory, options.workingState);
-	appendFileSync(journalPath, `${prefix}${formatStructuredJournalMarkdown(entry, notebookCandidate)}`, "utf8");
+	const notebookCandidate = buildNotebookCandidate(
+		options.memory,
+		options.workingState,
+	);
+	appendFileSync(
+		journalPath,
+		`${prefix}${formatStructuredJournalMarkdown(entry, notebookCandidate)}`,
+		"utf8",
+	);
 	if (notebookCandidate) {
 		options.onNotebookCandidate?.(notebookCandidate);
 	}

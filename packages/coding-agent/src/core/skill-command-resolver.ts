@@ -49,13 +49,17 @@ export interface SkillCommandResolution {
 	explanationTarget?: SkillCommandResolution;
 }
 
-export function parseSkillCommandInvocation(input: string): ParsedSkillCommandInvocation {
+export function parseSkillCommandInvocation(
+	input: string,
+): ParsedSkillCommandInvocation {
 	const normalized = input.trim();
 	if (!normalized) {
 		throw new Error("Skill command cannot be empty");
 	}
 
-	const withoutSlash = normalized.startsWith("/") ? normalized.slice(1) : normalized;
+	const withoutSlash = normalized.startsWith("/")
+		? normalized.slice(1)
+		: normalized;
 	const [head, ...tailParts] = withoutSlash.split(/\s+/);
 	const tail = tailParts.join(" ").trim();
 
@@ -69,7 +73,9 @@ export function parseSkillCommandInvocation(input: string): ParsedSkillCommandIn
 	return parseExecutionInvocation(withoutSlash);
 }
 
-function parseExecutionInvocation(input: string): ParsedSkillExecutionInvocation {
+function parseExecutionInvocation(
+	input: string,
+): ParsedSkillExecutionInvocation {
 	const trimmed = input.trim();
 	if (!trimmed) {
 		throw new Error("Missing skill command target");
@@ -125,7 +131,10 @@ function parseFuseInvocation(text: string): ParsedSkillExecutionInvocation {
 	};
 }
 
-function splitAliasAndDepth(text: string): { aliasPart: string; depth?: SkillCommandDepth } {
+function splitAliasAndDepth(text: string): {
+	aliasPart: string;
+	depth?: SkillCommandDepth;
+} {
 	const trimmed = text.trim();
 	const colonIndex = trimmed.lastIndexOf(":");
 	if (colonIndex === -1) {
@@ -143,11 +152,16 @@ function splitAliasAndDepth(text: string): { aliasPart: string; depth?: SkillCom
 	return { aliasPart, depth: depthPart };
 }
 
-export function resolveSkillCommand(input: string | ParsedSkillCommandInvocation): SkillCommandResolution {
-	const parsed = typeof input === "string" ? parseSkillCommandInvocation(input) : input;
+export function resolveSkillCommand(
+	input: string | ParsedSkillCommandInvocation,
+): SkillCommandResolution {
+	const parsed =
+		typeof input === "string" ? parseSkillCommandInvocation(input) : input;
 
 	if (parsed.kind === "why-this") {
-		const target = parsed.subject ? resolveExecutionInvocation(parsed.subject) : undefined;
+		const target = parsed.subject
+			? resolveExecutionInvocation(parsed.subject)
+			: undefined;
 		return {
 			kind: "meta",
 			mode: "explain",
@@ -156,7 +170,8 @@ export function resolveSkillCommand(input: string | ParsedSkillCommandInvocation
 			executionSteps: [],
 			skillSequence: [],
 			outputStyle: "explanation",
-			constructorContract: target?.constructorContract ?? EMPTY_CONSTRUCTOR_CONTRACT,
+			constructorContract:
+				target?.constructorContract ?? EMPTY_CONSTRUCTOR_CONTRACT,
 			recommendedNearbyCommand: target?.recommendedNearbyCommand,
 			explanationTarget: target,
 		};
@@ -165,7 +180,9 @@ export function resolveSkillCommand(input: string | ParsedSkillCommandInvocation
 	return resolveExecutionInvocation(parsed);
 }
 
-function resolveExecutionInvocation(parsed: ParsedSkillExecutionInvocation): SkillCommandResolution {
+function resolveExecutionInvocation(
+	parsed: ParsedSkillExecutionInvocation,
+): SkillCommandResolution {
 	if (parsed.kind === "command") {
 		const route = getSkillCommandRoute(parsed.command);
 		const effectiveDepth = parsed.depth ?? route.defaultDepth;
@@ -187,13 +204,19 @@ function resolveExecutionInvocation(parsed: ParsedSkillExecutionInvocation): Ski
 	const primaryRoute = getSkillCommandRoute(primaryAlias);
 	const effectiveDepth = parsed.depth ?? primaryRoute.defaultDepth;
 	const primaryResolved = primaryRoute.depthBehavior[effectiveDepth];
-	const secondaryResolved = resolveSecondaryRoute(secondaryAlias, effectiveDepth);
+	const secondaryResolved = resolveSecondaryRoute(
+		secondaryAlias,
+		effectiveDepth,
+	);
 	const constructorContract = mergeConstructorContracts([
 		getSkillCommandConstructorContract(primaryAlias),
 		getSkillCommandConstructorContract(secondaryAlias),
 	]);
 
-	const executionSteps = mergeExecutionSteps(primaryResolved, secondaryResolved);
+	const executionSteps = mergeExecutionSteps(
+		primaryResolved,
+		secondaryResolved,
+	);
 
 	return {
 		kind: "composition",
@@ -209,9 +232,13 @@ function resolveExecutionInvocation(parsed: ParsedSkillExecutionInvocation): Ski
 	};
 }
 
-function resolveSecondaryRoute(alias: PublicSkillAlias, requestedDepth: SkillCommandDepth): SkillCommandExecutionRoute {
+function resolveSecondaryRoute(
+	alias: PublicSkillAlias,
+	requestedDepth: SkillCommandDepth,
+): SkillCommandExecutionRoute {
 	const route = getSkillCommandRoute(alias);
-	const effectiveDepth = requestedDepth in route.depthBehavior ? requestedDepth : route.defaultDepth;
+	const effectiveDepth =
+		requestedDepth in route.depthBehavior ? requestedDepth : route.defaultDepth;
 	return route.depthBehavior[effectiveDepth];
 }
 
@@ -241,7 +268,9 @@ function mergeExecutionSteps(
 	return merged;
 }
 
-function getSkillSequenceFromSteps(executionSteps: readonly SkillCommandExecutionStep[]): string[] {
+function getSkillSequenceFromSteps(
+	executionSteps: readonly SkillCommandExecutionStep[],
+): string[] {
 	return executionSteps
 		.map((step) => (step.kind === "skill" ? step.name : undefined))
 		.filter((skillName): skillName is string => Boolean(skillName));

@@ -1,7 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import type { AgentSession } from "./agent-session.js";
-import type { AgentSessionRuntimeDiagnostic, AgentSessionServices } from "./agent-session-services.js";
+import type {
+	AgentSessionRuntimeDiagnostic,
+	AgentSessionServices,
+} from "./agent-session-services.js";
 import type { SessionStartEvent } from "./extensions/index.js";
 import { emitSessionShutdownEvent } from "./extensions/runner.js";
 import type { CreateAgentSessionResult } from "./sdk.js";
@@ -13,7 +16,8 @@ import { SessionManager } from "./session-manager.js";
  * The caller gets the created session, its cwd-bound services, and all
  * diagnostics collected during setup.
  */
-export interface CreateAgentSessionRuntimeResult extends CreateAgentSessionResult {
+export interface CreateAgentSessionRuntimeResult
+	extends CreateAgentSessionResult {
 	services: AgentSessionServices;
 	diagnostics: AgentSessionRuntimeDiagnostic[];
 }
@@ -114,7 +118,11 @@ export class AgentSessionRuntime {
 				cwd: sessionManager.getCwd(),
 				agentDir: this.services.agentDir,
 				sessionManager,
-				sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+				sessionStartEvent: {
+					type: "session_start",
+					reason: "resume",
+					previousSessionFile,
+				},
 			}),
 		);
 		return { cancelled: false };
@@ -142,12 +150,17 @@ export class AgentSessionRuntime {
 				cwd: this.cwd,
 				agentDir: this.services.agentDir,
 				sessionManager,
-				sessionStartEvent: { type: "session_start", reason: "new", previousSessionFile },
+				sessionStartEvent: {
+					type: "session_start",
+					reason: "new",
+					previousSessionFile,
+				},
 			}),
 		);
 		if (options?.setup) {
 			await options.setup(this.session.sessionManager);
-			this.session.agent.state.messages = this.session.sessionManager.buildSessionContext().messages;
+			this.session.agent.state.messages =
+				this.session.sessionManager.buildSessionContext().messages;
 		}
 		return { cancelled: false };
 	}
@@ -181,7 +194,11 @@ export class AgentSessionRuntime {
 				cwd: sessionManager.getCwd(),
 				agentDir: this.services.agentDir,
 				sessionManager,
-				sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+				sessionStartEvent: {
+					type: "session_start",
+					reason: "resume",
+					previousSessionFile,
+				},
 			}),
 		);
 		return { cancelled: false };

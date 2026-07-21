@@ -1,4 +1,11 @@
-import { CancellableLoader, Container, Loader, Spacer, Text, type TUI } from "@twin-sparrow/tui";
+import {
+	CancellableLoader,
+	Container,
+	Loader,
+	Spacer,
+	Text,
+	type TUI,
+} from "@twin-sparrow/tui";
 import type { Theme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 import { keyHint } from "./keybinding-hints.js";
@@ -9,17 +16,32 @@ export class BorderedLoader extends Container {
 	private cancellable: boolean;
 	private signalController?: AbortController;
 
-	constructor(tui: TUI, theme: Theme, message: string, options?: { cancellable?: boolean }) {
+	constructor(
+		tui: TUI,
+		theme: Theme,
+		message: string,
+		options?: { cancellable?: boolean },
+	) {
 		super();
 		this.cancellable = options?.cancellable ?? true;
 		const borderColor = (s: string) => theme.fg("border", s);
 		const spinnerColor = (s: string) => theme.fg("success", s);
 		this.addChild(new DynamicBorder(borderColor));
 		if (this.cancellable) {
-			this.loader = new CancellableLoader(tui, spinnerColor, (s) => theme.fg("muted", s), message);
+			this.loader = new CancellableLoader(
+				tui,
+				spinnerColor,
+				(s) => theme.fg("muted", s),
+				message,
+			);
 		} else {
 			this.signalController = new AbortController();
-			this.loader = new Loader(tui, spinnerColor, (s) => theme.fg("muted", s), message);
+			this.loader = new Loader(
+				tui,
+				spinnerColor,
+				(s) => theme.fg("muted", s),
+				message,
+			);
 		}
 		this.addChild(this.loader);
 		if (this.cancellable) {

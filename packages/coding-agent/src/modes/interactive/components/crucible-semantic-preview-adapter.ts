@@ -2,7 +2,11 @@ import type { CrucibleVerifierFailure } from "../../../core/crucible/crucible-or
 import type { SupportStrength } from "../../../core/crucible/render-state/index.js";
 import type { CrucibleSemanticPreviewOptions } from "./crucible-semantic-preview.js";
 
-export type CrucibleSemanticSummaryStatus = "pending" | "live" | "verified" | "blocked";
+export type CrucibleSemanticSummaryStatus =
+	| "pending"
+	| "live"
+	| "verified"
+	| "blocked";
 
 export interface CrucibleSemanticState {
 	selectedObjectLabel?: string;
@@ -26,24 +30,39 @@ export function createCrucibleSemanticPreview(
 	source: CrucibleSemanticPreviewSource,
 ): CrucibleSemanticPreviewOptions | undefined {
 	const semanticState = source.semanticState;
-	const taskLabel = semanticState?.selectedObjectLabel ?? summarizeTask(source.task);
+	const taskLabel =
+		semanticState?.selectedObjectLabel ?? summarizeTask(source.task);
 	if (!taskLabel) {
 		return undefined;
 	}
 
-	const inferredEdge = semanticState?.selectedRelationLabel ?? summarizeCommand(source.command);
+	const inferredEdge =
+		semanticState?.selectedRelationLabel ?? summarizeCommand(source.command);
 	const supportStrength =
-		semanticState?.supportClassification ?? resolveSupportStrength(source.status, source.command);
-	const summaryStatus = semanticState?.summaryStatus ?? resolveSummaryStatus(source.status);
+		semanticState?.supportClassification ??
+		resolveSupportStrength(source.status, source.command);
+	const summaryStatus =
+		semanticState?.summaryStatus ?? resolveSummaryStatus(source.status);
 	const failureClassification = semanticState?.failureClassification;
 	const nodeOverlays = resolveNodeOverlays(summaryStatus);
 	const summaryOverlays = resolveSummaryOverlays(summaryStatus);
 	const edgeOverlays = resolveEdgeOverlays(summaryStatus);
-	const resultLabel = semanticState?.resultLabel ?? summarizeResult(source.resultLine, source.status);
+	const resultLabel =
+		semanticState?.resultLabel ??
+		summarizeResult(source.resultLine, source.status);
 	const baseState = resolveBaseState(supportStrength, failureClassification);
-	const edgeSupportType = resolveEdgeSupportType(supportStrength, failureClassification);
-	const hasConflict = resolveConflictPresentation(supportStrength, failureClassification);
-	const hasAssumptions = resolveAssumptionPresentation(summaryStatus, failureClassification);
+	const edgeSupportType = resolveEdgeSupportType(
+		supportStrength,
+		failureClassification,
+	);
+	const hasConflict = resolveConflictPresentation(
+		supportStrength,
+		failureClassification,
+	);
+	const hasAssumptions = resolveAssumptionPresentation(
+		summaryStatus,
+		failureClassification,
+	);
 
 	return {
 		title: "Semantic Preview",
@@ -111,16 +130,24 @@ export function createCrucibleSemanticState(source: {
 	return {
 		selectedObjectLabel: summarizeTask(source.task),
 		selectedRelationLabel: summarizeCommand(source.command),
-		supportClassification: resolveSupportStrength(source.status, source.command),
+		supportClassification: resolveSupportStrength(
+			source.status,
+			source.command,
+		),
 		summaryStatus: resolveSummaryStatus(source.status),
 		resultLabel: summarizeResult(source.resultLine, source.status),
 	};
 }
 
-function summarizeResult(resultLine: string | undefined, status: CrucibleSemanticPreviewSource["status"]): string {
+function summarizeResult(
+	resultLine: string | undefined,
+	status: CrucibleSemanticPreviewSource["status"],
+): string {
 	if (resultLine && resultLine.trim().length > 0) {
 		const normalized = resultLine.replace(/\s+/g, " ").trim();
-		return normalized.length > 18 ? `${normalized.slice(0, 15)}...` : normalized;
+		return normalized.length > 18
+			? `${normalized.slice(0, 15)}...`
+			: normalized;
 	}
 	switch (status) {
 		case "success":
@@ -150,7 +177,9 @@ function resolveSupportStrength(
 	return "unknown";
 }
 
-function resolveSummaryStatus(status: CrucibleSemanticPreviewSource["status"]): CrucibleSemanticSummaryStatus {
+function resolveSummaryStatus(
+	status: CrucibleSemanticPreviewSource["status"],
+): CrucibleSemanticSummaryStatus {
 	switch (status) {
 		case "success":
 			return "verified";
@@ -167,7 +196,10 @@ function resolveBaseState(
 	supportStrength: SupportStrength,
 	failureClassification: CrucibleSemanticState["failureClassification"],
 ): "observed" | "inferred" | "latent" {
-	if (failureClassification === "missing-dependency" || failureClassification === "module-resolution") {
+	if (
+		failureClassification === "missing-dependency" ||
+		failureClassification === "module-resolution"
+	) {
 		return "latent";
 	}
 	if (supportStrength === "conflicted") {
@@ -195,7 +227,10 @@ function resolveConflictPresentation(
 	supportStrength: SupportStrength,
 	failureClassification: CrucibleSemanticState["failureClassification"],
 ): boolean {
-	if (failureClassification === "missing-dependency" || failureClassification === "module-resolution") {
+	if (
+		failureClassification === "missing-dependency" ||
+		failureClassification === "module-resolution"
+	) {
 		return false;
 	}
 	return supportStrength === "conflicted";
@@ -205,13 +240,18 @@ function resolveAssumptionPresentation(
 	summaryStatus: CrucibleSemanticSummaryStatus,
 	failureClassification: CrucibleSemanticState["failureClassification"],
 ): boolean {
-	if (failureClassification === "missing-dependency" || failureClassification === "module-resolution") {
+	if (
+		failureClassification === "missing-dependency" ||
+		failureClassification === "module-resolution"
+	) {
 		return true;
 	}
 	return summaryStatus === "pending";
 }
 
-function resolveSummaryOverlays(status: CrucibleSemanticSummaryStatus): Array<"intervened" | "uncertain" | "changed"> {
+function resolveSummaryOverlays(
+	status: CrucibleSemanticSummaryStatus,
+): Array<"intervened" | "uncertain" | "changed"> {
 	switch (status) {
 		case "verified":
 			return ["intervened"];
@@ -224,7 +264,9 @@ function resolveSummaryOverlays(status: CrucibleSemanticSummaryStatus): Array<"i
 	}
 }
 
-function resolveNodeOverlays(status: CrucibleSemanticSummaryStatus): Array<"intervened" | "selected" | "uncertain"> {
+function resolveNodeOverlays(
+	status: CrucibleSemanticSummaryStatus,
+): Array<"intervened" | "selected" | "uncertain"> {
 	switch (status) {
 		case "verified":
 			return ["intervened", "selected"];
@@ -237,7 +279,9 @@ function resolveNodeOverlays(status: CrucibleSemanticSummaryStatus): Array<"inte
 	}
 }
 
-function resolveEdgeOverlays(status: CrucibleSemanticSummaryStatus): Array<"changed" | "uncertain"> {
+function resolveEdgeOverlays(
+	status: CrucibleSemanticSummaryStatus,
+): Array<"changed" | "uncertain"> {
 	switch (status) {
 		case "verified":
 			return ["changed"];

@@ -1,7 +1,13 @@
 import * as path from "node:path";
 import type { WorkingState } from "./working-state.js";
 
-export type ContextItemKind = "file" | "action" | "verification" | "question" | "fact" | "artifact";
+export type ContextItemKind =
+	| "file"
+	| "action"
+	| "verification"
+	| "question"
+	| "fact"
+	| "artifact";
 export type ContextItemSection = "active" | "suggested" | "available";
 
 export interface ContextItem {
@@ -23,12 +29,18 @@ export interface ContextSidebarSnapshotInput {
 	maxItemsPerSection?: number;
 }
 
-function normalizeLine(text: string | undefined, fallback = "", maxLength = 220): string {
+function normalizeLine(
+	text: string | undefined,
+	fallback = "",
+	maxLength = 220,
+): string {
 	const normalized = text?.replace(/\s+/g, " ").trim();
 	if (!normalized) {
 		return fallback;
 	}
-	return normalized.length > maxLength ? `${normalized.slice(0, maxLength - 3)}...` : normalized;
+	return normalized.length > maxLength
+		? `${normalized.slice(0, maxLength - 3)}...`
+		: normalized;
 }
 
 function limitItems<T>(items: T[], maxItems: number): T[] {
@@ -80,18 +92,30 @@ function deriveAvailableItems(workingState: WorkingState): ContextItem[] {
 		section: "available" as const,
 	}));
 
-	const artifactItems = workingState.artifacts.rawOutputs.map((artifact, index) => ({
-		id: `artifact:${index}:${artifact.location}`,
-		title: normalizeLine(artifact.summary || artifact.location, artifact.location, 180),
-		kind: "artifact" as const,
-		section: "available" as const,
-		detail: normalizeLine(`${artifact.source}: ${artifact.location}`, artifact.location, 220),
-	}));
+	const artifactItems = workingState.artifacts.rawOutputs.map(
+		(artifact, index) => ({
+			id: `artifact:${index}:${artifact.location}`,
+			title: normalizeLine(
+				artifact.summary || artifact.location,
+				artifact.location,
+				180,
+			),
+			kind: "artifact" as const,
+			section: "available" as const,
+			detail: normalizeLine(
+				`${artifact.source}: ${artifact.location}`,
+				artifact.location,
+				220,
+			),
+		}),
+	);
 
 	return [...factItems, ...artifactItems];
 }
 
-export function buildContextSidebarState(input: ContextSidebarSnapshotInput): ContextSidebarState {
+export function buildContextSidebarState(
+	input: ContextSidebarSnapshotInput,
+): ContextSidebarState {
 	const maxItems = Math.max(1, input.maxItemsPerSection ?? 6);
 	return {
 		active: limitItems(deriveActiveItems(input.workingState), maxItems),

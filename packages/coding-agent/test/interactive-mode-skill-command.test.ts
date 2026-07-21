@@ -28,6 +28,7 @@ describe("InteractiveMode skill command handling", () => {
 			},
 			showWarning: vi.fn(),
 			showError: vi.fn(),
+			noteUserTurnText: vi.fn(),
 			renderSkillCommandExplanation: vi.fn(),
 			buildResolvedSkillPrompt: vi.fn(() => "<expanded-plan-prompt>"),
 		};
@@ -70,6 +71,7 @@ describe("InteractiveMode skill command handling", () => {
 			},
 			showWarning: vi.fn(),
 			showError: vi.fn(),
+			noteUserTurnText: vi.fn(),
 			renderSkillCommandExplanation: vi.fn(),
 			buildResolvedSkillPrompt: vi.fn(() => "<expanded-plan-prompt>"),
 			takeComposerImageSubmission: vi.fn(() => ({
@@ -125,6 +127,7 @@ describe("InteractiveMode skill command handling", () => {
 			},
 			showWarning: vi.fn(),
 			showError: vi.fn(),
+			noteUserTurnText: vi.fn(),
 			renderSkillCommandExplanation: vi.fn(),
 			buildResolvedSkillPrompt: vi.fn(),
 		};
@@ -513,6 +516,7 @@ describe("InteractiveMode skill command handling", () => {
 			},
 			showWarning: vi.fn(),
 			showError: vi.fn(),
+			noteUserTurnText: vi.fn(),
 			renderSkillCommandExplanation: vi.fn(),
 			buildResolvedSkillPrompt: vi.fn(() => "<expanded-task-body>"),
 			buildResolvedCrucibleCommand: vi.fn(
@@ -554,6 +558,7 @@ describe("InteractiveMode skill command handling", () => {
 			},
 			showWarning: vi.fn(),
 			showError: vi.fn(),
+			noteUserTurnText: vi.fn(),
 			renderSkillCommandExplanation: vi.fn(),
 			buildResolvedSkillPrompt: vi.fn(),
 			buildResolvedCrucibleCommand: vi.fn(),
@@ -593,6 +598,7 @@ describe("InteractiveMode skill command handling", () => {
 			},
 			showWarning: vi.fn(),
 			showError: vi.fn(),
+			noteUserTurnText: vi.fn(),
 			renderSkillCommandExplanation: vi.fn(),
 			buildResolvedSkillPrompt: vi.fn(),
 			buildResolvedCrucibleCommand: vi.fn(),
@@ -672,8 +678,10 @@ describe("InteractiveMode skill command handling", () => {
 			userMessage: undefined,
 		});
 
+		// Current contract: craft-mark instrument row (✦ name · state) — the
+		// [skill] debug tag was retired with the instrument redesign.
 		const collapsed = component.render(120).join("\n");
-		expect(collapsed).toContain("[skill]");
+		expect(collapsed).toContain("✦");
 		expect(collapsed).toContain("oppus-reasoning-contract");
 		expect(collapsed).toContain("collapsed");
 		expect(collapsed).not.toContain("Long skill body");
@@ -681,9 +689,9 @@ describe("InteractiveMode skill command handling", () => {
 		component.setExpanded(true);
 
 		const expanded = component.render(120).join("\n");
-		expect(expanded).toContain("[skill]");
+		expect(expanded).toContain("✦");
 		expect(expanded).toContain("oppus-reasoning-contract");
-		expect(expanded).toContain("(expanded)");
+		expect(expanded).toContain("expanded");
 		expect(expanded).toContain("location: /tmp/oppus");
 		expect(expanded).toContain("Long skill body");
 	});

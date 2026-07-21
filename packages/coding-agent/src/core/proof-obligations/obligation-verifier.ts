@@ -1,8 +1,15 @@
-import type { ClaimEpistemicStatus, ClaimMemoryDecision } from "../claim-status.js";
+import type {
+	ClaimEpistemicStatus,
+	ClaimMemoryDecision,
+} from "../claim-status.js";
 import type { EvaluationDecision } from "./verification-status.js";
 
 export type ClaimDomain = "general" | "formal" | "causal" | "scientific";
-export type ClaimKind = "assertion" | "hypothesis" | "theorem_candidate" | "intervention";
+export type ClaimKind =
+	| "assertion"
+	| "hypothesis"
+	| "theorem_candidate"
+	| "intervention";
 export type ObligationType =
 	| "provenance"
 	| "consistency"
@@ -132,10 +139,14 @@ export interface ObligationVerifierContext {
 	obligation: ProofObligation;
 	compilation: ProofCompilationResult;
 	priorStatus: ClaimEpistemicStatus;
-	acceptedClaims: ReadonlyArray<Pick<RuntimeClaimState, "claimId" | "text" | "status" | "kind" | "domain">>;
+	acceptedClaims: ReadonlyArray<
+		Pick<RuntimeClaimState, "claimId" | "text" | "status" | "kind" | "domain">
+	>;
 }
 
 export interface ObligationVerifier {
 	readonly target: VerifierTarget;
-	evaluate(context: ObligationVerifierContext): Promise<ObligationEvaluationResult> | ObligationEvaluationResult;
+	evaluate(
+		context: ObligationVerifierContext,
+	): Promise<ObligationEvaluationResult> | ObligationEvaluationResult;
 }

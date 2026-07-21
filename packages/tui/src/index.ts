@@ -11,15 +11,23 @@ export {
 // Components
 export { Box } from "./components/box.js";
 export { CancellableLoader } from "./components/cancellable-loader.js";
-export { Editor, type EditorOptions, type EditorTheme } from "./components/editor.js";
-export { Image, type ImageOptions, type ImageTheme } from "./components/image.js";
+export {
+	Editor,
+	type EditorOptions,
+	type EditorTheme,
+} from "./components/editor.js";
+export {
+	Image,
+	type ImageOptions,
+	type ImageTheme,
+} from "./components/image.js";
 export { Input } from "./components/input.js";
 export { Loader, type LoaderOptions } from "./components/loader.js";
 export {
-	THINKING_MORPH_FRAMES,
-	THINKING_MORPH_INTERVAL_MS,
-} from "./components/thinking-morph-frames.js";
-export { type DefaultTextStyle, Markdown, type MarkdownTheme } from "./components/markdown.js";
+	type DefaultTextStyle,
+	Markdown,
+	type MarkdownTheme,
+} from "./components/markdown.js";
 export {
 	type SelectItem,
 	SelectList,
@@ -27,9 +35,17 @@ export {
 	type SelectListTheme,
 	type SelectListTruncatePrimaryContext,
 } from "./components/select-list.js";
-export { type SettingItem, SettingsList, type SettingsListTheme } from "./components/settings-list.js";
+export {
+	type SettingItem,
+	SettingsList,
+	type SettingsListTheme,
+} from "./components/settings-list.js";
 export { Spacer } from "./components/spacer.js";
 export { Text } from "./components/text.js";
+export {
+	THINKING_MORPH_FRAMES,
+	THINKING_MORPH_INTERVAL_MS,
+} from "./components/thinking-morph-frames.js";
 export { TruncatedText } from "./components/truncated-text.js";
 // Editor component interface (for custom editors)
 export type { EditorComponent } from "./editor-component.js";
@@ -62,7 +78,11 @@ export {
 	setKittyProtocolActive,
 } from "./keys.js";
 // Input buffering for batch splitting
-export { StdinBuffer, type StdinBufferEventMap, type StdinBufferOptions } from "./stdin-buffer.js";
+export {
+	StdinBuffer,
+	type StdinBufferEventMap,
+	type StdinBufferOptions,
+} from "./stdin-buffer.js";
 // Terminal interface and implementations
 export { ProcessTerminal, type Terminal } from "./terminal.js";
 // Terminal image support
@@ -92,7 +112,13 @@ export {
 	type TerminalCapabilities,
 } from "./terminal-image.js";
 // Twin Sparrow terminal doctrine tokens
-export { getTwinPanelPadding, TWIN_LAYOUT, type TwinDensity, type TwinLayoutDoctrine, type TwinPanelPadding } from "./theme/twin-layout.js";
+export {
+	getTwinPanelPadding,
+	TWIN_LAYOUT,
+	type TwinDensity,
+	type TwinLayoutDoctrine,
+	type TwinPanelPadding,
+} from "./theme/twin-layout.js";
 export {
 	TWIN_AURA_THEME,
 	TWIN_DEFAULT_THEME,
@@ -116,6 +142,7 @@ export {
 	type OverlayOptions,
 	type SizeValue,
 	TUI,
+	toLogicalHardwareCursorRow,
 } from "./tui.js";
 // Utilities
 export { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "./utils.js";

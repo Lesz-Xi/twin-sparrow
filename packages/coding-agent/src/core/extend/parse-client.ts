@@ -1,13 +1,20 @@
 export const DEFAULT_EXTEND_API_BASE_URL = "https://api.extend.ai";
 export const DEFAULT_EXTEND_API_VERSION = "2026-02-09";
 
-export type ExtendFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
+export type ExtendFetch = (
+	input: string | URL,
+	init?: RequestInit,
+) => Promise<Response>;
 
 export type ExtendParseTarget = "markdown" | "spatial";
 export type ExtendParseChunkingStrategyType = "page" | "section" | "document";
 export type ExtendParseEngine = "parse_performance" | "parse_light";
 export type ExtendParseTableTargetFormat = "markdown" | "html";
-export type ExtendParseRunStatus = "PENDING" | "PROCESSING" | "PROCESSED" | "FAILED";
+export type ExtendParseRunStatus =
+	| "PENDING"
+	| "PROCESSING"
+	| "PROCESSED"
+	| "FAILED";
 export type ExtendParseResponseType = "json" | "url";
 
 export interface ExtendFileFromUrlSettings {
@@ -90,7 +97,9 @@ export interface ExtendParseAdvancedOptions {
 	readonly alwaysConvertToPdf?: boolean;
 	readonly enrichmentFormat?: "xml" | "bracket";
 	readonly imageConversionQuality?: "high" | "medium" | "low";
-	readonly formattingDetection?: readonly Readonly<{ readonly type: "change_tracking" }>[];
+	readonly formattingDetection?: readonly Readonly<{
+		readonly type: "change_tracking";
+	}>[];
 }
 
 export interface ExtendParseConfig {
@@ -234,7 +243,11 @@ export class ExtendParseRunFailedError extends ExtendParseError {
 	readonly run: ExtendParseRun;
 
 	constructor(run: ExtendParseRun) {
-		super(run.failureMessage ?? run.failureReason ?? `Extend parse run ${run.id} failed`);
+		super(
+			run.failureMessage ??
+				run.failureReason ??
+				`Extend parse run ${run.id} failed`,
+		);
 		this.name = "ExtendParseRunFailedError";
 		this.run = run;
 	}
@@ -252,7 +265,9 @@ export class ExtendParsePollingTimeoutError extends ExtendParseError {
 	}
 }
 
-export function createExtendParseClient(options: ExtendParseClientOptions): ExtendParseClient {
+export function createExtendParseClient(
+	options: ExtendParseClientOptions,
+): ExtendParseClient {
 	return new ExtendParseClient(options);
 }
 
@@ -271,12 +286,16 @@ export class ExtendParseClient {
 
 		this.apiKey = apiKey;
 		this.apiVersion = options.apiVersion ?? DEFAULT_EXTEND_API_VERSION;
-		this.baseUrl = normalizeBaseUrl(options.baseUrl ?? DEFAULT_EXTEND_API_BASE_URL);
+		this.baseUrl = normalizeBaseUrl(
+			options.baseUrl ?? DEFAULT_EXTEND_API_BASE_URL,
+		);
 		this.workspaceId = options.workspaceId?.trim() || undefined;
 		this.fetchImpl = options.fetch ?? fetch;
 	}
 
-	async createParseRun(request: CreateExtendParseRunRequest): Promise<ExtendParseRun> {
+	async createParseRun(
+		request: CreateExtendParseRunRequest,
+	): Promise<ExtendParseRun> {
 		const url = this.buildUrl(
 			"/parse_runs",
 			request.responseType ? { responseType: request.responseType } : undefined,
@@ -286,11 +305,17 @@ export class ExtendParseClient {
 			config: request.config,
 			metadata: request.metadata,
 		});
-		const json = await this.requestJson(url, { method: "POST", body, signal: request.signal });
+		const json = await this.requestJson(url, {
+			method: "POST",
+			body,
+			signal: request.signal,
+		});
 		return parseExtendParseRun(json);
 	}
 
-	async retrieveParseRun(request: RetrieveExtendParseRunRequest): Promise<ExtendParseRun> {
+	async retrieveParseRun(
+		request: RetrieveExtendParseRunRequest,
+	): Promise<ExtendParseRun> {
 		const id = request.id.trim();
 		if (!id) {
 			throw new ExtendParseError("Extend parse run id is required");
@@ -299,7 +324,10 @@ export class ExtendParseClient {
 			`/parse_runs/${encodeURIComponent(id)}`,
 			request.responseType ? { responseType: request.responseType } : undefined,
 		);
-		const json = await this.requestJson(url, { method: "GET", signal: request.signal });
+		const json = await this.requestJson(url, {
+			method: "GET",
+			signal: request.signal,
+		});
 		return parseExtendParseRun(json);
 	}
 
@@ -307,7 +335,10 @@ export class ExtendParseClient {
 		request: CreateExtendParseRunRequest,
 		options: ExtendParsePollingOptions = {},
 	): Promise<ExtendParseRun> {
-		let run = await this.createParseRun({ ...request, signal: options.signal ?? request.signal });
+		let run = await this.createParseRun({
+			...request,
+			signal: options.signal ?? request.signal,
+		});
 		if (run.status === "PROCESSED") {
 			return run;
 		}
@@ -328,12 +359,19 @@ export class ExtendParseClient {
 				throw new ExtendParsePollingTimeoutError(run.id, options.maxWaitMs);
 			}
 
-			const nextDelayMs = elapsedMs < fastPollDurationMs ? fastPollIntervalMs : delayMs;
+			const nextDelayMs =
+				elapsedMs < fastPollDurationMs ? fastPollIntervalMs : delayMs;
 			const boundedDelayMs =
-				options.maxWaitMs === undefined ? nextDelayMs : Math.min(nextDelayMs, options.maxWaitMs - elapsedMs);
+				options.maxWaitMs === undefined
+					? nextDelayMs
+					: Math.min(nextDelayMs, options.maxWaitMs - elapsedMs);
 			await wait(Math.max(0, boundedDelayMs), options.signal);
 
-			run = await this.retrieveParseRun({ id: run.id, responseType: request.responseType, signal: options.signal });
+			run = await this.retrieveParseRun({
+				id: run.id,
+				responseType: request.responseType,
+				signal: options.signal,
+			});
 			delayMs = Math.min(maxDelayMs, Math.max(1, delayMs * backoffMultiplier));
 		}
 
@@ -343,7 +381,10 @@ export class ExtendParseClient {
 		return run;
 	}
 
-	private buildUrl(path: string, query?: Readonly<Record<string, string>>): string {
+	private buildUrl(
+		path: string,
+		query?: Readonly<Record<string, string>>,
+	): string {
 		const url = new URL(`${this.baseUrl}${path}`);
 		if (query) {
 			for (const [key, value] of Object.entries(query)) {
@@ -388,7 +429,9 @@ async function readJson(response: Response): Promise<unknown> {
 	try {
 		return JSON.parse(text) as unknown;
 	} catch (error) {
-		throw new ExtendParseError(`Extend returned invalid JSON: ${String(error)}`);
+		throw new ExtendParseError(
+			`Extend returned invalid JSON: ${String(error)}`,
+		);
 	}
 }
 
@@ -396,7 +439,9 @@ function toExtendApiError(status: number, value: unknown): ExtendApiError {
 	const record = isRecord(value) ? value : undefined;
 	const code = record ? getOptionalString(record, "code") : undefined;
 	const message = record ? getOptionalString(record, "message") : undefined;
-	const retryable = record ? getOptionalBoolean(record, "retryable") : undefined;
+	const retryable = record
+		? getOptionalBoolean(record, "retryable")
+		: undefined;
 	const requestId = record ? getOptionalString(record, "requestId") : undefined;
 	return new ExtendApiError({
 		status,
@@ -411,7 +456,9 @@ function parseExtendParseRun(value: unknown): ExtendParseRun {
 	const record = requireRecord(value, "Extend parse run");
 	const object = requireString(record, "object", "Extend parse run");
 	if (object !== "parse_run") {
-		throw new ExtendParseError(`Expected Extend parse run object, received ${object}`);
+		throw new ExtendParseError(
+			`Expected Extend parse run object, received ${object}`,
+		);
 	}
 
 	return {
@@ -430,7 +477,12 @@ function parseExtendParseRun(value: unknown): ExtendParseRun {
 }
 
 function parseStatus(value: string): ExtendParseRunStatus {
-	if (value === "PENDING" || value === "PROCESSING" || value === "PROCESSED" || value === "FAILED") {
+	if (
+		value === "PENDING" ||
+		value === "PROCESSING" ||
+		value === "PROCESSED" ||
+		value === "FAILED"
+	) {
 		return value;
 	}
 	throw new ExtendParseError(`Unsupported Extend parse run status: ${value}`);
@@ -480,10 +532,17 @@ function parseChunkType(value: string): ExtendParseChunkingStrategyType {
 
 function parseChunkMetadata(value: unknown): ExtendParseChunkMetadata {
 	const record = requireRecord(value, "chunk metadata");
-	const pageRangeRecord = requireRecord(record.pageRange, "chunk metadata pageRange");
+	const pageRangeRecord = requireRecord(
+		record.pageRange,
+		"chunk metadata pageRange",
+	);
 	return {
 		pageRange: {
-			start: requireNumber(pageRangeRecord, "start", "chunk metadata pageRange"),
+			start: requireNumber(
+				pageRangeRecord,
+				"start",
+				"chunk metadata pageRange",
+			),
 			end: requireNumber(pageRangeRecord, "end", "chunk metadata pageRange"),
 		},
 		minOcrConfidence: getOptionalNullableNumber(record, "minOcrConfidence"),
@@ -509,7 +568,9 @@ function parseBlock(value: unknown): ExtendParseBlock {
 		metadata: parseOptionalRecord(record.metadata) ?? {},
 		polygon: parsePolygon(record.polygon),
 		boundingBox: parseBoundingBox(record.boundingBox),
-		children: Array.isArray(childrenValue) ? childrenValue.map(parseBlock) : undefined,
+		children: Array.isArray(childrenValue)
+			? childrenValue.map(parseBlock)
+			: undefined,
 		raw: record,
 	};
 }
@@ -561,28 +622,40 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function requireRecord(value: unknown, label: string): Readonly<Record<string, unknown>> {
+function requireRecord(
+	value: unknown,
+	label: string,
+): Readonly<Record<string, unknown>> {
 	if (!isRecord(value)) {
 		throw new ExtendParseError(`Expected ${label} to be an object`);
 	}
 	return value;
 }
 
-function parseOptionalRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+function parseOptionalRecord(
+	value: unknown,
+): Readonly<Record<string, unknown>> | undefined {
 	if (value === undefined) {
 		return undefined;
 	}
 	return requireRecord(value, "optional record");
 }
 
-function parseNullableRecord(value: unknown, label: string): Readonly<Record<string, unknown>> | null {
+function parseNullableRecord(
+	value: unknown,
+	label: string,
+): Readonly<Record<string, unknown>> | null {
 	if (value === null || value === undefined) {
 		return null;
 	}
 	return requireRecord(value, label);
 }
 
-function requireString(record: Readonly<Record<string, unknown>>, key: string, label: string): string {
+function requireString(
+	record: Readonly<Record<string, unknown>>,
+	key: string,
+	label: string,
+): string {
 	const value = record[key];
 	if (typeof value !== "string") {
 		throw new ExtendParseError(`Expected ${label}.${key} to be a string`);
@@ -590,12 +663,18 @@ function requireString(record: Readonly<Record<string, unknown>>, key: string, l
 	return value;
 }
 
-function getOptionalString(record: Readonly<Record<string, unknown>>, key: string): string | undefined {
+function getOptionalString(
+	record: Readonly<Record<string, unknown>>,
+	key: string,
+): string | undefined {
 	const value = record[key];
 	return typeof value === "string" ? value : undefined;
 }
 
-function getNullableString(record: Readonly<Record<string, unknown>>, key: string): string | null {
+function getNullableString(
+	record: Readonly<Record<string, unknown>>,
+	key: string,
+): string | null {
 	const value = record[key];
 	if (value === null || value === undefined) {
 		return null;
@@ -606,7 +685,11 @@ function getNullableString(record: Readonly<Record<string, unknown>>, key: strin
 	return value;
 }
 
-function requireNumber(record: Readonly<Record<string, unknown>>, key: string, label: string): number {
+function requireNumber(
+	record: Readonly<Record<string, unknown>>,
+	key: string,
+	label: string,
+): number {
 	const value = record[key];
 	if (typeof value !== "number") {
 		throw new ExtendParseError(`Expected ${label}.${key} to be a number`);
@@ -614,29 +697,44 @@ function requireNumber(record: Readonly<Record<string, unknown>>, key: string, l
 	return value;
 }
 
-function requireNullableNumber(record: Readonly<Record<string, unknown>>, key: string, label: string): number | null {
+function requireNullableNumber(
+	record: Readonly<Record<string, unknown>>,
+	key: string,
+	label: string,
+): number | null {
 	const value = record[key];
 	if (value === null) {
 		return null;
 	}
-	if (typeof value !== "number") {
-		throw new ExtendParseError(`Expected ${label}.${key} to be a number or null`);
+	// Positive typeof narrows `value` to number (reliable under strict:false).
+	if (typeof value === "number") {
+		return value;
 	}
-	return value;
+	throw new ExtendParseError(`Expected ${label}.${key} to be a number or null`);
 }
 
-function getOptionalNullableNumber(record: Readonly<Record<string, unknown>>, key: string): number | null | undefined {
+function getOptionalNullableNumber(
+	record: Readonly<Record<string, unknown>>,
+	key: string,
+): number | null | undefined {
 	const value = record[key];
 	if (value === undefined) {
 		return undefined;
 	}
-	if (value === null || typeof value === "number") {
+	if (value === null) {
+		return null;
+	}
+	// Positive typeof narrows to number (reliable under strict:false).
+	if (typeof value === "number") {
 		return value;
 	}
 	throw new ExtendParseError(`Expected ${key} to be a number or null`);
 }
 
-function getOptionalBoolean(record: Readonly<Record<string, unknown>>, key: string): boolean | undefined {
+function getOptionalBoolean(
+	record: Readonly<Record<string, unknown>>,
+	key: string,
+): boolean | undefined {
 	const value = record[key];
 	return typeof value === "boolean" ? value : undefined;
 }

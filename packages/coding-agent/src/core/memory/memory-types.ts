@@ -1,6 +1,10 @@
 import type { CompanionRecord } from "../companion/companion-types.js";
 import type { TaskMemory } from "../hardening/types.js";
-import type { WorkingState, WorkingStateFileStatus, WorkingStateTaskType } from "../working-state.js";
+import type {
+	WorkingState,
+	WorkingStateFileStatus,
+	WorkingStateTaskType,
+} from "../working-state.js";
 
 export type MemoryItemKind =
 	| "goal"
@@ -12,9 +16,20 @@ export type MemoryItemKind =
 	| "doctrine_anchor"
 	| "retrieval_trace";
 
-export type MemorySource = "conversation" | "workspace" | "doctrine" | "journal" | "tool" | "system";
+export type MemorySource =
+	| "conversation"
+	| "workspace"
+	| "doctrine"
+	| "journal"
+	| "tool"
+	| "system";
 export type MemoryConfidence = "high" | "medium" | "low";
-export type MemoryStatus = "active" | "resolved" | "stale" | "conflicting" | "superseded";
+export type MemoryStatus =
+	| "active"
+	| "resolved"
+	| "stale"
+	| "conflicting"
+	| "superseded";
 
 export interface MemoryBase {
 	id: string;
@@ -80,7 +95,12 @@ export interface DoctrineAnchor extends MemoryBase {
 	priority: "hard-stop" | "identity" | "guidance";
 }
 
-export type RetrievalMode = "wake-up" | "continue-task" | "answer-from-memory" | "search-workspace" | "deep-retrieve";
+export type RetrievalMode =
+	| "wake-up"
+	| "continue-task"
+	| "answer-from-memory"
+	| "search-workspace"
+	| "deep-retrieve";
 
 export interface RetrievalTrace extends MemoryBase {
 	kind: "retrieval_trace";
@@ -102,7 +122,12 @@ export type MemoryItem =
 	| DoctrineAnchor
 	| RetrievalTrace;
 
-export type RetrievalStatus = "ok" | "partial" | "empty" | "conflict" | "budget_exceeded";
+export type RetrievalStatus =
+	| "ok"
+	| "partial"
+	| "empty"
+	| "conflict"
+	| "budget_exceeded";
 
 export interface MemoryCandidate {
 	item: MemoryItem;

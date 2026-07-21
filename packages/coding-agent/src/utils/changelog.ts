@@ -22,7 +22,8 @@ export function parseChangelog(changelogPath: string): ChangelogEntry[] {
 		const entries: ChangelogEntry[] = [];
 
 		let currentLines: string[] = [];
-		let currentVersion: { major: number; minor: number; patch: number } | null = null;
+		let currentVersion: { major: number; minor: number; patch: number } | null =
+			null;
 
 		for (const line of lines) {
 			// Check if this is a version header (## [x.y.z] ...)
@@ -73,7 +74,10 @@ export function parseChangelog(changelogPath: string): ChangelogEntry[] {
 /**
  * Compare versions. Returns: -1 if v1 < v2, 0 if v1 === v2, 1 if v1 > v2
  */
-export function compareVersions(v1: ChangelogEntry, v2: ChangelogEntry): number {
+export function compareVersions(
+	v1: ChangelogEntry,
+	v2: ChangelogEntry,
+): number {
 	if (v1.major !== v2.major) return v1.major - v2.major;
 	if (v1.minor !== v2.minor) return v1.minor - v2.minor;
 	return v1.patch - v2.patch;
@@ -82,7 +86,10 @@ export function compareVersions(v1: ChangelogEntry, v2: ChangelogEntry): number 
 /**
  * Get entries newer than lastVersion
  */
-export function getNewEntries(entries: ChangelogEntry[], lastVersion: string): ChangelogEntry[] {
+export function getNewEntries(
+	entries: ChangelogEntry[],
+	lastVersion: string,
+): ChangelogEntry[] {
 	// Parse lastVersion
 	const parts = lastVersion.split(".").map(Number);
 	const last: ChangelogEntry = {

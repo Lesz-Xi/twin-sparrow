@@ -7,9 +7,17 @@ import { readFileSync, statSync } from "fs";
 import path from "path";
 import { keyHint } from "../../modes/interactive/components/keybinding-hints.js";
 import { ensureTool } from "../../utils/tools-manager.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";
+import type {
+	ToolDefinition,
+	ToolRenderResultOptions,
+} from "../extensions/types.js";
 import { resolveToCwd } from "./path-utils.js";
-import { getTextOutput, invalidArgText, shortenPath, str } from "./render-utils.js";
+import {
+	getTextOutput,
+	invalidArgText,
+	shortenPath,
+	str,
+} from "./render-utils.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
 import {
 	DEFAULT_MAX_BYTES,
@@ -21,17 +29,40 @@ import {
 } from "./truncate.js";
 
 const grepSchema = Type.Object({
-	pattern: Type.String({ description: "Search pattern (regex or literal string)" }),
-	path: Type.Optional(Type.String({ description: "Directory or file to search (default: current directory)" })),
-	glob: Type.Optional(Type.String({ description: "Filter files by glob pattern, e.g. '*.ts' or '**/*.spec.ts'" })),
-	ignoreCase: Type.Optional(Type.Boolean({ description: "Case-insensitive search (default: false)" })),
+	pattern: Type.String({
+		description: "Search pattern (regex or literal string)",
+	}),
+	path: Type.Optional(
+		Type.String({
+			description: "Directory or file to search (default: current directory)",
+		}),
+	),
+	glob: Type.Optional(
+		Type.String({
+			description:
+				"Filter files by glob pattern, e.g. '*.ts' or '**/*.spec.ts'",
+		}),
+	),
+	ignoreCase: Type.Optional(
+		Type.Boolean({ description: "Case-insensitive search (default: false)" }),
+	),
 	literal: Type.Optional(
-		Type.Boolean({ description: "Treat pattern as literal string instead of regex (default: false)" }),
+		Type.Boolean({
+			description:
+				"Treat pattern as literal string instead of regex (default: false)",
+		}),
 	),
 	context: Type.Optional(
-		Type.Number({ description: "Number of lines to show before and after each match (default: 0)" }),
+		Type.Number({
+			description:
+				"Number of lines to show before and after each match (default: 0)",
+		}),
 	),
-	limit: Type.Optional(Type.Number({ description: "Maximum number of matches to return (default: 100)" })),
+	limit: Type.Optional(
+		Type.Number({
+			description: "Maximum number of matches to return (default: 100)",
+		}),
+	),
 });
 
 export type GrepToolInput = Static<typeof grepSchema>;
@@ -65,7 +96,9 @@ export interface GrepToolOptions {
 }
 
 function formatGrepCall(
-	args: { pattern: string; path?: string; glob?: string; limit?: number } | undefined,
+	args:
+		| { pattern: string; path?: string; glob?: string; limit?: number }
+		| undefined,
 	theme: typeof import("../../modes/interactive/theme/theme.js").theme,
 ): string {
 	const pattern = str(args?.pattern);
@@ -86,7 +119,12 @@ function formatGrepCall(
 
 function formatGrepResult(
 	result: {
-		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+		content: Array<{
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}>;
 		details?: GrepToolDetails;
 	},
 	options: ToolRenderResultOptions,
@@ -112,7 +150,10 @@ function formatGrepResult(
 	if (matchLimit || truncation?.truncated || linesTruncated) {
 		const warnings: string[] = [];
 		if (matchLimit) warnings.push(`${matchLimit} matches limit`);
-		if (truncation?.truncated) warnings.push(`${formatSize(truncation.maxBytes ?? DEFAULT_MAX_BYTES)} limit`);
+		if (truncation?.truncated)
+			warnings.push(
+				`${formatSize(truncation.maxBytes ?? DEFAULT_MAX_BYTES)} limit`,
+			);
 		if (linesTruncated) warnings.push("some lines truncated");
 		text += `\n${theme.fg("warning", `[Truncated: ${warnings.join(", ")}]`)}`;
 	}
@@ -170,7 +211,13 @@ export function createGrepToolDefinition(
 					try {
 						const rgPath = await ensureTool("rg", true);
 						if (!rgPath) {
-							settle(() => reject(new Error("ripgrep (rg) is not available and could not be downloaded")));
+							settle(() =>
+								reject(
+									new Error(
+										"ripgrep (rg) is not available and could not be downloaded",
+									),
+								),
+							);
 							return;
 						}
 
@@ -197,12 +244,17 @@ export function createGrepToolDefinition(
 						};
 
 						const fileCache = new Map<string, string[]>();
-						const getFileLines = async (filePath: string): Promise<string[]> => {
+						const getFileLines = async (
+							filePath: string,
+						): Promise<string[]> => {
 							let lines = fileCache.get(filePath);
 							if (!lines) {
 								try {
 									const content = await ops.readFile(filePath);
-									lines = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+									lines = content
+										.replace(/\r\n/g, "\n")
+										.replace(/\r/g, "\n")
+										.split("\n");
 								} catch {
 									lines = [];
 								}
@@ -211,13 +263,20 @@ export function createGrepToolDefinition(
 							return lines;
 						};
 
-						const args: string[] = ["--json", "--line-number", "--color=never", "--hidden"];
+						const args: string[] = [
+							"--json",
+							"--line-number",
+							"--color=never",
+							"--hidden",
+						];
 						if (ignoreCase) args.push("--ignore-case");
 						if (literal) args.push("--fixed-strings");
 						if (glob) args.push("--glob", glob);
 						args.push(pattern, searchPath);
 
-						const child = spawn(rgPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+						const child = spawn(rgPath, args, {
+							stdio: ["ignore", "pipe", "pipe"],
+						});
 						const rl = createInterface({ input: child.stdout });
 						let stderr = "";
 						let matchCount = 0;
@@ -246,21 +305,33 @@ export function createGrepToolDefinition(
 							stderr += chunk.toString();
 						});
 
-						const formatBlock = async (filePath: string, lineNumber: number): Promise<string[]> => {
+						const formatBlock = async (
+							filePath: string,
+							lineNumber: number,
+						): Promise<string[]> => {
 							const relativePath = formatPath(filePath);
 							const lines = await getFileLines(filePath);
-							if (!lines.length) return [`${relativePath}:${lineNumber}: (unable to read file)`];
+							if (!lines.length)
+								return [`${relativePath}:${lineNumber}: (unable to read file)`];
 							const block: string[] = [];
-							const start = contextValue > 0 ? Math.max(1, lineNumber - contextValue) : lineNumber;
-							const end = contextValue > 0 ? Math.min(lines.length, lineNumber + contextValue) : lineNumber;
+							const start =
+								contextValue > 0
+									? Math.max(1, lineNumber - contextValue)
+									: lineNumber;
+							const end =
+								contextValue > 0
+									? Math.min(lines.length, lineNumber + contextValue)
+									: lineNumber;
 							for (let current = start; current <= end; current++) {
 								const lineText = lines[current - 1] ?? "";
 								const sanitized = lineText.replace(/\r/g, "");
 								const isMatchLine = current === lineNumber;
 								// Truncate long lines so grep output stays compact.
-								const { text: truncatedText, wasTruncated } = truncateLine(sanitized);
+								const { text: truncatedText, wasTruncated } =
+									truncateLine(sanitized);
 								if (wasTruncated) linesTruncated = true;
-								if (isMatchLine) block.push(`${relativePath}:${current}: ${truncatedText}`);
+								if (isMatchLine)
+									block.push(`${relativePath}:${current}: ${truncatedText}`);
 								else block.push(`${relativePath}-${current}- ${truncatedText}`);
 							}
 							return block;
@@ -280,7 +351,8 @@ export function createGrepToolDefinition(
 								matchCount++;
 								const filePath = event.data?.path?.text;
 								const lineNumber = event.data?.line_number;
-								if (filePath && typeof lineNumber === "number") matches.push({ filePath, lineNumber });
+								if (filePath && typeof lineNumber === "number")
+									matches.push({ filePath, lineNumber });
 								if (matchCount >= effectiveLimit) {
 									matchLimitReached = true;
 									stopChild(true);
@@ -290,7 +362,9 @@ export function createGrepToolDefinition(
 
 						child.on("error", (error) => {
 							cleanup();
-							settle(() => reject(new Error(`Failed to run ripgrep: ${error.message}`)));
+							settle(() =>
+								reject(new Error(`Failed to run ripgrep: ${error.message}`)),
+							);
 						});
 						child.on("close", async (code) => {
 							cleanup();
@@ -299,26 +373,35 @@ export function createGrepToolDefinition(
 								return;
 							}
 							if (!killedDueToLimit && code !== 0 && code !== 1) {
-								const errorMsg = stderr.trim() || `ripgrep exited with code ${code}`;
+								const errorMsg =
+									stderr.trim() || `ripgrep exited with code ${code}`;
 								settle(() => reject(new Error(errorMsg)));
 								return;
 							}
 							if (matchCount === 0) {
 								settle(() =>
-									resolve({ content: [{ type: "text", text: "No matches found" }], details: undefined }),
+									resolve({
+										content: [{ type: "text", text: "No matches found" }],
+										details: undefined,
+									}),
 								);
 								return;
 							}
 
 							// Format matches after streaming finishes so custom readFile() backends can be async.
 							for (const match of matches) {
-								const block = await formatBlock(match.filePath, match.lineNumber);
+								const block = await formatBlock(
+									match.filePath,
+									match.lineNumber,
+								);
 								outputLines.push(...block);
 							}
 
 							const rawOutput = outputLines.join("\n");
 							// Apply byte truncation. There is no line limit here because the match limit already capped rows.
-							const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
+							const truncation = truncateHead(rawOutput, {
+								maxLines: Number.MAX_SAFE_INTEGER,
+							});
 							let output = truncation.content;
 							const details: GrepToolDetails = {};
 							// Build actionable notices for truncation and match limits.
@@ -343,7 +426,8 @@ export function createGrepToolDefinition(
 							settle(() =>
 								resolve({
 									content: [{ type: "text", text: output }],
-									details: Object.keys(details).length > 0 ? details : undefined,
+									details:
+										Object.keys(details).length > 0 ? details : undefined,
 								}),
 							);
 						});
@@ -354,19 +438,26 @@ export function createGrepToolDefinition(
 			});
 		},
 		renderCall(args, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			text.setText(formatGrepCall(args, theme));
 			return text;
 		},
 		renderResult(result, options, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
-			text.setText(formatGrepResult(result as any, options, theme, context.showImages));
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			text.setText(
+				formatGrepResult(result as any, options, theme, context.showImages),
+			);
 			return text;
 		},
 	};
 }
 
-export function createGrepTool(cwd: string, options?: GrepToolOptions): AgentTool<typeof grepSchema> {
+export function createGrepTool(
+	cwd: string,
+	options?: GrepToolOptions,
+): AgentTool<typeof grepSchema> {
 	return wrapToolDefinition(createGrepToolDefinition(cwd, options));
 }
 

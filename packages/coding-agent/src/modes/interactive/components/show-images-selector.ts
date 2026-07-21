@@ -1,4 +1,9 @@
-import { Container, type SelectItem, SelectList, type SelectListLayoutOptions } from "@twin-sparrow/tui";
+import {
+	Container,
+	type SelectItem,
+	SelectList,
+	type SelectListLayoutOptions,
+} from "@twin-sparrow/tui";
 import { getSelectListTheme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 
@@ -13,19 +18,36 @@ const SHOW_IMAGES_SELECT_LIST_LAYOUT: SelectListLayoutOptions = {
 export class ShowImagesSelectorComponent extends Container {
 	private selectList: SelectList;
 
-	constructor(currentValue: boolean, onSelect: (show: boolean) => void, onCancel: () => void) {
+	constructor(
+		currentValue: boolean,
+		onSelect: (show: boolean) => void,
+		onCancel: () => void,
+	) {
 		super();
 
 		const items: SelectItem[] = [
-			{ value: "yes", label: "Yes", description: "Show images inline in terminal" },
-			{ value: "no", label: "No", description: "Show text placeholder instead" },
+			{
+				value: "yes",
+				label: "Yes",
+				description: "Show images inline in terminal",
+			},
+			{
+				value: "no",
+				label: "No",
+				description: "Show text placeholder instead",
+			},
 		];
 
 		// Add top border
 		this.addChild(new DynamicBorder());
 
 		// Create selector
-		this.selectList = new SelectList(items, 5, getSelectListTheme(), SHOW_IMAGES_SELECT_LIST_LAYOUT);
+		this.selectList = new SelectList(
+			items,
+			5,
+			getSelectListTheme(),
+			SHOW_IMAGES_SELECT_LIST_LAYOUT,
+		);
 
 		// Preselect current value
 		this.selectList.setSelectedIndex(currentValue ? 0 : 1);

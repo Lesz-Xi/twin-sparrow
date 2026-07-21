@@ -190,6 +190,11 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 		description: "Run the sequential-thinking skill route",
 	},
 	{
+		name: "japanese-design",
+		description:
+			"Run Hara + Relics surface doctrine: ma, shibui, proof plates, and restrained motion character",
+	},
+	{
 		name: "apple-design",
 		description:
 			"Blend Twin-Sparrow taste, design-engineer, and SwiftUI expertise for Ana/iOS surface work",

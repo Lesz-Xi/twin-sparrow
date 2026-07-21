@@ -13,7 +13,11 @@
  *   to be promoted to truth status.
  */
 
-import type { DecisionTrace, JournalCorpus, JournalCorpusEntry } from "./types.js";
+import type {
+	DecisionTrace,
+	JournalCorpus,
+	JournalCorpusEntry,
+} from "./types.js";
 
 // ============================================================================
 // Constants
@@ -86,7 +90,11 @@ function extractDecisions(entry: JournalCorpusEntry): RawDecision[] {
 	const date = entry.sessionDate;
 
 	// decisions_made
-	const made = safeArray<Record<string, unknown>>(obj, "decision_register", "decisions_made");
+	const made = safeArray<Record<string, unknown>>(
+		obj,
+		"decision_register",
+		"decisions_made",
+	);
 	for (const d of made) {
 		if (typeof d === "object" && d && typeof (d as any).decision === "string") {
 			results.push({
@@ -101,7 +109,11 @@ function extractDecisions(entry: JournalCorpusEntry): RawDecision[] {
 	}
 
 	// decisions_deferred
-	const deferred = safeArray<Record<string, unknown>>(obj, "decision_register", "decisions_deferred");
+	const deferred = safeArray<Record<string, unknown>>(
+		obj,
+		"decision_register",
+		"decisions_deferred",
+	);
 	for (const d of deferred) {
 		if (typeof d === "object" && d && typeof (d as any).decision === "string") {
 			results.push({
@@ -147,7 +159,9 @@ export function buildDecisionTraces(corpus: JournalCorpus): DecisionTrace[] {
 	let groupId = 0;
 
 	// Sort by date descending
-	const sorted = [...raw].sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
+	const sorted = [...raw].sort((a, b) =>
+		b.sessionDate.localeCompare(a.sessionDate),
+	);
 
 	for (const decision of sorted) {
 		let matched = false;
@@ -170,7 +184,8 @@ export function buildDecisionTraces(corpus: JournalCorpus): DecisionTrace[] {
 
 	// Step 3: Build traces
 	const traces: DecisionTrace[] = [];
-	const maxDate = corpus.entries.length > 0 ? corpus.entries[0].sessionDate : "";
+	const maxDate =
+		corpus.entries.length > 0 ? corpus.entries[0].sessionDate : "";
 
 	for (const [, group] of groups) {
 		const first = group[group.length - 1]; // Oldest
@@ -187,7 +202,9 @@ export function buildDecisionTraces(corpus: JournalCorpus): DecisionTrace[] {
 		// Deferred: deferred decision that's been tracked across sessions
 		if (hasDeferred && !hasMade) {
 			if (sessionCount >= REVISIT_SESSION_THRESHOLD) {
-				const triggers = group.map((d) => d.revisitTrigger).filter(Boolean) as string[];
+				const triggers = group
+					.map((d) => d.revisitTrigger)
+					.filter(Boolean) as string[];
 				const revisitDue = checkRevisitTriggers(triggers, maxDate);
 				if (revisitDue) {
 					status = "deferred";
@@ -213,15 +230,24 @@ export function buildDecisionTraces(corpus: JournalCorpus): DecisionTrace[] {
 			reversible: latest.reversible,
 			status,
 			sessionsTracked: sessions,
-			revisitDue: hasDeferred && checkRevisitTrigger(latest.revisitTrigger || "", maxDate),
+			revisitDue:
+				hasDeferred &&
+				checkRevisitTrigger(latest.revisitTrigger || "", maxDate),
 			lastChecked: maxDate,
 		});
 	}
 
 	// Sort: deferred first (most actionable), then by session count descending
 	traces.sort((a, b) => {
-		const statusOrder = { deferred: 0, active: 1, implemented: 2, reversed: 3, promoted_to_truth: 4 };
-		if (statusOrder[a.status] !== statusOrder[b.status]) return statusOrder[a.status] - statusOrder[b.status];
+		const statusOrder = {
+			deferred: 0,
+			active: 1,
+			implemented: 2,
+			reversed: 3,
+			promoted_to_truth: 4,
+		};
+		if (statusOrder[a.status] !== statusOrder[b.status])
+			return statusOrder[a.status] - statusOrder[b.status];
 		return b.sessionsTracked.length - a.sessionsTracked.length;
 	});
 
@@ -237,11 +263,17 @@ export function buildDecisionTraces(corpus: JournalCorpus): DecisionTrace[] {
  * Simple keyword matching: looks for "after phase X", "after N sessions",
  * date-based triggers, etc.
  */
-function checkRevisitTriggers(triggers: string[], currentContextDate: string): boolean {
+function checkRevisitTriggers(
+	triggers: string[],
+	currentContextDate: string,
+): boolean {
 	return triggers.some((t) => checkRevisitTrigger(t, currentContextDate));
 }
 
-function checkRevisitTrigger(trigger: string, _currentContextDate: string): boolean {
+function checkRevisitTrigger(
+	trigger: string,
+	_currentContextDate: string,
+): boolean {
 	if (!trigger) return false;
 
 	const lower = trigger.toLowerCase();
@@ -281,18 +313,24 @@ function checkRevisitTrigger(trigger: string, _currentContextDate: string): bool
  * Filter traces to only those that need attention.
  * Returns deferred + active decisions that are due for revisit.
  */
-export function filterAttentionNeeded(traces: DecisionTrace[]): DecisionTrace[] {
+export function filterAttentionNeeded(
+	traces: DecisionTrace[],
+): DecisionTrace[] {
 	return traces.filter(
 		(t) =>
 			t.status === "deferred" ||
-			(t.status === "active" && t.reversible && t.sessionsTracked.length >= REVISIT_SESSION_THRESHOLD),
+			(t.status === "active" &&
+				t.reversible &&
+				t.sessionsTracked.length >= REVISIT_SESSION_THRESHOLD),
 	);
 }
 
 /**
  * Filter traces to only those promoted to truth.
  */
-export function filterPromotedToTruth(traces: DecisionTrace[]): DecisionTrace[] {
+export function filterPromotedToTruth(
+	traces: DecisionTrace[],
+): DecisionTrace[] {
 	return traces.filter((t) => t.status === "promoted_to_truth");
 }
 

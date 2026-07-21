@@ -10,7 +10,11 @@
  *   conservative approximation otherwise.
  */
 
-import { countTextTokens, enforceTokenBudget, type TokenCountOptions } from "../token-budget.js";
+import {
+	countTextTokens,
+	enforceTokenBudget,
+	type TokenCountOptions,
+} from "../token-budget.js";
 import type { SkillSection, SkillSlice, StepType } from "./types.js";
 
 // ============================================================================
@@ -133,13 +137,18 @@ const STEP_SECTION_KEYWORDS: Record<StepType, string[]> = {
  * Falls back to the "operating principles" section if no match found.
  * Falls back to the first section if operating principles is also not found.
  */
-function findSection(sections: SkillSection[], stepType: StepType): SkillSection | null {
+function findSection(
+	sections: SkillSection[],
+	stepType: StepType,
+): SkillSection | null {
 	if (sections.length === 0) return null;
 
 	const keywords = STEP_SECTION_KEYWORDS[stepType];
 
 	for (const keyword of keywords) {
-		const match = sections.find((s) => s.level === 2 && s.heading.toLowerCase().includes(keyword));
+		const match = sections.find(
+			(s) => s.level === 2 && s.heading.toLowerCase().includes(keyword),
+		);
 		if (match) return match;
 	}
 
@@ -157,7 +166,9 @@ function findSection(sections: SkillSection[], stepType: StepType): SkillSection
 	return sections.find((s) => s.level === 2) ?? null;
 }
 
-function findEnforcementGateSection(sections: SkillSection[]): SkillSection | null {
+function findEnforcementGateSection(
+	sections: SkillSection[],
+): SkillSection | null {
 	return (
 		sections.find(
 			(section) =>
@@ -248,11 +259,20 @@ export class SkillSlicer {
 	 * @param maxTokens - Token budget for the slice. Default: 800.
 	 * @returns SkillSlice, or null if the skill has no parseable sections.
 	 */
-	getSlice(stepType: StepType, maxTokens = DEFAULT_MAX_TOKENS, tokenOptions?: TokenCountOptions): SkillSlice | null {
+	getSlice(
+		stepType: StepType,
+		maxTokens = DEFAULT_MAX_TOKENS,
+		tokenOptions?: TokenCountOptions,
+	): SkillSlice | null {
 		const section = findSection(this._sections, stepType);
 		if (!section) return null;
 
-		const { text, truncated } = buildSliceContent(this._sections, section, maxTokens, tokenOptions);
+		const { text, truncated } = buildSliceContent(
+			this._sections,
+			section,
+			maxTokens,
+			tokenOptions,
+		);
 
 		return {
 			skillName: this._skillName,
@@ -269,7 +289,9 @@ export class SkillSlicer {
 	 */
 	getSectionByHeading(heading: string): SkillSection | null {
 		const lower = heading.toLowerCase();
-		return this._sections.find((s) => s.heading.toLowerCase() === lower) ?? null;
+		return (
+			this._sections.find((s) => s.heading.toLowerCase() === lower) ?? null
+		);
 	}
 
 	/**

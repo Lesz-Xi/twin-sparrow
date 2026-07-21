@@ -26,7 +26,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isStringArray(value: unknown): value is readonly string[] {
-	return Array.isArray(value) && value.every((item) => typeof item === "string");
+	return (
+		Array.isArray(value) && value.every((item) => typeof item === "string")
+	);
 }
 
 function isLearnedSkillStatus(value: unknown): value is LearnedSkill["status"] {
@@ -51,7 +53,11 @@ function isLearnedSkill(value: unknown): value is LearnedSkill {
 
 function parsePersistedStore(raw: string): PersistedSkillStore {
 	const parsed: unknown = JSON.parse(raw);
-	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.skills)) {
+	if (
+		!isRecord(parsed) ||
+		parsed.version !== 1 ||
+		!Array.isArray(parsed.skills)
+	) {
 		throw new Error("Invalid learned skill store format.");
 	}
 	const skills = parsed.skills.filter(isLearnedSkill);
@@ -119,7 +125,9 @@ export class FileSkillLoopStore implements SkillLoopStore {
 
 	async update(skill: LearnedSkill): Promise<LearnedSkill> {
 		const store = await this.#readStore();
-		const index = store.skills.findIndex((storedSkill) => storedSkill.id === skill.id);
+		const index = store.skills.findIndex(
+			(storedSkill) => storedSkill.id === skill.id,
+		);
 		if (index < 0) {
 			throw new Error(`Cannot update missing learned skill: ${skill.id}`);
 		}
@@ -128,7 +136,11 @@ export class FileSkillLoopStore implements SkillLoopStore {
 			version: skill.version + 1,
 			updatedAt: this.#now(),
 		};
-		const skills = [...store.skills.slice(0, index), updated, ...store.skills.slice(index + 1)];
+		const skills = [
+			...store.skills.slice(0, index),
+			updated,
+			...store.skills.slice(index + 1),
+		];
 		await this.#writeStore(skills);
 		return updated;
 	}

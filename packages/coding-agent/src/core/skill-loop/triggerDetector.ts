@@ -1,4 +1,8 @@
-import type { SkillLoopTrigger, TaskExecutionTrace, TriggerDetectionResult } from "./types.js";
+import type {
+	SkillLoopTrigger,
+	TaskExecutionTrace,
+	TriggerDetectionResult,
+} from "./types.js";
 
 const SKILL_CREATION_THRESHOLD = 3;
 
@@ -7,19 +11,29 @@ function completedOrPartial(trace: TaskExecutionTrace): boolean {
 }
 
 function successfulToolCalls(trace: TaskExecutionTrace): number {
-	return trace.toolCalls.filter((toolCall) => toolCall.status === "success").length;
+	return trace.toolCalls.filter((toolCall) => toolCall.status === "success")
+		.length;
 }
 
 function distinctSuccessfulToolNames(trace: TaskExecutionTrace): number {
-	return new Set(trace.toolCalls.filter((toolCall) => toolCall.status === "success").map((toolCall) => toolCall.name))
-		.size;
+	return new Set(
+		trace.toolCalls
+			.filter((toolCall) => toolCall.status === "success")
+			.map((toolCall) => toolCall.name),
+	).size;
 }
 
-function createTrigger(kind: SkillLoopTrigger["kind"], reason: string, weight: number): SkillLoopTrigger {
+function createTrigger(
+	kind: SkillLoopTrigger["kind"],
+	reason: string,
+	weight: number,
+): SkillLoopTrigger {
 	return { kind, reason, weight };
 }
 
-export function detectSkillLearningTrigger(trace: TaskExecutionTrace): TriggerDetectionResult {
+export function detectSkillLearningTrigger(
+	trace: TaskExecutionTrace,
+): TriggerDetectionResult {
 	const triggers: SkillLoopTrigger[] = [];
 
 	if (trace.toolCalls.length >= 5) {
@@ -34,7 +48,11 @@ export function detectSkillLearningTrigger(trace: TaskExecutionTrace): TriggerDe
 
 	if (trace.recoveredFromError && completedOrPartial(trace)) {
 		triggers.push(
-			createTrigger("error-recovery", "Task recovered from an error and still reached a usable outcome.", 4),
+			createTrigger(
+				"error-recovery",
+				"Task recovered from an error and still reached a usable outcome.",
+				4,
+			),
 		);
 	}
 
@@ -48,7 +66,11 @@ export function detectSkillLearningTrigger(trace: TaskExecutionTrace): TriggerDe
 		);
 	}
 
-	if (trace.outcome === "completed" && successfulToolCalls(trace) >= 3 && distinctSuccessfulToolNames(trace) >= 2) {
+	if (
+		trace.outcome === "completed" &&
+		successfulToolCalls(trace) >= 3 &&
+		distinctSuccessfulToolNames(trace) >= 2
+	) {
 		triggers.push(
 			createTrigger(
 				"multi-step-workflow",

@@ -41,7 +41,8 @@ const SOLARIS_SOFT_HANDOFF =
 	/\b(?:actually|rather|instead)\s*[,:]?\s*(?:solaris|sola)\b|\b(?:give|get)\s+me\s+(?:solaris|sola)\b|\bback\s+to\s+(?:solaris|sola)\b/i;
 const ATOMAN_SOFT_HANDOFF =
 	/\b(?:actually|rather|instead)\s*[,:]?\s*(?:atoman|ato)\b|\b(?:give|get)\s+me\s+(?:atoman|ato)\b|\bback\s+to\s+(?:atoman|ato)\b/i;
-const COMPANION_TOGGLE_REQUEST = /^switch(?:\s+(?:him|her|them|it))?(?:\s*,?\s*chief)?[.!?]*$/i;
+const COMPANION_TOGGLE_REQUEST =
+	/^switch(?:\s+(?:him|her|them|it))?(?:\s*,?\s*chief)?[.!?]*$/i;
 
 const CONTINUITY_ACKNOWLEDGMENT_SIGNALS = new Set([
 	"continue",
@@ -183,7 +184,10 @@ function wordCount(text: string): number {
 	return text.split(" ").filter(Boolean).length;
 }
 
-function hasExplicitOverride(text: string, current?: AssistantCompanion): AssistantCompanion | null {
+function hasExplicitOverride(
+	text: string,
+	current?: AssistantCompanion,
+): AssistantCompanion | null {
 	const trimmed = text.trim();
 	if (
 		SOLARIS_OVERRIDE.test(trimmed) ||
@@ -201,7 +205,11 @@ function hasExplicitOverride(text: string, current?: AssistantCompanion): Assist
 	) {
 		return "atoman";
 	}
-	if (current && current !== "blended" && COMPANION_TOGGLE_REQUEST.test(trimmed)) {
+	if (
+		current &&
+		current !== "blended" &&
+		COMPANION_TOGGLE_REQUEST.test(trimmed)
+	) {
 		return current === "solaris" ? "atoman" : "solaris";
 	}
 	return null;
@@ -221,7 +229,8 @@ function buildScoredDecision(
 	score: number,
 	opposingScore: number,
 ): CompanionRoutingDecision {
-	const certainty: CompanionRoutingCertainty = score >= 2 || score - opposingScore >= 2 ? "high" : "medium";
+	const certainty: CompanionRoutingCertainty =
+		score >= 2 || score - opposingScore >= 2 ? "high" : "medium";
 	const displayName = orientation === "solaris" ? "Solaris" : "Atoman";
 	return {
 		orientation,
@@ -234,10 +243,14 @@ function buildScoredDecision(
 
 export function isCompanionContinuationSignal(text: string): boolean {
 	const normalized = normalizeCompanionSignal(text);
-	return normalized.length > 0 && CONTINUITY_ACKNOWLEDGMENT_SIGNALS.has(normalized);
+	return (
+		normalized.length > 0 && CONTINUITY_ACKNOWLEDGMENT_SIGNALS.has(normalized)
+	);
 }
 
-function buildFocusModeBiasDecision(focusMode: FocusMode): CompanionRoutingDecision | null {
+function buildFocusModeBiasDecision(
+	focusMode: FocusMode,
+): CompanionRoutingDecision | null {
 	const companionBias = getFocusModeContext(focusMode).companionBias;
 	if (companionBias === "balanced") {
 		return {
@@ -245,7 +258,8 @@ function buildFocusModeBiasDecision(focusMode: FocusMode): CompanionRoutingDecis
 			certainty: "low",
 			signal: "default",
 			preservedContinuity: false,
-			rationale: "The focus mode softly biases ambiguous new turns toward balanced Solaris/Atoman collaboration.",
+			rationale:
+				"The focus mode softly biases ambiguous new turns toward balanced Solaris/Atoman collaboration.",
 		};
 	}
 	const displayName = companionBias === "solaris" ? "Solaris" : "Atoman";
@@ -274,10 +288,13 @@ export function routeAssistantCompanion(
 				certainty: "low",
 				signal: "weak_continuity",
 				preservedContinuity: true,
-				rationale: "The routing signal is empty, so the current companion stays active.",
+				rationale:
+					"The routing signal is empty, so the current companion stays active.",
 			};
 		}
-		const focusModeBiasDecision = options.focusMode ? buildFocusModeBiasDecision(options.focusMode) : null;
+		const focusModeBiasDecision = options.focusMode
+			? buildFocusModeBiasDecision(options.focusMode)
+			: null;
 		if (focusModeBiasDecision) {
 			return focusModeBiasDecision;
 		}
@@ -286,7 +303,8 @@ export function routeAssistantCompanion(
 			certainty: "low",
 			signal: "default",
 			preservedContinuity: false,
-			rationale: "No routing signal is present, so the default falls back to Solaris.",
+			rationale:
+				"No routing signal is present, so the default falls back to Solaris.",
 		};
 	}
 
@@ -307,7 +325,8 @@ export function routeAssistantCompanion(
 			certainty: "high",
 			signal: "distress",
 			preservedContinuity: false,
-			rationale: "Distress or overwhelm was detected, so Solaris takes priority.",
+			rationale:
+				"Distress or overwhelm was detected, so Solaris takes priority.",
 		};
 	}
 
@@ -317,15 +336,20 @@ export function routeAssistantCompanion(
 			certainty: "high",
 			signal: "urgency",
 			preservedContinuity: false,
-			rationale: "Urgency or direct execution pressure was detected, so Atoman takes priority.",
+			rationale:
+				"Urgency or direct execution pressure was detected, so Atoman takes priority.",
 		};
 	}
 
 	const solarisScore = countSignals(normalized, SOLARIS_SIGNALS);
 	const atomanScore = countSignals(normalized, ATOMAN_SIGNALS);
 	const hasNewArcSignal = hasSignal(normalized, NEW_ARC_SIGNALS);
-	const mixedSignals = solarisScore > 0 && atomanScore > 0 && Math.abs(solarisScore - atomanScore) <= 1;
-	const weakSignal = !hasAnyDirectionalSignal(normalized) && wordCount(normalizedSignal) <= 8;
+	const mixedSignals =
+		solarisScore > 0 &&
+		atomanScore > 0 &&
+		Math.abs(solarisScore - atomanScore) <= 1;
+	const weakSignal =
+		!hasAnyDirectionalSignal(normalized) && wordCount(normalizedSignal) <= 8;
 
 	if (currentOrientation && isCompanionContinuationSignal(normalized)) {
 		return {
@@ -333,7 +357,8 @@ export function routeAssistantCompanion(
 			certainty: "medium",
 			signal: "continuation",
 			preservedContinuity: true,
-			rationale: "The turn is a lightweight continuation, so the active companion stays in control.",
+			rationale:
+				"The turn is a lightweight continuation, so the active companion stays in control.",
 		};
 	}
 
@@ -366,13 +391,20 @@ export function routeAssistantCompanion(
 		};
 	}
 
-	if (currentOrientation && !hasNewArcSignal && solarisScore === 0 && atomanScore === 0 && weakSignal) {
+	if (
+		currentOrientation &&
+		!hasNewArcSignal &&
+		solarisScore === 0 &&
+		atomanScore === 0 &&
+		weakSignal
+	) {
 		return {
 			orientation: currentOrientation,
 			certainty: "low",
 			signal: "weak_continuity",
 			preservedContinuity: true,
-			rationale: "The turn is weak or ambiguous, so continuity stays with the active companion.",
+			rationale:
+				"The turn is weak or ambiguous, so continuity stays with the active companion.",
 		};
 	}
 
@@ -382,7 +414,8 @@ export function routeAssistantCompanion(
 			certainty: "medium",
 			signal: "blended",
 			preservedContinuity: false,
-			rationale: "The turn carries both companion poles, so Atoman & Solaris remain jointly active.",
+			rationale:
+				"The turn carries both companion poles, so Atoman & Solaris remain jointly active.",
 		};
 	}
 
@@ -405,7 +438,9 @@ export function routeAssistantCompanion(
 		};
 	}
 
-	const focusModeBiasDecision = options.focusMode ? buildFocusModeBiasDecision(options.focusMode) : null;
+	const focusModeBiasDecision = options.focusMode
+		? buildFocusModeBiasDecision(options.focusMode)
+		: null;
 	if (focusModeBiasDecision) {
 		return focusModeBiasDecision;
 	}
@@ -415,7 +450,8 @@ export function routeAssistantCompanion(
 		certainty: "low",
 		signal: "default",
 		preservedContinuity: false,
-		rationale: "No clear routing signal was found, so the default falls back to Solaris.",
+		rationale:
+			"No clear routing signal was found, so the default falls back to Solaris.",
 	};
 }
 
@@ -423,6 +459,9 @@ export function detectAssistantCompanion(text: string): AssistantCompanion {
 	return routeAssistantCompanion(text).orientation;
 }
 
-export function detectAssistantCompanionWithContinuity(text: string, current: AssistantCompanion): AssistantCompanion {
+export function detectAssistantCompanionWithContinuity(
+	text: string,
+	current: AssistantCompanion,
+): AssistantCompanion {
 	return routeAssistantCompanion(text, current).orientation;
 }

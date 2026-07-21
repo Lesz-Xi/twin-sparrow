@@ -26,7 +26,9 @@ function normalizeArgs(value: string | undefined): string {
 	return value?.replace(/\s+/g, " ").trim() ?? "";
 }
 
-export function parseGoalCommand(text: string): ParsedGoalCommand | { error: string } | null {
+export function parseGoalCommand(
+	text: string,
+): ParsedGoalCommand | { error: string } | null {
 	const match = GOAL_COMMAND_PATTERN.exec(text.trim());
 	if (!match) {
 		return null;
@@ -34,12 +36,16 @@ export function parseGoalCommand(text: string): ParsedGoalCommand | { error: str
 
 	const mode = match[1]?.trim().toLowerCase();
 	if (mode) {
-		if (mode === "auto") return { kind: "goal", action: "autonomy", level: "bounded-auto" };
-		if (mode === "manual") return { kind: "goal", action: "autonomy", level: "manual" };
-		if (mode === "suggestive") return { kind: "goal", action: "autonomy", level: "suggestive" };
+		if (mode === "auto")
+			return { kind: "goal", action: "autonomy", level: "bounded-auto" };
+		if (mode === "manual")
+			return { kind: "goal", action: "autonomy", level: "manual" };
+		if (mode === "suggestive")
+			return { kind: "goal", action: "autonomy", level: "suggestive" };
 		if (mode === "continue") return { kind: "goal", action: "continue" };
 		return {
-			error: "Unsupported /goal mode. Supported forms: /goal <objective>, /goal status, /goal pause, /goal resume, /goal clear, /goal continue, /goal auto, /goal manual",
+			error:
+				"Unsupported /goal mode. Supported forms: /goal <objective>, /goal status, /goal pause, /goal resume, /goal clear, /goal continue, /goal auto, /goal manual",
 		};
 	}
 
@@ -74,7 +80,11 @@ export function parseGoalCommand(text: string): ParsedGoalCommand | { error: str
 			return { kind: "goal", action: "evidence" };
 		case "budget": {
 			const maxTurns = Number.parseInt(rest, 10);
-			if (!Number.isInteger(maxTurns) || maxTurns <= 0 || String(maxTurns) !== rest) {
+			if (
+				!Number.isInteger(maxTurns) ||
+				maxTurns <= 0 ||
+				String(maxTurns) !== rest
+			) {
 				return { error: "Usage: /goal budget <positive-integer>" };
 			}
 			return { kind: "goal", action: "budget", maxTurns };
@@ -95,7 +105,9 @@ export function parseGoalCommand(text: string): ParsedGoalCommand | { error: str
 	}
 }
 
-export function parseSubgoalCommand(text: string): ParsedSubgoalCommand | { error: string } | null {
+export function parseSubgoalCommand(
+	text: string,
+): ParsedSubgoalCommand | { error: string } | null {
 	const match = SUBGOAL_COMMAND_PATTERN.exec(text.trim());
 	if (!match) {
 		return null;
@@ -104,7 +116,8 @@ export function parseSubgoalCommand(text: string): ParsedSubgoalCommand | { erro
 	const mode = match[1]?.trim().toLowerCase();
 	if (mode) {
 		return {
-			error: "Unsupported /subgoal mode. Supported forms: /subgoal <criterion>, /subgoal remove N, /subgoal clear",
+			error:
+				"Unsupported /subgoal mode. Supported forms: /subgoal <criterion>, /subgoal remove N, /subgoal clear",
 		};
 	}
 

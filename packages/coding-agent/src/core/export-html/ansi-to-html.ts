@@ -101,7 +101,14 @@ function styleToInlineCSS(style: TextStyle): string {
 }
 
 function hasStyle(style: TextStyle): boolean {
-	return style.fg !== null || style.bg !== null || style.bold || style.dim || style.italic || style.underline;
+	return (
+		style.fg !== null ||
+		style.bg !== null ||
+		style.bold ||
+		style.dim ||
+		style.italic ||
+		style.underline
+	);
 }
 
 /**
@@ -214,7 +221,9 @@ export function ansiToHtml(text: string): string {
 
 		// Parse SGR parameters
 		const paramStr = match[1];
-		const params = paramStr ? paramStr.split(";").map((p) => parseInt(p, 10) || 0) : [0];
+		const params = paramStr
+			? paramStr.split(";").map((p) => parseInt(p, 10) || 0)
+			: [0];
 
 		// Close existing span if we have one
 		if (inSpan) {
@@ -254,5 +263,9 @@ export function ansiToHtml(text: string): string {
  * Each line is wrapped in a div element.
  */
 export function ansiLinesToHtml(lines: string[]): string {
-	return lines.map((line) => `<div class="ansi-line">${ansiToHtml(line) || "&nbsp;"}</div>`).join("\n");
+	return lines
+		.map(
+			(line) => `<div class="ansi-line">${ansiToHtml(line) || "&nbsp;"}</div>`,
+		)
+		.join("\n");
 }

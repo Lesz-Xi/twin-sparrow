@@ -13,7 +13,11 @@
  * - Deterministic: same corpus → same output.
  */
 
-import type { JournalCorpus, JournalCorpusEntry, ReasonPremise } from "./types.js";
+import type {
+	JournalCorpus,
+	JournalCorpusEntry,
+	ReasonPremise,
+} from "./types.js";
 
 // ============================================================================
 // Constants
@@ -42,10 +46,16 @@ const BASE_SCORE = 0.3;
  * Extract all raw premises from a single journal entry.
  * Returns an array of { text, section, sessionDate }.
  */
-function extractRawPremises(
-	entry: JournalCorpusEntry,
-): Array<{ text: string; section: ReasonPremise["originSection"]; sessionDate: string }> {
-	const results: Array<{ text: string; section: ReasonPremise["originSection"]; sessionDate: string }> = [];
+function extractRawPremises(entry: JournalCorpusEntry): Array<{
+	text: string;
+	section: ReasonPremise["originSection"];
+	sessionDate: string;
+}> {
+	const results: Array<{
+		text: string;
+		section: ReasonPremise["originSection"];
+		sessionDate: string;
+	}> = [];
 	const obj = entry.entry;
 	if (!obj || typeof obj !== "object") return results;
 
@@ -55,31 +65,59 @@ function extractRawPremises(
 	const truths = safeArray<string>(obj, "non_negotiable_current_truths");
 	for (const t of truths) {
 		if (typeof t === "string" && t.trim().length > 0) {
-			results.push({ text: t.trim(), section: "non_negotiable", sessionDate: date });
+			results.push({
+				text: t.trim(),
+				section: "non_negotiable",
+				sessionDate: date,
+			});
 		}
 	}
 
 	// runtime_findings.validated_findings
-	const findings = safeArray<string>(obj, "runtime_findings", "validated_findings");
+	const findings = safeArray<string>(
+		obj,
+		"runtime_findings",
+		"validated_findings",
+	);
 	for (const f of findings) {
 		if (typeof f === "string" && f.trim().length > 0) {
-			results.push({ text: f.trim(), section: "validated_finding", sessionDate: date });
+			results.push({
+				text: f.trim(),
+				section: "validated_finding",
+				sessionDate: date,
+			});
 		}
 	}
 
 	// runtime_findings.rejected_hypotheses
-	const rejected = safeArray<string>(obj, "runtime_findings", "rejected_hypotheses");
+	const rejected = safeArray<string>(
+		obj,
+		"runtime_findings",
+		"rejected_hypotheses",
+	);
 	for (const r of rejected) {
 		if (typeof r === "string" && r.trim().length > 0) {
-			results.push({ text: r.trim(), section: "rejected_hypothesis", sessionDate: date });
+			results.push({
+				text: r.trim(),
+				section: "rejected_hypothesis",
+				sessionDate: date,
+			});
 		}
 	}
 
 	// blockers_and_risks.assumptions_requiring_validation
-	const assumptions = safeArray<string>(obj, "blockers_and_risks", "assumptions_requiring_validation");
+	const assumptions = safeArray<string>(
+		obj,
+		"blockers_and_risks",
+		"assumptions_requiring_validation",
+	);
 	for (const a of assumptions) {
 		if (typeof a === "string" && a.trim().length > 0) {
-			results.push({ text: a.trim(), section: "assumption", sessionDate: date });
+			results.push({
+				text: a.trim(),
+				section: "assumption",
+				sessionDate: date,
+			});
 		}
 	}
 
@@ -109,7 +147,12 @@ function normalize(text: string): string {
  * The base score ensures recent truths are always considered.
  * Recurrence boost rewards truths that appear across multiple sessions.
  */
-function scorePremise(_firstSession: string, latestSession: string, recurrenceCount: number, maxDate: string): number {
+function scorePremise(
+	_firstSession: string,
+	latestSession: string,
+	recurrenceCount: number,
+	maxDate: string,
+): number {
 	// Recency: how close to the most recent session (0-1 scale)
 	const recency = daysBetween(latestSession, maxDate);
 	const recencyWeight = Math.max(0, 1 - recency / 30); // 30-day decay
@@ -137,8 +180,14 @@ function daysBetween(a: string, b: string): number {
  * 3. Score each unique premise (recency + recurrence)
  * 4. Return top MAX_PREMISES sorted by score descending
  */
-export function extractReasoningPremises(corpus: JournalCorpus): ReasonPremise[] {
-	const raw: Array<{ text: string; section: ReasonPremise["originSection"]; sessionDate: string }> = [];
+export function extractReasoningPremises(
+	corpus: JournalCorpus,
+): ReasonPremise[] {
+	const raw: Array<{
+		text: string;
+		section: ReasonPremise["originSection"];
+		sessionDate: string;
+	}> = [];
 
 	// Step 1: Extract from all entries
 	for (const entry of corpus.entries) {
@@ -160,7 +209,9 @@ export function extractReasoningPremises(corpus: JournalCorpus): ReasonPremise[]
 	>();
 
 	// Sort by date descending so first occurrence = most recent
-	const sorted = [...raw].sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
+	const sorted = [...raw].sort((a, b) =>
+		b.sessionDate.localeCompare(a.sessionDate),
+	);
 
 	for (const item of sorted) {
 		const key = normalize(item.text);
@@ -170,11 +221,22 @@ export function extractReasoningPremises(corpus: JournalCorpus): ReasonPremise[]
 		if (existing) {
 			// Update latest if this session is older
 			if (item.sessionDate < existing.firstSession) {
-				existing.firstSession = item.section === "non_negotiable" ? item.sessionDate : existing.firstSession;
+				existing.firstSession =
+					item.section === "non_negotiable"
+						? item.sessionDate
+						: existing.firstSession;
 			}
-			existing.latestSession = item.sessionDate > existing.latestSession ? item.sessionDate : existing.latestSession;
+			existing.latestSession =
+				item.sessionDate > existing.latestSession
+					? item.sessionDate
+					: existing.latestSession;
 			// Keep the highest-priority section (non_negotiable > validated > rejected > assumption)
-			const priority = { non_negotiable: 4, validated_finding: 3, rejected_hypothesis: 2, assumption: 1 };
+			const priority = {
+				non_negotiable: 4,
+				validated_finding: 3,
+				rejected_hypothesis: 2,
+				assumption: 1,
+			};
 			if (priority[item.section] > priority[existing.section]) {
 				existing.section = item.section;
 				existing.truth = item.text;
@@ -192,7 +254,8 @@ export function extractReasoningPremises(corpus: JournalCorpus): ReasonPremise[]
 	}
 
 	// Step 3: Score
-	const maxDate = corpus.entries.length > 0 ? corpus.entries[0].sessionDate : "";
+	const maxDate =
+		corpus.entries.length > 0 ? corpus.entries[0].sessionDate : "";
 
 	const scored: ReasonPremise[] = [];
 	for (const [, data] of seen) {
@@ -203,7 +266,15 @@ export function extractReasoningPremises(corpus: JournalCorpus): ReasonPremise[]
 			firstSession: data.firstSession,
 			latestSession: data.latestSession,
 			recurrenceCount: data.count,
-			relevanceScore: Math.min(1, scorePremise(data.firstSession, data.latestSession, data.count, maxDate)),
+			relevanceScore: Math.min(
+				1,
+				scorePremise(
+					data.firstSession,
+					data.latestSession,
+					data.count,
+					maxDate,
+				),
+			),
 			originSection: data.section,
 		});
 	}

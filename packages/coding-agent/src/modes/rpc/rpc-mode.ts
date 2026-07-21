@@ -47,13 +47,17 @@ export type {
  * Run in RPC mode.
  * Listens for JSON commands on stdin, outputs events and responses on stdout.
  */
-export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<never> {
+export async function runRpcMode(
+	runtimeHost: AgentSessionRuntime,
+): Promise<never> {
 	takeOverStdout();
 	let session = runtimeHost.session;
 	let unsubscribe: (() => void) | undefined;
 	let pendingAudioRequest: RpcAudioRequest | undefined;
 
-	const emitAudioForLatestAssistant = async (audioRequest: RpcAudioRequest | undefined): Promise<void> => {
+	const emitAudioForLatestAssistant = async (
+		audioRequest: RpcAudioRequest | undefined,
+	): Promise<void> => {
 		if (!audioRequest?.enabled) {
 			return;
 		}
@@ -89,10 +93,20 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 		if (data === undefined) {
 			return { id, type: "response", command, success: true } as RpcResponse;
 		}
-		return { id, type: "response", command, success: true, data } as RpcResponse;
+		return {
+			id,
+			type: "response",
+			command,
+			success: true,
+			data,
+		} as RpcResponse;
 	};
 
-	const error = (id: string | undefined, command: string, message: string): RpcResponse => {
+	const error = (
+		id: string | undefined,
+		command: string,
+		message: string,
+	): RpcResponse => {
 		return { id, type: "response", command, success: false, error: message };
 	};
 
@@ -144,7 +158,11 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 				},
 				reject,
 			});
-			output({ type: "extension_ui_request", id, ...request } as RpcExtensionUIRequest);
+			output({
+				type: "extension_ui_request",
+				id,
+				...request,
+			} as RpcExtensionUIRequest);
 		});
 	}
 
@@ -153,18 +171,42 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 	 */
 	const createExtensionUIContext = (): ExtensionUIContext => ({
 		select: (title, options, opts) =>
-			createDialogPromise(opts, undefined, { method: "select", title, options, timeout: opts?.timeout }, (r) =>
-				"cancelled" in r && r.cancelled ? undefined : "value" in r ? r.value : undefined,
+			createDialogPromise(
+				opts,
+				undefined,
+				{ method: "select", title, options, timeout: opts?.timeout },
+				(r) =>
+					"cancelled" in r && r.cancelled
+						? undefined
+						: "value" in r
+							? r.value
+							: undefined,
 			),
 
 		confirm: (title, message, opts) =>
-			createDialogPromise(opts, false, { method: "confirm", title, message, timeout: opts?.timeout }, (r) =>
-				"cancelled" in r && r.cancelled ? false : "confirmed" in r ? r.confirmed : false,
+			createDialogPromise(
+				opts,
+				false,
+				{ method: "confirm", title, message, timeout: opts?.timeout },
+				(r) =>
+					"cancelled" in r && r.cancelled
+						? false
+						: "confirmed" in r
+							? r.confirmed
+							: false,
 			),
 
 		input: (title, placeholder, opts) =>
-			createDialogPromise(opts, undefined, { method: "input", title, placeholder, timeout: opts?.timeout }, (r) =>
-				"cancelled" in r && r.cancelled ? undefined : "value" in r ? r.value : undefined,
+			createDialogPromise(
+				opts,
+				undefined,
+				{ method: "input", title, placeholder, timeout: opts?.timeout },
+				(r) =>
+					"cancelled" in r && r.cancelled
+						? undefined
+						: "value" in r
+							? r.value
+							: undefined,
 			),
 
 		notify(message: string, type?: "info" | "warning" | "error"): void {
@@ -202,7 +244,11 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			// Hidden thinking label not supported in RPC mode - requires TUI message rendering access
 		},
 
-		setWidget(key: string, content: unknown, options?: ExtensionWidgetOptions): void {
+		setWidget(
+			key: string,
+			content: unknown,
+			options?: ExtensionWidgetOptions,
+		): void {
 			// Only support string arrays in RPC mode - factory functions are ignored
 			if (content === undefined || Array.isArray(content)) {
 				output({
@@ -280,7 +326,13 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 					},
 					reject,
 				});
-				output({ type: "extension_ui_request", id, method: "editor", title, prefill } as RpcExtensionUIRequest);
+				output({
+					type: "extension_ui_request",
+					id,
+					method: "editor",
+					title,
+					prefill,
+				} as RpcExtensionUIRequest);
 			});
 		},
 
@@ -302,7 +354,10 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 
 		setTheme(_theme: string | Theme) {
 			// Theme switching not supported in RPC mode
-			return { success: false, error: "Theme switching not supported in RPC mode" };
+			return {
+				success: false,
+				error: "Theme switching not supported in RPC mode",
+			};
 		},
 
 		getToolsExpanded() {
@@ -352,7 +407,12 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 				shutdownRequested = true;
 			},
 			onError: (err) => {
-				output({ type: "extension_error", extensionPath: err.extensionPath, event: err.event, error: err.error });
+				output({
+					type: "extension_error",
+					extensionPath: err.extensionPath,
+					event: err.event,
+					error: err.error,
+				});
 			},
 		});
 
@@ -362,10 +422,13 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			if (event.type === "agent_end" && pendingAudioRequest?.enabled) {
 				const audioRequest = pendingAudioRequest;
 				pendingAudioRequest = undefined;
-				void emitAudioForLatestAssistant(audioRequest).catch((error: unknown) => {
-					const message = error instanceof Error ? error.message : String(error);
-					output({ type: "audio_error", error: message });
-				});
+				void emitAudioForLatestAssistant(audioRequest).catch(
+					(error: unknown) => {
+						const message =
+							error instanceof Error ? error.message : String(error);
+						output({ type: "audio_error", error: message });
+					},
+				);
 			}
 		});
 	};
@@ -414,7 +477,9 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			}
 
 			case "new_session": {
-				const options = command.parentSession ? { parentSession: command.parentSession } : undefined;
+				const options = command.parentSession
+					? { parentSession: command.parentSession }
+					: undefined;
 				const result = await runtimeHost.newSession(options);
 				if (!result.cancelled) {
 					await rebindSession();
@@ -457,7 +522,10 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 
 			case "get_runtime_claims": {
 				return success(id, "get_runtime_claims", {
-					runtimeClaims: queryRuntimeClaims(session.getRuntimeClaims(), command.query),
+					runtimeClaims: queryRuntimeClaims(
+						session.getRuntimeClaims(),
+						command.query,
+					),
 				});
 			}
 
@@ -467,9 +535,15 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 
 			case "set_model": {
 				const models = await session.modelRegistry.getAvailable();
-				const model = models.find((m) => m.provider === command.provider && m.id === command.modelId);
+				const model = models.find(
+					(m) => m.provider === command.provider && m.id === command.modelId,
+				);
 				if (!model) {
-					return error(id, "set_model", `Model not found: ${command.provider}/${command.modelId}`);
+					return error(
+						id,
+						"set_model",
+						`Model not found: ${command.provider}/${command.modelId}`,
+					);
 				}
 				await session.setModel(model);
 				return success(id, "set_model", model);
@@ -612,7 +686,8 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			case "get_commands": {
 				const commands: RpcSlashCommand[] = [];
 
-				for (const command of session.extensionRunner?.getRegisteredCommands() ?? []) {
+				for (const command of session.extensionRunner?.getRegisteredCommands() ??
+					[]) {
 					commands.push({
 						name: command.invocationName,
 						description: command.description,
@@ -644,7 +719,11 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 
 			default: {
 				const unknownCommand = command as { type: string };
-				return error(undefined, unknownCommand.type, `Unknown command: ${unknownCommand.type}`);
+				return error(
+					undefined,
+					unknownCommand.type,
+					`Unknown command: ${unknownCommand.type}`,
+				);
 			}
 		}
 	};
@@ -709,7 +788,9 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 				error(
 					command.id,
 					command.type,
-					commandError instanceof Error ? commandError.message : String(commandError),
+					commandError instanceof Error
+						? commandError.message
+						: String(commandError),
 				),
 			);
 		}

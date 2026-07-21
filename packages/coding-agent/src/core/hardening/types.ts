@@ -294,7 +294,11 @@ export interface ReasonPremise {
 	/** Combined relevance score (0-1). */
 	relevanceScore: number;
 	/** Origin section in the journal schema. */
-	originSection: "non_negotiable" | "validated_finding" | "rejected_hypothesis" | "assumption";
+	originSection:
+		| "non_negotiable"
+		| "validated_finding"
+		| "rejected_hypothesis"
+		| "assumption";
 }
 
 /** Cross-session tracking of a single decision from the decision register. */
@@ -308,7 +312,12 @@ export interface DecisionTrace {
 	/** Whether the decision can be revisited. */
 	reversible: boolean;
 	/** Current lifecycle status. */
-	status: "deferred" | "active" | "implemented" | "reversed" | "promoted_to_truth";
+	status:
+		| "deferred"
+		| "active"
+		| "implemented"
+		| "reversed"
+		| "promoted_to_truth";
 	/** Session IDs where this was observed. */
 	sessionsTracked: string[];
 	/** Whether the revisit trigger condition is now met. */

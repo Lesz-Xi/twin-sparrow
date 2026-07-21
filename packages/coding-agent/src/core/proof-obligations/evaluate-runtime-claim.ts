@@ -11,7 +11,9 @@ import { InternalProvenanceChecker } from "./verifiers/internal-provenance-check
 
 export interface EvaluateRuntimeClaimOptions {
 	priorStatus?: ClaimEpistemicStatus;
-	acceptedClaims?: ReadonlyArray<Pick<RuntimeClaimState, "claimId" | "text" | "status" | "kind" | "domain">>;
+	acceptedClaims?: ReadonlyArray<
+		Pick<RuntimeClaimState, "claimId" | "text" | "status" | "kind" | "domain">
+	>;
 	registry?: VerifierRegistry;
 	now?: string;
 }

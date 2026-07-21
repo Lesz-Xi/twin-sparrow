@@ -26,7 +26,9 @@ const BRACKETED_PASTE_END = "\x1b[201~";
 /**
  * Check if a string is a complete escape sequence or needs more data
  */
-function isCompleteSequence(data: string): "complete" | "incomplete" | "not-escape" {
+function isCompleteSequence(
+	data: string,
+): "complete" | "incomplete" | "not-escape" {
 	if (!data.startsWith(ESC)) {
 		return "not-escape";
 	}
@@ -181,7 +183,10 @@ function isCompleteApcSequence(data: string): "complete" | "incomplete" {
 /**
  * Split accumulated buffer into complete sequences
  */
-function extractCompleteSequences(buffer: string): { sequences: string[]; remainder: string } {
+function extractCompleteSequences(buffer: string): {
+	sequences: string[];
+	remainder: string;
+} {
 	const sequences: string[] = [];
 	let pos = 0;
 
@@ -287,7 +292,9 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 			const endIndex = this.pasteBuffer.indexOf(BRACKETED_PASTE_END);
 			if (endIndex !== -1) {
 				const pastedContent = this.pasteBuffer.slice(0, endIndex);
-				const remaining = this.pasteBuffer.slice(endIndex + BRACKETED_PASTE_END.length);
+				const remaining = this.pasteBuffer.slice(
+					endIndex + BRACKETED_PASTE_END.length,
+				);
 
 				this.pasteMode = false;
 				this.pasteBuffer = "";
@@ -311,7 +318,9 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 				}
 			}
 
-			this.buffer = this.buffer.slice(startIndex + BRACKETED_PASTE_START.length);
+			this.buffer = this.buffer.slice(
+				startIndex + BRACKETED_PASTE_START.length,
+			);
 			this.pasteMode = true;
 			this.pasteBuffer = this.buffer;
 			this.buffer = "";
@@ -319,7 +328,9 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 			const endIndex = this.pasteBuffer.indexOf(BRACKETED_PASTE_END);
 			if (endIndex !== -1) {
 				const pastedContent = this.pasteBuffer.slice(0, endIndex);
-				const remaining = this.pasteBuffer.slice(endIndex + BRACKETED_PASTE_END.length);
+				const remaining = this.pasteBuffer.slice(
+					endIndex + BRACKETED_PASTE_END.length,
+				);
 
 				this.pasteMode = false;
 				this.pasteBuffer = "";

@@ -27,7 +27,9 @@ function getRequiredApiKey(explicitApiKey: string | undefined): string {
 function getRequiredVoiceId(explicitVoiceId: string | undefined): string {
 	const voiceId = explicitVoiceId ?? process.env.ELEVENLABS_VOICE_ID;
 	if (!voiceId) {
-		throw new Error("ElevenLabs voiceId is required. Pass audio.voiceId or set ELEVENLABS_VOICE_ID.");
+		throw new Error(
+			"ElevenLabs voiceId is required. Pass audio.voiceId or set ELEVENLABS_VOICE_ID.",
+		);
 	}
 	return voiceId;
 }
@@ -72,7 +74,9 @@ export async function synthesizeWithElevenLabs(
 
 	if (!response.ok) {
 		const errorText = await response.text();
-		throw new Error(`ElevenLabs synthesis failed (${response.status}): ${errorText}`);
+		throw new Error(
+			`ElevenLabs synthesis failed (${response.status}): ${errorText}`,
+		);
 	}
 
 	const audioBuffer = Buffer.from(await response.arrayBuffer());

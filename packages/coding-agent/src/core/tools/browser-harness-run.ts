@@ -9,15 +9,28 @@ import { Text } from "@twin-sparrow/tui";
 import { waitForChildProcess } from "../../utils/child-process.js";
 import { resizeImage } from "../../utils/image-resize.js";
 import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.js";
-import { getShellEnv, killProcessTree, sanitizeBinaryOutput } from "../../utils/shell.js";
-import type { ToolDefinition, ToolRenderResultOptions } from "../extensions/types.js";
+import {
+	getShellEnv,
+	killProcessTree,
+	sanitizeBinaryOutput,
+} from "../../utils/shell.js";
+import type {
+	ToolDefinition,
+	ToolRenderResultOptions,
+} from "../extensions/types.js";
 import { shortenPath } from "./render-utils.js";
 import { wrapToolDefinition } from "./tool-definition-wrapper.js";
 
 const browserHarnessRunSchema = Type.Object({
-	code: Type.String({ description: "Python snippet to execute via browser-harness stdin." }),
-	sessionName: Type.Optional(Type.String({ description: "Optional BU_NAME session identifier." })),
-	timeoutMs: Type.Optional(Type.Number({ description: "Execution timeout in milliseconds." })),
+	code: Type.String({
+		description: "Python snippet to execute via browser-harness stdin.",
+	}),
+	sessionName: Type.Optional(
+		Type.String({ description: "Optional BU_NAME session identifier." }),
+	),
+	timeoutMs: Type.Optional(
+		Type.Number({ description: "Execution timeout in milliseconds." }),
+	),
 });
 
 export type BrowserHarnessRunToolInput = Static<typeof browserHarnessRunSchema>;
@@ -166,10 +179,17 @@ const DEFAULT_SESSION_NAME = "default";
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_BROWSER_HARNESS_COMMAND = "browser-harness";
 const DEFAULT_BROWSER_HARNESS_BROWSER_APP = "Safari";
-const BROWSER_HARNESS_BROWSER_ENV_KEYS = ["TWIN_SPARROW_BROWSER_HARNESS_BROWSER", "BROWSER_HARNESS_BROWSER"] as const;
-const ARTIFACT_PATH_RE = /(?:^|\s)(~?\/[^\s]+\.(?:png|jpe?g|gif|webp))(?:\s|$)/gim;
+const BROWSER_HARNESS_BROWSER_ENV_KEYS = [
+	"TWIN_SPARROW_BROWSER_HARNESS_BROWSER",
+	"BROWSER_HARNESS_BROWSER",
+] as const;
+const ARTIFACT_PATH_RE =
+	/(?:^|\s)(~?\/[^\s]+\.(?:png|jpe?g|gif|webp))(?:\s|$)/gim;
 
-function detectInvocationKind(code: string): { kind: BrowserHarnessInvocationKind; executionCode: string } {
+function detectInvocationKind(code: string): {
+	kind: BrowserHarnessInvocationKind;
+	executionCode: string;
+} {
 	const trimmed = code.trim();
 	if (/^print\(page_info\(\)\)\s*$/s.test(trimmed)) {
 		return {
@@ -201,7 +221,11 @@ function detectInvocationKind(code: string): { kind: BrowserHarnessInvocationKin
 	if (/^print\(screenshot(?:_front_window)?\((.*?)\)\)\s*$/s.test(trimmed)) {
 		return { kind: "screenshot", executionCode: trimmed };
 	}
-	if (/^path\s*=\s*screenshot(?:_front_window)?\((.*?)\)\s*\n+print\(path\)\s*$/s.test(trimmed)) {
+	if (
+		/^path\s*=\s*screenshot(?:_front_window)?\((.*?)\)\s*\n+print\(path\)\s*$/s.test(
+			trimmed,
+		)
+	) {
 		return { kind: "screenshot", executionCode: trimmed };
 	}
 	return { kind: "generic", executionCode: code };
@@ -255,7 +279,9 @@ function verifyExpectedUrl(input: {
 	return { expectedUrl, actualUrl, ok: true };
 }
 
-function formatTargetVerificationFailure(verification: BrowserHarnessTargetVerification): string {
+function formatTargetVerificationFailure(
+	verification: BrowserHarnessTargetVerification,
+): string {
 	return [
 		"browser harness target mismatch",
 		`expected URL: ${verification.expectedUrl}`,
@@ -278,7 +304,10 @@ export interface BrowserHarnessConfiguration {
 	browserAppSource: string;
 }
 
-export function getBrowserHarnessConfiguration(cwd: string, explicitCommand?: string): BrowserHarnessConfiguration {
+export function getBrowserHarnessConfiguration(
+	cwd: string,
+	explicitCommand?: string,
+): BrowserHarnessConfiguration {
 	const browserApp = resolveBrowserHarnessBrowserApp();
 	return {
 		command: resolveBrowserHarnessCommand(explicitCommand, cwd),
@@ -287,7 +316,10 @@ export function getBrowserHarnessConfiguration(cwd: string, explicitCommand?: st
 	};
 }
 
-function formatPageInfo(pageInfo: BrowserHarnessPageInfo, sessionName: string): string {
+function formatPageInfo(
+	pageInfo: BrowserHarnessPageInfo,
+	sessionName: string,
+): string {
 	if (pageInfo.dialog && typeof pageInfo.dialog === "object") {
 		const dialog = pageInfo.dialog;
 		const type = typeof dialog.type === "string" ? dialog.type : "unknown";
@@ -301,11 +333,17 @@ function formatPageInfo(pageInfo: BrowserHarnessPageInfo, sessionName: string): 
 	}
 
 	const viewport =
-		typeof pageInfo.w === "number" && typeof pageInfo.h === "number" ? `${pageInfo.w}x${pageInfo.h}` : "unknown";
+		typeof pageInfo.w === "number" && typeof pageInfo.h === "number"
+			? `${pageInfo.w}x${pageInfo.h}`
+			: "unknown";
 	const scroll =
-		typeof pageInfo.sx === "number" && typeof pageInfo.sy === "number" ? `${pageInfo.sx}, ${pageInfo.sy}` : "unknown";
+		typeof pageInfo.sx === "number" && typeof pageInfo.sy === "number"
+			? `${pageInfo.sx}, ${pageInfo.sy}`
+			: "unknown";
 	const pageSize =
-		typeof pageInfo.pw === "number" && typeof pageInfo.ph === "number" ? `${pageInfo.pw}x${pageInfo.ph}` : "unknown";
+		typeof pageInfo.pw === "number" && typeof pageInfo.ph === "number"
+			? `${pageInfo.pw}x${pageInfo.ph}`
+			: "unknown";
 
 	return [
 		"Browser page",
@@ -318,7 +356,10 @@ function formatPageInfo(pageInfo: BrowserHarnessPageInfo, sessionName: string): 
 	].join("\n");
 }
 
-function formatTabs(tabs: BrowserHarnessTabInfo[], sessionName: string): string {
+function formatTabs(
+	tabs: BrowserHarnessTabInfo[],
+	sessionName: string,
+): string {
 	const lines = ["Browser tabs", `- session: ${sessionName}`];
 	if (tabs.length === 0) {
 		lines.push("- none");
@@ -332,7 +373,10 @@ function formatTabs(tabs: BrowserHarnessTabInfo[], sessionName: string): string 
 	return lines.join("\n");
 }
 
-function formatCloseTab(closeTab: BrowserHarnessCloseTabInfo, sessionName: string): string {
+function formatCloseTab(
+	closeTab: BrowserHarnessCloseTabInfo,
+	sessionName: string,
+): string {
 	const title = closeTab.title?.trim() || "(untitled)";
 	const index = typeof closeTab.index === "number" ? closeTab.index : "unknown";
 	if (closeTab.requiresConfirmation) {
@@ -351,7 +395,9 @@ function formatCloseTab(closeTab: BrowserHarnessCloseTabInfo, sessionName: strin
 			`- session: ${sessionName}`,
 			`- tab: ${index}. ${title}`,
 			...(closeTab.url ? [`- url: ${closeTab.url}`] : []),
-			...(typeof closeTab.remainingTabs === "number" ? [`- remaining tabs: ${closeTab.remainingTabs}`] : []),
+			...(typeof closeTab.remainingTabs === "number"
+				? [`- remaining tabs: ${closeTab.remainingTabs}`]
+				: []),
 		].join("\n");
 	}
 	return [
@@ -364,7 +410,10 @@ function formatCloseTab(closeTab: BrowserHarnessCloseTabInfo, sessionName: strin
 	].join("\n");
 }
 
-function formatSourceText(sourceText: BrowserHarnessSourceTextInfo, sessionName: string): string {
+function formatSourceText(
+	sourceText: BrowserHarnessSourceTextInfo,
+	sessionName: string,
+): string {
 	const text = sourceText.text?.trim();
 	return [
 		"Browser source text",
@@ -372,24 +421,42 @@ function formatSourceText(sourceText: BrowserHarnessSourceTextInfo, sessionName:
 		`- title: ${sourceText.title ?? ""}`,
 		`- url: ${sourceText.url ?? ""}`,
 		`- kind: ${sourceText.kind ?? "visible_dom_text"}`,
-		...(sourceText.extractionMethod ? [`- extraction: ${sourceText.extractionMethod}`] : []),
+		...(sourceText.extractionMethod
+			? [`- extraction: ${sourceText.extractionMethod}`]
+			: []),
 		...(typeof sourceText.charCount === "number"
-			? [`- characters: ${sourceText.charCount}${sourceText.truncated ? " before truncation" : ""}`]
+			? [
+					`- characters: ${sourceText.charCount}${sourceText.truncated ? " before truncation" : ""}`,
+				]
 			: []),
 		...(text ? ["", text] : ["", "No source text extracted."]),
 	].join("\n");
 }
 
-function formatHarnessStatus(status: BrowserHarnessStatusInfo, details: BrowserHarnessToolDetails): string {
+function formatHarnessStatus(
+	status: BrowserHarnessStatusInfo,
+	details: BrowserHarnessToolDetails,
+): string {
 	return [
 		"Browser harness status",
 		`- session: ${details.sessionName}`,
-		...(details.resolvedCommand ? [`- command: ${details.resolvedCommand}`] : []),
+		...(details.resolvedCommand
+			? [`- command: ${details.resolvedCommand}`]
+			: []),
 		`- backend: ${status.backend ?? "unknown"}`,
 		`- browser app: ${status.browserApp ?? "unknown"}`,
-		...(typeof status.loadDelayMs === "number" ? [`- load delay: ${status.loadDelayMs}ms`] : []),
-		...(status.pageInfo ? [`- title: ${status.pageInfo.title ?? ""}`, `- url: ${status.pageInfo.url ?? ""}`] : []),
-		...(status.pageInfoError ? [`- page info error: ${status.pageInfoError}`] : []),
+		...(typeof status.loadDelayMs === "number"
+			? [`- load delay: ${status.loadDelayMs}ms`]
+			: []),
+		...(status.pageInfo
+			? [
+					`- title: ${status.pageInfo.title ?? ""}`,
+					`- url: ${status.pageInfo.url ?? ""}`,
+				]
+			: []),
+		...(status.pageInfoError
+			? [`- page info error: ${status.pageInfoError}`]
+			: []),
 	].join("\n");
 }
 
@@ -426,7 +493,10 @@ function formatResultText(details: BrowserHarnessToolDetails): string {
 	if (details.invocationKind === "source_text" && details.parsedSourceText) {
 		return formatSourceText(details.parsedSourceText, details.sessionName);
 	}
-	if (details.invocationKind === "harness_status" && details.parsedHarnessStatus) {
+	if (
+		details.invocationKind === "harness_status" &&
+		details.parsedHarnessStatus
+	) {
 		return formatHarnessStatus(details.parsedHarnessStatus, details);
 	}
 	if (
@@ -437,13 +507,17 @@ function formatResultText(details: BrowserHarnessToolDetails): string {
 		return [
 			"Browser screenshot",
 			`- session: ${details.sessionName}`,
-			...details.detectedArtifactPaths.map((path) => `- path: ${shortenPath(path)}`),
+			...details.detectedArtifactPaths.map(
+				(path) => `- path: ${shortenPath(path)}`,
+			),
 		].join("\n");
 	}
 	return formatGenericResult(details);
 }
 
-async function maybeAttachScreenshot(path: string): Promise<ImageContent | undefined> {
+async function maybeAttachScreenshot(
+	path: string,
+): Promise<ImageContent | undefined> {
 	if (!existsSync(path)) {
 		return undefined;
 	}
@@ -477,7 +551,10 @@ function findNearestBrowserHarnessShim(startCwd: string): string | undefined {
 	}
 }
 
-function resolveBrowserHarnessCommand(explicitCommand: string | undefined, cwd: string): string {
+function resolveBrowserHarnessCommand(
+	explicitCommand: string | undefined,
+	cwd: string,
+): string {
 	return (
 		explicitCommand?.trim() ||
 		process.env.TWIN_SPARROW_BROWSER_HARNESS_COMMAND?.trim() ||
@@ -533,12 +610,18 @@ function createLocalBrowserHarnessOperations(): BrowserHarnessOperations {
 
 				const finalize = (exitCode: number | null, extraStderr?: string) => {
 					cleanup();
-					const stdout = sanitizeBinaryOutput(Buffer.concat(stdoutChunks).toString("utf-8")).replace(/\r/g, "");
-					const stderr = sanitizeBinaryOutput(Buffer.concat(stderrChunks).toString("utf-8")).replace(/\r/g, "");
+					const stdout = sanitizeBinaryOutput(
+						Buffer.concat(stdoutChunks).toString("utf-8"),
+					).replace(/\r/g, "");
+					const stderr = sanitizeBinaryOutput(
+						Buffer.concat(stderrChunks).toString("utf-8"),
+					).replace(/\r/g, "");
 					resolve({
 						ok: exitCode === 0 && !timedOut,
 						stdout,
-						stderr: [stderr.trim(), extraStderr?.trim()].filter(Boolean).join("\n"),
+						stderr: [stderr.trim(), extraStderr?.trim()]
+							.filter(Boolean)
+							.join("\n"),
 						exitCode,
 						sessionName,
 						timedOut,
@@ -568,9 +651,15 @@ function createLocalBrowserHarnessOperations(): BrowserHarnessOperations {
 					}, timeoutMs ?? DEFAULT_TIMEOUT_MS);
 				}
 
-				child.stdout?.on("data", (data) => stdoutChunks.push(Buffer.from(data)));
-				child.stderr?.on("data", (data) => stderrChunks.push(Buffer.from(data)));
-				child.once("error", (error) => finalize(null, formatSpawnError(command, error)));
+				child.stdout?.on("data", (data) =>
+					stdoutChunks.push(Buffer.from(data)),
+				);
+				child.stderr?.on("data", (data) =>
+					stderrChunks.push(Buffer.from(data)),
+				);
+				child.once("error", (error) =>
+					finalize(null, formatSpawnError(command, error)),
+				);
 				waitForChildProcess(child)
 					.then((exitCode) => finalize(exitCode))
 					.catch((error) => finalize(null, formatSpawnError(command, error)));
@@ -581,7 +670,9 @@ function createLocalBrowserHarnessOperations(): BrowserHarnessOperations {
 	};
 }
 
-function formatBrowserHarnessCall(args: BrowserHarnessRunToolInput | undefined): string {
+function formatBrowserHarnessCall(
+	args: BrowserHarnessRunToolInput | undefined,
+): string {
 	const sessionName = args?.sessionName?.trim() || DEFAULT_SESSION_NAME;
 	const { kind } = detectInvocationKind(args?.code ?? "");
 	const label =
@@ -609,7 +700,11 @@ async function verifyBrowserHarnessTarget(input: {
 	signal?: AbortSignal;
 	expectedUrl?: string;
 }): Promise<
-	| { ok: true; pageInfo?: BrowserHarnessPageInfo; verification?: BrowserHarnessTargetVerification }
+	| {
+			ok: true;
+			pageInfo?: BrowserHarnessPageInfo;
+			verification?: BrowserHarnessTargetVerification;
+	  }
 	| { ok: false; details: BrowserHarnessToolDetails; error: string }
 > {
 	if (!input.expectedUrl?.trim()) {
@@ -623,15 +718,21 @@ async function verifyBrowserHarnessTarget(input: {
 		signal: input.signal,
 		command: input.command,
 	});
-	const parsedPageInfo = maybeParseJson<BrowserHarnessPageInfo>(runResult.stdout);
-	const verification = verifyExpectedUrl({ expectedUrl: input.expectedUrl, actualUrl: parsedPageInfo?.url });
+	const parsedPageInfo = maybeParseJson<BrowserHarnessPageInfo>(
+		runResult.stdout,
+	);
+	const verification = verifyExpectedUrl({
+		expectedUrl: input.expectedUrl,
+		actualUrl: parsedPageInfo?.url,
+	});
 	if (runResult.ok && (!verification || verification.ok)) {
 		return { ok: true, pageInfo: parsedPageInfo, verification };
 	}
 	const error =
 		verification && !verification.ok
 			? formatTargetVerificationFailure(verification)
-			: runResult.stderr.trim() || `browser-harness target verification exit ${runResult.exitCode ?? "null"}`;
+			: runResult.stderr.trim() ||
+				`browser-harness target verification exit ${runResult.exitCode ?? "null"}`;
 	return {
 		ok: false,
 		error,
@@ -661,10 +762,13 @@ export async function captureBrowserHarnessScreenshot(
 		signal: input.signal,
 		expectedUrl: input.expectedUrl,
 	});
-	if (!target.ok) {
+	// `in` discriminant narrows the failure branch under strict:false.
+	if ("error" in target) {
 		return { ok: false, details: target.details, error: target.error };
 	}
-	const normalized = detectInvocationKind("path = screenshot_front_window()\nprint(path)");
+	const normalized = detectInvocationKind(
+		"path = screenshot_front_window()\nprint(path)",
+	);
 	const runResult = await operations.run({
 		code: normalized.executionCode,
 		sessionName,
@@ -674,7 +778,9 @@ export async function captureBrowserHarnessScreenshot(
 	});
 	const detectedArtifactPaths = detectArtifactPaths(runResult.stdout);
 	const artifactPath = detectedArtifactPaths[0];
-	const image = artifactPath ? await maybeAttachScreenshot(artifactPath) : undefined;
+	const image = artifactPath
+		? await maybeAttachScreenshot(artifactPath)
+		: undefined;
 	const details: BrowserHarnessToolDetails = {
 		...runResult,
 		invocationKind: "screenshot",
@@ -689,10 +795,14 @@ export async function captureBrowserHarnessScreenshot(
 	}
 
 	const errorParts = [
-		!runResult.ok ? `browser-harness exit ${runResult.exitCode ?? "null"}` : undefined,
+		!runResult.ok
+			? `browser-harness exit ${runResult.exitCode ?? "null"}`
+			: undefined,
 		runResult.timedOut ? "timed out" : undefined,
 		!artifactPath ? "no screenshot artifact path detected" : undefined,
-		artifactPath && !image ? "screenshot artifact could not be attached" : undefined,
+		artifactPath && !image
+			? "screenshot artifact could not be attached"
+			: undefined,
 		runResult.stderr.trim() || undefined,
 	].filter((part): part is string => Boolean(part));
 	return {
@@ -717,16 +827,25 @@ export async function captureBrowserHarnessSourceText(
 		signal: input.signal,
 		command,
 	});
-	const parsedSourceText = maybeParseJson<BrowserHarnessSourceTextInfo>(runResult.stdout);
+	const parsedSourceText = maybeParseJson<BrowserHarnessSourceTextInfo>(
+		runResult.stdout,
+	);
 	const kind = parsedSourceText?.kind ?? "visible_dom_text";
 	const text = parsedSourceText?.text ?? "";
-	const targetVerification = verifyExpectedUrl({ expectedUrl: input.expectedUrl, actualUrl: parsedSourceText?.url });
+	const targetVerification = verifyExpectedUrl({
+		expectedUrl: input.expectedUrl,
+		actualUrl: parsedSourceText?.url,
+	});
 	const targetMismatch =
-		targetVerification && !targetVerification.ok ? formatTargetVerificationFailure(targetVerification) : undefined;
+		targetVerification && !targetVerification.ok
+			? formatTargetVerificationFailure(targetVerification)
+			: undefined;
 	const details: BrowserHarnessToolDetails = {
 		...runResult,
 		ok: runResult.ok && !targetMismatch,
-		stderr: [runResult.stderr.trim(), targetMismatch].filter(Boolean).join("\n"),
+		stderr: [runResult.stderr.trim(), targetMismatch]
+			.filter(Boolean)
+			.join("\n"),
 		invocationKind: "source_text",
 		resolvedCommand: command,
 		targetVerification,
@@ -748,7 +867,9 @@ export async function captureBrowserHarnessSourceText(
 	}
 
 	const errorParts = [
-		!runResult.ok ? `browser-harness exit ${runResult.exitCode ?? "null"}` : undefined,
+		!runResult.ok
+			? `browser-harness exit ${runResult.exitCode ?? "null"}`
+			: undefined,
 		runResult.timedOut ? "timed out" : undefined,
 		!parsedSourceText ? "no source_text JSON detected" : undefined,
 		parsedSourceText && !text.trim() ? "source text was empty" : undefined,
@@ -773,7 +894,8 @@ export function createBrowserHarnessRunToolDefinition(
 	options?: BrowserHarnessToolOptions,
 ): ToolDefinition<typeof browserHarnessRunSchema, BrowserHarnessToolDetails> {
 	const command = resolveBrowserHarnessCommand(options?.command, cwd);
-	const operations = options?.operations ?? createLocalBrowserHarnessOperations();
+	const operations =
+		options?.operations ?? createLocalBrowserHarnessOperations();
 	return {
 		name: "browser_harness_run",
 		label: "browser-harness-run",
@@ -801,11 +923,17 @@ export function createBrowserHarnessRunToolDefinition(
 			});
 			const detectedArtifactPaths = detectArtifactPaths(runResult.stdout);
 			const parsedPageInfo =
-				normalized.kind === "page_info" ? maybeParseJson<BrowserHarnessPageInfo>(runResult.stdout) : undefined;
+				normalized.kind === "page_info"
+					? maybeParseJson<BrowserHarnessPageInfo>(runResult.stdout)
+					: undefined;
 			const parsedTabs =
-				normalized.kind === "list_tabs" ? maybeParseJson<BrowserHarnessTabInfo[]>(runResult.stdout) : undefined;
+				normalized.kind === "list_tabs"
+					? maybeParseJson<BrowserHarnessTabInfo[]>(runResult.stdout)
+					: undefined;
 			const parsedCloseTab =
-				normalized.kind === "close_tab" ? maybeParseJson<BrowserHarnessCloseTabInfo>(runResult.stdout) : undefined;
+				normalized.kind === "close_tab"
+					? maybeParseJson<BrowserHarnessCloseTabInfo>(runResult.stdout)
+					: undefined;
 			const parsedSourceText =
 				normalized.kind === "source_text"
 					? maybeParseJson<BrowserHarnessSourceTextInfo>(runResult.stdout)
@@ -833,8 +961,13 @@ export function createBrowserHarnessRunToolDefinition(
 					text: formatResultText(details),
 				},
 			];
-			if (normalized.kind === "screenshot" && detectedArtifactPaths.length > 0) {
-				const screenshotAttachment = await maybeAttachScreenshot(detectedArtifactPaths[0]!);
+			if (
+				normalized.kind === "screenshot" &&
+				detectedArtifactPaths.length > 0
+			) {
+				const screenshotAttachment = await maybeAttachScreenshot(
+					detectedArtifactPaths[0]!,
+				);
 				if (screenshotAttachment) {
 					content.push(screenshotAttachment);
 				}
@@ -846,12 +979,19 @@ export function createBrowserHarnessRunToolDefinition(
 			};
 		},
 		renderCall(args, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
-			text.setText(theme.fg("toolTitle", theme.bold(`browser_harness_run ${formatBrowserHarnessCall(args)}`)));
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			text.setText(
+				theme.fg(
+					"toolTitle",
+					theme.bold(`browser_harness_run ${formatBrowserHarnessCall(args)}`),
+				),
+			);
 			return text;
 		},
 		renderResult(result, _options: ToolRenderResultOptions, theme, context) {
-			const text = (context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
+			const text =
+				(context.lastComponent as Text | undefined) ?? new Text("", 0, 0);
 			const details = result.details as BrowserHarnessToolDetails | undefined;
 			const output = details
 				? formatResultText(details)
@@ -862,13 +1002,18 @@ export function createBrowserHarnessRunToolDefinition(
 	};
 }
 
-export const browserHarnessRunToolDefinition = createBrowserHarnessRunToolDefinition(process.cwd());
-export const browserHarnessRunTool: AgentTool<typeof browserHarnessRunSchema, BrowserHarnessToolDetails> =
-	wrapToolDefinition(browserHarnessRunToolDefinition);
+export const browserHarnessRunToolDefinition =
+	createBrowserHarnessRunToolDefinition(process.cwd());
+export const browserHarnessRunTool: AgentTool<
+	typeof browserHarnessRunSchema,
+	BrowserHarnessToolDetails
+> = wrapToolDefinition(browserHarnessRunToolDefinition);
 
 export function createBrowserHarnessRunTool(
 	cwd: string,
 	options?: BrowserHarnessToolOptions,
 ): AgentTool<typeof browserHarnessRunSchema, BrowserHarnessToolDetails> {
-	return wrapToolDefinition(createBrowserHarnessRunToolDefinition(cwd, options));
+	return wrapToolDefinition(
+		createBrowserHarnessRunToolDefinition(cwd, options),
+	);
 }

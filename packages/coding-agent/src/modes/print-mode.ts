@@ -31,7 +31,10 @@ export interface PrintModeOptions {
  * Run in print (single-shot) mode.
  * Sends prompts to the agent and outputs the result.
  */
-export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: PrintModeOptions): Promise<number> {
+export async function runPrintMode(
+	runtimeHost: AgentSessionRuntime,
+	options: PrintModeOptions,
+): Promise<number> {
 	const { mode, messages = [], initialMessage, initialImages, audio } = options;
 	const emitAudio = async (): Promise<void> => {
 		if (!audio?.enabled) {
@@ -43,7 +46,9 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 			return;
 		}
 
-		const result = await synthesizeWithElevenLabs(text, { voiceId: audio.voiceId });
+		const result = await synthesizeWithElevenLabs(text, {
+			voiceId: audio.voiceId,
+		});
 		if (mode === "json") {
 			writeRawStdout(
 				`${JSON.stringify({
@@ -133,8 +138,13 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 
 		if (lastMessage?.role === "assistant") {
 			const assistantMsg = lastMessage as AssistantMessage;
-			if (assistantMsg.stopReason === "error" || assistantMsg.stopReason === "aborted") {
-				console.error(assistantMsg.errorMessage || `Request ${assistantMsg.stopReason}`);
+			if (
+				assistantMsg.stopReason === "error" ||
+				assistantMsg.stopReason === "aborted"
+			) {
+				console.error(
+					assistantMsg.errorMessage || `Request ${assistantMsg.stopReason}`,
+				);
 				exitCode = 1;
 			} else {
 				if (mode === "text") {

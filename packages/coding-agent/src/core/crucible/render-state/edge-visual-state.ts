@@ -1,6 +1,10 @@
 import { getHighestPriorityOverlay } from "./precedence.js";
 import { getSupportState } from "./support-state.js";
-import type { DeltaSummary, EpistemicState, ProvenanceSummary } from "./types.js";
+import type {
+	DeltaSummary,
+	EpistemicState,
+	ProvenanceSummary,
+} from "./types.js";
 
 export type EdgeSupportType = "grounded" | "inferred" | "weak" | "conflicted";
 export type EdgePathRole = "upstream" | "downstream" | "active-causal-path";
@@ -21,15 +25,31 @@ export function getEdgeVisualState(input: {
 	isHighlightedPath?: boolean;
 	pathRole?: EdgePathRole;
 }): EdgeVisualState {
-	const { supportType, epistemic, provenance, delta, isHighlightedPath = false, pathRole } = input;
+	const {
+		supportType,
+		epistemic,
+		provenance,
+		delta,
+		isHighlightedPath = false,
+		pathRole,
+	} = input;
 	const highestOverlay = getHighestPriorityOverlay(epistemic.overlays);
 	const supportState = getSupportState(epistemic, provenance);
-	const effectiveSupport = resolveEffectiveSupportType(supportType, supportState);
+	const effectiveSupport = resolveEffectiveSupportType(
+		supportType,
+		supportState,
+	);
 
 	return {
 		strokeToken: getStrokeToken(effectiveSupport),
 		strokeStyle: getStrokeStyle(effectiveSupport),
-		emphasisToken: getEmphasisToken(highestOverlay, effectiveSupport, isHighlightedPath, pathRole, delta),
+		emphasisToken: getEmphasisToken(
+			highestOverlay,
+			effectiveSupport,
+			isHighlightedPath,
+			pathRole,
+			delta,
+		),
 		markerKeys: getMarkerKeys(highestOverlay, effectiveSupport, delta),
 		motionPreset: getMotionPreset(highestOverlay, isHighlightedPath, delta),
 	};
@@ -45,7 +65,11 @@ function resolveEffectiveSupportType(
 	if (supportType === "conflicted") {
 		return "conflicted";
 	}
-	if (supportType === "weak" || supportState === "weak" || supportState === "unknown") {
+	if (
+		supportType === "weak" ||
+		supportState === "weak" ||
+		supportState === "unknown"
+	) {
 		return "weak";
 	}
 	if (supportType === "grounded" || supportState === "direct") {
@@ -67,7 +91,9 @@ function getStrokeToken(supportType: EdgeSupportType): string {
 	}
 }
 
-function getStrokeStyle(supportType: EdgeSupportType): EdgeVisualState["strokeStyle"] {
+function getStrokeStyle(
+	supportType: EdgeSupportType,
+): EdgeVisualState["strokeStyle"] {
 	switch (supportType) {
 		case "grounded":
 			return "solid";

@@ -38,7 +38,12 @@ interface FlatNode {
 }
 
 /** Filter mode for tree display */
-export type FilterMode = "default" | "no-tools" | "user-only" | "labeled-only" | "all";
+export type FilterMode =
+	| "default"
+	| "no-tools"
+	| "user-only"
+	| "labeled-only"
+	| "all";
 
 /**
  * Tree list component with selection and ASCII art visualization
@@ -68,7 +73,10 @@ class TreeList implements Component {
 
 	public onSelect?: (entryId: string) => void;
 	public onCancel?: () => void;
-	public onLabelEdit?: (entryId: string, currentLabel: string | undefined) => void;
+	public onLabelEdit?: (
+		entryId: string,
+		currentLabel: string | undefined,
+	) => void;
 
 	constructor(
 		tree: SessionTreeNode[],
@@ -88,7 +96,8 @@ class TreeList implements Component {
 		// Start with initialSelectedId if provided, otherwise current leaf
 		const targetId = initialSelectedId ?? currentLeafId;
 		this.selectedIndex = this.findNearestVisibleIndex(targetId);
-		this.lastSelectedId = this.filteredNodes[this.selectedIndex]?.node.entry.id ?? null;
+		this.lastSelectedId =
+			this.filteredNodes[this.selectedIndex]?.node.entry.id ?? null;
 	}
 
 	/**
@@ -105,7 +114,9 @@ class TreeList implements Component {
 		}
 
 		// Build a map of visible entry IDs to their indices in filteredNodes
-		const visibleIdToIndex = new Map<string, number>(this.filteredNodes.map((node, i) => [node.node.entry.id, i]));
+		const visibleIdToIndex = new Map<string, number>(
+			this.filteredNodes.map((node, i) => [node.node.entry.id, i]),
+		);
 
 		// Walk from entryId up to root, looking for a visible entry
 		let currentId = entryId;
@@ -152,7 +163,15 @@ class TreeList implements Component {
 		// - At indent 2+: stay flat for single-child chains, +1 only if parent branches
 
 		// Stack items: [node, indent, justBranched, showConnector, isLast, gutters, isVirtualRootChild]
-		type StackItem = [SessionTreeNode, number, boolean, boolean, boolean, GutterInfo[], boolean];
+		type StackItem = [
+			SessionTreeNode,
+			number,
+			boolean,
+			boolean,
+			boolean,
+			GutterInfo[],
+			boolean,
+		];
 		const stack: StackItem[] = [];
 
 		// Determine which subtrees contain the active leaf (to sort current branch first)
@@ -187,14 +206,32 @@ class TreeList implements Component {
 		// Add roots in reverse order, prioritizing the one containing the active leaf
 		// If multiple roots, treat them as children of a virtual root that branches
 		const multipleRoots = roots.length > 1;
-		const orderedRoots = [...roots].sort((a, b) => Number(containsActive.get(b)) - Number(containsActive.get(a)));
+		const orderedRoots = [...roots].sort(
+			(a, b) => Number(containsActive.get(b)) - Number(containsActive.get(a)),
+		);
 		for (let i = orderedRoots.length - 1; i >= 0; i--) {
 			const isLast = i === orderedRoots.length - 1;
-			stack.push([orderedRoots[i], multipleRoots ? 1 : 0, multipleRoots, multipleRoots, isLast, [], multipleRoots]);
+			stack.push([
+				orderedRoots[i],
+				multipleRoots ? 1 : 0,
+				multipleRoots,
+				multipleRoots,
+				isLast,
+				[],
+				multipleRoots,
+			]);
 		}
 
 		while (stack.length > 0) {
-			const [node, indent, justBranched, showConnector, isLast, gutters, isVirtualRootChild] = stack.pop()!;
+			const [
+				node,
+				indent,
+				justBranched,
+				showConnector,
+				isLast,
+				gutters,
+				isVirtualRootChild,
+			] = stack.pop()!;
 
 			// Extract tool calls from assistant messages for later lookup
 			const entry = node.entry;
@@ -202,15 +239,34 @@ class TreeList implements Component {
 				const content = (entry.message as { content?: unknown }).content;
 				if (Array.isArray(content)) {
 					for (const block of content) {
-						if (typeof block === "object" && block !== null && "type" in block && block.type === "toolCall") {
-							const tc = block as { id: string; name: string; arguments: Record<string, unknown> };
-							this.toolCallMap.set(tc.id, { name: tc.name, arguments: tc.arguments });
+						if (
+							typeof block === "object" &&
+							block !== null &&
+							"type" in block &&
+							block.type === "toolCall"
+						) {
+							const tc = block as {
+								id: string;
+								name: string;
+								arguments: Record<string, unknown>;
+							};
+							this.toolCallMap.set(tc.id, {
+								name: tc.name,
+								arguments: tc.arguments,
+							});
 						}
 					}
 				}
 			}
 
-			result.push({ node, indent, showConnector, isLast, gutters, isVirtualRootChild });
+			result.push({
+				node,
+				indent,
+				showConnector,
+				isLast,
+				gutters,
+				isVirtualRootChild,
+			});
 
 			const children = node.children;
 			const multipleChildren = children.length > 1;
@@ -248,7 +304,9 @@ class TreeList implements Component {
 			const connectorDisplayed = showConnector && !isVirtualRootChild;
 			// When connector is displayed, add a gutter entry at the connector's position
 			// Connector is at position (displayIndent - 1), so gutter should be there too
-			const currentDisplayIndent = this.multipleRoots ? Math.max(0, indent - 1) : indent;
+			const currentDisplayIndent = this.multipleRoots
+				? Math.max(0, indent - 1)
+				: indent;
 			const connectorPosition = Math.max(0, currentDisplayIndent - 1);
 			const childGutters: GutterInfo[] = connectorDisplayed
 				? [...gutters, { position: connectorPosition, show: !isLast }]
@@ -276,10 +334,15 @@ class TreeList implements Component {
 		// Update lastSelectedId only when we have a valid selection (non-empty list)
 		// This preserves the selection when switching through empty filter results
 		if (this.filteredNodes.length > 0) {
-			this.lastSelectedId = this.filteredNodes[this.selectedIndex]?.node.entry.id ?? this.lastSelectedId;
+			this.lastSelectedId =
+				this.filteredNodes[this.selectedIndex]?.node.entry.id ??
+				this.lastSelectedId;
 		}
 
-		const searchTokens = this.searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+		const searchTokens = this.searchQuery
+			.toLowerCase()
+			.split(/\s+/)
+			.filter(Boolean);
 
 		this.filteredNodes = this.flatNodes.filter((flatNode) => {
 			const entry = flatNode.node.entry;
@@ -287,10 +350,17 @@ class TreeList implements Component {
 
 			// Skip assistant messages with only tool calls (no text) unless error/aborted
 			// Always show current leaf so active position is visible
-			if (entry.type === "message" && entry.message.role === "assistant" && !isCurrentLeaf) {
+			if (
+				entry.type === "message" &&
+				entry.message.role === "assistant" &&
+				!isCurrentLeaf
+			) {
 				const msg = entry.message as { stopReason?: string; content?: unknown };
 				const hasText = this.hasTextContent(msg.content);
-				const isErrorOrAborted = msg.stopReason && msg.stopReason !== "stop" && msg.stopReason !== "toolUse";
+				const isErrorOrAborted =
+					msg.stopReason &&
+					msg.stopReason !== "stop" &&
+					msg.stopReason !== "toolUse";
 				// Only hide if no text AND not an error/aborted message
 				if (!hasText && !isErrorOrAborted) {
 					return false;
@@ -310,11 +380,14 @@ class TreeList implements Component {
 			switch (this.filterMode) {
 				case "user-only":
 					// Just user messages
-					passesFilter = entry.type === "message" && entry.message.role === "user";
+					passesFilter =
+						entry.type === "message" && entry.message.role === "user";
 					break;
 				case "no-tools":
 					// Default minus tool results
-					passesFilter = !isSettingsEntry && !(entry.type === "message" && entry.message.role === "toolResult");
+					passesFilter =
+						!isSettingsEntry &&
+						!(entry.type === "message" && entry.message.role === "toolResult");
 					break;
 				case "labeled-only":
 					// Just labeled entries
@@ -346,11 +419,16 @@ class TreeList implements Component {
 			const skipSet = new Set<string>();
 			for (const flatNode of this.flatNodes) {
 				const { id, parentId } = flatNode.node.entry;
-				if (parentId != null && (this.foldedNodes.has(parentId) || skipSet.has(parentId))) {
+				if (
+					parentId != null &&
+					(this.foldedNodes.has(parentId) || skipSet.has(parentId))
+				) {
 					skipSet.add(id);
 				}
 			}
-			this.filteredNodes = this.filteredNodes.filter((flatNode) => !skipSet.has(flatNode.node.entry.id));
+			this.filteredNodes = this.filteredNodes.filter(
+				(flatNode) => !skipSet.has(flatNode.node.entry.id),
+			);
 		}
 
 		// Recalculate visual structure (indent, connectors, gutters) based on visible tree
@@ -366,7 +444,9 @@ class TreeList implements Component {
 
 		// Update lastSelectedId to the actual selection (may have changed due to parent walk)
 		if (this.filteredNodes.length > 0) {
-			this.lastSelectedId = this.filteredNodes[this.selectedIndex]?.node.entry.id ?? this.lastSelectedId;
+			this.lastSelectedId =
+				this.filteredNodes[this.selectedIndex]?.node.entry.id ??
+				this.lastSelectedId;
 		}
 	}
 
@@ -429,7 +509,15 @@ class TreeList implements Component {
 
 		// DFS over the visible tree using flattenTree() indentation semantics
 		// Stack items: [nodeId, indent, justBranched, showConnector, isLast, gutters, isVirtualRootChild]
-		type StackItem = [string, number, boolean, boolean, boolean, GutterInfo[], boolean];
+		type StackItem = [
+			string,
+			number,
+			boolean,
+			boolean,
+			boolean,
+			GutterInfo[],
+			boolean,
+		];
 		const stack: StackItem[] = [];
 
 		// Add visible roots in reverse order (to process in forward order via stack)
@@ -447,7 +535,15 @@ class TreeList implements Component {
 		}
 
 		while (stack.length > 0) {
-			const [nodeId, indent, justBranched, showConnector, isLast, gutters, isVirtualRootChild] = stack.pop()!;
+			const [
+				nodeId,
+				indent,
+				justBranched,
+				showConnector,
+				isLast,
+				gutters,
+				isVirtualRootChild,
+			] = stack.pop()!;
 
 			const flatNode = filteredNodeMap.get(nodeId);
 			if (!flatNode) continue;
@@ -475,7 +571,9 @@ class TreeList implements Component {
 
 			// Child gutters follow flattenTree() connector/gutter rules
 			const connectorDisplayed = showConnector && !isVirtualRootChild;
-			const currentDisplayIndent = this.multipleRoots ? Math.max(0, indent - 1) : indent;
+			const currentDisplayIndent = this.multipleRoots
+				? Math.max(0, indent - 1)
+				: indent;
 			const connectorPosition = Math.max(0, currentDisplayIndent - 1);
 			const childGutters: GutterInfo[] = connectorDisplayed
 				? [...gutters, { position: connectorPosition, show: !isLast }]
@@ -516,7 +614,11 @@ class TreeList implements Component {
 				parts.push(msg.role);
 				if ("content" in msg && msg.content) {
 					const content = this.extractContent(msg.content);
-					parts.push(msg.role === "user" ? collapseVisibleCommandEnvelope(content) : content);
+					parts.push(
+						msg.role === "user"
+							? collapseVisibleCommandEnvelope(content)
+							: content,
+					);
 				}
 				if (msg.role === "bashExecution") {
 					const bashMsg = msg as { command?: string };
@@ -570,11 +672,17 @@ class TreeList implements Component {
 		return this.filteredNodes[this.selectedIndex]?.node;
 	}
 
-	updateNodeLabel(entryId: string, label: string | undefined, labelTimestamp?: string): void {
+	updateNodeLabel(
+		entryId: string,
+		label: string | undefined,
+		labelTimestamp?: string,
+	): void {
 		for (const flatNode of this.flatNodes) {
 			if (flatNode.node.entry.id === entryId) {
 				flatNode.node.label = label;
-				flatNode.node.labelTimestamp = label ? (labelTimestamp ?? new Date().toISOString()) : undefined;
+				flatNode.node.labelTimestamp = label
+					? (labelTimestamp ?? new Date().toISOString())
+					: undefined;
 				break;
 			}
 		}
@@ -606,8 +714,15 @@ class TreeList implements Component {
 		const lines: string[] = [];
 
 		if (this.filteredNodes.length === 0) {
-			lines.push(truncateToWidth(theme.fg("muted", "  No entries found"), width));
-			lines.push(truncateToWidth(theme.fg("muted", `  (0/0)${this.getStatusLabels()}`), width));
+			lines.push(
+				truncateToWidth(theme.fg("muted", "  No entries found"), width),
+			);
+			lines.push(
+				truncateToWidth(
+					theme.fg("muted", `  (0/0)${this.getStatusLabels()}`),
+					width,
+				),
+			);
 			return lines;
 		}
 
@@ -618,7 +733,10 @@ class TreeList implements Component {
 				this.filteredNodes.length - this.maxVisibleLines,
 			),
 		);
-		const endIndex = Math.min(startIndex + this.maxVisibleLines, this.filteredNodes.length);
+		const endIndex = Math.min(
+			startIndex + this.maxVisibleLines,
+			this.filteredNodes.length,
+		);
 
 		for (let i = startIndex; i < endIndex; i++) {
 			const flatNode = this.filteredNodes[i];
@@ -629,12 +747,18 @@ class TreeList implements Component {
 			const cursor = isSelected ? theme.fg("accent", "› ") : "  ";
 
 			// If multiple roots, shift display (roots at 0, not 1)
-			const displayIndent = this.multipleRoots ? Math.max(0, flatNode.indent - 1) : flatNode.indent;
+			const displayIndent = this.multipleRoots
+				? Math.max(0, flatNode.indent - 1)
+				: flatNode.indent;
 
 			// Build prefix with gutters at their correct positions
 			// Each gutter has a position (displayIndent where its connector was shown)
 			const connector =
-				flatNode.showConnector && !flatNode.isVirtualRootChild ? (flatNode.isLast ? "└─ " : "├─ ") : "";
+				flatNode.showConnector && !flatNode.isVirtualRootChild
+					? flatNode.isLast
+						? "└─ "
+						: "├─ "
+					: "";
 			const connectorPosition = connector ? displayIndent - 1 : -1;
 
 			// Build prefix char by char, placing gutters and connector at their positions
@@ -670,21 +794,37 @@ class TreeList implements Component {
 			const prefix = prefixChars.join("");
 
 			// Fold marker for nodes without connectors (roots)
-			const showsFoldInConnector = flatNode.showConnector && !flatNode.isVirtualRootChild;
-			const foldMarker = isFolded && !showsFoldInConnector ? theme.fg("accent", "⊞ ") : "";
+			const showsFoldInConnector =
+				flatNode.showConnector && !flatNode.isVirtualRootChild;
+			const foldMarker =
+				isFolded && !showsFoldInConnector ? theme.fg("accent", "⊞ ") : "";
 
 			// Active path marker - shown right before the entry text
 			const isOnActivePath = this.activePathIds.has(entry.id);
 			const pathMarker = isOnActivePath ? theme.fg("accent", "• ") : "";
 
-			const label = flatNode.node.label ? theme.fg("warning", `[${flatNode.node.label}] `) : "";
+			const label = flatNode.node.label
+				? theme.fg("warning", `[${flatNode.node.label}] `)
+				: "";
 			const labelTimestamp =
-				this.showLabelTimestamps && flatNode.node.label && flatNode.node.labelTimestamp
-					? theme.fg("muted", `${this.formatLabelTimestamp(flatNode.node.labelTimestamp)} `)
+				this.showLabelTimestamps &&
+				flatNode.node.label &&
+				flatNode.node.labelTimestamp
+					? theme.fg(
+							"muted",
+							`${this.formatLabelTimestamp(flatNode.node.labelTimestamp)} `,
+						)
 					: "";
 			const content = this.getEntryDisplayText(flatNode.node, isSelected);
 
-			let line = cursor + theme.fg("dim", prefix) + foldMarker + pathMarker + label + labelTimestamp + content;
+			let line =
+				cursor +
+				theme.fg("dim", prefix) +
+				foldMarker +
+				pathMarker +
+				label +
+				labelTimestamp +
+				content;
 			if (isSelected) {
 				line = theme.bg("selectedBg", line);
 			}
@@ -693,7 +833,10 @@ class TreeList implements Component {
 
 		lines.push(
 			truncateToWidth(
-				theme.fg("muted", `  (${this.selectedIndex + 1}/${this.filteredNodes.length})${this.getStatusLabels()}`),
+				theme.fg(
+					"muted",
+					`  (${this.selectedIndex + 1}/${this.filteredNodes.length})${this.getStatusLabels()}`,
+				),
 				width,
 			),
 		);
@@ -701,7 +844,10 @@ class TreeList implements Component {
 		return lines;
 	}
 
-	private getEntryDisplayText(node: SessionTreeNode, isSelected: boolean): string {
+	private getEntryDisplayText(
+		node: SessionTreeNode,
+		isSelected: boolean,
+	): string {
 		const entry = node.entry;
 		let result: string;
 
@@ -713,32 +859,55 @@ class TreeList implements Component {
 				const role = msg.role;
 				if (role === "user") {
 					const msgWithContent = msg as { content?: unknown };
-					const content = normalize(collapseVisibleCommandEnvelope(this.extractContent(msgWithContent.content)));
+					const content = normalize(
+						collapseVisibleCommandEnvelope(
+							this.extractContent(msgWithContent.content),
+						),
+					);
 					result = theme.fg("accent", "Chief: ") + content;
 				} else if (role === "assistant") {
-					const msgWithContent = msg as { content?: unknown; stopReason?: string; errorMessage?: string };
-					const textContent = normalize(this.extractContent(msgWithContent.content));
+					const msgWithContent = msg as {
+						content?: unknown;
+						stopReason?: string;
+						errorMessage?: string;
+					};
+					const textContent = normalize(
+						this.extractContent(msgWithContent.content),
+					);
 					if (textContent) {
 						result = theme.fg("success", "assistant: ") + textContent;
 					} else if (msgWithContent.stopReason === "aborted") {
-						result = theme.fg("success", "assistant: ") + theme.fg("muted", "(aborted)");
+						result =
+							theme.fg("success", "assistant: ") +
+							theme.fg("muted", "(aborted)");
 					} else if (msgWithContent.errorMessage) {
 						const errMsg = normalize(msgWithContent.errorMessage).slice(0, 80);
-						result = theme.fg("success", "assistant: ") + theme.fg("error", errMsg);
+						result =
+							theme.fg("success", "assistant: ") + theme.fg("error", errMsg);
 					} else {
-						result = theme.fg("success", "assistant: ") + theme.fg("muted", "(no content)");
+						result =
+							theme.fg("success", "assistant: ") +
+							theme.fg("muted", "(no content)");
 					}
 				} else if (role === "toolResult") {
 					const toolMsg = msg as { toolCallId?: string; toolName?: string };
-					const toolCall = toolMsg.toolCallId ? this.toolCallMap.get(toolMsg.toolCallId) : undefined;
+					const toolCall = toolMsg.toolCallId
+						? this.toolCallMap.get(toolMsg.toolCallId)
+						: undefined;
 					if (toolCall) {
-						result = theme.fg("muted", this.formatToolCall(toolCall.name, toolCall.arguments));
+						result = theme.fg(
+							"muted",
+							this.formatToolCall(toolCall.name, toolCall.arguments),
+						);
 					} else {
 						result = theme.fg("muted", `[${toolMsg.toolName ?? "tool"}]`);
 					}
 				} else if (role === "bashExecution") {
 					const bashMsg = msg as { command?: string };
-					result = theme.fg("dim", `[bash]: ${normalize(bashMsg.command ?? "")}`);
+					result = theme.fg(
+						"dim",
+						`[bash]: ${normalize(bashMsg.command ?? "")}`,
+					);
 				} else {
 					result = theme.fg("dim", `[${role}]`);
 				}
@@ -749,10 +918,14 @@ class TreeList implements Component {
 					typeof entry.content === "string"
 						? entry.content
 						: entry.content
-								.filter((c): c is { type: "text"; text: string } => c.type === "text")
+								.filter(
+									(c): c is { type: "text"; text: string } => c.type === "text",
+								)
 								.map((c) => c.text)
 								.join("");
-				result = theme.fg("customMessageLabel", `[${entry.customType}]: `) + normalize(content);
+				result =
+					theme.fg("customMessageLabel", `[${entry.customType}]: `) +
+					normalize(content);
 				break;
 			}
 			case "compaction": {
@@ -761,7 +934,8 @@ class TreeList implements Component {
 				break;
 			}
 			case "branch_summary":
-				result = theme.fg("warning", `[branch summary]: `) + normalize(entry.summary);
+				result =
+					theme.fg("warning", `[branch summary]: `) + normalize(entry.summary);
 				break;
 			case "model_change":
 				result = theme.fg("dim", `[model: ${entry.modelId}]`);
@@ -777,8 +951,16 @@ class TreeList implements Component {
 				break;
 			case "session_info":
 				result = entry.name
-					? [theme.fg("dim", "[title: "), theme.fg("dim", entry.name), theme.fg("dim", "]")].join("")
-					: [theme.fg("dim", "[title: "), theme.italic(theme.fg("dim", "empty")), theme.fg("dim", "]")].join("");
+					? [
+							theme.fg("dim", "[title: "),
+							theme.fg("dim", entry.name),
+							theme.fg("dim", "]"),
+						].join("")
+					: [
+							theme.fg("dim", "[title: "),
+							theme.italic(theme.fg("dim", "empty")),
+							theme.fg("dim", "]"),
+						].join("");
 				break;
 			default:
 				result = "";
@@ -818,7 +1000,12 @@ class TreeList implements Component {
 		if (Array.isArray(content)) {
 			let result = "";
 			for (const c of content) {
-				if (typeof c === "object" && c !== null && "type" in c && c.type === "text") {
+				if (
+					typeof c === "object" &&
+					c !== null &&
+					"type" in c &&
+					c.type === "text"
+				) {
 					result += (c as { text: string }).text;
 					if (result.length >= maxLen) return result.slice(0, maxLen);
 				}
@@ -832,7 +1019,12 @@ class TreeList implements Component {
 		if (typeof content === "string") return content.trim().length > 0;
 		if (Array.isArray(content)) {
 			for (const c of content) {
-				if (typeof c === "object" && c !== null && "type" in c && c.type === "text") {
+				if (
+					typeof c === "object" &&
+					c !== null &&
+					"type" in c &&
+					c.type === "text"
+				) {
 					const text = (c as { text?: string }).text;
 					if (text && text.trim().length > 0) return true;
 				}
@@ -902,12 +1094,22 @@ class TreeList implements Component {
 	handleInput(keyData: string): void {
 		const kb = getKeybindings();
 		if (kb.matches(keyData, "tui.select.up")) {
-			this.selectedIndex = this.selectedIndex === 0 ? this.filteredNodes.length - 1 : this.selectedIndex - 1;
+			this.selectedIndex =
+				this.selectedIndex === 0
+					? this.filteredNodes.length - 1
+					: this.selectedIndex - 1;
 		} else if (kb.matches(keyData, "tui.select.down")) {
-			this.selectedIndex = this.selectedIndex === this.filteredNodes.length - 1 ? 0 : this.selectedIndex + 1;
+			this.selectedIndex =
+				this.selectedIndex === this.filteredNodes.length - 1
+					? 0
+					: this.selectedIndex + 1;
 		} else if (kb.matches(keyData, "app.tree.foldOrUp")) {
 			const currentId = this.filteredNodes[this.selectedIndex]?.node.entry.id;
-			if (currentId && this.isFoldable(currentId) && !this.foldedNodes.has(currentId)) {
+			if (
+				currentId &&
+				this.isFoldable(currentId) &&
+				!this.foldedNodes.has(currentId)
+			) {
 				this.foldedNodes.add(currentId);
 				this.applyFilter();
 			} else {
@@ -921,12 +1123,24 @@ class TreeList implements Component {
 			} else {
 				this.selectedIndex = this.findBranchSegmentStart("down");
 			}
-		} else if (kb.matches(keyData, "tui.editor.cursorLeft") || kb.matches(keyData, "tui.select.pageUp")) {
+		} else if (
+			kb.matches(keyData, "tui.editor.cursorLeft") ||
+			kb.matches(keyData, "tui.select.pageUp")
+		) {
 			// Page up
-			this.selectedIndex = Math.max(0, this.selectedIndex - this.maxVisibleLines);
-		} else if (kb.matches(keyData, "tui.editor.cursorRight") || kb.matches(keyData, "tui.select.pageDown")) {
+			this.selectedIndex = Math.max(
+				0,
+				this.selectedIndex - this.maxVisibleLines,
+			);
+		} else if (
+			kb.matches(keyData, "tui.editor.cursorRight") ||
+			kb.matches(keyData, "tui.select.pageDown")
+		) {
 			// Page down
-			this.selectedIndex = Math.min(this.filteredNodes.length - 1, this.selectedIndex + this.maxVisibleLines);
+			this.selectedIndex = Math.min(
+				this.filteredNodes.length - 1,
+				this.selectedIndex + this.maxVisibleLines,
+			);
 		} else if (kb.matches(keyData, "tui.select.confirm")) {
 			const selected = this.filteredNodes[this.selectedIndex];
 			if (selected && this.onSelect) {
@@ -952,12 +1166,14 @@ class TreeList implements Component {
 			this.applyFilter();
 		} else if (matchesKey(keyData, "ctrl+u")) {
 			// Toggle filter: user-only ↔ default
-			this.filterMode = this.filterMode === "user-only" ? "default" : "user-only";
+			this.filterMode =
+				this.filterMode === "user-only" ? "default" : "user-only";
 			this.foldedNodes.clear();
 			this.applyFilter();
 		} else if (matchesKey(keyData, "ctrl+l")) {
 			// Toggle filter: labeled-only ↔ default
-			this.filterMode = this.filterMode === "labeled-only" ? "default" : "labeled-only";
+			this.filterMode =
+				this.filterMode === "labeled-only" ? "default" : "labeled-only";
 			this.foldedNodes.clear();
 			this.applyFilter();
 		} else if (matchesKey(keyData, "ctrl+a")) {
@@ -967,14 +1183,26 @@ class TreeList implements Component {
 			this.applyFilter();
 		} else if (matchesKey(keyData, "shift+ctrl+o")) {
 			// Cycle filter backwards
-			const modes: FilterMode[] = ["default", "no-tools", "user-only", "labeled-only", "all"];
+			const modes: FilterMode[] = [
+				"default",
+				"no-tools",
+				"user-only",
+				"labeled-only",
+				"all",
+			];
 			const currentIndex = modes.indexOf(this.filterMode);
 			this.filterMode = modes[(currentIndex - 1 + modes.length) % modes.length];
 			this.foldedNodes.clear();
 			this.applyFilter();
 		} else if (matchesKey(keyData, "ctrl+o")) {
 			// Cycle filter forwards: default → no-tools → user-only → labeled-only → all → default
-			const modes: FilterMode[] = ["default", "no-tools", "user-only", "labeled-only", "all"];
+			const modes: FilterMode[] = [
+				"default",
+				"no-tools",
+				"user-only",
+				"labeled-only",
+				"all",
+			];
 			const currentIndex = modes.indexOf(this.filterMode);
 			this.filterMode = modes[(currentIndex + 1) % modes.length];
 			this.foldedNodes.clear();
@@ -1030,7 +1258,9 @@ class TreeList implements Component {
 		const selectedId = this.filteredNodes[this.selectedIndex]?.node.entry.id;
 		if (!selectedId) return this.selectedIndex;
 
-		const indexByEntryId = new Map(this.filteredNodes.map((node, i) => [node.node.entry.id, i]));
+		const indexByEntryId = new Map(
+			this.filteredNodes.map((node, i) => [node.node.entry.id, i]),
+		);
 		let currentId: string = selectedId;
 		if (direction === "down") {
 			while (true) {
@@ -1043,7 +1273,8 @@ class TreeList implements Component {
 
 		// direction === "up"
 		while (true) {
-			const parentId: string | null = this.visibleParentMap.get(currentId) ?? null;
+			const parentId: string | null =
+				this.visibleParentMap.get(currentId) ?? null;
 			if (parentId === null) return indexByEntryId.get(currentId)!;
 			const children = this.visibleChildrenMap.get(parentId) ?? [];
 			if (children.length > 1) {
@@ -1066,9 +1297,16 @@ class SearchLine implements Component {
 	render(width: number): string[] {
 		const query = this.treeList.getSearchQuery();
 		if (query) {
-			return [truncateToWidth(`  ${theme.fg("muted", "Type to search:")} ${theme.fg("accent", query)}`, width)];
+			return [
+				truncateToWidth(
+					`  ${theme.fg("muted", "Type to search:")} ${theme.fg("accent", query)}`,
+					width,
+				),
+			];
 		}
-		return [truncateToWidth(`  ${theme.fg("muted", "Type to search:")}`, width)];
+		return [
+			truncateToWidth(`  ${theme.fg("muted", "Type to search:")}`, width),
+		];
 	}
 
 	handleInput(_keyData: string): void {}
@@ -1105,8 +1343,17 @@ class LabelInput implements Component, Focusable {
 		const lines: string[] = [];
 		const indent = "  ";
 		const availableWidth = width - indent.length;
-		lines.push(truncateToWidth(`${indent}${theme.fg("muted", "Label (empty to remove):")}`, width));
-		lines.push(...this.input.render(availableWidth).map((line) => truncateToWidth(`${indent}${line}`, width)));
+		lines.push(
+			truncateToWidth(
+				`${indent}${theme.fg("muted", "Label (empty to remove):")}`,
+				width,
+			),
+		);
+		lines.push(
+			...this.input
+				.render(availableWidth)
+				.map((line) => truncateToWidth(`${indent}${line}`, width)),
+		);
 		lines.push(
 			truncateToWidth(
 				`${indent}${keyHint("tui.select.confirm", "save")}  ${keyHint("tui.select.cancel", "cancel")}`,
@@ -1137,7 +1384,10 @@ export class TreeSelectorComponent extends Container implements Focusable {
 	private labelInput: LabelInput | null = null;
 	private labelInputContainer: Container;
 	private treeContainer: Container;
-	private onLabelChangeCallback?: (entryId: string, label: string | undefined) => void;
+	private onLabelChangeCallback?: (
+		entryId: string,
+		label: string | undefined,
+	) => void;
 
 	// Focusable implementation - propagate to labelInput when active for IME cursor positioning
 	private _focused = false;
@@ -1167,10 +1417,17 @@ export class TreeSelectorComponent extends Container implements Focusable {
 		this.onLabelChangeCallback = onLabelChange;
 		const maxVisibleLines = Math.max(5, Math.floor(terminalHeight / 2));
 
-		this.treeList = new TreeList(tree, currentLeafId, maxVisibleLines, initialSelectedId, initialFilterMode);
+		this.treeList = new TreeList(
+			tree,
+			currentLeafId,
+			maxVisibleLines,
+			initialSelectedId,
+			initialFilterMode,
+		);
 		this.treeList.onSelect = onSelect;
 		this.treeList.onCancel = onCancel;
-		this.treeList.onLabelEdit = (entryId, currentLabel) => this.showLabelInput(entryId, currentLabel);
+		this.treeList.onLabelEdit = (entryId, currentLabel) =>
+			this.showLabelInput(entryId, currentLabel);
 
 		this.treeContainer = new Container();
 		this.treeContainer.addChild(this.treeList);
@@ -1203,7 +1460,10 @@ export class TreeSelectorComponent extends Container implements Focusable {
 		}
 	}
 
-	private showLabelInput(entryId: string, currentLabel: string | undefined): void {
+	private showLabelInput(
+		entryId: string,
+		currentLabel: string | undefined,
+	): void {
 		this.labelInput = new LabelInput(entryId, currentLabel);
 		this.labelInput.onSubmit = (id, label) => {
 			this.treeList.updateNodeLabel(id, label);

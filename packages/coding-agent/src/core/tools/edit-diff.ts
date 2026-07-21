@@ -20,7 +20,10 @@ export function normalizeToLF(text: string): string {
 	return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
-export function restoreLineEndings(text: string, ending: "\r\n" | "\n"): string {
+export function restoreLineEndings(
+	text: string,
+	ending: "\r\n" | "\n",
+): string {
 	return ending === "\r\n" ? text.replace(/\n/g, "\r\n") : text;
 }
 
@@ -93,7 +96,10 @@ export interface AppliedEditsResult {
  * fuzzy-normalized version of the content (trailing whitespace stripped,
  * Unicode quotes/dashes normalized to ASCII).
  */
-export function fuzzyFindText(content: string, oldText: string): FuzzyMatchResult {
+export function fuzzyFindText(
+	content: string,
+	oldText: string,
+): FuzzyMatchResult {
 	// Try exact match first
 	const exactIndex = content.indexOf(oldText);
 	if (exactIndex !== -1) {
@@ -135,7 +141,9 @@ export function fuzzyFindText(content: string, oldText: string): FuzzyMatchResul
 
 /** Strip UTF-8 BOM if present, return both the BOM (if any) and the text without it */
 export function stripBom(content: string): { bom: string; text: string } {
-	return content.startsWith("\uFEFF") ? { bom: "\uFEFF", text: content.slice(1) } : { bom: "", text: content };
+	return content.startsWith("\uFEFF")
+		? { bom: "\uFEFF", text: content.slice(1) }
+		: { bom: "", text: content };
 }
 
 function countOccurrences(content: string, oldText: string): number {
@@ -144,7 +152,11 @@ function countOccurrences(content: string, oldText: string): number {
 	return fuzzyContent.split(fuzzyOldText).length - 1;
 }
 
-function getNotFoundError(path: string, editIndex: number, totalEdits: number): Error {
+function getNotFoundError(
+	path: string,
+	editIndex: number,
+	totalEdits: number,
+): Error {
 	if (totalEdits === 1) {
 		return new Error(
 			`Could not find the exact text in ${path}. The old text must match exactly including all whitespace and newlines.`,
@@ -155,7 +167,12 @@ function getNotFoundError(path: string, editIndex: number, totalEdits: number): 
 	);
 }
 
-function getDuplicateError(path: string, editIndex: number, totalEdits: number, occurrences: number): Error {
+function getDuplicateError(
+	path: string,
+	editIndex: number,
+	totalEdits: number,
+	occurrences: number,
+): Error {
 	if (totalEdits === 1) {
 		return new Error(
 			`Found ${occurrences} occurrences of the text in ${path}. The text must be unique. Please provide more context to make it unique.`,
@@ -166,7 +183,11 @@ function getDuplicateError(path: string, editIndex: number, totalEdits: number, 
 	);
 }
 
-function getEmptyOldTextError(path: string, editIndex: number, totalEdits: number): Error {
+function getEmptyOldTextError(
+	path: string,
+	editIndex: number,
+	totalEdits: number,
+): Error {
 	if (totalEdits === 1) {
 		return new Error(`oldText must not be empty in ${path}.`);
 	}
@@ -179,7 +200,9 @@ function getNoChangeError(path: string, totalEdits: number): Error {
 			`No changes made to ${path}. The replacement produced identical content. This might indicate an issue with special characters or the text not existing as expected.`,
 		);
 	}
-	return new Error(`No changes made to ${path}. The replacements produced identical content.`);
+	return new Error(
+		`No changes made to ${path}. The replacements produced identical content.`,
+	);
 }
 
 /**
@@ -206,7 +229,9 @@ export function applyEditsToNormalizedContent(
 		}
 	}
 
-	const initialMatches = normalizedEdits.map((edit) => fuzzyFindText(normalizedContent, edit.oldText));
+	const initialMatches = normalizedEdits.map((edit) =>
+		fuzzyFindText(normalizedContent, edit.oldText),
+	);
 	const baseContent = initialMatches.some((match) => match.usedFuzzyMatch)
 		? normalizeForFuzzyMatch(normalizedContent)
 		: normalizedContent;
@@ -310,7 +335,8 @@ export function generateDiffString(
 			lastWasChange = true;
 		} else {
 			// Context lines - only show a few before/after changes
-			const nextPartIsChange = i < parts.length - 1 && (parts[i + 1].added || parts[i + 1].removed);
+			const nextPartIsChange =
+				i < parts.length - 1 && (parts[i + 1].added || parts[i + 1].removed);
 			const hasLeadingChange = lastWasChange;
 			const hasTrailingChange = nextPartIsChange;
 
@@ -325,7 +351,8 @@ export function generateDiffString(
 				} else {
 					const leadingLines = raw.slice(0, contextLines);
 					const trailingLines = raw.slice(raw.length - contextLines);
-					const skippedLines = raw.length - leadingLines.length - trailingLines.length;
+					const skippedLines =
+						raw.length - leadingLines.length - trailingLines.length;
 
 					for (const line of leadingLines) {
 						const lineNum = String(oldLineNum).padStart(lineNumWidth, " ");
@@ -422,7 +449,11 @@ export async function computeEditsDiff(
 		// Strip BOM before matching (LLM won't include invisible BOM in oldText)
 		const { text: content } = stripBom(rawContent);
 		const normalizedContent = normalizeToLF(content);
-		const { baseContent, newContent } = applyEditsToNormalizedContent(normalizedContent, edits, path);
+		const { baseContent, newContent } = applyEditsToNormalizedContent(
+			normalizedContent,
+			edits,
+			path,
+		);
 
 		// Generate the diff
 		return generateDiffString(baseContent, newContent);

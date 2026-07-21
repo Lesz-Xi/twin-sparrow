@@ -6,7 +6,11 @@
  */
 
 import { resolve } from "node:path";
-import { type ImageContent, modelsAreEqual, supportsXhigh } from "@twin-sparrow/ai";
+import {
+	type ImageContent,
+	modelsAreEqual,
+	supportsXhigh,
+} from "@twin-sparrow/ai";
 import chalk from "chalk";
 import { type Args, type Mode, parseArgs, printHelp } from "./cli/args.js";
 import { processFileArguments } from "./cli/file-processor.js";
@@ -21,7 +25,10 @@ import {
 	initializeProcessEnv,
 	VERSION,
 } from "./config.js";
-import { type CreateAgentSessionRuntimeFactory, createAgentSessionRuntime } from "./core/agent-session-runtime.js";
+import {
+	type CreateAgentSessionRuntimeFactory,
+	createAgentSessionRuntime,
+} from "./core/agent-session-runtime.js";
 import {
 	type AgentSessionRuntimeDiagnostic,
 	createAgentSessionFromServices,
@@ -30,7 +37,11 @@ import {
 import { AuthStorage } from "./core/auth-storage.js";
 import { exportFromFile } from "./core/export-html/index.js";
 import type { ModelRegistry } from "./core/model-registry.js";
-import { resolveCliModel, resolveModelScope, type ScopedModel } from "./core/model-resolver.js";
+import {
+	resolveCliModel,
+	resolveModelScope,
+	type ScopedModel,
+} from "./core/model-resolver.js";
 import { restoreStdout, takeOverStdout } from "./core/output-guard.js";
 import type { CreateAgentSessionOptions } from "./core/sdk.js";
 import { SessionManager } from "./core/session-manager.js";
@@ -39,8 +50,14 @@ import { printTimings, resetTimings, time } from "./core/timings.js";
 import { allTools } from "./core/tools/index.js";
 import { runMigrations, showDeprecationWarnings } from "./migrations.js";
 import { InteractiveMode, runPrintMode, runRpcMode } from "./modes/index.js";
-import { initTheme, stopThemeWatcher } from "./modes/interactive/theme/theme.js";
-import { handleConfigCommand, handlePackageCommand } from "./package-manager-cli.js";
+import {
+	initTheme,
+	stopThemeWatcher,
+} from "./modes/interactive/theme/theme.js";
+import {
+	handleConfigCommand,
+	handlePackageCommand,
+} from "./package-manager-cli.js";
 
 /**
  * Read all content from piped stdin.
@@ -75,21 +92,40 @@ function collectSettingsDiagnostics(
 	}));
 }
 
-function reportDiagnostics(diagnostics: readonly AgentSessionRuntimeDiagnostic[]): void {
+function reportDiagnostics(
+	diagnostics: readonly AgentSessionRuntimeDiagnostic[],
+): void {
 	for (const diagnostic of diagnostics) {
-		const color = diagnostic.type === "error" ? chalk.red : diagnostic.type === "warning" ? chalk.yellow : chalk.dim;
-		const prefix = diagnostic.type === "error" ? "Error: " : diagnostic.type === "warning" ? "Warning: " : "";
+		const color =
+			diagnostic.type === "error"
+				? chalk.red
+				: diagnostic.type === "warning"
+					? chalk.yellow
+					: chalk.dim;
+		const prefix =
+			diagnostic.type === "error"
+				? "Error: "
+				: diagnostic.type === "warning"
+					? "Warning: "
+					: "";
 		console.error(color(`${prefix}${diagnostic.message}`));
 	}
 }
 
 function isTruthyEnvFlag(value: string | undefined): boolean {
 	if (!value) return false;
-	return value === "1" || value.toLowerCase() === "true" || value.toLowerCase() === "yes";
+	return (
+		value === "1" ||
+		value.toLowerCase() === "true" ||
+		value.toLowerCase() === "yes"
+	);
 }
 
 function shouldTraceEnvLoading(): boolean {
-	return isTruthyEnvFlag(process.env.TWIN_SPARROW_ENV_TRACE) || isTruthyEnvFlag(process.env.PI_ENV_TRACE);
+	return (
+		isTruthyEnvFlag(process.env.TWIN_SPARROW_ENV_TRACE) ||
+		isTruthyEnvFlag(process.env.PI_ENV_TRACE)
+	);
 }
 
 type AppMode = "interactive" | "print" | "json" | "rpc";
@@ -111,7 +147,9 @@ function toPrintOutputMode(appMode: AppMode): Exclude<Mode, "rpc"> {
 	return appMode === "json" ? "json" : "text";
 }
 
-function resolveCliAudioOptions(): { enabled: boolean; voiceId?: string } | undefined {
+function resolveCliAudioOptions():
+	| { enabled: boolean; voiceId?: string }
+	| undefined {
 	const enabled = isTruthyEnvFlag(process.env.PI_AUDIO_ENABLED);
 	if (!enabled) {
 		return undefined;
@@ -134,7 +172,9 @@ async function prepareInitialMessage(
 		return buildInitialMessage({ parsed, stdinContent });
 	}
 
-	const { text, images } = await processFileArguments(parsed.fileArgs, { autoResizeImages });
+	const { text, images } = await processFileArguments(parsed.fileArgs, {
+		autoResizeImages,
+	});
 	return buildInitialMessage({
 		parsed,
 		fileText: text,
@@ -154,9 +194,17 @@ type ResolvedSession =
  * Resolve a session argument to a file path.
  * If it looks like a path, use as-is. Otherwise try to match as session ID prefix.
  */
-async function resolveSessionPath(sessionArg: string, cwd: string, sessionDir?: string): Promise<ResolvedSession> {
+async function resolveSessionPath(
+	sessionArg: string,
+	cwd: string,
+	sessionDir?: string,
+): Promise<ResolvedSession> {
 	// If it looks like a file path, use as-is
-	if (sessionArg.includes("/") || sessionArg.includes("\\") || sessionArg.endsWith(".jsonl")) {
+	if (
+		sessionArg.includes("/") ||
+		sessionArg.includes("\\") ||
+		sessionArg.endsWith(".jsonl")
+	) {
 		return { type: "path", path: sessionArg };
 	}
 
@@ -210,6 +258,27 @@ async function createSessionManager(
 	}
 
 	if (parsed.resume) {
+		// Direct resume by id/prefix (Grok-style: `twin-sparrow --resume <id>`)
+		if (parsed.resumeSession) {
+			const resolved = await resolveSessionPath(
+				parsed.resumeSession,
+				cwd,
+				sessionDir,
+			);
+			switch (resolved.type) {
+				case "path":
+				case "local":
+				case "global":
+					return SessionManager.open(resolved.path, sessionDir);
+				case "not_found":
+					console.error(
+						chalk.red(`No session found matching '${resolved.arg}'`),
+					);
+					process.exit(1);
+			}
+		}
+
+		// Interactive picker when --resume has no id
 		initTheme(settingsManager.getTheme(), true);
 		try {
 			const selectedPath = await selectSession(
@@ -278,8 +347,13 @@ function buildSessionOptions(
 		// Check if saved default is in scoped models - use it if so, otherwise first scoped model
 		const savedProvider = settingsManager.getDefaultProvider();
 		const savedModelId = settingsManager.getDefaultModel();
-		const savedModel = savedProvider && savedModelId ? modelRegistry.find(savedProvider, savedModelId) : undefined;
-		const savedInScope = savedModel ? scopedModels.find((sm) => modelsAreEqual(sm.model, savedModel)) : undefined;
+		const savedModel =
+			savedProvider && savedModelId
+				? modelRegistry.find(savedProvider, savedModelId)
+				: undefined;
+		const savedInScope = savedModel
+			? scopedModels.find((sm) => modelsAreEqual(sm.model, savedModel))
+			: undefined;
 
 		if (savedInScope) {
 			options.model = savedInScope.model;
@@ -330,17 +404,23 @@ function buildSessionOptions(
 	return { options, cliThinkingFromModel, diagnostics };
 }
 
-function resolveCliPaths(cwd: string, paths: string[] | undefined): string[] | undefined {
+function resolveCliPaths(
+	cwd: string,
+	paths: string[] | undefined,
+): string[] | undefined {
 	return paths?.map((value) => resolve(cwd, value));
 }
 
 export async function main(args: string[]) {
 	const envLoadResult = initializeProcessEnv();
 	if (shouldTraceEnvLoading()) {
-		console.error(chalk.dim(formatLoadedEnvFilesMessage(envLoadResult.loadedFiles)));
+		console.error(
+			chalk.dim(formatLoadedEnvFilesMessage(envLoadResult.loadedFiles)),
+		);
 	}
 	resetTimings();
-	const offlineMode = args.includes("--offline") || isTruthyEnvFlag(process.env.PI_OFFLINE);
+	const offlineMode =
+		args.includes("--offline") || isTruthyEnvFlag(process.env.PI_OFFLINE);
 	if (offlineMode) {
 		process.env.PI_OFFLINE = "1";
 		process.env.PI_SKIP_VERSION_CHECK = "1";
@@ -358,7 +438,9 @@ export async function main(args: string[]) {
 	if (parsed.diagnostics.length > 0) {
 		for (const d of parsed.diagnostics) {
 			const color = d.type === "error" ? chalk.red : chalk.yellow;
-			console.error(color(`${d.type === "error" ? "Error" : "Warning"}: ${d.message}`));
+			console.error(
+				color(`${d.type === "error" ? "Error" : "Warning"}: ${d.message}`),
+			);
 		}
 		if (parsed.diagnostics.some((d) => d.type === "error")) {
 			process.exit(1);
@@ -379,10 +461,12 @@ export async function main(args: string[]) {
 	if (parsed.export) {
 		let result: string;
 		try {
-			const outputPath = parsed.messages.length > 0 ? parsed.messages[0] : undefined;
+			const outputPath =
+				parsed.messages.length > 0 ? parsed.messages[0] : undefined;
 			result = await exportFromFile(parsed.export, outputPath);
 		} catch (error: unknown) {
-			const message = error instanceof Error ? error.message : "Failed to export session";
+			const message =
+				error instanceof Error ? error.message : "Failed to export session";
 			console.error(chalk.red(`Error: ${message}`));
 			process.exit(1);
 		}
@@ -391,18 +475,26 @@ export async function main(args: string[]) {
 	}
 
 	if (parsed.mode === "rpc" && parsed.fileArgs.length > 0) {
-		console.error(chalk.red("Error: @file arguments are not supported in RPC mode"));
+		console.error(
+			chalk.red("Error: @file arguments are not supported in RPC mode"),
+		);
 		process.exit(1);
 	}
 
 	// Run migrations (pass cwd for project-local migrations)
-	const { migratedAuthProviders: migratedProviders, deprecationWarnings } = runMigrations(process.cwd());
+	const { migratedAuthProviders: migratedProviders, deprecationWarnings } =
+		runMigrations(process.cwd());
 	time("runMigrations");
 
 	const cwd = process.cwd();
 	const agentDir = getAgentDir();
 	const startupSettingsManager = SettingsManager.create(cwd, agentDir);
-	reportDiagnostics(collectSettingsDiagnostics(startupSettingsManager, "startup session lookup"));
+	reportDiagnostics(
+		collectSettingsDiagnostics(
+			startupSettingsManager,
+			"startup session lookup",
+		),
+	);
 
 	// Decide the final runtime cwd before creating cwd-bound runtime services.
 	// --session and --resume may select a session from another project, so project-local
@@ -419,7 +511,10 @@ export async function main(args: string[]) {
 
 	const resolvedExtensionPaths = resolveCliPaths(cwd, parsed.extensions);
 	const resolvedSkillPaths = resolveCliPaths(cwd, parsed.skills);
-	const resolvedPromptTemplatePaths = resolveCliPaths(cwd, parsed.promptTemplates);
+	const resolvedPromptTemplatePaths = resolveCliPaths(
+		cwd,
+		parsed.promptTemplates,
+	);
 	const resolvedThemePaths = resolveCliPaths(cwd, parsed.themes);
 	const authStorage = AuthStorage.create();
 	const createRuntime: CreateAgentSessionRuntimeFactory = async ({
@@ -458,7 +553,9 @@ export async function main(args: string[]) {
 
 		const modelPatterns = parsed.models ?? settingsManager.getEnabledModels();
 		const scopedModels =
-			modelPatterns && modelPatterns.length > 0 ? await resolveModelScope(modelPatterns, modelRegistry) : [];
+			modelPatterns && modelPatterns.length > 0
+				? await resolveModelScope(modelPatterns, modelRegistry)
+				: [];
 		const {
 			options: sessionOptions,
 			cliThinkingFromModel,
@@ -476,10 +573,14 @@ export async function main(args: string[]) {
 			if (!sessionOptions.model) {
 				diagnostics.push({
 					type: "error",
-					message: "--api-key requires a model to be specified via --model, --provider/--model, or --models",
+					message:
+						"--api-key requires a model to be specified via --model, --provider/--model, or --models",
 				});
 			} else {
-				authStorage.setRuntimeApiKey(sessionOptions.model.provider, parsed.apiKey);
+				authStorage.setRuntimeApiKey(
+					sessionOptions.model.provider,
+					parsed.apiKey,
+				);
 			}
 		}
 
@@ -493,12 +594,16 @@ export async function main(args: string[]) {
 			tools: sessionOptions.tools,
 			customTools: sessionOptions.customTools,
 		});
-		const cliThinkingOverride = parsed.thinking !== undefined || cliThinkingFromModel;
+		const cliThinkingOverride =
+			parsed.thinking !== undefined || cliThinkingFromModel;
 		if (created.session.model && cliThinkingOverride) {
 			let effectiveThinking = created.session.thinkingLevel;
 			if (!created.session.model.reasoning) {
 				effectiveThinking = "off";
-			} else if (effectiveThinking === "xhigh" && !supportsXhigh(created.session.model)) {
+			} else if (
+				effectiveThinking === "xhigh" &&
+				!supportsXhigh(created.session.model)
+			) {
 				effectiveThinking = "high";
 			}
 			if (effectiveThinking !== created.session.thinkingLevel) {
@@ -530,7 +635,8 @@ export async function main(args: string[]) {
 	}
 
 	if (parsed.listModels !== undefined) {
-		const searchPattern = typeof parsed.listModels === "string" ? parsed.listModels : undefined;
+		const searchPattern =
+			typeof parsed.listModels === "string" ? parsed.listModels : undefined;
 		await listModels(modelRegistry, searchPattern);
 		process.exit(0);
 	}
@@ -577,7 +683,9 @@ export async function main(args: string[]) {
 
 	const startupBenchmark = isTruthyEnvFlag(process.env.PI_STARTUP_BENCHMARK);
 	if (startupBenchmark && appMode !== "interactive") {
-		console.error(chalk.red("Error: PI_STARTUP_BENCHMARK only supports interactive mode"));
+		console.error(
+			chalk.red("Error: PI_STARTUP_BENCHMARK only supports interactive mode"),
+		);
 		process.exit(1);
 	}
 
@@ -591,16 +699,25 @@ export async function main(args: string[]) {
 			!shouldTraceEnvLoading() &&
 			(parsed.verbose || !settingsManager.getQuietStartup())
 		) {
-			console.log(chalk.dim(formatLoadedEnvFilesMessage(envLoadResult.loadedFiles)));
+			console.log(
+				chalk.dim(formatLoadedEnvFilesMessage(envLoadResult.loadedFiles)),
+			);
 		}
-		if (scopedModels.length > 0 && (parsed.verbose || !settingsManager.getQuietStartup())) {
+		if (
+			scopedModels.length > 0 &&
+			(parsed.verbose || !settingsManager.getQuietStartup())
+		) {
 			const modelList = scopedModels
 				.map((sm) => {
 					const thinkingStr = sm.thinkingLevel ? `:${sm.thinkingLevel}` : "";
 					return `${sm.model.id}${thinkingStr}`;
 				})
 				.join(", ");
-			console.log(chalk.dim(`Model scope: ${modelList} ${chalk.gray("(Ctrl+P to cycle)")}`));
+			console.log(
+				chalk.dim(
+					`Model scope: ${modelList} ${chalk.gray("(Ctrl+P to cycle)")}`,
+				),
+			);
 		}
 
 		const interactiveMode = new InteractiveMode(runtime, {
@@ -618,10 +735,14 @@ export async function main(args: string[]) {
 			interactiveMode.stop();
 			stopThemeWatcher();
 			if (process.stdout.writableLength > 0) {
-				await new Promise<void>((resolve) => process.stdout.once("drain", resolve));
+				await new Promise<void>((resolve) =>
+					process.stdout.once("drain", resolve),
+				);
 			}
 			if (process.stderr.writableLength > 0) {
-				await new Promise<void>((resolve) => process.stderr.once("drain", resolve));
+				await new Promise<void>((resolve) =>
+					process.stderr.once("drain", resolve),
+				);
 			}
 			return;
 		}

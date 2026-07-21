@@ -2,7 +2,10 @@ import type { AgentState } from "@twin-sparrow/agent";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { basename, join } from "path";
 import { APP_NAME, getExportTemplateDir } from "../../config.js";
-import { getResolvedThemeColors, getThemeExportColors } from "../../modes/interactive/theme/theme.js";
+import {
+	getResolvedThemeColors,
+	getThemeExportColors,
+} from "../../modes/interactive/theme/theme.js";
 import type { ToolDefinition } from "../extensions/types.js";
 import type { SessionEntry } from "../session-manager.js";
 import { SessionManager } from "../session-manager.js";
@@ -13,12 +16,21 @@ import { SessionManager } from "../session-manager.js";
  */
 export interface ToolHtmlRenderer {
 	/** Render a tool call to HTML. Returns undefined if tool has no custom renderer. */
-	renderCall(toolCallId: string, toolName: string, args: unknown): string | undefined;
+	renderCall(
+		toolCallId: string,
+		toolName: string,
+		args: unknown,
+	): string | undefined;
 	/** Render a tool result to HTML. Returns collapsed/expanded or undefined if tool has no custom renderer. */
 	renderResult(
 		toolCallId: string,
 		toolName: string,
-		result: Array<{ type: string; text?: string; data?: string; mimeType?: string }>,
+		result: Array<{
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}>,
 		details: unknown,
 		isError: boolean,
 	): { collapsed?: string; expanded?: string } | undefined;
@@ -39,8 +51,12 @@ export interface ExportOptions {
 }
 
 /** Parse a color string to RGB values. Supports hex (#RRGGBB) and rgb(r,g,b) formats. */
-function parseColor(color: string): { r: number; g: number; b: number } | undefined {
-	const hexMatch = color.match(/^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/);
+function parseColor(
+	color: string,
+): { r: number; g: number; b: number } | undefined {
+	const hexMatch = color.match(
+		/^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/,
+	);
 	if (hexMatch) {
 		return {
 			r: Number.parseInt(hexMatch[1], 16),
@@ -48,7 +64,9 @@ function parseColor(color: string): { r: number; g: number; b: number } | undefi
 			b: Number.parseInt(hexMatch[3], 16),
 		};
 	}
-	const rgbMatch = color.match(/^rgb\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/);
+	const rgbMatch = color.match(
+		/^rgb\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/,
+	);
 	if (rgbMatch) {
 		return {
 			r: Number.parseInt(rgbMatch[1], 10),
@@ -72,12 +90,17 @@ function getLuminance(r: number, g: number, b: number): number {
 function adjustBrightness(color: string, factor: number): string {
 	const parsed = parseColor(color);
 	if (!parsed) return color;
-	const adjust = (c: number) => Math.min(255, Math.max(0, Math.round(c * factor)));
+	const adjust = (c: number) =>
+		Math.min(255, Math.max(0, Math.round(c * factor)));
 	return `rgb(${adjust(parsed.r)}, ${adjust(parsed.g)}, ${adjust(parsed.b)})`;
 }
 
 /** Derive export background colors from a base color (e.g., userMessageBg). */
-function deriveExportColors(baseColor: string): { pageBg: string; cardBg: string; infoBg: string } {
+function deriveExportColors(baseColor: string): {
+	pageBg: string;
+	cardBg: string;
+	infoBg: string;
+} {
 	const parsed = parseColor(baseColor);
 	if (!parsed) {
 		return {
@@ -144,19 +167,29 @@ function generateHtml(sessionData: SessionData, themeName?: string): string {
 	const template = readFileSync(join(templateDir, "template.html"), "utf-8");
 	const templateCss = readFileSync(join(templateDir, "template.css"), "utf-8");
 	const templateJs = readFileSync(join(templateDir, "template.js"), "utf-8");
-	const markedJs = readFileSync(join(templateDir, "vendor", "marked.min.js"), "utf-8");
-	const hljsJs = readFileSync(join(templateDir, "vendor", "highlight.min.js"), "utf-8");
+	const markedJs = readFileSync(
+		join(templateDir, "vendor", "marked.min.js"),
+		"utf-8",
+	);
+	const hljsJs = readFileSync(
+		join(templateDir, "vendor", "highlight.min.js"),
+		"utf-8",
+	);
 
 	const themeVars = generateThemeVars(themeName);
 	const colors = getResolvedThemeColors(themeName);
 	const themeExport = getThemeExportColors(themeName);
-	const derivedExportColors = deriveExportColors(colors.userMessageBg || "#343541");
+	const derivedExportColors = deriveExportColors(
+		colors.userMessageBg || "#343541",
+	);
 	const bodyBg = themeExport.pageBg ?? derivedExportColors.pageBg;
 	const containerBg = themeExport.cardBg ?? derivedExportColors.cardBg;
 	const infoBg = themeExport.infoBg ?? derivedExportColors.infoBg;
 
 	// Base64 encode session data to avoid escaping issues
-	const sessionDataBase64 = Buffer.from(JSON.stringify(sessionData)).toString("base64");
+	const sessionDataBase64 = Buffer.from(JSON.stringify(sessionData)).toString(
+		"base64",
+	);
 
 	// Build the CSS with theme variables injected
 	const css = templateCss
@@ -174,7 +207,15 @@ function generateHtml(sessionData: SessionData, themeName?: string): string {
 }
 
 /** Built-in tool names that have custom rendering in template.js */
-const BUILTIN_TOOLS = new Set(["bash", "read", "write", "edit", "ls", "find", "grep"]);
+const BUILTIN_TOOLS = new Set([
+	"bash",
+	"read",
+	"write",
+	"edit",
+	"ls",
+	"find",
+	"grep",
+]);
 
 /**
  * Pre-render custom tools to HTML using their TUI renderers.
@@ -193,7 +234,11 @@ function preRenderCustomTools(
 		if (msg.role === "assistant" && Array.isArray(msg.content)) {
 			for (const block of msg.content) {
 				if (block.type === "toolCall" && !BUILTIN_TOOLS.has(block.name)) {
-					const callHtml = toolRenderer.renderCall(block.id, block.name, block.arguments);
+					const callHtml = toolRenderer.renderCall(
+						block.id,
+						block.name,
+						block.arguments,
+					);
 					if (callHtml) {
 						renderedTools[block.id] = { callHtml };
 					}
@@ -237,7 +282,8 @@ export async function exportSessionToHtml(
 	state?: AgentState,
 	options?: ExportOptions | string,
 ): Promise<string> {
-	const opts: ExportOptions = typeof options === "string" ? { outputPath: options } : options || {};
+	const opts: ExportOptions =
+		typeof options === "string" ? { outputPath: options } : options || {};
 
 	const sessionFile = sm.getSessionFile();
 	if (!sessionFile) {
@@ -264,7 +310,11 @@ export async function exportSessionToHtml(
 		entries,
 		leafId: sm.getLeafId(),
 		systemPrompt: state?.systemPrompt,
-		tools: state?.tools?.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })),
+		tools: state?.tools?.map((t) => ({
+			name: t.name,
+			description: t.description,
+			parameters: t.parameters,
+		})),
 		renderedTools,
 	};
 
@@ -284,8 +334,12 @@ export async function exportSessionToHtml(
  * Export session file to HTML (standalone, without AgentState).
  * Used by CLI for exporting arbitrary session files.
  */
-export async function exportFromFile(inputPath: string, options?: ExportOptions | string): Promise<string> {
-	const opts: ExportOptions = typeof options === "string" ? { outputPath: options } : options || {};
+export async function exportFromFile(
+	inputPath: string,
+	options?: ExportOptions | string,
+): Promise<string> {
+	const opts: ExportOptions =
+		typeof options === "string" ? { outputPath: options } : options || {};
 
 	if (!existsSync(inputPath)) {
 		throw new Error(`File not found: ${inputPath}`);

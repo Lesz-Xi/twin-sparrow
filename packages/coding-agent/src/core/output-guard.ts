@@ -1,6 +1,12 @@
 interface StdoutTakeoverState {
-	rawStdoutWrite: (chunk: string, callback?: (error?: Error | null) => void) => boolean;
-	rawStderrWrite: (chunk: string, callback?: (error?: Error | null) => void) => boolean;
+	rawStdoutWrite: (
+		chunk: string,
+		callback?: (error?: Error | null) => void,
+	) => boolean;
+	rawStderrWrite: (
+		chunk: string,
+		callback?: (error?: Error | null) => void,
+	) => boolean;
 	originalStdoutWrite: typeof process.stdout.write;
 }
 
@@ -11,8 +17,12 @@ export function takeOverStdout(): void {
 		return;
 	}
 
-	const rawStdoutWrite = process.stdout.write.bind(process.stdout) as StdoutTakeoverState["rawStdoutWrite"];
-	const rawStderrWrite = process.stderr.write.bind(process.stderr) as StdoutTakeoverState["rawStderrWrite"];
+	const rawStdoutWrite = process.stdout.write.bind(
+		process.stdout,
+	) as StdoutTakeoverState["rawStdoutWrite"];
+	const rawStderrWrite = process.stderr.write.bind(
+		process.stderr,
+	) as StdoutTakeoverState["rawStderrWrite"];
 	const originalStdoutWrite = process.stdout.write;
 
 	process.stdout.write = ((

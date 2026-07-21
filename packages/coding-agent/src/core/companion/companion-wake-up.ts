@@ -6,7 +6,10 @@ import {
 	formatCompanionContextPacket,
 } from "./companion-context-packet.js";
 import type { CompanionStore } from "./companion-store.js";
-import type { AuthorizationRecord, CompanionRecord } from "./companion-types.js";
+import type {
+	AuthorizationRecord,
+	CompanionRecord,
+} from "./companion-types.js";
 
 export interface CompanionWakeUpOptions extends CompanionContextPacketOptions {
 	includeRetrievedMemories?: boolean;

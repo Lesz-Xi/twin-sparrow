@@ -1,4 +1,9 @@
-import { Container, type SelectItem, SelectList, type SelectListLayoutOptions } from "@twin-sparrow/tui";
+import {
+	Container,
+	type SelectItem,
+	SelectList,
+	type SelectListLayoutOptions,
+} from "@twin-sparrow/tui";
 import { getAvailableThemes, getSelectListTheme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 
@@ -35,7 +40,12 @@ export class ThemeSelectorComponent extends Container {
 		this.addChild(new DynamicBorder());
 
 		// Create selector
-		this.selectList = new SelectList(themeItems, 10, getSelectListTheme(), THEME_SELECT_LIST_LAYOUT);
+		this.selectList = new SelectList(
+			themeItems,
+			10,
+			getSelectListTheme(),
+			THEME_SELECT_LIST_LAYOUT,
+		);
 
 		// Preselect current theme
 		const currentIndex = themes.indexOf(currentTheme);

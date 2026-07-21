@@ -1,4 +1,7 @@
-import { type RetrievalOptions, retrieveRelevantRecords } from "./companion-memory-engine.js";
+import {
+	type RetrievalOptions,
+	retrieveRelevantRecords,
+} from "./companion-memory-engine.js";
 import type { CompanionStore } from "./companion-store.js";
 import type {
 	ActionTier,
@@ -32,7 +35,9 @@ export interface CompanionContextPacket {
 export interface CompanionContextPacketOptions {
 	orientation?: CompanionOrientation;
 	rationale?: string;
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>;
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>;
 	now?: string;
 	maxRetrieved?: number;
 	includeSubjective?: boolean;
@@ -44,8 +49,13 @@ export function createCompanionContextPacket(
 	options: CompanionContextPacketOptions = {},
 ): CompanionContextPacket {
 	const orientation = options.orientation ?? "blended";
-	const visibleRecords = records.filter((record) => !isInvisibleToContinuityPacket(record));
-	const activeScopes = resolveActiveScopes(visibleRecords, options.scopes ?? []);
+	const visibleRecords = records.filter(
+		(record) => !isInvisibleToContinuityPacket(record),
+	);
+	const activeScopes = resolveActiveScopes(
+		visibleRecords,
+		options.scopes ?? [],
+	);
 	const retrievalOptions: RetrievalOptions = {
 		scopes: options.scopes,
 		includeSubjective: options.includeSubjective ?? true,
@@ -65,12 +75,22 @@ export function createCompanionContextPacket(
 		options.maxRetrieved ?? 5,
 	);
 	const now = options.now ?? new Date().toISOString();
-	const standingAuthorizations = selectStandingAuthorizations(authorizations, orientation, now);
-	const sensitiveRecords = selectSensitiveRecords(visibleRecords, orientation, options.scopes);
+	const standingAuthorizations = selectStandingAuthorizations(
+		authorizations,
+		orientation,
+		now,
+	);
+	const sensitiveRecords = selectSensitiveRecords(
+		visibleRecords,
+		orientation,
+		options.scopes,
+	);
 
 	return {
 		orientation,
-		rationale: options.rationale ?? defaultRationale(orientation, activeScopes, retrieved.length),
+		rationale:
+			options.rationale ??
+			defaultRationale(orientation, activeScopes, retrieved.length),
 		activeScopes,
 		continuity: {
 			commitments: selectCommitments(visibleRecords, options.scopes),
@@ -82,7 +102,9 @@ export function createCompanionContextPacket(
 		sensitivityFlags: collectSensitivityFlags(sensitiveRecords),
 		autonomyState: {
 			maxAllowedTier: resolveMaxAllowedTier(standingAuthorizations),
-			standingAuthorizations: standingAuthorizations.map((record) => summarizeAuthorization(record)),
+			standingAuthorizations: standingAuthorizations.map((record) =>
+				summarizeAuthorization(record),
+			),
 		},
 	};
 }
@@ -91,7 +113,11 @@ export function createCompanionContextPacketFromStore(
 	store: CompanionStore,
 	options: CompanionContextPacketOptions = {},
 ): CompanionContextPacket {
-	return createCompanionContextPacket(store.readObjects(), store.readAuthorizations(), options);
+	return createCompanionContextPacket(
+		store.readObjects(),
+		store.readAuthorizations(),
+		options,
+	);
 }
 
 export const SHARED_DOCTRINE_LINE =
@@ -119,17 +145,24 @@ export function formatCompanionContextPacket(
 		formatInlineList("Stable truths", packet.continuity.stableTruths),
 		formatInlineList("Sensitivity flags", packet.sensitivityFlags),
 		`Autonomy max tier: ${packet.autonomyState.maxAllowedTier}`,
-		formatInlineList("Standing authorizations", packet.autonomyState.standingAuthorizations),
+		formatInlineList(
+			"Standing authorizations",
+			packet.autonomyState.standingAuthorizations,
+		),
 	];
 
 	if (options.includeRetrievedMemories ?? true) {
-		lines.push(formatInlineList("Retrieved memories", packet.retrievedMemories));
+		lines.push(
+			formatInlineList("Retrieved memories", packet.retrievedMemories),
+		);
 	}
 
 	return lines;
 }
 
-function isSupersededCandidateCognitiveRecord(record: CompanionRecord): boolean {
+function isSupersededCandidateCognitiveRecord(
+	record: CompanionRecord,
+): boolean {
 	return (
 		record.family === "observation" &&
 		record.promotionStage === "candidate" &&
@@ -139,17 +172,25 @@ function isSupersededCandidateCognitiveRecord(record: CompanionRecord): boolean 
 }
 
 function isInvisibleToContinuityPacket(record: CompanionRecord): boolean {
-	return record.promotionStage === "superseded" || isSupersededCandidateCognitiveRecord(record);
+	return (
+		record.promotionStage === "superseded" ||
+		isSupersededCandidateCognitiveRecord(record)
+	);
 }
 
 function resolveActiveScopes(
 	records: CompanionRecord[],
-	queryScopes: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>,
+	queryScopes: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>,
 ): CompanionScope[] {
 	if (queryScopes.length > 0) {
 		const matchedScopes = records.flatMap((record) =>
 			record.scopes.filter((scope) =>
-				queryScopes.some((queryScope) => queryScope.type === scope.type && queryScope.id === scope.id),
+				queryScopes.some(
+					(queryScope) =>
+						queryScope.type === scope.type && queryScope.id === scope.id,
+				),
 			),
 		);
 		return dedupeScopes(matchedScopes);
@@ -164,7 +205,9 @@ function resolveActiveScopes(
 
 function selectCommitments(
 	records: CompanionRecord[],
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>,
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>,
 ): string[] {
 	return records
 		.filter(
@@ -181,12 +224,16 @@ function selectCommitments(
 
 function selectRituals(
 	records: CompanionRecord[],
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>,
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>,
 ): string[] {
 	return records
 		.filter(
 			(record): record is Extract<CompanionRecord, { family: "ritual" }> =>
-				record.family === "ritual" && isDurableEnough(record.promotionStage) && matchesScopes(record, scopes),
+				record.family === "ritual" &&
+				isDurableEnough(record.promotionStage) &&
+				matchesScopes(record, scopes),
 		)
 		.sort(compareByPromotionThenTime)
 		.slice(0, 4)
@@ -195,14 +242,17 @@ function selectRituals(
 
 function selectUnresolved(
 	records: CompanionRecord[],
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>,
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>,
 ): string[] {
 	return records
 		.filter((record) => matchesScopes(record, scopes))
 		.filter(
 			(record) =>
 				record.contradictsIds.length > 0 ||
-				(record.family === "world_model_node" && record.status === "under_tension") ||
+				(record.family === "world_model_node" &&
+					record.status === "under_tension") ||
 				(record.family === "topic_thread" && record.active),
 		)
 		.sort(compareByPromotionThenTime)
@@ -212,7 +262,9 @@ function selectUnresolved(
 
 function selectStableTruths(
 	records: CompanionRecord[],
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>,
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>,
 ): string[] {
 	return records
 		.filter((record) => matchesScopes(record, scopes))
@@ -243,14 +295,18 @@ function collectSensitivityFlags(records: CompanionRecord[]): string[] {
 function selectSensitiveRecords(
 	records: CompanionRecord[],
 	orientation: CompanionOrientation,
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>,
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>,
 ): CompanionRecord[] {
 	return records
 		.filter((record) => record.sensitivity !== "low")
 		.filter((record) => matchesScopes(record, scopes))
 		.filter(
 			(record) =>
-				orientation === "blended" || record.sourceCompanion === undefined || record.sourceCompanion === orientation,
+				orientation === "blended" ||
+				record.sourceCompanion === undefined ||
+				record.sourceCompanion === orientation,
 		)
 		.sort(compareByPromotionThenTime)
 		.slice(0, 5);
@@ -270,10 +326,16 @@ function selectStandingAuthorizations(
 				record.subjectCompanion === "shared" ||
 				record.subjectCompanion === orientation,
 		)
-		.sort((left, right) => right.actionTier - left.actionTier || right.updatedAt.localeCompare(left.updatedAt));
+		.sort(
+			(left, right) =>
+				right.actionTier - left.actionTier ||
+				right.updatedAt.localeCompare(left.updatedAt),
+		);
 }
 
-function resolveMaxAllowedTier(authorizations: AuthorizationRecord[]): ActionTier {
+function resolveMaxAllowedTier(
+	authorizations: AuthorizationRecord[],
+): ActionTier {
 	let tier: ActionTier = 0;
 	for (const authorization of authorizations) {
 		if (authorization.actionTier > tier) {
@@ -287,8 +349,13 @@ function summarizeAuthorization(record: AuthorizationRecord): string {
 	return `${record.subjectCompanion} may ${record.actionType} at tier ${record.actionTier}`;
 }
 
-function formatObservationSummary(record: Extract<CompanionRecord, { family: "observation" }>): string {
-	if (record.promotionStage === "candidate" && record.tags.includes("cognitive")) {
+function formatObservationSummary(
+	record: Extract<CompanionRecord, { family: "observation" }>,
+): string {
+	if (
+		record.promotionStage === "candidate" &&
+		record.tags.includes("cognitive")
+	) {
 		return `Provisional cognitive support: ${record.content}`;
 	}
 	return record.content;
@@ -324,7 +391,11 @@ function summarizeRecord(record: CompanionRecord): string {
 }
 
 function ensureOrientationSignal(
-	retrieved: Array<{ record: CompanionRecord; score: number; reasons: string[] }>,
+	retrieved: Array<{
+		record: CompanionRecord;
+		score: number;
+		reasons: string[];
+	}>,
 	records: CompanionRecord[],
 	orientation: CompanionOrientation,
 	maxRetrieved: number,
@@ -333,13 +404,19 @@ function ensureOrientationSignal(
 		return retrieved;
 	}
 	if (
-		retrieved.some(({ record }) => record.sourceCompanion === orientation && isOrientationSpecificSubjective(record))
+		retrieved.some(
+			({ record }) =>
+				record.sourceCompanion === orientation &&
+				isOrientationSpecificSubjective(record),
+		)
 	) {
 		return retrieved;
 	}
 
 	const candidate = records.find(
-		(record) => record.sourceCompanion === orientation && isOrientationSpecificSubjective(record),
+		(record) =>
+			record.sourceCompanion === orientation &&
+			isOrientationSpecificSubjective(record),
 	);
 	if (!candidate) {
 		return retrieved;
@@ -356,7 +433,10 @@ function ensureOrientationSignal(
 	if (injected.length <= maxRetrieved) {
 		return injected;
 	}
-	return [...injected.slice(0, Math.max(0, maxRetrieved - 1)), injected[injected.length - 1]!];
+	return [
+		...injected.slice(0, Math.max(0, maxRetrieved - 1)),
+		injected[injected.length - 1]!,
+	];
 }
 
 function defaultRationale(
@@ -388,23 +468,35 @@ function formatInlineList(label: string, items: string[]): string {
 
 function matchesScopes(
 	record: CompanionRecord,
-	scopes?: Array<Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>>,
+	scopes?: Array<
+		Pick<CompanionScope, "type"> & Partial<Pick<CompanionScope, "id">>
+	>,
 ): boolean {
 	if (!scopes || scopes.length === 0) {
 		return true;
 	}
 	return scopes.every((scopeQuery) =>
 		record.scopes.some(
-			(scope) => scope.type === scopeQuery.type && (scopeQuery.id === undefined || scope.id === scopeQuery.id),
+			(scope) =>
+				scope.type === scopeQuery.type &&
+				(scopeQuery.id === undefined || scope.id === scopeQuery.id),
 		),
 	);
 }
 
 function dedupeRetrieved(
-	retrieved: Array<{ record: CompanionRecord; score: number; reasons: string[] }>,
+	retrieved: Array<{
+		record: CompanionRecord;
+		score: number;
+		reasons: string[];
+	}>,
 ): Array<{ record: CompanionRecord; score: number; reasons: string[] }> {
 	const seen = new Set<string>();
-	const deduped: Array<{ record: CompanionRecord; score: number; reasons: string[] }> = [];
+	const deduped: Array<{
+		record: CompanionRecord;
+		score: number;
+		reasons: string[];
+	}> = [];
 	for (const entry of retrieved) {
 		if (seen.has(entry.record.id)) {
 			continue;
@@ -429,7 +521,10 @@ function dedupeScopes(scopes: CompanionScope[]): CompanionScope[] {
 	return deduped;
 }
 
-function compareByPromotionThenTime(left: CompanionRecord, right: CompanionRecord): number {
+function compareByPromotionThenTime(
+	left: CompanionRecord,
+	right: CompanionRecord,
+): number {
 	return (
 		promotionRank(right.promotionStage) - promotionRank(left.promotionStage) ||
 		right.updatedAt.localeCompare(left.updatedAt)
@@ -460,5 +555,9 @@ function isDurableEnough(stage: PromotionStage): boolean {
 }
 
 function isOrientationSpecificSubjective(record: CompanionRecord): boolean {
-	return record.family === "interpretation" || record.family === "reflection" || record.family === "trait_hypothesis";
+	return (
+		record.family === "interpretation" ||
+		record.family === "reflection" ||
+		record.family === "trait_hypothesis"
+	);
 }
