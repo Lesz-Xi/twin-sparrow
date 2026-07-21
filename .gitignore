@@ -19,3 +19,8 @@ coverage/
 *.d.ts
 *.d.ts.map
 *.js.map
+
+# compiled output emitted beside its source (no outDir), not source itself.
+# Scoped to packages/*/src because no .js in this repo is hand-written -- see
+# `git ls-files '*.js'`, which is empty. Does not affect .mjs.
+packages/*/src/**/*.js
