@@ -6,6 +6,48 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8347", "--directory", "Aura/showcase"],
       "port": 8347
+    },
+    {
+      "name": "aura-showcase-charcoal",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8348", "--directory", "Aura/showcase-charcoal"],
+      "port": 8348
+    },
+    {
+      "name": "scratchpad-review",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8349", "--directory", "/private/tmp/claude-501/-Users-lesz-Developer-Twin-Sparrow/de11f083-867b-4e00-9740-6597f7781fee/scratchpad"],
+      "port": 8349
+    },
+    {
+      "name": "jas-memorial",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8351", "--directory", "/Users/lesz/Developer/jas-memorial"],
+      "port": 8351
+    },
+    {
+      "name": "aura-showcase-instrument",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8350", "--directory", "Aura/showcase-instrument"],
+      "port": 8350
+    },
+    {
+      "name": "tsra-observatory",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8352", "--directory", "/Users/lesz/Developer/Mother-Ana"],
+      "port": 8352
+    },
+    {
+      "name": "aurelian-design-lab",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "/Users/lesz/Developer/Aurelian_v2/sources/Browser/DesignLab/app", "--", "--port", "5184", "--strictPort"],
+      "port": 5184
+    },
+    {
+      "name": "aurelian-design-lab-dist",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8353", "--directory", "/Users/lesz/Developer/Aurelian_v2/sources/Browser/DesignLab"],
+      "port": 8353
     }
   ]
 }
