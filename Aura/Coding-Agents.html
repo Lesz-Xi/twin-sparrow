@@ -1,0 +1,732 @@
+<html lang="en" class="bg-neutral-900 text-neutral-100 antialiased" style="cursor: auto;"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relace</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      @font-face {
+      font-family: 'Parabole Trial';
+      src: url('https://framerusercontent.com/assets/0y4e2dnjbvXv2rIsO8uj8iBVs.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      }
+      @font-face {
+      font-family: 'Parabole Trial';
+      src: url('https://framerusercontent.com/assets/dQxMUUKNHsT2SlXtsq1ClLU9uiA.woff2') format('woff2');
+      font-weight: 500;
+      font-style: normal;
+      }
+      @font-face {
+      font-family: 'Parabole Trial';
+      src: url('https://framerusercontent.com/assets/PX9JSONDIAO3ZJodmW6Qu6ujDc.woff2') format('woff2');
+      font-weight: 700;
+      font-style: normal;
+      }
+      @font-face {
+      font-family: 'Inter';
+      src: url('https://framerusercontent.com/assets/5vvr9Vy74if2I6bQbJvbw7SY1pQ.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      }
+      @font-face {
+      font-family: 'Inter';
+      src: url('https://framerusercontent.com/assets/1K3W8DizY3v4emK8Mb08YHxTbs.woff2') format('woff2');
+      font-weight: 700;
+      font-style: normal;
+      }
+      @font-face {
+      font-family: 'Decima Mono Pro';
+      src: url('https://framerusercontent.com/assets/EsB0jFgJKAyzoh1vb6s3GNYOF4Q.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      }
+      body {
+      font-family: 'Inter', sans-serif;
+      }
+      .font-display {
+      font-family: 'Parabole Trial', sans-serif;
+      }
+      .font-mono-custom {
+      font-family: 'Decima Mono Pro', monospace;
+      letter-spacing: 0.03em;
+      line-height: 1.1em;
+      }
+      /* Custom scrollbar for horizontal ruler */
+      .no-scrollbar::-webkit-scrollbar {
+      display: none;
+      }
+      .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+      }
+    </style>
+    <!-- aura-ga4-start -->
+    <script async="" src="https://www.googletagmanager.com/gtag/js?id=G-2M6V79H761"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-2M6V79H761');
+    </script>
+    <!-- aura-ga4-end -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <style>
+      /* Futuristic button hover — light-sweep + lift + glow */
+      .btn-futur{position:relative;overflow:hidden;transition:transform .35s cubic-bezier(.22,1,.36,1),box-shadow .35s ease}
+      .btn-futur::before{content:'';position:absolute;top:0;left:-80%;width:50%;height:100%;background:linear-gradient(115deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg);transition:left .6s cubic-bezier(.22,1,.36,1);pointer-events:none}
+      .btn-futur:hover::before{left:140%}
+      .btn-futur:hover{transform:translateY(-2px);box-shadow:0 0 24px rgba(252,170,45,.25)}
+      /* Futuristic card hover — lift + accent border glow */
+      .card-futur{border:1px solid rgba(255,255,255,.06);transition:transform .5s cubic-bezier(.22,1,.36,1),border-color .5s ease,box-shadow .5s ease}
+      .card-futur:hover{transform:translateY(-4px);border-color:rgba(252,170,45,.45);box-shadow:0 0 32px rgba(252,170,45,.1)}
+      /* GitHub index rows — hover-reveal dim (catalogue style) */
+      .gh-row{transition:opacity .4s ease}
+      .gh-list:hover .gh-row:not(:hover){opacity:.35}
+      /* Template media zoom */
+      .tpl-media{overflow:hidden}
+      .tpl-media img{transition:transform .8s cubic-bezier(.22,1,.36,1)}
+      .card-futur:hover .tpl-media img{transform:scale(1.06)}
+    </style>
+  </head>
+  <body class="relative overflow-x-hidden flex flex-col min-h-screen selection:bg-white selection:text-neutral-900" style="cursor: auto;">
+    <!-- Navigation -->
+    <header class="w-full px-6 py-6 flex justify-between items-center z-50">
+      <div class="flex items-center">
+        <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/917d6f93-fb36-439a-8c48-884b67b35381_1600w.jpg" alt="Relace Logo" class="h-5">
+      </div>
+
+      <nav class="hidden md:flex items-center gap-8 font-mono-custom text-xs uppercase text-neutral-100/60 tracking-widest ml-12">
+        <a href="#" class="hover:text-white transition-colors">Docs</a>
+        <a href="#" class="hover:text-white transition-colors">Blog</a>
+        <a href="#" class="hover:text-white transition-colors">Pricing</a>
+        <a href="#" class="hover:text-white transition-colors">About Us</a>
+      </nav>
+
+      <div class="flex items-center gap-6 font-mono-custom text-xs uppercase tracking-widest">
+        <a href="#" class="hidden sm:block text-neutral-100/60 hover:text-white transition-colors">
+          App
+        </a>
+        <a href="#" class="bg-white text-neutral-900 px-4 py-2.5 rounded-sm hover:opacity-90 transition-opacity btn-futur">
+          Get a Demo
+        </a>
+      </div>
+    </header>
+
+    <!-- Hero Section -->
+    <main class="w-full max-w-[1400px] mx-auto px-6 pt-16 md:pt-24 pb-12">
+      <div class="grid md:grid-cols-2 gap-12 md:gap-24 items-start">
+        <div>
+          <h1 class="font-display text-5xl md:text-[64px] leading-[1.05] tracking-tight">
+            <span class="font-normal">Models built for</span>
+            <br>
+            <span class="font-medium">coding agents</span>
+          </h1>
+        </div>
+        <div class="pt-2 md:pt-4">
+          <p class="text-lg md:text-xl text-neutral-100/60 max-w-lg leading-relaxed">
+            Source control with out-of-the box codebase retrieval, fast utility
+            SLMs, and task-specific agents you can run on any repo,
+          </p>
+          <div class="mt-8 flex flex-wrap items-center gap-4 font-mono-custom text-xs uppercase tracking-widest">
+            <a href="#" class="flex items-center gap-2 bg-white text-neutral-900 px-4 py-2.5 rounded-sm hover:opacity-90 transition-opacity btn-futur">
+              Get a Demo
+              <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" stroke-width="1.5"></i>
+            </a>
+            <a href="#" class="flex items-center gap-2 bg-neutral-800 text-neutral-100 px-4 py-2.5 rounded-sm hover:bg-neutral-700 transition-colors btn-futur">
+              Sign up for free
+              <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" stroke-width="1.5"></i>
+            </a>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Logo Ticker -->
+    <div class="w-full border-y border-neutral-800 py-6 mt-8 overflow-hidden">
+      <div class="max-w-[1400px] mx-auto px-6 flex flex-col md:flex-row items-start md:items-center gap-8 md:gap-16">
+        <div class="font-mono-custom text-xs uppercase tracking-widest text-neutral-100/40 shrink-0 w-32 leading-tight">
+          Trusted by the best
+          <br>
+          leading brands:
+        </div>
+        <div class="flex items-center gap-12 md:gap-20 text-neutral-100/20 w-full overflow-x-auto no-scrollbar">
+          <!-- Lovable -->
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="w-5 h-5 bg-current rounded-sm opacity-50 flex items-center justify-center">
+              <div class="w-2.5 h-2.5 bg-neutral-900 rounded-full"></div>
+            </div>
+            <span class="font-bold text-xl tracking-tight">Lovable</span>
+          </div>
+          <!-- orchids -->
+          <div class="flex items-center gap-2 shrink-0">
+            <i data-lucide="flower" class="w-6 h-6" stroke-width="2"></i>
+            <span class="font-bold text-xl tracking-tight">orchids</span>
+          </div>
+          <!-- Magic Patterns -->
+          <div class="flex items-center gap-2 shrink-0">
+            <i data-lucide="layers" class="w-6 h-6" stroke-width="2"></i>
+            <span class="font-bold text-xl tracking-tight">Magic Patterns</span>
+          </div>
+          <!-- a0.dev -->
+          <div class="flex items-center gap-2 shrink-0">
+            <i data-lucide="triangle" class="w-5 h-5 fill-current" stroke-width="2"></i>
+            <span class="font-bold text-xl tracking-tight">a0.dev</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Visual Map Section -->
+    <div class="w-full max-w-[1400px] mx-auto px-6 mt-16 mb-8 relative">
+      <div class="relative w-full aspect-[21/9] bg-neutral-800 overflow-hidden group">
+        <!-- Background Image Placeholder (Landscape) -->
+        <img src="https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?q=80&amp;w=2400&amp;auto=format&amp;fit=crop" alt="Landscape" class="absolute inset-0 w-full h-full object-cover opacity-60 mix-blend-multiply filter grayscale sepia-[.3]">
+
+        <!-- Grid Lines overlay -->
+        <div class="absolute inset-0 pointer-events-none">
+          <!-- Horizontal fine lines -->
+          <div class="absolute top-1/4 w-full h-[1px] bg-[#FFFEF2]/30"></div>
+          <div class="absolute top-1/2 w-full h-[1px] bg-[#FFFEF2]/30"></div>
+          <div class="absolute top-3/4 w-full h-[1px] bg-[#FFFEF2]/30"></div>
+
+          <!-- Angled lines/circles representing connections -->
+          <div class="absolute top-0 right-[20%] w-[600px] h-[600px] border-[1px] border-[#FCAA2D]/40 rounded-full -translate-y-1/2 translate-x-1/4"></div>
+          <div class="absolute bottom-0 left-[10%] w-[800px] h-[800px] border-[1px] border-[#FCAA2D]/30 rounded-full translate-y-1/2 -translate-x-1/4"></div>
+
+          <!-- Points -->
+          <div class="absolute top-[10%] left-6 w-2.5 h-2.5 bg-white rounded-full"></div>
+          <div class="absolute top-1/2 left-6 w-2.5 h-2.5 bg-white rounded-full -translate-y-1/2"></div>
+          <div class="absolute bottom-[10%] left-6 w-2.5 h-2.5 bg-white rounded-full"></div>
+        </div>
+
+        <!-- Terminal Window -->
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[45%] h-[65%] bg-[#151515] rounded border border-white/5 shadow-2xl flex flex-col z-10">
+          <div class="h-8 flex items-center px-4 gap-1.5 border-b border-white/5">
+            <div class="w-2 h-2 rounded-full bg-white/20"></div>
+            <div class="w-2 h-2 rounded-full bg-white/20"></div>
+            <div class="w-2 h-2 rounded-full bg-white/20"></div>
+          </div>
+          <div class="p-4 flex-1">
+            <span class="font-mono-custom text-xs text-white/40">..</span>
+          </div>
+        </div>
+
+        <!-- Floating labels -->
+        <div class="absolute top-1/4 left-[30%] font-mono-custom text-[10px] text-white/60 tracking-widest uppercase">
+          Fig 002
+        </div>
+      </div>
+
+      <!-- Ruler Timeline -->
+      <div class="w-full mt-4 flex flex-col">
+        <div class="flex justify-between font-mono-custom text-[10px] text-neutral-100/40 tracking-widest uppercase mb-2">
+          <span>Fig 001</span>
+          <span>Fig 003</span>
+        </div>
+        <div class="w-full flex items-end justify-between h-6 border-b border-neutral-800 relative">
+          <!-- Cursor/Marker -->
+          <div class="absolute left-0 top-0 w-2 h-full flex flex-col items-center">
+            <div class="w-2 h-2 bg-[#FCAA2D]"></div>
+            <div class="w-px h-full bg-[#FCAA2D]"></div>
+          </div>
+          <!-- Ruler ticks -->
+          <script>
+            for(let i=0; i<150; i++) {
+                let heightClass = i % 10 === 0 ? 'h-full' : (i % 5 === 0 ? 'h-3' : 'h-1.5');
+                let opacityClass = i === 0 ? 'opacity-0' : 'opacity-10';
+                document.write(`<div class="w-[1px] bg-[#191918] ${heightClass} ${opacityClass}"></div>`);
+            }
+          </script>
+        </div>
+      </div>
+    </div>
+
+    <!-- Huge Spacer (replicating the layout in screenshot) -->
+    <section id="swiftui-apps" class="st-section w-full max-w-[1400px] mx-auto px-6 py-24 border-t border-neutral-800">
+      <div class="st-head mb-14 st-item">
+        <p class="font-mono-custom text-xs uppercase tracking-widest text-[#FCAA2D] mb-4">
+          01 — Native
+        </p>
+        <h2 class="font-display text-4xl md:text-[48px] leading-tight tracking-tight">
+          SwiftUI Apps
+        </h2>
+        <p class="mt-4 text-lg text-neutral-100/60 max-w-lg leading-relaxed">
+          Native iOS and iPadOS experiences — fast, fluid, and built for the
+          platform.
+        </p>
+      </div>
+      <div class="grid sm:grid-cols-2 md:grid-cols-3 gap-6">
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm">
+          <i data-lucide="smartphone" class="w-6 h-6 text-[#FCAA2D]" stroke-width="1.5"></i>
+          <h3 class="mt-6 text-xl font-semibold tracking-tight">Focus Flow</h3>
+          <p class="mt-3 text-sm text-neutral-100/60 leading-relaxed">
+            A minimal deep-work timer with Live Activities, widgets and haptic
+            sessions.
+          </p>
+          <span class="mt-6 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            Swift · iOS 17
+          </span>
+        </div>
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm">
+          <i data-lucide="activity" class="w-6 h-6 text-[#FCAA2D]" stroke-width="1.5"></i>
+          <h3 class="mt-6 text-xl font-semibold tracking-tight">HealthSync</h3>
+          <p class="mt-3 text-sm text-neutral-100/60 leading-relaxed">
+            HealthKit dashboards with Swift Charts and seamless background sync.
+          </p>
+          <span class="mt-6 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            SwiftUI · HealthKit
+          </span>
+        </div>
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm">
+          <i data-lucide="layout-grid" class="w-6 h-6 text-[#FCAA2D]" stroke-width="1.5"></i>
+          <h3 class="mt-6 text-xl font-semibold tracking-tight">WidgetForge</h3>
+          <p class="mt-3 text-sm text-neutral-100/60 leading-relaxed">
+            A widget builder for the home and lock screen, powered by WidgetKit.
+          </p>
+          <span class="mt-6 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            WidgetKit · App Intents
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section id="github-projects" class="st-section w-full max-w-[1400px] mx-auto px-6 py-24 border-t border-neutral-800">
+      <div class="st-head mb-14 flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div>
+          <p class="font-mono-custom text-xs uppercase tracking-widest text-[#FCAA2D] mb-4">
+            02 — Open Source
+          </p>
+          <h2 class="font-display text-4xl md:text-[48px] leading-tight tracking-tight">
+            GitHub Projects
+          </h2>
+        </div>
+        <a href="#" class="btn-futur flex items-center gap-2 bg-neutral-800 text-neutral-100 px-4 py-2.5 rounded-sm font-mono-custom text-xs uppercase tracking-widest hover:bg-neutral-700 transition-colors">
+          View GitHub
+          <i data-lucide="github" class="w-3.5 h-3.5" stroke-width="1.5"></i>
+        </a>
+      </div>
+      <div class="gh-list border-t border-neutral-800">
+        <a href="#" class="st-item gh-row group flex items-center gap-6 py-6 border-b border-neutral-800">
+          <span class="font-mono-custom text-xs text-[#FCAA2D] w-8 shrink-0">
+            01
+          </span>
+          <span class="flex-1 text-2xl md:text-3xl font-semibold tracking-tight transition-all duration-500 group-hover:text-[#FCAA2D] group-hover:translate-x-3">
+            relace-swift-sdk
+          </span>
+          <span class="hidden sm:block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            Swift · MIT
+          </span>
+          <i data-lucide="arrow-up-right" class="w-4 h-4 text-neutral-100/40 group-hover:text-[#FCAA2D] transition-colors" stroke-width="1.5"></i>
+        </a>
+        <a href="#" class="st-item gh-row group flex items-center gap-6 py-6 border-b border-neutral-800">
+          <span class="font-mono-custom text-xs text-[#FCAA2D] w-8 shrink-0">
+            02
+          </span>
+          <span class="flex-1 text-2xl md:text-3xl font-semibold tracking-tight transition-all duration-500 group-hover:text-[#FCAA2D] group-hover:translate-x-3">
+            swiftui-components
+          </span>
+          <span class="hidden sm:block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            SwiftUI · MIT
+          </span>
+          <i data-lucide="arrow-up-right" class="w-4 h-4 text-neutral-100/40 group-hover:text-[#FCAA2D] transition-colors" stroke-width="1.5"></i>
+        </a>
+        <a href="#" class="st-item gh-row group flex items-center gap-6 py-6 border-b border-neutral-800">
+          <span class="font-mono-custom text-xs text-[#FCAA2D] w-8 shrink-0">
+            03
+          </span>
+          <span class="flex-1 text-2xl md:text-3xl font-semibold tracking-tight transition-all duration-500 group-hover:text-[#FCAA2D] group-hover:translate-x-3">
+            html-design-kit
+          </span>
+          <span class="hidden sm:block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            HTML · CSS
+          </span>
+          <i data-lucide="arrow-up-right" class="w-4 h-4 text-neutral-100/40 group-hover:text-[#FCAA2D] transition-colors" stroke-width="1.5"></i>
+        </a>
+        <a href="#" class="st-item gh-row group flex items-center gap-6 py-6 border-b border-neutral-800">
+          <span class="font-mono-custom text-xs text-[#FCAA2D] w-8 shrink-0">
+            04
+          </span>
+          <span class="flex-1 text-2xl md:text-3xl font-semibold tracking-tight transition-all duration-500 group-hover:text-[#FCAA2D] group-hover:translate-x-3">
+            macos-menubar-kit
+          </span>
+          <span class="hidden sm:block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            AppKit · MIT
+          </span>
+          <i data-lucide="arrow-up-right" class="w-4 h-4 text-neutral-100/40 group-hover:text-[#FCAA2D] transition-colors" stroke-width="1.5"></i>
+        </a>
+      </div>
+    </section>
+
+    <section id="design-templates" class="st-section w-full max-w-[1400px] mx-auto px-6 py-24 border-t border-neutral-800">
+      <div class="st-head mb-14">
+        <p class="font-mono-custom text-xs uppercase tracking-widest text-[#FCAA2D] mb-4">
+          03 — Templates
+        </p>
+        <h2 class="font-display text-4xl md:text-[48px] leading-tight tracking-tight">
+          Design Templates
+        </h2>
+        <p class="mt-4 text-lg text-neutral-100/60 max-w-lg leading-relaxed">
+          Production-ready HTML templates — dark, minimal, and typography-first.
+        </p>
+      </div>
+      <div class="grid sm:grid-cols-2 md:grid-cols-3 gap-6">
+        <a href="#" class="st-item card-futur group block bg-neutral-800/40 rounded-sm overflow-hidden">
+          <div class="tpl-media aspect-[4/3] bg-neutral-800">
+            <img src="https://images.unsplash.com/photo-1461749280684-dccba630e2f6?q=80&amp;w=1200&amp;auto=format&amp;fit=crop" alt="Dark SaaS landing template" class="w-full h-full object-cover opacity-70 filter grayscale sepia-[.2]">
+          </div>
+          <div class="p-6">
+            <h3 class="text-lg font-semibold tracking-tight group-hover:text-[#FCAA2D] transition-colors">
+              Landing — Dark SaaS
+            </h3>
+            <span class="mt-2 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+              HTML · Tailwind
+            </span>
+          </div>
+        </a>
+        <a href="#" class="st-item card-futur group block bg-neutral-800/40 rounded-sm overflow-hidden">
+          <div class="tpl-media aspect-[4/3] bg-neutral-800">
+            <img src="https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&amp;w=1200&amp;auto=format&amp;fit=crop" alt="Portfolio template" class="w-full h-full object-cover opacity-70 filter grayscale sepia-[.2]">
+          </div>
+          <div class="p-6">
+            <h3 class="text-lg font-semibold tracking-tight group-hover:text-[#FCAA2D] transition-colors">
+              Portfolio — Editorial
+            </h3>
+            <span class="mt-2 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+              HTML · GSAP
+            </span>
+          </div>
+        </a>
+        <a href="#" class="st-item card-futur group block bg-neutral-800/40 rounded-sm overflow-hidden">
+          <div class="tpl-media aspect-[4/3] bg-neutral-800">
+            <img src="https://images.unsplash.com/photo-1558655146-9f40138edfeb?q=80&amp;w=1200&amp;auto=format&amp;fit=crop" alt="Docs template" class="w-full h-full object-cover opacity-70 filter grayscale sepia-[.2]">
+          </div>
+          <div class="p-6">
+            <h3 class="text-lg font-semibold tracking-tight group-hover:text-[#FCAA2D] transition-colors">
+              Docs — Developer Hub
+            </h3>
+            <span class="mt-2 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+              HTML · Tailwind
+            </span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <section id="macos-app" class="st-section w-full max-w-[1400px] mx-auto px-6 py-24 border-t border-neutral-800">
+      <div class="grid md:grid-cols-2 gap-12 md:gap-24 items-center">
+        <div class="st-head">
+          <p class="font-mono-custom text-xs uppercase tracking-widest text-[#FCAA2D] mb-4">
+            04 — Desktop
+          </p>
+          <h2 class="font-display text-4xl md:text-[48px] leading-tight tracking-tight">
+            macOS App
+          </h2>
+          <p class="mt-4 text-lg text-neutral-100/60 max-w-lg leading-relaxed">
+            A native menu-bar companion for the desktop — built with SwiftUI and
+            AppKit, always one keystroke away.
+          </p>
+          <div class="mt-8 flex flex-wrap items-center gap-4 font-mono-custom text-xs uppercase tracking-widest">
+            <a href="#" class="btn-futur flex items-center gap-2 bg-white text-neutral-900 px-4 py-2.5 rounded-sm hover:opacity-90 transition-opacity">
+              Download for Mac
+              <i data-lucide="apple" class="w-3.5 h-3.5" stroke-width="1.5"></i>
+            </a>
+            <a href="#" class="btn-futur flex items-center gap-2 bg-neutral-800 text-neutral-100 px-4 py-2.5 rounded-sm hover:bg-neutral-700 transition-colors">
+              Release Notes
+              <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" stroke-width="1.5"></i>
+            </a>
+          </div>
+        </div>
+        <div class="st-item st-clip">
+          <div class="bg-[#151515] rounded border border-white/5 shadow-2xl">
+            <div class="h-8 flex items-center px-4 gap-1.5 border-b border-white/5">
+              <div class="w-2 h-2 rounded-full bg-white/20"></div>
+              <div class="w-2 h-2 rounded-full bg-white/20"></div>
+              <div class="w-2 h-2 rounded-full bg-white/20"></div>
+            </div>
+            <div class="p-6 font-mono-custom text-xs leading-relaxed">
+              <p class="text-white/40">$ brew install relace</p>
+              <p class="mt-2 text-[#FCAA2D]">
+                ==&gt; Downloading relace v1.4.2
+              </p>
+              <p class="mt-2 text-white/60">Pouring relace — done in 2.3s</p>
+              <p class="mt-2 text-white/40">
+                $ relace --watch
+                <span class="inline-block w-2 h-3.5 bg-[#FCAA2D] ml-1 align-middle animate-pulse"></span>
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="metrics" class="st-section w-full max-w-[1400px] mx-auto px-6 py-24 border-t border-neutral-800">
+      <div class="st-head mb-14">
+        <p class="font-mono-custom text-xs uppercase tracking-widest text-[#FCAA2D] mb-4">
+          05 — Metrics
+        </p>
+        <h2 class="font-display text-4xl md:text-[48px] leading-tight tracking-tight">
+          Built for Scale
+        </h2>
+        <p class="mt-4 text-lg text-neutral-100/60 max-w-lg leading-relaxed">
+          Numbers that matter — measured in production, not in a lab.
+        </p>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm">
+          <span class="font-display text-4xl md:text-5xl tracking-tight text-[#FCAA2D]">
+            2.3s
+          </span>
+          <p class="mt-4 font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            Median apply time
+          </p>
+        </div>
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm">
+          <span class="font-display text-4xl md:text-5xl tracking-tight text-[#FCAA2D]">
+            99.9%
+          </span>
+          <p class="mt-4 font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            Uptime SLA
+          </p>
+        </div>
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm">
+          <span class="font-display text-4xl md:text-5xl tracking-tight text-[#FCAA2D]">
+            40M+
+          </span>
+          <p class="mt-4 font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            Merges per month
+          </p>
+        </div>
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm">
+          <span class="font-display text-4xl md:text-5xl tracking-tight text-[#FCAA2D]">
+            150+
+          </span>
+          <p class="mt-4 font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+            Teams onboarded
+          </p>
+        </div>
+      </div>
+    </section>
+    <section id="testimonials" class="st-section w-full max-w-[1400px] mx-auto px-6 py-24 border-t border-neutral-800">
+      <div class="st-head mb-14">
+        <p class="font-mono-custom text-xs uppercase tracking-widest text-[#FCAA2D] mb-4">
+          06 — Voices
+        </p>
+        <h2 class="font-display text-4xl md:text-[48px] leading-tight tracking-tight">
+          What Builders Say
+        </h2>
+      </div>
+      <div class="grid sm:grid-cols-2 md:grid-cols-3 gap-6">
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm flex flex-col">
+          <i data-lucide="quote" class="w-6 h-6 text-[#FCAA2D]" stroke-width="1.5"></i>
+          <p class="mt-6 text-sm text-neutral-100/60 leading-relaxed flex-1">
+            Relace cut our agent's edit latency in half. It just works — every
+            merge, every time.
+          </p>
+          <div class="mt-8">
+            <p class="text-sm font-semibold tracking-tight">Ava Chen</p>
+            <span class="mt-1 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+              CTO · Lovable
+            </span>
+          </div>
+        </div>
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm flex flex-col">
+          <i data-lucide="quote" class="w-6 h-6 text-[#FCAA2D]" stroke-width="1.5"></i>
+          <p class="mt-6 text-sm text-neutral-100/60 leading-relaxed flex-1">
+            The retrieval quality is uncanny. Our agents find the right file in
+            massive repos on the first try.
+          </p>
+          <div class="mt-8">
+            <p class="text-sm font-semibold tracking-tight">Marcus Reid</p>
+            <span class="mt-1 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+              Founder · orchids
+            </span>
+          </div>
+        </div>
+        <div class="st-item card-futur bg-neutral-800/40 p-8 rounded-sm flex flex-col">
+          <i data-lucide="quote" class="w-6 h-6 text-[#FCAA2D]" stroke-width="1.5"></i>
+          <p class="mt-6 text-sm text-neutral-100/60 leading-relaxed flex-1">
+            We swapped in Relace over a weekend and shipped a faster product on
+            Monday. Zero regressions.
+          </p>
+          <div class="mt-8">
+            <p class="text-sm font-semibold tracking-tight">Sofia Marlow</p>
+            <span class="mt-1 block font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+              Eng Lead · a0.dev
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="faq" class="st-section w-full max-w-[1400px] mx-auto px-6 py-24 border-t border-neutral-800">
+      <div class="st-head mb-14">
+        <p class="font-mono-custom text-xs uppercase tracking-widest text-[#FCAA2D] mb-4">
+          07 — FAQ
+        </p>
+        <h2 class="font-display text-4xl md:text-[48px] leading-tight tracking-tight">
+          Common Questions
+        </h2>
+      </div>
+      <div class="border-t border-neutral-800 max-w-3xl">
+        <details class="st-item group border-b border-neutral-800">
+          <summary class="flex items-center justify-between gap-6 py-6 cursor-pointer list-none">
+            <span class="text-lg md:text-xl font-semibold tracking-tight group-hover:text-[#FCAA2D] transition-colors">
+              How do I integrate Relace models?
+            </span>
+            <i data-lucide="plus" class="w-4 h-4 text-neutral-100/40 shrink-0 group-open:rotate-45 transition-transform" stroke-width="1.5"></i>
+          </summary>
+          <p class="pb-6 text-sm text-neutral-100/60 leading-relaxed max-w-xl">
+            Drop in our OpenAI-compatible API endpoint or use the SDKs for
+            Swift, TypeScript, and Python. Most teams are live in under an hour.
+          </p>
+        </details>
+        <details class="st-item group border-b border-neutral-800">
+          <summary class="flex items-center justify-between gap-6 py-6 cursor-pointer list-none">
+            <span class="text-lg md:text-xl font-semibold tracking-tight group-hover:text-[#FCAA2D] transition-colors">
+              Is there a free tier?
+            </span>
+            <i data-lucide="plus" class="w-4 h-4 text-neutral-100/40 shrink-0 group-open:rotate-45 transition-transform" stroke-width="1.5"></i>
+          </summary>
+          <p class="pb-6 text-sm text-neutral-100/60 leading-relaxed max-w-xl">
+            Yes — start free with generous limits, no credit card required.
+            Upgrade when your agents need more throughput.
+          </p>
+        </details>
+        <details class="st-item group border-b border-neutral-800">
+          <summary class="flex items-center justify-between gap-6 py-6 cursor-pointer list-none">
+            <span class="text-lg md:text-xl font-semibold tracking-tight group-hover:text-[#FCAA2D] transition-colors">
+              Where is my code stored?
+            </span>
+            <i data-lucide="plus" class="w-4 h-4 text-neutral-100/40 shrink-0 group-open:rotate-45 transition-transform" stroke-width="1.5"></i>
+          </summary>
+          <p class="pb-6 text-sm text-neutral-100/60 leading-relaxed max-w-xl">
+            Your code never leaves your control — zero data retention by
+            default, with SOC 2 compliant infrastructure and optional VPC
+            deployment.
+          </p>
+        </details>
+        <details class="st-item group border-b border-neutral-800">
+          <summary class="flex items-center justify-between gap-6 py-6 cursor-pointer list-none">
+            <span class="text-lg md:text-xl font-semibold tracking-tight group-hover:text-[#FCAA2D] transition-colors">
+              Can I run agents on any repo?
+            </span>
+            <i data-lucide="plus" class="w-4 h-4 text-neutral-100/40 shrink-0 group-open:rotate-45 transition-transform" stroke-width="1.5"></i>
+          </summary>
+          <p class="pb-6 text-sm text-neutral-100/60 leading-relaxed max-w-xl">
+            Yes — connect GitHub, GitLab, or any git remote. Retrieval indexing
+            is automatic and updates on every push.
+          </p>
+        </details>
+      </div>
+    </section>
+
+    <!-- Bottom CTA Section -->
+    <section class="w-full max-w-[1400px] mx-auto px-6 py-24 border-t border-neutral-800">
+      <h2 class="font-display text-5xl md:text-[64px] leading-tight tracking-tight mb-6">
+        Get started in
+        <span class="text-[#FCAA2D] font-normal">minutes</span>
+      </h2>
+      <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-8">
+        <p class="text-lg md:text-xl text-neutral-100/60 max-w-md leading-relaxed">
+          Try out our playground, and start with our free tier to test Relace
+          models in your application.
+        </p>
+        <div class="flex flex-wrap items-center gap-4 font-mono-custom text-xs uppercase tracking-widest">
+          <a href="#" class="flex items-center gap-2 bg-white text-neutral-900 px-4 py-2.5 rounded-sm hover:opacity-90 transition-opacity">
+            Get a Demo
+            <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" stroke-width="1.5"></i>
+          </a>
+          <a href="#" class="flex items-center gap-2 bg-neutral-800 text-neutral-100 px-4 py-2.5 rounded-sm hover:bg-neutral-700 transition-colors">
+            Sign up for free
+            <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" stroke-width="1.5"></i>
+          </a>
+        </div>
+      </div>
+
+      <!-- Bottom Landscape Strip -->
+      <div class="w-full h-32 mt-12 bg-neutral-800 overflow-hidden filter grayscale sepia-[.2]">
+        <img src="https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?q=80&amp;w=2400&amp;auto=format&amp;fit=crop" alt="Landscape Strip" class="w-full h-full object-cover object-center opacity-70 mix-blend-multiply">
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="w-full px-6 pb-8">
+      <div class="max-w-[1400px] mx-auto border-t border-neutral-800 pt-8 flex flex-col md:flex-row justify-between items-center gap-8">
+        <!-- Left: Logo -->
+        <div class="flex items-center w-full md:w-auto justify-between md:justify-start">
+          <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/917d6f93-fb36-439a-8c48-884b67b35381_1600w.jpg" alt="Relace Logo" class="h-6">
+        </div>
+
+        <!-- Center: Links -->
+        <nav class="flex flex-wrap justify-center gap-8 md:gap-12 font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100">
+          <a href="#" class="hover:opacity-60 transition-opacity">
+            Y Combinator
+          </a>
+          <a href="#" class="hover:opacity-60 transition-opacity">About Us</a>
+          <a href="#" class="hover:opacity-60 transition-opacity">Email Us</a>
+        </nav>
+
+        <!-- Right: Social -->
+        <div class="flex items-center gap-6 text-neutral-100">
+          <a href="#" class="hover:opacity-60 transition-opacity">
+            <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.008 5.95H5.03z"></path>
+            </svg>
+          </a>
+          <a href="#" class="hover:opacity-60 transition-opacity">
+            <i data-lucide="linkedin" class="w-4 h-4" stroke-width="1.5"></i>
+          </a>
+        </div>
+      </div>
+
+      <div class="max-w-[1400px] mx-auto mt-12 flex flex-col md:flex-row justify-between items-center gap-4 font-mono-custom text-[10px] uppercase tracking-widest text-neutral-100/40">
+        <p>Copyright © 2025 Relace</p>
+        <div class="flex gap-6">
+          <a href="#" class="hover:text-white transition-colors">Status</a>
+          <a href="#" class="hover:text-white transition-colors">
+            Terms of Use
+          </a>
+          <a href="#" class="hover:text-white transition-colors">
+            Privacy Policy
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Cookie Banner -->
+    <div class="fixed bottom-6 right-6 md:bottom-12 md:right-12 max-w-[340px] bg-neutral-800 text-neutral-100 p-5 flex items-start gap-5 shadow-2xl z-50">
+      <p class="text-sm font-sans leading-snug opacity-90">
+        We use cookies to enhance your experience, analyze site traffic and
+        deliver personalized content. Read our
+        <a href="#" class="text-white hover:underline">Cookie Policy</a>
+        .
+      </p>
+      <button class="bg-white text-neutral-900 font-mono-custom text-[10px] uppercase tracking-widest px-4 py-2 hover:opacity-90 transition-opacity shrink-0">
+        Accept
+      </button>
+    </div>
+
+    <script>
+      lucide.createIcons();
+    </script>
+
+    <script>
+      (function () {
+        if (!window.gsap || !window.ScrollTrigger) return;
+        gsap.registerPlugin(ScrollTrigger);
+        if (window.lucide) lucide.createIcons();
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        document.querySelectorAll('.st-section').forEach(function (sec) {
+          var head = sec.querySelectorAll('.st-head');
+          if (head.length) gsap.from(head, { y: 40, autoAlpha: 0, duration: 1, ease: 'power3.out', scrollTrigger: { trigger: sec, start: 'top 80%' } });
+          var items = sec.querySelectorAll('.st-item');
+          if (items.length) gsap.from(items, { y: 60, autoAlpha: 0, duration: 1, stagger: 0.12, ease: 'power3.out', scrollTrigger: { trigger: sec, start: 'top 72%' } });
+        });
+        document.querySelectorAll('.st-clip').forEach(function (w) {
+          gsap.fromTo(w, { clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0% 0 0 0)', duration: 1.2, ease: 'power3.out', scrollTrigger: { trigger: w, start: 'top 80%' } });
+        });
+        window.addEventListener('load', function () { ScrollTrigger.refresh(); });
+      })();
+    </script>
+  
+</body></html>

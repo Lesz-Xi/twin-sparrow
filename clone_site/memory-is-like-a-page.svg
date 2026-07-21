@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Memory Is Like a Page</title>
+  <desc id="desc">A luminous sheet of paper floats in darkness, carrying faded handwriting, erased traces, and a golden line that continues beyond its edge.</desc>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#090a0d"/>
+      <stop offset="0.52" stop-color="#12151a"/>
+      <stop offset="1" stop-color="#07080a"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="48%" r="52%">
+      <stop offset="0" stop-color="#ead9b0" stop-opacity=".18"/>
+      <stop offset=".55" stop-color="#cba86d" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3ecdd"/>
+      <stop offset=".45" stop-color="#e8dfcf"/>
+      <stop offset="1" stop-color="#d8ccba"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".35"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#806f58" stop-opacity=".25"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8b6731" stop-opacity="0"/>
+      <stop offset=".25" stop-color="#bc8c43"/>
+      <stop offset=".62" stop-color="#e2bc70"/>
+      <stop offset="1" stop-color="#af7c37" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="34" result="blur"/>
+      <feOffset dy="30" result="offset"/>
+      <feColorMatrix in="offset" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .72 0"/>
+      <feBlend in="SourceGraphic"/>
+    </filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="4" seed="17" result="noise"/>
+      <feColorMatrix in="noise" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 .055 0"/>
+      <feBlend in="SourceGraphic" mode="multiply"/>
+    </filter>
+    <clipPath id="pageClip"><path d="M490 154 Q500 137 523 140 L1124 177 Q1147 179 1145 203 L1096 824 Q1094 845 1070 842 L455 803 Q435 801 438 779 Z"/></clipPath>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#night)"/>
+  <ellipse cx="800" cy="490" rx="680" ry="500" fill="url(#halo)"/>
+
+  <!-- distant fragments: memories outside the page -->
+  <g fill="#d9c9aa" opacity=".12" font-family="Georgia, serif" font-style="italic">
+    <text x="170" y="270" font-size="18" transform="rotate(-7 170 270)">a room before morning</text>
+    <text x="1185" y="340" font-size="16" transform="rotate(5 1185 340)">the sound of rain</text>
+    <text x="220" y="700" font-size="15" transform="rotate(4 220 700)">someone called my name</text>
+    <text x="1190" y="735" font-size="18" transform="rotate(-5 1190 735)">I almost remember</text>
+  </g>
+
+  <g filter="url(#shadow)" transform="rotate(-2.1 800 500)">
+    <!-- pages beneath -->
+    <path d="M475 178 L1119 187 L1080 839 L432 794 Z" fill="#867964" opacity=".23" transform="translate(-18 20) rotate(-2 800 500)"/>
+    <path d="M494 163 L1136 196 L1093 837 L448 805 Z" fill="#baad96" opacity=".28" transform="translate(15 11) rotate(1.2 800 500)"/>
+
+    <!-- primary page -->
+    <path d="M490 154 Q500 137 523 140 L1124 177 Q1147 179 1145 203 L1096 824 Q1094 845 1070 842 L455 803 Q435 801 438 779 Z" fill="url(#paper)" stroke="#f7f0e1" stroke-opacity=".45"/>
+    <path d="M490 154 Q500 137 523 140 L1124 177 Q1147 179 1145 203 L1096 824 Q1094 845 1070 842 L455 803 Q435 801 438 779 Z" fill="url(#edge)" filter="url(#grain)"/>
+
+    <g clip-path="url(#pageClip)">
+      <!-- paper fibers and ruled echoes -->
+      <g stroke="#6e665b" stroke-width="1" opacity=".10">
+        <path d="M495 294 Q790 306 1119 321"/><path d="M485 361 Q796 375 1114 389"/>
+        <path d="M477 428 Q797 442 1108 457"/><path d="M469 495 Q792 509 1104 524"/>
+        <path d="M462 562 Q786 578 1099 591"/><path d="M455 629 Q782 644 1093 659"/>
+        <path d="M449 696 Q778 711 1087 726"/>
+      </g>
+
+      <!-- erased former writing -->
+      <g fill="#5f594f" opacity=".085" font-family="Georgia, serif" font-style="italic" font-size="21">
+        <text x="555" y="275">There was a summer when the windows stayed open—</text>
+        <text x="520" y="342">I kept the smallest things because I feared the rest would fade.</text>
+        <text x="572" y="410">A hand, a hallway, the pale blue hour before goodbye.</text>
+        <text x="530" y="477">What disappears does not always leave.</text>
+        <text x="590" y="544">Sometimes it becomes the shape around what remains.</text>
+        <text x="540" y="611">I return, and the page has changed with me.</text>
+      </g>
+
+      <!-- smudges / imperfect recall -->
+      <g fill="#7e7466" opacity=".08" filter="url(#soft)">
+        <ellipse cx="692" cy="326" rx="150" ry="14"/><ellipse cx="888" cy="461" rx="180" ry="12"/>
+        <ellipse cx="710" cy="600" rx="135" ry="17"/><ellipse cx="949" cy="679" rx="92" ry="11"/>
+      </g>
+
+      <!-- living line -->
+      <path d="M389 679 C500 644 559 672 632 624 C706 575 769 599 834 546 C912 482 967 508 1042 439 C1113 374 1162 392 1234 330" fill="none" stroke="#8d6730" stroke-opacity=".18" stroke-width="9" filter="url(#soft)"/>
+      <path d="M389 679 C500 644 559 672 632 624 C706 575 769 599 834 546 C912 482 967 508 1042 439 C1113 374 1162 392 1234 330" fill="none" stroke="url(#gold)" stroke-width="2.4"/>
+
+      <!-- one sharp remembered sentence -->
+      <text x="593" y="704" fill="#39362f" font-family="Georgia, 'Times New Roman', serif" font-size="31" font-style="italic" letter-spacing=".6">Memory is like a page.</text>
+      <text x="650" y="746" fill="#514b42" opacity=".62" font-family="Georgia, serif" font-size="16" letter-spacing="2.2">WRITTEN · ERASED · WRITTEN AGAIN</text>
+
+      <!-- circular trace -->
+      <circle cx="1033" cy="260" r="39" fill="none" stroke="#8e6d3c" stroke-width="1.2" opacity=".20"/>
+      <circle cx="1033" cy="260" r="32" fill="none" stroke="#8e6d3c" stroke-width=".7" opacity=".13"/>
+    </g>
+
+    <!-- curled lower corner -->
+    <path d="M985 837 Q1067 811 1096 752 L1096 824 Q1094 845 1070 842 Z" fill="#b9aa93" opacity=".55"/>
+    <path d="M985 837 Q1054 814 1096 752" fill="none" stroke="#fff8e8" stroke-opacity=".45"/>
+  </g>
+
+  <!-- gold thread continuing beyond the physical page -->
+  <path d="M225 728 C315 686 365 695 454 671" fill="none" stroke="url(#gold)" stroke-width="2" opacity=".55"/>
+  <path d="M1124 398 C1220 341 1302 328 1400 263" fill="none" stroke="url(#gold)" stroke-width="2" opacity=".48"/>
+
+  <g text-anchor="middle" fill="#e7dcc6">
+    <text x="800" y="914" font-family="Helvetica, Arial, sans-serif" font-size="13" letter-spacing="6" opacity=".62">MEMORY IS NOT THE INK ALONE</text>
+    <text x="800" y="944" font-family="Georgia, serif" font-size="17" font-style="italic" opacity=".38">it is the page learning to hold what time revises</text>
+  </g>
+</svg>

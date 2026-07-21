@@ -1,0 +1,1283 @@
+<html lang="en" class="scroll-smooth"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aurelian | Context Before Canvas</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+<style>
+/* Custom Noise Overlay */
+.noise-bg {
+background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+}
+/* Hide Details Marker */
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+/* Smooth Details Toggle */
+details[open] summary ~ * { animation: sweep .3s ease-in-out; }
+@keyframes sweep { 0% {opacity: 0; transform: translateY(-0.5rem)} 100% {opacity: 1; transform: translateY(0)} }
+/* Custom Scrollbar */
+::-webkit-scrollbar { width: 0.5rem; }
+::-webkit-scrollbar-track { background: #070707; }
+::-webkit-scrollbar-thumb { background: #333; }
+::-webkit-scrollbar-thumb:hover { background: #e8c382; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/studio-freight/lenis@1.0.29/bundled/lenis.min.js"></script>
+<style>
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
+.lenis.lenis-scrolling iframe { pointer-events: none; }
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+const lenis = new Lenis({
+duration: 1.2,
+easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+smooth: true,
+});
+lenis.on('scroll', ScrollTrigger.update);
+gsap.ticker.add((time)=>{ lenis.raf(time * 1000) });
+gsap.ticker.lagSmoothing(0, 0);
+gsap.registerPlugin(ScrollTrigger);
+const headings = document.querySelectorAll("h1, h2, h3");
+headings.forEach(heading => {
+const spans = heading.querySelectorAll("span");
+if(spans.length === 0 && heading.children.length === 0) {
+const text = heading.innerText;
+heading.innerHTML = text.split(" ").map(w => `<span style="display:inline-block; overflow:hidden;"><span class="word" style="display:inline-block;">${w}&nbsp;</span></span>`).join("");
+}
+});
+headings.forEach(heading => {
+let targets = heading.querySelectorAll(".word");
+if(targets.length === 0) targets = heading.querySelectorAll("span");
+gsap.fromTo(targets,
+{ opacity: 0, y: 100, filter: "blur(12px)" },
+{
+scrollTrigger: { trigger: heading, start: "top 90%" },
+opacity: 1,
+y: 0,
+filter: "blur(0px)",
+duration: 1.5,
+stagger: 0.1,
+ease: "power4.out"
+}
+);
+});
+const images = document.querySelectorAll("img.object-cover");
+images.forEach(img => {
+img.parentElement.style.overflow = "hidden";
+gsap.fromTo(img,
+{ y: "-15%", scale: 1.15 },
+{
+scrollTrigger: { trigger: img.parentElement, start: "top bottom", end: "bottom top", scrub: true },
+y: "15%",
+ease: "none"
+}
+);
+});
+const fadeElements = document.querySelectorAll("p, button:not(header button), details, .group");
+fadeElements.forEach(el => {
+gsap.fromTo(el,
+{ opacity: 0, y: 30, filter: "blur(8px)" },
+{
+scrollTrigger: { trigger: el, start: "top 95%" },
+opacity: 1,
+y: 0,
+filter: "blur(0px)",
+duration: 1.4,
+ease: "power3.out"
+}
+);
+});
+});
+</script>
+<meta name="aura-font-heading-class" content="font-gloock">
+<meta name="aura-font-body-class" content="font-manrope">
+<meta name="aura-font-heading-label" content="Gloock">
+<meta name="aura-font-body-label" content="Manrope">
+<meta name="disabled-font-classes" content="font-anton,font-dm-sans,font-aboreto">
+<link id="all-fonts-link-font-gloock" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&amp;display=swap">
+<style id="all-fonts-style-font-gloock">
+.font-gloock { font-family: 'Parabole Trial', sans-serif !important; }
+</style>
+<link id="all-fonts-link-font-manrope" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&amp;display=swap">
+<style id="all-fonts-style-font-manrope">
+.font-manrope { font-family: 'Inter', sans-serif !important; }
+</style>
+
+
+<!-- aura-ga4-start -->
+<script async="" src="https://www.googletagmanager.com/gtag/js?id=G-2M6V79H761"></script>
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-2M6V79H761');
+</script>
+<!-- aura-ga4-end -->
+<style id="reference-fonts">
+@font-face{font-family:'Parabole Trial';src:url('https://framerusercontent.com/assets/0y4e2dnjbvXv2rIsO8uj8iBVs.woff2') format('woff2');font-weight:400;font-style:normal;}@font-face{font-family:'Parabole Trial';src:url('https://framerusercontent.com/assets/dQxMUUKNHsT2SlXtsq1ClLU9uiA.woff2') format('woff2');font-weight:500;font-style:normal;}@font-face{font-family:'Inter';src:url('https://framerusercontent.com/assets/5vvr9Vy74if2I6bQbJvbw7SY1pQ.woff2') format('woff2');font-weight:400;font-style:normal;}@font-face{font-family:'Decima Mono Pro';src:url('https://framerusercontent.com/assets/EsB0jFgJKAyzoh1vb6s3GNYOF4Q.woff2') format('woff2');font-weight:400;font-style:normal;}
+</style>
+<style id="aurelian-theme-palette">
+/* Palette: Off Beige #F8F5EC / Off Black #2C2B2B / Off Brown #B1AB99 / Off Green #AFB9A7 */
+:root{--off-beige:#F8F5EC;--off-black:#2C2B2B;--off-brown:#B1AB99;--off-green:#AFB9A7}
+::selection{background:#AFB9A7;color:#2C2B2B}
+::-webkit-scrollbar-track{background:#2C2B2B!important}
+::-webkit-scrollbar-thumb{background:#55524A!important}
+::-webkit-scrollbar-thumb:hover{background:#AFB9A7!important}
+.bg-\[\#FFFEF2\]{background-color:#F8F5EC!important}
+.bg-\[\#FFFEF2\]\/70{background-color:rgba(248,245,236,.75)!important}
+.text-\[\#191918\]{color:#2C2B2B!important}
+.text-\[\#191918\]\/30{color:rgba(44,43,43,.3)!important}
+.text-\[\#191918\]\/40{color:rgba(44,43,43,.4)!important}
+.text-\[\#191918\]\/50{color:rgba(44,43,43,.5)!important}
+.text-\[\#191918\]\/60{color:rgba(44,43,43,.6)!important}
+.border-\[\#191918\]\/10{border-color:rgba(44,43,43,.1)!important}
+.border-\[\#191918\]\/20{border-color:rgba(44,43,43,.2)!important}
+.bg-\[\#191918\]\/10{background-color:rgba(44,43,43,.12)!important}
+.bg-\[\#FCAA2D\]{background-color:#AFB9A7!important}
+.bg-\[\#070707\]{background-color:#2C2B2B!important}
+.text-\[\#070707\]{color:#2C2B2B!important}
+.bg-\[\#EDEDEC\]{background-color:#B1AB99!important}
+.bg-\[\#351e10\]{background-color:#2C2B2B!important}
+.text-\[\#351e10\]{color:#2C2B2B!important}
+.text-\[\#351e10\]\/80{color:rgba(44,43,43,.75)!important}
+.text-\[\#351e10\]\/90{color:rgba(44,43,43,.85)!important}
+.border-\[\#351e10\]\/20{border-color:rgba(44,43,43,.25)!important}
+.text-\[\#e8c382\]{color:#AFB9A7!important}
+.bg-\[\#e8c382\]{background-color:#AFB9A7!important}
+.border-\[\#e8c382\]\/30{border-color:rgba(175,185,167,.4)!important}
+.text-black{color:#2C2B2B!important}
+.bg-black{background-color:#2C2B2B!important}
+.border-black{border-color:#2C2B2B!important}
+.bg-white{background-color:#F8F5EC!important}
+.text-white{color:#F8F5EC!important}
+.text-amber-950{color:#2C2B2B!important}
+.text-amber-200{color:#AFB9A7!important}
+.border-amber-500{border-color:#AFB9A7!important}
+.bg-\[\#1a0c04\]{background-color:#2C2B2B!important}
+.text-\[\#2f3e26\]{color:#2C2B2B!important}
+.hover\:text-white:hover{color:#F8F5EC!important}
+.group:hover .group-hover\:text-white{color:#F8F5EC!important}
+.hover\:text-\[\#191918\]:hover{color:#2C2B2B!important}
+.hover\:bg-\[\#191918\]:hover{background-color:#2C2B2B!important}
+.hover\:bg-\[\#070707\]:hover{background-color:#2C2B2B!important}
+.hover\:bg-\[\#351e10\]:hover{background-color:#4A4A42!important}
+.hover\:text-\[\#351e10\]:hover{color:#2C2B2B!important}
+.hover\:text-\[\#e8c382\]:hover{color:#AFB9A7!important}
+.hover\:bg-\[\#e8c382\]:hover{background-color:#AFB9A7!important}
+.hover\:text-\[\#E2482D\]:hover{color:#AFB9A7!important}
+.group:hover .group-hover\:text-\[\#e8c382\]{color:#AFB9A7!important}
+.focus\:border-\[\#e8c382\]:focus{border-color:#AFB9A7!important}
+.checked\:bg-\[\#e8c382\]:checked{background-color:#AFB9A7!important}
+.checked\:border-\[\#e8c382\]:checked{border-color:#AFB9A7!important}
+#gallery img.blur-3xl{filter:blur(64px) grayscale(75%) sepia(12%)!important}
+</style>
+<style id="decima-accent-font">
+.font-decima{font-family:'Decima Mono Pro','Courier New',monospace !important;}
+</style></head>
+  <body class="bg-[#FFFEF2] text-[#191918] font-sans antialiased selection:bg-[#FCAA2D] selection:text-white overflow-x-hidden">
+    <!-- Global Noise Overlay -->
+    <div class="fixed inset-0 z-50 pointer-events-none opacity-[0.02] mix-blend-screen noise-bg"></div>
+
+    <!-- Global Center Grid Line -->
+
+    <!-- Header -->
+    <header class="fixed top-0 w-full h-[4.5rem] z-40 flex items-center justify-between px-4 md:px-8 border-b border-[#191918]/10 bg-[#6c6b67]/70 backdrop-blur-md transition-all duration-300">
+      <div class="flex items-center gap-4 md:w-1/3">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="text-[#AFB9A7]">
+          <path d="M2 22L12 2L22 22H17L12 12L7 22H2Z" fill="currentColor"></path>
+        </svg>
+        <span class="text-xs tracking-widest font-medium uppercase font-decima text-[#AFB9A7]">
+          Aurelian
+        </span>
+      </div>
+      <nav class="hidden md:flex items-center gap-6 text-xs tracking-widest text-[#191918]/60 w-1/3 justify-center">
+        <a href="#gallery" class="hover:text-[#AFB9A7] transition-colors uppercase font-decima text-[#AFB9A7]/60">
+          Gallery
+        </a>
+        <span class="text-[#AFB9A7]/30 font-decima">/</span>
+        <a href="#workflow" class="hover:text-[#AFB9A7] transition-colors uppercase font-decima text-[#AFB9A7]/60">
+          Workflow
+        </a>
+        <span class="text-[#AFB9A7]/30 font-decima">/</span>
+        <a href="#build" class="hover:text-[#AFB9A7] transition-colors uppercase font-decima text-[#AFB9A7]/60">
+          Build
+        </a>
+      </nav>
+      <div class="flex justify-end md:w-1/3">
+        <a href="#build" class="group relative overflow-hidden text-xs uppercase tracking-widest text-[#AFB9A7] border border-[#AFB9A7]/40 rounded-full px-5 py-2.5 font-medium hidden md:inline-flex items-center gap-0 font-decima transition-colors duration-500 hover:border-[#AFB9A7] hover:text-[#2C2B2B]">
+          <span class="absolute inset-0 rounded-full bg-[#AFB9A7] translate-y-[101%] group-hover:translate-y-0 transition-transform duration-500 ease-[cubic-bezier(0.19,1,0.22,1)]"></span>
+          <span class="relative z-10 inline-block overflow-hidden">
+            <span class="block transition-transform duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:-translate-y-full">
+              Build a page
+            </span>
+            <span class="absolute inset-0 block translate-y-full transition-transform duration-500 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:translate-y-0" aria-hidden="true">
+              Build a page
+            </span>
+          </span>
+          <iconify-icon icon="solar:arrow-right-linear" class="relative z-10 max-w-0 opacity-0 -translate-x-2 group-hover:max-w-[1rem] group-hover:opacity-100 group-hover:translate-x-0 group-hover:ml-2 transition-all duration-500 ease-[cubic-bezier(0.19,1,0.22,1)]"></iconify-icon>
+        </a>
+        <button class="md:hidden text-[#AFB9A7] text-2xl">
+          <iconify-icon icon="solar:hamburger-menu-linear"></iconify-icon>
+        </button>
+      </div>
+    </header>
+
+    <main class="relative z-10 w-full">
+      <!-- Hero Section -->
+      <section class="relative h-screen w-full flex items-center justify-center overflow-hidden bg-[#6c6b67]">
+        <div class="absolute inset-0 z-0" style="overflow: hidden;"></div>
+
+        <div class="relative z-10 w-full max-w-5xl h-[50vh] sm:h-[55vh] md:h-[60vh] flex justify-center items-center perspective-[1200px]" id="cards-stage">
+          <!-- Card 1 (Far Left, Back) -->
+
+          <!-- Card 2 (Mid Left) -->
+          <div class="card-wrapper absolute w-[260px] h-[170px] sm:w-[320px] sm:h-[210px] md:w-[380px] md:h-[250px] rounded-xl overflow-hidden bg-white" data-index="1" style="background-clip: padding-box; outline: transparent solid 1px; transform-style: preserve-3d; will-change: transform, opacity; box-shadow: rgba(15, 15, 15, 0.5) 0px 25px 50px -12px, rgba(140, 140, 140, 0.25) 0px 0px 40px;">
+            <div class="absolute inset-0 z-[-1] -m-[1px] rounded-[inherit] pointer-events-none" style="background: linear-gradient(135deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0.05) 100%);"></div>
+            <div class="absolute inset-0 flex flex-col pointer-events-none">
+              <div class="h-full w-full relative" style="overflow: hidden;">
+                <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/c9151d42-d755-4ed2-8f34-097ecfd4320e_800w.webp" class="w-full h-full object-cover opacity-80 grayscale" alt="Purple Gradient">
+              </div>
+            </div>
+            <div class="relative w-full h-full p-4 sm:p-6 flex flex-col z-10 pointer-events-none">
+              <p class="text-[8px] sm:text-[10px] font-medium tracking-wider text-amber-950 uppercase" style=" filter: blur(0px);">
+                LESS IS MORE
+              </p>
+              <h3 class="text-sm sm:text-xl md:text-2xl font-medium tracking-tight text-white mt-1 leading-[1.1]">
+                Motion
+                <br>
+                through
+                <br>
+                Gestures
+              </h3>
+            </div>
+          </div>
+
+          <!-- Card 4 (Mid Right) -->
+          <div class="card-wrapper absolute w-[300px] h-[200px] sm:w-[380px] sm:h-[250px] md:w-[440px] md:h-[290px] rounded-xl overflow-hidden bg-white" data-index="3" style="background-clip: padding-box; outline: transparent solid 1px; transform-style: preserve-3d; will-change: transform, opacity; box-shadow: rgba(15, 15, 15, 0.5) 0px 25px 50px -12px, rgba(140, 140, 140, 0.25) 0px 0px 40px;">
+            <div class="absolute inset-0 z-[-1] -m-[1px] rounded-[inherit] pointer-events-none" style="background: linear-gradient(135deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0.05) 100%);"></div>
+            <div class="absolute inset-0 flex flex-col pointer-events-none">
+              <div class="h-full w-full relative flex items-center justify-center p-2" style="overflow: hidden;">
+                <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/cf7ca9cf-c49c-434f-b5cb-119b06114144_800w.webp" class="w-full h-full object-cover rounded-xl shadow-lg grayscale" alt="3D Structure">
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 5 (Far Right, Back) -->
+          <div class="card-wrapper absolute w-[320px] h-[210px] sm:w-[400px] sm:h-[260px] md:w-[480px] md:h-[310px] rounded-xl overflow-hidden bg-[#1a0c04]" data-index="2" style="background-clip: padding-box; outline: transparent solid 1px; transform-style: preserve-3d; will-change: transform, opacity; box-shadow: rgba(15, 15, 15, 0.5) 0px 25px 50px -12px, rgba(140, 140, 140, 0.25) 0px 0px 40px;">
+            <div class="absolute inset-0 z-[-1] -m-[1px] rounded-[inherit] pointer-events-none" style="background: linear-gradient(135deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0.05) 100%);"></div>
+            <div class="absolute inset-0 pointer-events-none" style="overflow: hidden;">
+              <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/d3dbc0b1-906a-4f37-a104-3f45e190cd8e_800w.jpg" class="w-full h-full object-cover blur-lg scale-110 opacity-80" alt="Blurred portrait">
+              <div class="absolute inset-0 bg-gradient-to-t from-[#1a0c04] via-[#7c2d12]/40 to-transparent" style="background: linear-gradient(to top, rgb(17, 17, 17), rgba(90, 90, 90, 0.35), transparent);"></div>
+            </div>
+            <div class="relative w-full h-full p-4 sm:p-6 flex flex-col justify-end z-10 pointer-events-none">
+              <p class="text-[8px] sm:text-[10px] font-medium tracking-wider text-neutral-300 uppercase font-manrope">
+                Kinetic Framework
+              </p>
+              <h3 class="text-lg sm:text-2xl md:text-3xl font-medium tracking-tight text-white mt-1 leading-[1.15]">
+                Elevating
+                <br>
+                drag
+                <br>
+                interfaces
+              </h3>
+              <div class="mt-4 sm:mt-5 w-8 h-8 sm:w-9 sm:h-9 rounded-full border-4 border-neutral-400 bg-black/50"></div>
+            </div>
+          </div>
+
+          <!-- Card 3 (Center, Front) -->
+        </div>
+
+        <!-- Outside Frame Meta -->
+        <div class="absolute bottom-8 left-4 md:left-8 z-30 text-[10px] uppercase tracking-widest text-[#AFB9A7]/70 font-decima">
+          間 — Begin with space
+        </div>
+        <div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 text-[10px] uppercase tracking-widest text-[#F8F5EC]/40 font-decima hidden md:block">
+          Drag the cards — they remember
+        </div>
+        <div class="absolute bottom-8 right-4 md:right-8 z-30 text-[10px] uppercase tracking-widest text-[#AFB9A7]/70 font-decima">
+          MMXXVI
+        </div>
+        <div class="absolute top-24 right-4 md:right-8 z-20 [writing-mode:vertical-rl] text-[10px] uppercase tracking-[0.5em] text-[#F8F5EC]/30 font-decima hidden md:block pointer-events-none select-none">
+          文脈より始まる
+        </div>
+      </section>
+
+      <!-- Orange Context Section -->
+      <section class="relative w-full text-[#351e10] border-y border-black overflow-hidden pt-24 pb-0 md:py-32 bg-[#B3B3B3]">
+        <!-- Grid Lines -->
+        <div class="absolute inset-0 bg-[linear-gradient(to_right,#ffffff0a_1px,transparent_1px),linear-gradient(to_bottom,#ffffff0a_1px,transparent_1px)] bg-[size:4rem_4rem]"></div>
+
+        <div class="relative z-10 w-full px-4 md:px-8">
+          <!-- Top Meta Row -->
+
+          <div class="flex items-center justify-between text-[10px] uppercase tracking-widest text-stone-700/70 font-decima mb-16 md:mb-24">
+            <span>(Principle 01)</span>
+            <span class="hidden md:block">間 Ma — Negative Space</span>
+            <span>Philosophy</span>
+          </div>
+          <div class="flex flex-col md:flex-row w-full gap-12 md:gap-0">
+            <!-- Left Column -->
+            <div class="text-sm md:text-base uppercase tracking-widest leading-relaxed text-[#351e10]/90 max-w-md font-manrope">
+              <p class="md:text-base uppercase leading-relaxed text-sm text-stone-700/90 tracking-widest font-decima max-w-md" style=" filter: blur(0px);">
+                A screenshot, a product note, and a saved style system beat a
+                blank prompt. Aurelian keeps the page grounded before it starts
+                generating.
+              </p>
+
+              <div class="mt-24 flex flex-col gap-8">
+                <a href="#workflow" class="flex items-center gap-2 text-xs uppercase tracking-widest hover:pl-2 transition-all w-max group font-decima" style=" filter: blur(0px);">
+                  See the workflow
+                  <iconify-icon icon="solar:arrow-right-linear" stroke-width="1.5" class="group-hover:translate-x-1 transition-transform"></iconify-icon>
+                </a>
+              </div>
+            </div>
+
+            <!-- Right Column -->
+            <div class="w-full md:w-1/2 pl-0 md:pl-16 flex flex-col justify-between">
+              <h2 class="text-[12vw] md:text-[7vw] font-medium leading-[0.85] tracking-tighter uppercase text-right w-full flex flex-col" style="color: rgb(248, 245, 236);">
+                <span style=" filter: blur(0px);" class="font-gloock font-normal">
+                  Context
+                </span>
+                <span style=" filter: blur(0px);" class="font-gloock font-normal">
+                  Before
+                </span>
+                <span class="text-black font-gloock font-normal" style=" filter: blur(0px);">
+                  Canvas.
+                </span>
+              </h2>
+
+              <div class="mt-16 md:mt-32 flex flex-col md:flex-row items-end justify-between gap-8">
+                <div class="w-full md:w-64 h-80 relative border border-[#351e10]/20 overflow-hidden bg-black" style="overflow: hidden;">
+                  <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/d3dbc0b1-906a-4f37-a104-3f45e190cd8e_800w.jpg" alt="Portrait" class="w-full h-full object-cover opacity-80 mix-blend-luminosity hover:scale-105 transition-transform duration-1000">
+                  <div class="absolute bottom-4 left-4 flex gap-1">
+                    <div class="w-1 h-1 bg-[#351e10] rounded-full"></div>
+                    <div class="w-1 h-1 bg-[#351e10] rounded-full"></div>
+                  </div>
+                </div>
+
+                <div class="text-xs uppercase tracking-widest text-[#351e10]/80 mt-2 max-w-[200px] ml-auto font-manrope">
+                  <div class="text-[15vw] md:text-[8vw] leading-none tracking-tighter text-black font-gloock font-normal" style="color: rgb(248, 245, 236);">
+                    42K
+                  </div>
+                  <p class="uppercase text-xs text-stone-900/80 tracking-widest font-decima max-w-[200px] mt-2 ml-auto" style=" filter: blur(0px);">
+                    Sample pages drafted from saved context
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- White Product Section -->
+      <section class="relative w-full bg-[#EDEDEC] text-[#070707] py-24 md:py-40">
+        <div class="w-full px-4 md:px-8 flex items-center justify-between text-[10px] uppercase tracking-widest text-neutral-500 font-decima mb-16 md:mb-24">
+          <span>(Principle 02)</span>
+          <span class="hidden md:block">渋い Shibui — Quiet Elegance</span>
+          <span>Product</span>
+        </div>
+        <div class="w-full px-4 md:px-8 flex flex-col md:flex-row gap-16 md:gap-0">
+          <div class="w-full md:w-1/2 pr-0 md:pr-16 flex flex-col justify-between">
+            <h2 class="text-[14vw] md:text-[9vw] font-medium leading-[0.85] tracking-tighter uppercase flex flex-col">
+              <span style=" filter: blur(0px);" class="font-gloock font-normal">
+                Build
+              </span>
+              <span style=" filter: blur(0px);" class="font-gloock font-normal">
+                Better
+              </span>
+              <span style=" filter: blur(0px);" class="font-gloock font-normal">
+                Pages.
+              </span>
+            </h2>
+
+            <div class="mt-16 md:mt-32">
+              <a href="#build" class="text-xs uppercase tracking-widest border-b border-black pb-1 hover:pr-4 transition-all w-max inline-block font-medium font-decima">
+                Open Builder
+              </a>
+            </div>
+          </div>
+
+          <div class="w-full md:w-1/2 pl-0 md:pl-16 flex flex-col justify-between md:border-l border-black/10">
+            <p class="text-sm md:text-base uppercase tracking-widest leading-relaxed text-[#351e10]/90 max-w-md font-decima" style=" filter: blur(0px);">
+              Turn rough product context into a page that already knows the
+              offer, tone, imagery, and conversion goal. No more fighting the
+              model to align with your brand.
+            </p>
+
+            <div class="mt-16 relative w-full aspect-[4/3] bg-neutral-200 border border-black/10 overflow-hidden group" style="overflow: hidden; filter: blur(0px);">
+              <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/e8434c85-a821-467d-8899-e9f0d5e32184_1600w.webp" alt="Abstract Silhouette" class="w-full h-full object-cover contrast-150 group-hover:scale-105 transition-transform duration-1000">
+              <div class="absolute inset-0 flex items-center justify-center">
+                <button class="flex flex-col items-center gap-4 group/btn" style=" filter: blur(0px);">
+                  <div class="w-20 h-20 bg-black rounded-full flex items-center justify-center text-white group-hover/btn:scale-110 transition-transform">
+                    <iconify-icon icon="solar:play-linear" stroke-width="1.5" class="text-3xl ml-1"></iconify-icon>
+                  </div>
+                  <span class="text-xs uppercase tracking-widest font-medium bg-white px-3 py-1 border border-black/10 font-manrope">
+                    Watch Demo
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Example Stack (Parallax Panels) -->
+      <section id="gallery" class="relative w-full bg-[#070707] text-white">
+        <!-- Panel 01 -->
+        <div class="sticky top-0 h-screen w-full overflow-hidden flex items-center justify-center border-b border-white/10">
+          <!-- Blurred BG -->
+          <div class="absolute inset-0 z-0" style="overflow: hidden;">
+            <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/9b92df11-f573-47bf-8456-b9b5e804e02d_3840w.webp" class="w-full h-full object-cover blur-3xl opacity-40 scale-110" alt="">
+          </div>
+          <!-- Massive Background Text -->
+          <div class="absolute z-10 w-[200vw] text-center pointer-events-none opacity-30 mix-blend-overlay">
+            <h3 class="text-[25vw] font-medium leading-[0.8] tracking-tighter uppercase whitespace-nowrap">
+              <span style="display:inline-block; overflow:hidden;">
+                <span class="word font-gloock font-normal" style="display: inline-block; filter: blur(0px);">
+                  CEDAR&nbsp;
+                </span>
+              </span>
+              <span style="display:inline-block; overflow:hidden;">
+                <span class="word font-gloock font-normal" style="display: inline-block; filter: blur(0px);">
+                  CHECKOUT&nbsp;
+                </span>
+              </span>
+            </h3>
+          </div>
+          <!-- Foreground Image -->
+          <div class="relative z-20 w-[85%] md:w-[65%] h-[50vh] md:h-[60vh] border border-white/20 bg-black overflow-hidden shadow-2xl" style="overflow: hidden;">
+            <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/ad086340-d0f8-4ac6-a4f6-7feb37c07aa3_1600w.jpg" alt="Cedar Project" class="w-full h-full object-cover opacity-90">
+          </div>
+          <!-- Meta Labels -->
+          <div class="absolute top-8 left-8 z-30 text-xs uppercase tracking-widest font-medium font-manrope">
+            (01)
+          </div>
+          <div class="absolute top-8 right-8 z-30 text-xs uppercase tracking-widest text-neutral-500 font-manrope">
+            Gallery
+          </div>
+          <div class="absolute bottom-8 left-8 z-30 text-xs uppercase tracking-widest font-medium w-32 font-manrope">
+            Cedar Checkout
+          </div>
+          <div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 text-xs uppercase tracking-widest text-neutral-500 hidden md:block font-manrope">
+            AI Page
+          </div>
+          <div class="absolute bottom-8 right-8 z-30 text-xs uppercase tracking-widest text-neutral-500 font-manrope">
+            2026
+          </div>
+        </div>
+
+        <!-- Panel 02 -->
+        <div class="sticky top-0 h-screen w-full overflow-hidden flex items-center justify-center border-b border-white/10">
+          <div class="absolute inset-0 z-0 bg-[#070707]" style="overflow: hidden;">
+            <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/variants/7d64f359-68e3-476b-aa9c-20a08cde8a4e/3840w.jpg" class="w-full h-full object-cover blur-3xl opacity-40 scale-110" alt="">
+          </div>
+          <div class="absolute z-10 w-[200vw] text-center pointer-events-none opacity-30 mix-blend-overlay">
+            <h3 class="text-[25vw] font-medium leading-[0.8] tracking-tighter uppercase whitespace-nowrap">
+              <span style="display:inline-block; overflow:hidden;">
+                <span class="word font-gloock font-normal" style="display: inline-block; filter: blur(0px);">
+                  NOVA&nbsp;
+                </span>
+              </span>
+              <span style="display:inline-block; overflow:hidden;">
+                <span class="word font-gloock font-normal" style="display: inline-block; filter: blur(0px);">
+                  COURSE&nbsp;
+                </span>
+              </span>
+            </h3>
+          </div>
+          <div class="relative z-20 w-[85%] md:w-[65%] h-[50vh] md:h-[60vh] border border-white/20 bg-black overflow-hidden shadow-2xl" style="overflow: hidden;">
+            <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/4285ade0-de31-4951-a125-665bacf4a361_1600w.webp" alt="Nova Project" class="w-full h-full object-cover opacity-90">
+          </div>
+          <div class="absolute top-8 left-8 z-30 text-xs uppercase tracking-widest font-medium font-manrope">
+            (02)
+          </div>
+          <div class="absolute top-8 right-8 z-30 text-xs uppercase tracking-widest text-neutral-500 font-manrope">
+            Gallery
+          </div>
+          <div class="absolute bottom-8 left-8 z-30 text-xs uppercase tracking-widest font-medium w-32 font-manrope">
+            Nova Course
+          </div>
+          <div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 text-xs uppercase tracking-widest text-neutral-500 hidden md:block font-manrope">
+            Design System
+          </div>
+          <div class="absolute bottom-8 right-8 z-30 text-xs uppercase tracking-widest text-neutral-500 font-manrope">
+            2026
+          </div>
+        </div>
+
+        <!-- Panel 03 -->
+        <div class="sticky top-0 h-screen w-full overflow-hidden flex items-center justify-center border-b border-white/10">
+          <div class="absolute inset-0 z-0 bg-[#070707]" style="overflow: hidden;">
+            <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/b80cf7d6-8613-4129-8a39-56fd799192ed_3840w.webp" class="w-full h-full object-cover blur-3xl opacity-40 scale-110" alt="">
+          </div>
+          <div class="absolute z-10 w-[200vw] text-center pointer-events-none opacity-30 mix-blend-overlay">
+            <h3 class="text-[25vw] font-medium leading-[0.8] tracking-tighter uppercase whitespace-nowrap text-[#e8c382]">
+              <span style="display:inline-block; overflow:hidden;">
+                <span class="word font-gloock font-normal" style="display: inline-block; filter: blur(0px);">
+                  ATLAS&nbsp;
+                </span>
+              </span>
+              <span style="display:inline-block; overflow:hidden;">
+                <span class="word font-gloock font-normal" style="display: inline-block; filter: blur(0px);">
+                  CRM&nbsp;
+                </span>
+              </span>
+            </h3>
+          </div>
+          <div class="relative z-20 w-[85%] md:w-[65%] h-[50vh] md:h-[60vh] border border-[#e8c382]/30 bg-black overflow-hidden shadow-2xl" style="overflow: hidden;">
+            <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/6d879cd0-1dee-4ebf-8c05-b72233478939_1600w.jpg" alt="Atlas Project" class="w-full h-full object-cover opacity-90 contrast-125">
+          </div>
+          <div class="absolute top-8 left-8 z-30 text-xs uppercase tracking-widest font-medium text-[#e8c382] font-manrope">
+            (03)
+          </div>
+          <div class="absolute top-8 right-8 z-30 text-xs uppercase tracking-widest text-neutral-500 font-manrope">
+            Gallery
+          </div>
+          <div class="absolute bottom-8 left-8 z-30 text-xs uppercase tracking-widest font-medium w-32 font-manrope">
+            Atlas CRM
+          </div>
+          <div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 text-xs uppercase tracking-widest text-[#e8c382] hidden md:block font-manrope">
+            Publish
+          </div>
+          <div class="absolute bottom-8 right-8 z-30 text-xs uppercase tracking-widest text-neutral-500 font-manrope">
+            2026
+          </div>
+        </div>
+      </section>
+
+      <!-- Proof & Transition Section -->
+
+      <!-- Workflow Accordion Section -->
+      <section id="workflow" class="relative w-full bg-[#070707] text-white py-24 md:py-32 px-4 md:px-8 border-t border-white/10">
+        <div class="flex flex-col md:flex-row gap-16 md:gap-8">
+          <!-- Left Title -->
+          <div class="w-full md:w-1/4">
+            <h2 class="text-xs uppercase tracking-widest text-neutral-500 sticky top-32 font-manrope">
+              WORKFLOW
+            </h2>
+            <div class="sticky top-44 mt-10 hidden md:flex flex-col gap-6 text-xs uppercase tracking-widest font-decima">
+              <div class="flex flex-col gap-1 border-l border-white/10 pl-4">
+                <span class="text-neutral-300">間 — Ma</span>
+                <span class="text-neutral-600 normal-case tracking-normal font-manrope">
+                  Space that lets each step breathe
+                </span>
+              </div>
+              <div class="flex flex-col gap-1 border-l border-white/10 pl-4">
+                <span class="text-neutral-300">渋い — Shibui</span>
+                <span class="text-neutral-600 normal-case tracking-normal font-manrope">
+                  Quiet restraint in every choice
+                </span>
+              </div>
+              <div class="flex flex-col gap-1 border-l border-white/10 pl-4">
+                <span class="text-neutral-300">侘寂 — Wabi-Sabi</span>
+                <span class="text-neutral-600 normal-case tracking-normal font-manrope">
+                  Honest beauty in the imperfect draft
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Content -->
+          <div class="w-full md:w-3/4">
+            <h3 class="text-[6vw] md:text-[3vw] leading-[0.9] tracking-tighter uppercase mb-16 md:mb-24 font-gloock font-normal">
+              EVERY STRONG GENERATION HONORS
+              <span class="text-[#e8c382]">MA</span>
+              — THE SPACE AROUND THE IDEA,
+              <span class="text-[#e8c382]">SHIBUI</span>
+              — RESTRAINT IN EVERY CHOICE, AND
+              <span class="text-[#e8c382]">WABI-SABI</span>
+              — HONESTY IN EVERY IMPERFECT DRAFT.
+            </h3>
+
+            <div class="border-t border-white/10">
+              <!-- Accordion Row 01 -->
+              <details open="" class="group border-b border-white/10" style=" filter: blur(0px);">
+                <summary class="flex flex-col md:flex-row md:items-center justify-between py-8 cursor-pointer select-none">
+                  <div class="flex items-center gap-8 md:w-1/3">
+                    <span class="text-xs uppercase tracking-widest text-neutral-500 font-mono font-manrope">
+                      01
+                    </span>
+                    <span class="text-lg md:text-xl uppercase tracking-tight transition-colors font-gloock font-normal">
+                      Context Intake
+                    </span>
+                  </div>
+                  <div class="hidden md:block text-xs uppercase tracking-widest text-neutral-500 w-1/4 font-manrope">
+                    Ma — Begin with space
+                  </div>
+                  <div class="hidden md:flex justify-end w-12 text-2xl text-neutral-500 transition-colors">
+                    <iconify-icon icon="solar:add-circle-linear" class="group-open:hidden"></iconify-icon>
+                    <iconify-icon icon="solar:minus-circle-linear" class="hidden group-open:block text-[#e8c382]"></iconify-icon>
+                  </div>
+                </summary>
+                <div class="pb-8 flex flex-col md:flex-row gap-8 pl-0 md:pl-[33%] text-neutral-400">
+                  <div class="md:w-1/2 text-sm leading-relaxed font-manrope">
+                    Upload screenshots of pages you like, paste raw product
+                    notes, or connect a live URL. Aurelian analyzes the tone,
+                    offer density, and target audience before it writes a single
+                    word.
+                  </div>
+                  <div class="md:w-1/2 text-sm leading-relaxed font-manrope">
+                    The outcome is a structured brief. The builder is
+                    constrained to your specific business logic, preventing
+                    generic AI output and hallucinatory features.
+                  </div>
+                </div>
+                <div class="pb-12 pl-0 md:pl-[33%]">
+                  <div class="w-full h-64 bg-neutral-900 border border-white/10 overflow-hidden relative" style="overflow: hidden;">
+                    <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/279445b3-fbf4-488d-aca5-8e458970dd1a_3840w.png" class="w-full h-full object-cover opacity-60 mix-blend-luminosity" alt="Context Intake">
+                    <div class="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:100%_2rem]"></div>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Accordion Row 02 -->
+              <details class="group border-b border-white/10" style=" filter: blur(0px);">
+                <summary class="flex flex-col md:flex-row md:items-center justify-between py-8 cursor-pointer select-none">
+                  <div class="flex items-center gap-8 md:w-1/3">
+                    <span class="text-xs uppercase tracking-widest text-neutral-500 font-mono font-manrope">
+                      02
+                    </span>
+                    <span class="text-lg md:text-xl uppercase tracking-tight transition-colors font-gloock font-normal">
+                      Design System
+                    </span>
+                  </div>
+                  <div class="hidden md:block text-xs uppercase tracking-widest text-neutral-500 w-1/4 font-manrope">
+                    Shibui — Quiet systems
+                  </div>
+                  <div class="hidden md:flex justify-end w-12 text-2xl text-neutral-500 transition-colors">
+                    <iconify-icon icon="solar:add-circle-linear" class="group-open:hidden"></iconify-icon>
+                    <iconify-icon icon="solar:minus-circle-linear" class="hidden group-open:block text-[#e8c382]"></iconify-icon>
+                  </div>
+                </summary>
+                <div class="pb-8 flex flex-col md:flex-row gap-8 pl-0 md:pl-[33%] text-neutral-400">
+                  <div class="w-full text-sm leading-relaxed font-manrope">
+                    Load a DESIGN.md file or let Aurelian extract typography,
+                    spacing rhythm, and color tokens from your references. The
+                    system strictly adheres to these rules, outputting Tailwind
+                    variables mapped to your exact visual taste.
+                  </div>
+                </div>
+              </details>
+
+              <!-- Accordion Row 03 -->
+              <details class="group border-b border-white/10" style=" filter: blur(0px);">
+                <summary class="flex flex-col md:flex-row md:items-center justify-between py-8 cursor-pointer select-none">
+                  <div class="flex items-center gap-8 md:w-1/3">
+                    <span class="text-xs uppercase tracking-widest text-neutral-500 font-mono font-manrope">
+                      03
+                    </span>
+                    <span class="text-lg md:text-xl uppercase tracking-tight transition-colors font-gloock font-normal">
+                      Page Generation
+                    </span>
+                  </div>
+                  <div class="hidden md:block text-xs uppercase tracking-widest text-neutral-500 w-1/4 font-manrope">
+                    Wabi-Sabi — Honest drafts
+                  </div>
+                  <div class="hidden md:flex justify-end w-12 text-2xl text-neutral-500 transition-colors">
+                    <iconify-icon icon="solar:add-circle-linear" class="group-open:hidden"></iconify-icon>
+                    <iconify-icon icon="solar:minus-circle-linear" class="hidden group-open:block text-[#e8c382]"></iconify-icon>
+                  </div>
+                </summary>
+                <div class="pb-8 flex flex-col md:flex-row gap-8 pl-0 md:pl-[33%] text-neutral-400">
+                  <div class="w-full text-sm leading-relaxed font-manrope">
+                    Drafts are generated instantly in clean, standard
+                    HTML/Tailwind. No proprietary builder lock-in.
+                  </div>
+                </div>
+              </details>
+
+              <!-- Accordion Row 04 & 05 (Simplified for brevity) -->
+              <details class="group border-b border-white/10" style=" filter: blur(0px);">
+                <summary class="flex flex-col md:flex-row md:items-center justify-between py-8 cursor-pointer select-none">
+                  <div class="flex items-center gap-8 md:w-1/3">
+                    <span class="text-xs uppercase tracking-widest text-neutral-500 font-mono font-manrope">
+                      04
+                    </span>
+                    <span class="text-lg md:text-xl uppercase tracking-tight transition-colors font-gloock font-normal">
+                      Media Direction
+                    </span>
+                  </div>
+                  <div class="hidden md:block text-xs uppercase tracking-widest text-neutral-500 w-1/4 font-manrope">
+                    Shibui — Subtle media
+                  </div>
+                  <div class="hidden md:flex justify-end w-12 text-2xl text-neutral-500 transition-colors">
+                    <iconify-icon icon="solar:add-circle-linear" class="group-open:hidden"></iconify-icon>
+                    <iconify-icon icon="solar:minus-circle-linear" class="hidden group-open:block text-[#e8c382]"></iconify-icon>
+                  </div>
+                </summary>
+                <div class="pb-8 flex flex-col md:flex-row gap-8 pl-0 md:pl-[33%] text-neutral-400">
+                  <div class="w-full text-sm leading-relaxed font-manrope">
+                    Automated high-contrast asset curation based on copy
+                    context.
+                  </div>
+                </div>
+              </details>
+
+              <details class="group" style=" filter: blur(0px);">
+                <summary class="flex flex-col md:flex-row md:items-center justify-between py-8 cursor-pointer select-none">
+                  <div class="flex items-center gap-8 md:w-1/3">
+                    <span class="text-xs uppercase tracking-widest text-neutral-500 font-mono font-manrope">
+                      05
+                    </span>
+                    <span class="text-lg md:text-xl uppercase tracking-tight transition-colors font-gloock font-normal">
+                      Publish &amp; Export
+                    </span>
+                  </div>
+                  <div class="hidden md:block text-xs uppercase tracking-widest text-neutral-500 w-1/4 font-manrope">
+                    Ma — Release &amp; let go
+                  </div>
+                  <div class="hidden md:flex justify-end w-12 text-2xl text-neutral-500 transition-colors">
+                    <iconify-icon icon="solar:add-circle-linear" class="group-open:hidden"></iconify-icon>
+                    <iconify-icon icon="solar:minus-circle-linear" class="hidden group-open:block text-[#e8c382]"></iconify-icon>
+                  </div>
+                </summary>
+                <div class="pb-8 flex flex-col md:flex-row gap-8 pl-0 md:pl-[33%] text-neutral-400">
+                  <div class="w-full text-sm leading-relaxed font-manrope">
+                    One-click publish to a custom domain or copy the raw code
+                    directly to your codebase.
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Orange Results Section -->
+
+      <!-- FAQ Section (Overlaps Orange Section) -->
+
+      <!-- Philosophy & Pricing -->
+
+      <!-- Testimonials -->
+      <section class="relative w-full bg-[#EDEDEC] text-[#070707] py-24 md:py-32 px-4 md:px-8 border-y border-black">
+        <div class="flex items-center justify-between text-[10px] uppercase tracking-widest text-neutral-500 font-decima mb-16 md:mb-24">
+          <span>(Principle 03)</span>
+          <span class="hidden md:block">
+            侘寂 Wabi-Sabi — Shipped In Public
+          </span>
+          <span>Open Source</span>
+        </div>
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-8 mb-16">
+          <h2 class="text-[12vw] md:text-[8vw] leading-[0.8] tracking-tighter uppercase font-gloock font-normal">
+            GitHub
+            <br>
+            Projects.
+          </h2>
+          <div class="flex flex-col items-start md:items-end gap-6">
+            <p class="text-sm uppercase tracking-widest leading-relaxed text-[#351e10]/90 max-w-xs md:text-right font-decima">
+              Open-source work behind Aurelian. Real repositories, shipped in
+              public.
+            </p>
+            <a href="https://github.com" target="_blank" rel="noopener" class="flex items-center gap-2 text-xs tracking-widest font-medium border-b border-black pb-1 hover:text-[#351e10] transition-colors font-manrope">
+              View GitHub
+              <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
+            </a>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-8">
+          <a href="#" class="group border border-black bg-white p-8 flex flex-col justify-between min-h-[300px] hover:bg-[#070707] hover:text-white transition-colors duration-300">
+            <div>
+              <div class="flex items-center justify-between mb-8">
+                <iconify-icon icon="mdi:github" class="text-3xl"></iconify-icon>
+                <iconify-icon icon="solar:arrow-right-up-linear" class="text-xl text-neutral-400 group-hover:text-white group-hover:translate-x-1 group-hover:-translate-y-1 transition-all"></iconify-icon>
+              </div>
+              <h3 class="text-xl md:text-2xl tracking-tight font-gloock font-normal mb-3">
+                aurelian-core
+              </h3>
+              <p class="text-sm leading-relaxed text-neutral-600 group-hover:text-neutral-300 transition-colors font-manrope">
+                The context engine that turns screenshots, product notes, and
+                live URLs into structured briefs for page generation.
+              </p>
+            </div>
+            <div class="mt-8 pt-4 border-t border-black/10 group-hover:border-white/20 flex items-center gap-6 text-xs tracking-widest text-neutral-500 group-hover:text-neutral-400 transition-colors font-manrope">
+              <span class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-[#3178c6]"></span>
+                TypeScript
+              </span>
+              <span class="flex items-center gap-1.5">
+                <iconify-icon icon="solar:star-linear"></iconify-icon>
+                1.4k
+              </span>
+              <span class="flex items-center gap-1.5">
+                <iconify-icon icon="solar:code-square-linear"></iconify-icon>
+                212
+              </span>
+            </div>
+          </a>
+          <a href="#" class="group border border-black bg-white p-8 flex flex-col justify-between min-h-[300px] hover:bg-[#070707] hover:text-white transition-colors duration-300">
+            <div>
+              <div class="flex items-center justify-between mb-8">
+                <iconify-icon icon="mdi:github" class="text-3xl"></iconify-icon>
+                <iconify-icon icon="solar:arrow-right-up-linear" class="text-xl text-neutral-400 group-hover:text-white group-hover:translate-x-1 group-hover:-translate-y-1 transition-all"></iconify-icon>
+              </div>
+              <h3 class="text-xl md:text-2xl tracking-tight font-gloock font-normal mb-3">
+                designmd-parser
+              </h3>
+              <p class="text-sm leading-relaxed text-neutral-600 group-hover:text-neutral-300 transition-colors font-manrope">
+                Parses DESIGN.md files into typography, spacing, and color
+                tokens mapped directly to Tailwind variables.
+              </p>
+            </div>
+            <div class="mt-8 pt-4 border-t border-black/10 group-hover:border-white/20 flex items-center gap-6 text-xs tracking-widest text-neutral-500 group-hover:text-neutral-400 transition-colors font-manrope">
+              <span class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-[#3572A5]"></span>
+                Python
+              </span>
+              <span class="flex items-center gap-1.5">
+                <iconify-icon icon="solar:star-linear"></iconify-icon>
+                860
+              </span>
+              <span class="flex items-center gap-1.5">
+                <iconify-icon icon="solar:code-square-linear"></iconify-icon>
+                97
+              </span>
+            </div>
+          </a>
+          <a href="#" class="group border border-black bg-white p-8 flex flex-col justify-between min-h-[300px] hover:bg-[#070707] hover:text-white transition-colors duration-300">
+            <div>
+              <div class="flex items-center justify-between mb-8">
+                <iconify-icon icon="mdi:github" class="text-3xl"></iconify-icon>
+                <iconify-icon icon="solar:arrow-right-up-linear" class="text-xl text-neutral-400 group-hover:text-white group-hover:translate-x-1 group-hover:-translate-y-1 transition-all"></iconify-icon>
+              </div>
+              <h3 class="text-xl md:text-2xl tracking-tight font-gloock font-normal mb-3">
+                kinetic-cards
+              </h3>
+              <p class="text-sm leading-relaxed text-neutral-600 group-hover:text-neutral-300 transition-colors font-manrope">
+                The draggable GSAP card stack from this hero, packaged as a
+                zero-dependency drop-in component.
+              </p>
+            </div>
+            <div class="mt-8 pt-4 border-t border-black/10 group-hover:border-white/20 flex items-center gap-6 text-xs tracking-widest text-neutral-500 group-hover:text-neutral-400 transition-colors font-manrope">
+              <span class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-[#f1e05a]"></span>
+                JavaScript
+              </span>
+              <span class="flex items-center gap-1.5">
+                <iconify-icon icon="solar:star-linear"></iconify-icon>
+                2.1k
+              </span>
+              <span class="flex items-center gap-1.5">
+                <iconify-icon icon="solar:code-square-linear"></iconify-icon>
+                340
+              </span>
+            </div>
+          </a>
+        </div>
+      </section>
+      <section id="templates" class="relative w-full bg-[#070707] text-white py-24 md:py-32 px-4 md:px-8 border-t border-white/10">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-8 mb-16">
+          <h2 class="text-[10vw] md:text-[6vw] leading-[0.85] tracking-tighter uppercase font-gloock font-normal">
+            Taste,
+            <br>
+            Templated.
+          </h2>
+          <div class="flex flex-col items-start md:items-end gap-6">
+            <p class="text-sm uppercase tracking-widest leading-relaxed text-[#351e10]/90 max-w-xs md:text-right font-decima">
+              Templates shaped by Ma, Shibui, and Wabi-Sabi — negative space,
+              quiet elegance, honest imperfection. Fork them, remix them, ship
+              them under your own name.
+            </p>
+            <a href="#" class="flex items-center gap-2 text-xs tracking-widest font-medium border-b border-white pb-1 hover:text-[#e8c382] transition-colors font-manrope">
+              Browse All Templates
+              <iconify-icon icon="solar:arrow-right-up-linear"></iconify-icon>
+            </a>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-8">
+          <a href="#" class="group border border-white/10 bg-neutral-900 flex flex-col overflow-hidden">
+            <div class="relative aspect-[4/3] overflow-hidden">
+              <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/e8434c85-a821-467d-8899-e9f0d5e32184_1600w.webp" class="w-full h-full object-cover grayscale opacity-80 group-hover:opacity-100 transition-all duration-700" alt="Ledger template preview">
+              <span class="absolute top-4 left-4 text-[10px] uppercase tracking-widest bg-black/70 border border-white/10 px-3 py-1 font-manrope">
+                HTML / Tailwind
+              </span>
+            </div>
+            <div class="p-6 flex items-start justify-between gap-4 border-t border-white/10">
+              <div>
+                <h3 class="text-lg md:text-xl tracking-tight font-gloock font-normal">
+                  Ledger — SaaS Landing
+                </h3>
+                <p class="text-xs uppercase tracking-widest text-neutral-500 mt-2 font-manrope">
+                  Free Template · 間 Ma — Negative Space
+                </p>
+              </div>
+              <iconify-icon icon="solar:arrow-right-up-linear" class="text-xl text-neutral-500 group-hover:text-white transition-colors"></iconify-icon>
+            </div>
+          </a>
+          <a href="#" class="group border border-white/10 bg-neutral-900 flex flex-col overflow-hidden">
+            <div class="relative aspect-[4/3] overflow-hidden">
+              <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/de911960-07fc-46a3-9586-c22c5f61971e_3840w.png" class="w-full h-full object-cover grayscale opacity-80 group-hover:opacity-100 transition-all duration-700" alt="Mono template preview">
+              <span class="absolute top-4 left-4 text-[10px] uppercase tracking-widest bg-black/70 border border-white/10 px-3 py-1 font-manrope">
+                HTML / GSAP
+              </span>
+            </div>
+            <div class="p-6 flex items-start justify-between gap-4 border-t border-white/10">
+              <div>
+                <h3 class="text-lg md:text-xl tracking-tight font-gloock font-normal">
+                  Mono — Portfolio
+                </h3>
+                <p class="text-xs uppercase tracking-widest text-neutral-500 mt-2 font-manrope">
+                  Free Template · 渋い Shibui — Quiet Elegance
+                </p>
+              </div>
+              <iconify-icon icon="solar:arrow-right-up-linear" class="text-xl text-neutral-500 group-hover:text-white transition-colors"></iconify-icon>
+            </div>
+          </a>
+          <a href="#" class="group border border-white/10 bg-neutral-900 flex flex-col overflow-hidden">
+            <div class="relative aspect-[4/3] overflow-hidden">
+              <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/f3e744c3-ea42-4a7d-9224-d98162aee099_1600w.png" class="w-full h-full object-cover grayscale opacity-80 group-hover:opacity-100 transition-all duration-700" alt="Archive template preview">
+              <span class="absolute top-4 left-4 text-[10px] uppercase tracking-widest bg-black/70 border border-white/10 px-3 py-1 font-manrope">
+                HTML / Tailwind
+              </span>
+            </div>
+            <div class="p-6 flex items-start justify-between gap-4 border-t border-white/10">
+              <div>
+                <h3 class="text-lg md:text-xl tracking-tight font-gloock font-normal">
+                  Archive — Editorial Blog
+                </h3>
+                <p class="text-xs uppercase tracking-widest text-neutral-500 mt-2 font-manrope">
+                  Free Template · 侘寂 Wabi-Sabi — Raw Texture
+                </p>
+              </div>
+              <iconify-icon icon="solar:arrow-right-up-linear" class="text-xl text-neutral-500 group-hover:text-white transition-colors"></iconify-icon>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- News & Updates Grid -->
+      <section class="relative w-full bg-[#EDEDEC] text-[#070707] py-24 px-4 md:px-8 border-b border-black">
+        <div class="flex justify-between items-end mb-16">
+          <h2 class="text-[8vw] md:text-[5vw] font-medium leading-[0.85] tracking-tighter uppercase">
+            <span style="display:inline-block; overflow:hidden;">
+              <span class="word font-gloock font-normal" style="display: inline-block; filter: blur(0px);">
+                STUDIO&nbsp;
+              </span>
+            </span>
+            <span style="display:inline-block; overflow:hidden;">
+              <span class="word font-gloock font-normal" style="display: inline-block; filter: blur(0px);">
+                NOTES.&nbsp;
+              </span>
+            </span>
+          </h2>
+          <a href="#" class="bg-black text-white text-xs uppercase tracking-widest px-6 py-3 font-medium hover:bg-[#351e10] transition-colors rounded-none font-manrope">
+            See More
+          </a>
+        </div>
+
+        <!-- Asymmetric Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-4 grid-rows-2 gap-4 md:gap-8 h-auto md:h-[600px]">
+          <!-- Card 1: Large Vertical Image -->
+          <a href="#" class="md:col-span-2 md:row-span-2 group relative block border border-black overflow-hidden bg-black" style="overflow: hidden; filter: blur(0px);">
+            <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/de911960-07fc-46a3-9586-c22c5f61971e_3840w.png" class="w-full h-full object-cover opacity-80 group-hover:scale-105 group-hover:opacity-100 transition-all duration-700" alt="Texture">
+            <div class="absolute bottom-0 left-0 w-full p-6 md:p-8 bg-gradient-to-t from-black/80 to-transparent text-white">
+              <span class="text-[10px] uppercase tracking-widest text-neutral-300 block mb-2 font-manrope">
+                OCT 12, 2026
+              </span>
+              <h4 class="text-xl md:text-3xl uppercase tracking-tight leading-tight font-gloock font-normal">
+                Mastering the DESIGN.md File for Exact Generative Outputs
+              </h4>
+            </div>
+          </a>
+
+          <!-- Card 2: Text Block -->
+          <a href="#" class="md:col-span-1 md:row-span-1 border border-black bg-white p-6 md:p-8 flex flex-col justify-between group hover:bg-[#351e10] hover:text-white transition-colors" style=" filter: blur(0px);">
+            <div>
+              <span class="text-[10px] uppercase tracking-widest text-neutral-500 group-hover:text-white/80 block mb-4 font-manrope">
+                SEP 28, 2026
+              </span>
+              <h4 class="text-lg font-medium uppercase tracking-tight leading-snug font-manrope">
+                Why context is the only prompt engineering you need
+              </h4>
+            </div>
+            <div class="flex justify-between items-end mt-8">
+              <img src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?q=80&amp;w=100&amp;auto=format&amp;fit=crop&amp;sat=-100" class="w-8 h-8 rounded-full border border-black group-hover:border-white grayscale" alt="Avatar">
+              <iconify-icon icon="solar:arrow-right-up-linear" class="text-2xl group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform"></iconify-icon>
+            </div>
+          </a>
+
+          <!-- Card 3: Tall Portrait -->
+          <a href="#" class="md:col-span-1 md:row-span-2 border border-black relative overflow-hidden group" style="overflow: hidden; filter: blur(0px);">
+            <img src="https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/f3e744c3-ea42-4a7d-9224-d98162aee099_1600w.png" class="w-full h-full object-cover grayscale group-hover:scale-105 transition-transform duration-700" alt="Fashion Portrait">
+            <div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors"></div>
+            <div class="absolute top-6 left-6 text-white mix-blend-difference">
+              <span class="text-[10px] uppercase tracking-widest block mb-2 font-manrope">
+                SEP 15, 2026
+              </span>
+              <h4 class="text-lg font-medium uppercase tracking-tight leading-snug max-w-[80%] font-manrope">
+                Directional Imagery in AI
+              </h4>
+            </div>
+          </a>
+
+          <!-- Card 4: Small Text Block -->
+          <a href="#" class="md:col-span-1 md:row-span-1 border border-black bg-[#351e10] text-white p-6 flex flex-col justify-end group" style=" filter: blur(0px);">
+            <span class="text-[10px] uppercase tracking-widest text-white/80 block mb-2 font-manrope">
+              AUG 02, 2026
+            </span>
+            <h4 class="text-base font-medium uppercase tracking-tight leading-snug font-manrope">
+              Reducing the launch loop from weeks to hours
+            </h4>
+            <div class="mt-4 w-8 h-[1px] bg-white group-hover:w-12 transition-all"></div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Contact & Footer -->
+      <section id="build" class="relative w-full bg-[#070707] text-white pt-24 pb-8 px-4 md:px-8 overflow-hidden">
+        <!-- Center Line -->
+
+        <!-- Footer Bottom -->
+        <div class="pt-16 flex flex-col gap-16">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-8 border-b border-white/10 pb-16">
+            <div class="flex flex-col gap-3">
+              <span class="text-[10px] uppercase tracking-widest text-neutral-600 font-decima">
+                01 — 間 Ma
+              </span>
+              <p class="text-sm text-neutral-400 leading-relaxed font-manrope max-w-xs">
+                Negative space is a material. What we leave out gives the page
+                room to breathe.
+              </p>
+            </div>
+            <div class="flex flex-col gap-3">
+              <span class="text-[10px] uppercase tracking-widest text-neutral-600 font-decima">
+                02 — 渋い Shibui
+              </span>
+              <p class="text-sm text-neutral-400 leading-relaxed font-manrope max-w-xs">
+                Quiet elegance. Nothing loud, nothing wasted — beauty that
+                reveals itself slowly.
+              </p>
+            </div>
+            <div class="flex flex-col gap-3">
+              <span class="text-[10px] uppercase tracking-widest text-neutral-600 font-decima">
+                03 — 侘寂 Wabi-Sabi
+              </span>
+              <p class="text-sm text-neutral-400 leading-relaxed font-manrope max-w-xs">
+                Honest imperfection. Grain, asymmetry, and texture that feel
+                human, not generated.
+              </p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-8 text-[10px] uppercase tracking-widest text-neutral-500 font-manrope">
+            <div class="flex flex-col gap-2">
+              <span class="text-neutral-600">Coordinates</span>
+              <span class="text-white">51.5072° N / 0.1276° W</span>
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <span class="text-neutral-600">Current Obsession</span>
+              <span class="text-white">Context Engines</span>
+            </div>
+          </div>
+          <div class="relative">
+            <h2 class="text-[13vw] md:text-[9vw] leading-[0.85] tracking-tight uppercase font-gloock font-normal text-white">
+              I build machines
+              <br>
+              <span class="text-[#e8c382]">that build beauty.</span>
+            </h2>
+            <p class="mt-8 max-w-md text-xs uppercase tracking-widest leading-relaxed text-neutral-500 font-decima">
+              Obsessed with the space where taste meets computation. Every pixel
+              on this page is a memory of what I believe the web should feel
+              like — deliberate, alive, and unmistakably human.
+            </p>
+            <div class="absolute right-0 bottom-0 hidden md:flex flex-col items-end gap-3">
+              <div class="w-24 h-24 rounded-full border border-white/10 flex items-center justify-center relative">
+                <div class="absolute inset-0 rounded-full border border-[#e8c382]/30 animate-[spin_12s_linear_infinite]" style="border-top-color: rgb(175, 185, 167);"></div>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="text-white">
+                  <path d="M2 22L12 2L22 22H17L12 12L7 22H2Z" fill="currentColor"></path>
+                </svg>
+              </div>
+              <span class="text-[10px] uppercase tracking-widest text-neutral-600 font-manrope">
+                Signal Active
+              </span>
+            </div>
+          </div>
+          <div class="flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] uppercase tracking-widest text-neutral-600 font-manrope border-t border-white/10 pt-6 pb-2">
+            <span>MMXXVI — A study in context</span>
+            <span class="hidden md:block">
+              Made of context, taste &amp; code
+            </span>
+            <span class="font-gloock font-normal text-white text-base tracking-tight normal-case">
+              <span class="inline-flex items-center gap-3">
+                <span class="inline-flex items-center justify-center w-7 h-7 border border-[#e8c382]/40 text-[#e8c382] text-xs font-gloock rotate-3">
+                  金
+                </span>
+                Aurelian
+              </span>
+            </span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+          const cards = document.querySelectorAll('.card-wrapper');
+          if (cards.length > 0) {
+              const cardTargets = [
+                  { x: -300, y: 80, rotateZ: -24, scale: 0.85, zIndex: 10 },
+                  { x: -160, y: 30, rotateZ: -12, scale: 0.9, zIndex: 20 },
+                  { x: 0, y: -20, rotateZ: 0, scale: 1, zIndex: 50 },
+                  { x: 160, y: 30, rotateZ: 12, scale: 0.9, zIndex: 20 },
+                  { x: 300, y: 80, rotateZ: 24, scale: 0.85, zIndex: 10 }
+              ];
+
+              const isMobile = window.innerWidth < 768;
+              if (isMobile) {
+                  cardTargets[0] = { x: -100, y: 60, rotateZ: -15, scale: 0.7, zIndex: 10 };
+                  cardTargets[1] = { x: -50, y: 20, rotateZ: -8, scale: 0.8, zIndex: 20 };
+                  cardTargets[2] = { x: 0, y: 0, rotateZ: 0, scale: 0.95, zIndex: 50 };
+                  cardTargets[3] = { x: 50, y: 20, rotateZ: 8, scale: 0.8, zIndex: 20 };
+                  cardTargets[4] = { x: 100, y: 60, rotateZ: 15, scale: 0.7, zIndex: 10 };
+              }
+
+              gsap.set(cards, {
+                  y: 200,
+                  opacity: 0,
+                  rotateZ: 0,
+                  scale: 0.5,
+                  transformPerspective: 1000
+              });
+
+              const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+              const cardElements = Array.from(cards);
+              const centerCard = cardElements.find(c => c.dataset.index == 2);
+              const midCards = [cardElements.find(c => c.dataset.index == 1), cardElements.find(c => c.dataset.index == 3)];
+              const outerCards = [cardElements.find(c => c.dataset.index == 0), cardElements.find(c => c.dataset.index == 4)];
+
+              tl.to(centerCard, {
+                  duration: 1.2, opacity: 1, y: cardTargets[2].y, x: cardTargets[2].x,
+                  rotateZ: cardTargets[2].rotateZ, scale: cardTargets[2].scale, zIndex: cardTargets[2].zIndex, ease: "expo.out"
+              }, 0.5)
+              .to(midCards, {
+                  duration: 1.4, opacity: 1, y: (i, el) => cardTargets[el.dataset.index].y, x: (i, el) => cardTargets[el.dataset.index].x,
+                  rotateZ: (i, el) => cardTargets[el.dataset.index].rotateZ, scale: (i, el) => cardTargets[el.dataset.index].scale,
+                  zIndex: (i, el) => cardTargets[el.dataset.index].zIndex, ease: "back.out(1.2)"
+              }, 0.7)
+              .to(outerCards, {
+                  duration: 1.6, opacity: 1, y: (i, el) => cardTargets[el.dataset.index].y, x: (i, el) => cardTargets[el.dataset.index].x,
+                  rotateZ: (i, el) => cardTargets[el.dataset.index].rotateZ, scale: (i, el) => cardTargets[el.dataset.index].scale,
+                  zIndex: (i, el) => cardTargets[el.dataset.index].zIndex, ease: "back.out(1.1)"
+              }, 0.9);
+
+              const startFloat = (card) => {
+                  gsap.to(card, {
+                      y: `+=${Math.random() * 10 + 5}`,
+                      duration: 2 + Math.random(),
+                      yoyo: true,
+                      repeat: -1,
+                      ease: "sine.inOut",
+                      delay: Math.random()
+                  });
+              };
+
+              tl.add(() => { cards.forEach(card => startFloat(card)); }, "-=0.5");
+
+              let activeCard = null;
+              let startMouseX = 0; let startMouseY = 0;
+              let startCardX = 0; let startCardY = 0;
+
+              cards.forEach(card => {
+                  card.style.touchAction = "none";
+                  card.style.cursor = "grab";
+
+                  card.addEventListener('pointerdown', (e) => {
+                      activeCard = card;
+                      const idx = card.dataset.index;
+                      gsap.killTweensOf(card);
+                      startMouseX = e.clientX;
+                      startMouseY = e.clientY;
+                      startCardX = gsap.getProperty(card, "x");
+                      startCardY = gsap.getProperty(card, "y");
+                      card.style.cursor = "grabbing";
+                      gsap.to(card, {
+                          scale: cardTargets[idx].scale + 0.05,
+                          rotateZ: cardTargets[idx].rotateZ * 0.2,
+                          zIndex: 200,
+                          duration: 0.3,
+                          ease: "power2.out",
+                          boxShadow: "0 40px 80px -15px rgba(0, 0, 0, 0.8), 0 0 60px rgba(217, 119, 6, 0.4)"
+                      });
+                      card.setPointerCapture(e.pointerId);
+                  });
+
+                  card.addEventListener('pointermove', (e) => {
+                      if (activeCard !== card) return;
+                      const deltaX = e.clientX - startMouseX;
+                      const deltaY = e.clientY - startMouseY;
+                      gsap.set(card, {
+                          x: startCardX + deltaX,
+                          y: startCardY + deltaY
+                      });
+                  });
+
+                  card.addEventListener('pointerup', (e) => {
+                      if (activeCard !== card) return;
+                      card.releasePointerCapture(e.pointerId);
+                      activeCard = null;
+                      card.style.cursor = "grab";
+                      const idx = card.dataset.index;
+                      gsap.to(card, {
+                          x: cardTargets[idx].x,
+                          y: cardTargets[idx].y,
+                          scale: cardTargets[idx].scale,
+                          rotateZ: cardTargets[idx].rotateZ,
+                          zIndex: cardTargets[idx].zIndex,
+                          duration: 0.8,
+                          ease: "elastic.out(1, 0.6)",
+                          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 40px rgba(217, 119, 6, 0.1)",
+                          onComplete: () => startFloat(card)
+                      });
+                  });
+
+                  card.addEventListener('mouseenter', () => {
+                      if (activeCard === card) return;
+                      const idx = card.dataset.index;
+                      gsap.to(card, {
+                          scale: cardTargets[idx].scale + 0.05,
+                          rotateZ: cardTargets[idx].rotateZ * 0.6,
+                          zIndex: 100,
+                          duration: 0.4,
+                          ease: "power2.out",
+                          boxShadow: "0 30px 60px -12px rgba(0, 0, 0, 0.7), 0 0 50px rgba(217, 119, 6, 0.3)"
+                      });
+                  });
+
+                  card.addEventListener('mouseleave', () => {
+                      if (activeCard === card) return;
+                      const idx = card.dataset.index;
+                      gsap.to(card, {
+                          scale: cardTargets[idx].scale,
+                          rotateZ: cardTargets[idx].rotateZ,
+                          zIndex: cardTargets[idx].zIndex,
+                          duration: 0.5,
+                          ease: "power2.out",
+                          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 40px rgba(217, 119, 6, 0.1)"
+                      });
+                  });
+              });
+          }
+      });
+    </script>
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        if (window.__cardHoverRestored) return; window.__cardHoverRestored = true;
+        const targets = {0:{s:0.85,r:-24,z:10},1:{s:0.9,r:-12,z:20},2:{s:1,r:0,z:50},3:{s:0.9,r:12,z:20},4:{s:0.85,r:24,z:10}};
+        document.querySelectorAll('.card-wrapper').forEach(card => {
+          const t = targets[card.dataset.index] || {s:1,r:0,z:50};
+          card.addEventListener('mouseenter', () => {
+            gsap.to(card, { scale: t.s + 0.06, rotateZ: t.r * 0.5, zIndex: 120, duration: 0.4, ease: "power2.out", boxShadow: "0 30px 60px -12px rgba(0,0,0,0.7), 0 0 50px rgba(217,119,6,0.35)" });
+          });
+          card.addEventListener('mouseleave', () => {
+            gsap.to(card, { scale: t.s, rotateZ: t.r, zIndex: t.z, duration: 0.5, ease: "power2.out", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5), 0 0 40px rgba(217,119,6,0.1)" });
+          });
+        });
+      });
+    </script>
+  
+</body></html>
