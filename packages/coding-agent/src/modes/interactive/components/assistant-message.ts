@@ -854,12 +854,10 @@ export class AssistantMessageComponent extends Container {
 			shouldRenderPreservedCompactStatus;
 		const companionDescriptor = formatCompanionDescriptor(companion);
 		const hasMessageChrome = hasVisibleContent;
-		// Tool-bearing turns: drop the usual leading blank so the next phase mark
-		// (⬡ Inspect…) sits slightly higher under prior ops / prose.
-		const leading = assistantLeadingRows(hasMessageChrome);
-		this.leadingSpacer.setLines(
-			hasToolCalls ? Math.max(0, leading - 1) : leading,
-		);
+		// Visible assistant prose always keeps one breath from the preceding prompt,
+		// even when the same message later gains tool calls while streaming.
+		// Tool-only turns remain compact through assistantLeadingRows(false).
+		this.leadingSpacer.setLines(assistantLeadingRows(hasMessageChrome));
 
 		if (hasMessageChrome) {
 			if (companionDescriptor) {
