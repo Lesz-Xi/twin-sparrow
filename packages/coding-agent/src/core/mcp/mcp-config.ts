@@ -25,6 +25,7 @@ export interface McpConfigLoadResult {
 
 const DEFAULT_MCP_TIMEOUT_MS = 15_000;
 const MCP_CONFIG_FILE = ".mcp.json";
+const ENV_REFERENCE_PATTERN = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -42,6 +43,38 @@ function readStringRecord(value: unknown): Record<string, string> | undefined {
 		headers[key] = rawValue;
 	}
 	return headers;
+}
+
+function resolveHeaderEnvironmentReferences(
+	headers: Record<string, string> | undefined,
+): { headers: Record<string, string> | undefined; missingVariables: string[] } {
+	if (!headers) {
+		return { headers: undefined, missingVariables: [] };
+	}
+	const resolved: Record<string, string> = {};
+	const missingVariables: string[] = [];
+	for (const [key, rawValue] of Object.entries(headers)) {
+		const match = ENV_REFERENCE_PATTERN.exec(rawValue);
+		if (!match) {
+			resolved[key] = rawValue;
+			continue;
+		}
+		const variableName = match[1];
+		if (!variableName) {
+			resolved[key] = rawValue;
+			continue;
+		}
+		const environmentValue = process.env[variableName];
+		if (!environmentValue) {
+			missingVariables.push(variableName);
+			continue;
+		}
+		resolved[key] = environmentValue;
+	}
+	return {
+		headers: Object.keys(resolved).length > 0 ? resolved : undefined,
+		missingVariables,
+	};
 }
 
 function normalizeTimeoutMs(value: unknown): number {
@@ -145,13 +178,23 @@ export function loadMcpConfig(cwd: string): McpConfigLoadResult {
 			});
 			continue;
 		}
+		const { headers: resolvedHeaders, missingVariables } =
+			resolveHeaderEnvironmentReferences(headers);
+		if (missingVariables.length > 0) {
+			diagnostics.push({
+				type: "warning",
+				path: configPath,
+				message: `Skipping MCP server "${name}": missing environment ${missingVariables.length === 1 ? "variable" : "variables"} ${missingVariables.join(", ")}`,
+			});
+			continue;
+		}
 
 		servers.push({
 			name,
 			type,
 			url: rawServer.url,
 			timeoutMs: normalizeTimeoutMs(rawServer.timeoutMs),
-			...(headers ? { headers } : {}),
+			...(resolvedHeaders ? { headers: resolvedHeaders } : {}),
 		});
 	}
 

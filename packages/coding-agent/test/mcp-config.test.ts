@@ -54,6 +54,76 @@ describe("MCP config loading", () => {
 		]);
 	});
 
+	it("resolves MCP header values from the environment", () => {
+		const cwd = createTempDir();
+		const variableName = "TWIN_SPARROW_TEST_MCP_API_KEY";
+		const previousApiKey = process.env[variableName];
+		process.env[variableName] = "test-exa-key";
+		try {
+			writeFileSync(
+				join(cwd, ".mcp.json"),
+				JSON.stringify({
+					mcpServers: {
+						exa: {
+							type: "http",
+							url: "https://mcp.exa.ai/mcp",
+							headers: {
+								"x-api-key": `\${${variableName}}`,
+							},
+						},
+					},
+				}),
+			);
+
+			const result = loadMcpConfig(cwd);
+
+			expect(result.diagnostics).toEqual([]);
+			expect(result.servers[0]?.headers).toEqual({
+				"x-api-key": "test-exa-key",
+			});
+		} finally {
+			if (previousApiKey === undefined) {
+				delete process.env[variableName];
+			} else {
+				process.env[variableName] = previousApiKey;
+			}
+		}
+	});
+
+	it("skips an MCP server when a referenced header environment variable is missing", () => {
+		const cwd = createTempDir();
+		const variableName = "TWIN_SPARROW_MISSING_MCP_API_KEY";
+		const previousApiKey = process.env[variableName];
+		delete process.env[variableName];
+		try {
+			writeFileSync(
+				join(cwd, ".mcp.json"),
+				JSON.stringify({
+					mcpServers: {
+						exa: {
+							type: "http",
+							url: "https://mcp.exa.ai/mcp",
+							headers: {
+								"x-api-key": `\${${variableName}}`,
+							},
+						},
+					},
+				}),
+			);
+
+			const result = loadMcpConfig(cwd);
+
+			expect(result.servers).toEqual([]);
+			expect(result.diagnostics[0]?.message).toContain(
+				`missing environment variable ${variableName}`,
+			);
+		} finally {
+			if (previousApiKey !== undefined) {
+				process.env[variableName] = previousApiKey;
+			}
+		}
+	});
+
 	it("skips unsupported transports without failing the whole file", () => {
 		const cwd = createTempDir();
 		writeFileSync(

@@ -10,11 +10,7 @@ import {
 	formatMcpBudgetGuidelines,
 	resolveMcpBudgetPolicy,
 } from "../tools/runtime-budget-policy.js";
-import {
-	DEFAULT_MAX_BYTES,
-	formatSize,
-	truncateHead,
-} from "../tools/truncate.js";
+import { DEFAULT_MAX_BYTES, formatSize } from "../tools/truncate.js";
 import { formatMcpError, type McpToolClient } from "./mcp-client.js";
 import type { McpServerDefinition } from "./mcp-config.js";
 
@@ -89,52 +85,67 @@ function mcpContentToText(content: CallToolResult["content"][number]): string {
 	}
 }
 
-function truncateForContext(text: string, maxBytes: number): string {
-	// Line count is irrelevant here (e.g. pretty-printed JSON has many short
-	// lines) — cap purely on byte size, matching exaTextMaxChars semantics.
-	const result = truncateHead(text, {
-		maxBytes,
-		maxLines: Number.MAX_SAFE_INTEGER,
-	});
-	if (!result.truncated) {
-		return text;
+function truncateUtf8Prefix(text: string, maxBytes: number): string {
+	if (maxBytes <= 0) return "";
+	const bytes = Buffer.from(text, "utf-8");
+	if (bytes.length <= maxBytes) return text;
+
+	let end = maxBytes;
+	while (end > 0 && (bytes[end] & 0xc0) === 0x80) {
+		end -= 1;
 	}
-	return `${result.content}\n\n[MCP result truncated: showing ${formatSize(
-		result.outputBytes,
-	)} of ${formatSize(
-		result.totalBytes,
-	)}. Request fewer results, highlights instead of full text/contents, or a narrower query instead of the full payload.]`;
+	return bytes.subarray(0, end).toString("utf-8");
+}
+
+function truncateForContext(text: string, maxBytes: number): string {
+	const totalBytes = Buffer.byteLength(text, "utf-8");
+	if (totalBytes <= maxBytes) return text;
+
+	const notice = `\n\n[MCP result truncated at ${formatSize(maxBytes)} from ${formatSize(
+		totalBytes,
+	)}. Request fewer results, highlights instead of full text/contents, or a narrower query.]`;
+	const contentBudget = Math.max(
+		0,
+		maxBytes - Buffer.byteLength(notice, "utf-8"),
+	);
+	return `${truncateUtf8Prefix(text, contentBudget)}${notice}`;
 }
 
 function normalizeMcpContent(
 	result: CallToolResult,
 	maxBytes: number,
 ): Array<TextContent | ImageContent> {
-	const normalized: Array<TextContent | ImageContent> = [];
+	const textParts: string[] = [];
+	const images: ImageContent[] = [];
+
 	for (const content of result.content) {
 		if (content.type === "image") {
-			normalized.push({
+			images.push({
 				type: "image",
 				mimeType: content.mimeType,
 				data: content.data,
 			});
 			continue;
 		}
-		normalized.push({
-			type: "text",
-			text: truncateForContext(mcpContentToText(content), maxBytes),
-		});
+		textParts.push(mcpContentToText(content));
 	}
 	if (
 		result.structuredContent &&
 		Object.keys(result.structuredContent).length > 0
 	) {
-		const serialized = JSON.stringify(result.structuredContent, null, 2);
+		textParts.push(
+			`Structured content:\n${JSON.stringify(result.structuredContent, null, 2)}`,
+		);
+	}
+
+	const normalized: Array<TextContent | ImageContent> = [];
+	if (textParts.length > 0) {
 		normalized.push({
 			type: "text",
-			text: `Structured content:\n${truncateForContext(serialized, maxBytes)}`,
+			text: truncateForContext(textParts.join("\n\n"), maxBytes),
 		});
 	}
+	normalized.push(...images);
 	return normalized.length > 0
 		? normalized
 		: [{ type: "text", text: "MCP tool returned no content." }];

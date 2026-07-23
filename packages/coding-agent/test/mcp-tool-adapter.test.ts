@@ -137,6 +137,53 @@ describe("MCP tool adapter", () => {
 		expect(text).toContain("[MCP result truncated");
 	});
 
+	it("enforces one aggregate Exa budget across multiple content blocks and structured content", async () => {
+		const exaServer: McpServerDefinition = {
+			name: "exa",
+			type: "http",
+			url: "https://example.com/mcp",
+			timeoutMs: 1000,
+		};
+		const searchTool: Tool = {
+			name: "web_search_advanced_exa",
+			description: "Search the web with content controls",
+			inputSchema: { type: "object", properties: {} },
+		};
+		const client = new FakeMcpClient();
+		client.result = {
+			content: [
+				{ type: "text", text: "first".repeat(300) },
+				{ type: "text", text: "é".repeat(1_000) },
+			],
+			structuredContent: { overflow: "z".repeat(5_000) },
+		};
+
+		const { definitions } = createMcpToolDefinitions(
+			exaServer,
+			[searchTool],
+			client,
+		);
+		const definition = definitions[0];
+		if (!definition) {
+			throw new Error("expected MCP tool definition");
+		}
+
+		const result = await definition.execute(
+			"tool-1",
+			{ query: "bounded search" },
+			undefined,
+			undefined,
+			undefined as never,
+		);
+
+		const text = result.content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("");
+		expect(Buffer.byteLength(text, "utf-8")).toBeLessThanOrEqual(2_000);
+		expect(text).toContain("[MCP result truncated at 2.0KB");
+		expect(text).not.toContain("�");
+	});
+
 	it("applies the generic size cap to non-research-search MCP servers too", async () => {
 		const client = new FakeMcpClient();
 		client.result = {
