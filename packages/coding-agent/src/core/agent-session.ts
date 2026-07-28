@@ -4311,9 +4311,21 @@ export class AgentSession {
 		if (this._isAnthropicOAuthSubscriptionRateLimit(message)) return false;
 
 		const err = message.errorMessage;
+
+		// Quota exhaustion looks transient by wording but is not: retrying only
+		// burns backoff before failing the same way.
+		if (
+			/usage limit|usage_limit_reached|usage_not_included|insufficient.?quota/i.test(
+				err,
+			)
+		) {
+			return false;
+		}
+
 		// Match: overloaded_error, provider returned error, rate limit, 429, 500, 502, 503, 504, service unavailable, network/connection errors, fetch failed, terminated, retry delay exceeded
 		// Also matches Alibaba/DashScope burst rate limit: "Request rate increased too quickly"
-		return /overloaded|provider.?returned.?error|rate.?limit|rate.?increased|too many requests|429|500|502|503|504|service.?unavailable|server.?error|internal.?error|network.?error|connection.?error|connection.?refused|other side closed|fetch failed|upstream.?connect|reset before headers|socket hang up|timed? out|timeout|terminated|retry delay/i.test(
+		// Also matches Codex structured codes: server_is_overloaded, resource_exhausted, capacity_exceeded
+		return /overloaded|provider.?returned.?error|rate.?limit|rate.?increased|too many requests|429|500|502|503|504|service.?unavailable|server.?error|internal.?error|network.?error|connection.?error|connection.?refused|other side closed|fetch failed|upstream.?connect|reset before headers|socket hang up|timed? out|timeout|terminated|retry delay|resource.?exhausted|capacity.?exceeded|temporarily.?unavailable/i.test(
 			err,
 		);
 	}

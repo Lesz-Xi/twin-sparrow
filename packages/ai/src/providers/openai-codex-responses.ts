@@ -49,6 +49,7 @@ const DEFAULT_CODEX_BASE_URL = "https://chatgpt.com/backend-api";
 const JWT_CLAIM_PATH = "https://api.openai.com/auth" as const;
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 1000;
+const MAX_RETRY_DELAY_MS = 30_000;
 const CODEX_TOOL_CALL_PROVIDERS = new Set([
 	"openai",
 	"openai-codex",
@@ -113,9 +114,160 @@ function isRetryableError(status: number, errorText: string): boolean {
 	) {
 		return true;
 	}
-	return /rate.?limit|overloaded|service.?unavailable|upstream.?connect|connection.?refused/i.test(
-		errorText,
+	return isRetryableCodexCode(errorText);
+}
+
+/**
+ * Structured retry classification for Codex error codes and types.
+ * Checked before falling back to prose matching so that classification does not
+ * depend on the wording of a human-readable message.
+ */
+const RETRYABLE_CODEX_CODES = new Set([
+	"server_is_overloaded",
+	"service_unavailable_error",
+	"server_error",
+	"internal_error",
+	"internal_server_error",
+	"rate_limit_exceeded",
+	"rate_limit_error",
+	"resource_exhausted",
+	"capacity_exceeded",
+	"overloaded_error",
+	"gateway_timeout",
+	"timeout",
+	"upstream_error",
+]);
+
+/**
+ * Codes that are retryable in shape but represent an exhausted quota rather
+ * than transient load. Retrying these burns backoff for nothing.
+ */
+const TERMINAL_CODEX_CODES = new Set([
+	"usage_limit_reached",
+	"usage_not_included",
+	"insufficient_quota",
+	"account_deactivated",
+]);
+
+function isRetryableCodexCode(...candidates: (string | undefined)[]): boolean {
+	for (const candidate of candidates) {
+		if (!candidate) continue;
+		const normalized = candidate.trim().toLowerCase();
+		if (TERMINAL_CODEX_CODES.has(normalized)) return false;
+		if (RETRYABLE_CODEX_CODES.has(normalized)) return true;
+	}
+	for (const candidate of candidates) {
+		if (!candidate) continue;
+		if (
+			/usage.?limit|usage.?not.?included|insufficient.?quota/i.test(candidate)
+		)
+			return false;
+		if (
+			/rate.?limit|overloaded|service.?unavailable|upstream.?connect|connection.?refused|temporarily.?unavailable|try.?again/i.test(
+				candidate,
+			)
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Error carried out of the SSE stream with its structured classification intact,
+ * so callers do not have to re-derive retryability by matching on prose.
+ */
+class CodexStreamError extends Error {
+	readonly code: string | undefined;
+	readonly errorType: string | undefined;
+	readonly retryable: boolean;
+
+	constructor(input: {
+		message: string;
+		code?: string;
+		errorType?: string;
+		retryable: boolean;
+	}) {
+		super(input.message);
+		this.name = "CodexStreamError";
+		this.code = input.code;
+		this.errorType = input.errorType;
+		this.retryable = input.retryable;
+	}
+}
+
+/**
+ * Codex sends stream errors as `{ type: "error", error: { code, message } }`,
+ * but older/other paths use a flat `{ type: "error", code, message }`. Read both
+ * so a shape change never degrades into dumping raw JSON at the user.
+ */
+function extractCodexErrorInfo(event: Record<string, unknown>): {
+	message: string;
+	code: string | undefined;
+	errorType: string | undefined;
+} {
+	const nested =
+		typeof event.error === "object" && event.error !== null
+			? (event.error as Record<string, unknown>)
+			: undefined;
+
+	const readString = (value: unknown): string | undefined =>
+		typeof value === "string" && value.trim() ? value.trim() : undefined;
+
+	const code = readString(nested?.code) ?? readString(event.code);
+	const errorType = readString(nested?.type) ?? readString(event.type_name);
+	const message = readString(nested?.message) ?? readString(event.message);
+
+	return {
+		message: message || code || errorType || "Codex stream error",
+		code,
+		errorType,
+	};
+}
+
+function parseRetryAfterMs(response: Response | undefined): number | undefined {
+	const header = response?.headers?.get?.("retry-after");
+	if (!header) return undefined;
+
+	const seconds = Number(header);
+	if (Number.isFinite(seconds) && seconds >= 0) {
+		return Math.min(seconds * 1000, MAX_RETRY_DELAY_MS);
+	}
+
+	const dateMs = Date.parse(header);
+	if (Number.isFinite(dateMs)) {
+		return Math.min(Math.max(0, dateMs - Date.now()), MAX_RETRY_DELAY_MS);
+	}
+	return undefined;
+}
+
+function backoffDelayMs(attempt: number, response?: Response): number {
+	return (
+		parseRetryAfterMs(response) ??
+		Math.min(BASE_DELAY_MS * 2 ** attempt, MAX_RETRY_DELAY_MS)
 	);
+}
+
+/**
+ * Reset accumulated stream state in place before a retry.
+ * Must mutate rather than reassign: the consumer already holds this reference
+ * from the `start` event, which is pushed exactly once per request.
+ */
+function resetStreamOutput(output: AssistantMessage): void {
+	output.content.length = 0;
+	output.stopReason = "stop";
+	output.errorMessage = undefined;
+	output.responseId = undefined;
+	output.usage.input = 0;
+	output.usage.output = 0;
+	output.usage.cacheRead = 0;
+	output.usage.cacheWrite = 0;
+	output.usage.totalTokens = 0;
+	output.usage.cost.input = 0;
+	output.usage.cost.output = 0;
+	output.usage.cost.cacheRead = 0;
+	output.usage.cost.cacheWrite = 0;
+	output.usage.cost.total = 0;
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -228,15 +380,21 @@ export const streamOpenAICodexResponses: StreamFunction<
 				}
 			}
 
-			// Fetch with retry logic for rate limits and transient errors
-			let response: Response | undefined;
+			// Fetch and stream with retry for rate limits and transient errors.
+			// The stream body is inside the loop because Codex reports overload as
+			// an SSE `error` event on an otherwise-200 response; retrying only the
+			// fetch would leave that case to the far more expensive session-level
+			// retry, which resends the whole turn.
 			let lastError: Error | undefined;
+			let startPushed = false;
+			let completed = false;
 
 			for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
 				if (options?.signal?.aborted) {
 					throw new Error("Request was aborted");
 				}
 
+				let response: Response | undefined;
 				try {
 					response = await fetch(resolveCodexUrl(model.baseUrl), {
 						method: "POST",
@@ -245,27 +403,36 @@ export const streamOpenAICodexResponses: StreamFunction<
 						signal: options?.signal,
 					});
 
-					if (response.ok) {
-						break;
+					if (!response.ok) {
+						const errorText = await response.text();
+						if (
+							attempt < MAX_RETRIES &&
+							isRetryableError(response.status, errorText)
+						) {
+							await sleep(backoffDelayMs(attempt, response), options?.signal);
+							continue;
+						}
+
+						// Parse error for friendly message on final attempt or non-retryable error
+						const fakeResponse = new Response(errorText, {
+							status: response.status,
+							statusText: response.statusText,
+						});
+						const info = await parseErrorResponse(fakeResponse);
+						throw new Error(info.friendlyMessage || info.message);
 					}
 
-					const errorText = await response.text();
-					if (
-						attempt < MAX_RETRIES &&
-						isRetryableError(response.status, errorText)
-					) {
-						const delayMs = BASE_DELAY_MS * 2 ** attempt;
-						await sleep(delayMs, options?.signal);
-						continue;
+					if (!response.body) {
+						throw new Error("No response body");
 					}
 
-					// Parse error for friendly message on final attempt or non-retryable error
-					const fakeResponse = new Response(errorText, {
-						status: response.status,
-						statusText: response.statusText,
-					});
-					const info = await parseErrorResponse(fakeResponse);
-					throw new Error(info.friendlyMessage || info.message);
+					if (!startPushed) {
+						stream.push({ type: "start", partial: output });
+						startPushed = true;
+					}
+					await processStream(response, output, stream, model);
+					completed = true;
+					break;
 				} catch (error) {
 					if (error instanceof Error) {
 						if (
@@ -276,29 +443,27 @@ export const streamOpenAICodexResponses: StreamFunction<
 						}
 					}
 					lastError = error instanceof Error ? error : new Error(String(error));
-					// Network errors are retryable
-					if (
-						attempt < MAX_RETRIES &&
-						!lastError.message.includes("usage limit")
-					) {
-						const delayMs = BASE_DELAY_MS * 2 ** attempt;
-						await sleep(delayMs, options?.signal);
+
+					// A stream error is only safely retryable while nothing has been
+					// emitted; retrying after partial content would duplicate it.
+					const emittedContent = output.content.length > 0;
+					const retryable =
+						lastError instanceof CodexStreamError
+							? lastError.retryable && !emittedContent
+							: !/usage limit/i.test(lastError.message) && !emittedContent;
+
+					if (attempt < MAX_RETRIES && retryable) {
+						resetStreamOutput(output);
+						await sleep(backoffDelayMs(attempt, response), options?.signal);
 						continue;
 					}
 					throw lastError;
 				}
 			}
 
-			if (!response?.ok) {
+			if (!completed) {
 				throw lastError ?? new Error("Failed after retries");
 			}
-
-			if (!response.body) {
-				throw new Error("No response body");
-			}
-
-			stream.push({ type: "start", partial: output });
-			await processStream(response, output, stream, model);
 
 			if (options?.signal?.aborted) {
 				throw new Error("Request was aborted");
@@ -454,17 +619,37 @@ async function* mapCodexEvents(
 		if (!type) continue;
 
 		if (type === "error") {
-			const code = (event as { code?: string }).code || "";
-			const message = (event as { message?: string }).message || "";
-			throw new Error(
-				`Codex error: ${message || code || JSON.stringify(event)}`,
-			);
+			const info = extractCodexErrorInfo(event);
+			throw new CodexStreamError({
+				message: `Codex error: ${info.message}`,
+				code: info.code,
+				errorType: info.errorType,
+				retryable: isRetryableCodexCode(
+					info.code,
+					info.errorType,
+					info.message,
+				),
+			});
 		}
 
 		if (type === "response.failed") {
-			const msg = (event as { response?: { error?: { message?: string } } })
-				.response?.error?.message;
-			throw new Error(msg || "Codex response failed");
+			const failure = (
+				event as {
+					response?: {
+						error?: { message?: string; code?: string; type?: string };
+					};
+				}
+			).response?.error;
+			throw new CodexStreamError({
+				message: failure?.message || "Codex response failed",
+				code: failure?.code,
+				errorType: failure?.type,
+				retryable: isRetryableCodexCode(
+					failure?.code,
+					failure?.type,
+					failure?.message,
+				),
+			});
 		}
 
 		if (
@@ -1091,3 +1276,16 @@ function buildWebSocketHeaders(
 	headers.set("session_id", requestId);
 	return headers;
 }
+
+// ============================================================================
+// Testing surface
+// ============================================================================
+
+/** Internal helpers exposed for regression tests. Not part of the public API. */
+export const __testing = {
+	extractCodexErrorInfo,
+	isRetryableCodexCode,
+	parseRetryAfterMs,
+	resetStreamOutput,
+	CodexStreamError,
+};
