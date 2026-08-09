@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added inline slash-command chaining so prompts like `/represent /fpt subject` compose multiple skill routes, with multi-line slash-command coloring and autocomplete for `/` tokens anywhere in the input.
+- Added the `pearl-representation` skill as a project-scope Kimi CLI skill, available via `/pearl-representation` or `/represent`.
 - Added Anthropic Claude Fable 5 availability in the TUI model registry after `/login anthropic` OAuth subscription authentication.
 - Added `kimi/kimi-k2.6` as the direct Kimi Open Platform route using `KIMI_API_KEY` or `MOONSHOT_API_KEY`, with `moonshot/kimi-k2.6` kept as an alias separate from the Kimi For Coding `kimi-coding` endpoint.
 - Added an Extend Parse integration with a typed async Parse Runs client and `extend_parse` tool that auto-enables when `EXTEND_API_KEY` is configured.
@@ -46,6 +48,7 @@
 
 ### Fixed
 
+- Fixed Exa MCP web-search tool traces (`mcp__exa__web_search_exa` and `mcp__exa__web_search_advanced_exa`) to render a live preview showing the query, status, filters, and source candidates instead of "no preview yet".
 - Kept visible assistant thinking branches rendered while tool calls execute when the interactive TUI thinking-block setting is enabled.
 - Added a transcript gap before rendered user prompts so recent prompts do not crowd the previous output in the interactive TUI.
 - Fixed sidecar source grounding so deterministic browser auto-capture can run for allowed current-page questions even when the interactive `browser_harness_run` tool is not exposed to the model.

@@ -284,9 +284,13 @@ function formatVitestContext(command: string): string | undefined {
 
 function isResearchSearchTool(toolName: string): boolean {
 	const normalized = toolName.toLowerCase();
+	// Matches both the native tool name and the MCP-wrapped name emitted by
+	// Kimi Code CLI (e.g. mcp__exa__web_search_advanced_exa).
 	return (
 		normalized === "exa-web-search-exa" ||
-		normalized === "exa-web-search-advanced-exa"
+		normalized === "exa-web-search-advanced-exa" ||
+		normalized === "mcp__exa__web_search_exa" ||
+		normalized === "mcp__exa__web_search_advanced_exa"
 	);
 }
 

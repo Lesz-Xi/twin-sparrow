@@ -246,4 +246,41 @@ describe("operation row grammar (Grok-style)", () => {
 		tool.toggleExpanded();
 		expect(tool.isExpanded()).toBe(false);
 	});
+
+	it("renders Exa advanced search preview for MCP-wrapped tool name", () => {
+		const tool = new ToolExecutionComponent(
+			"mcp__exa__web_search_advanced_exa",
+			"call-exa-adv",
+			{ query: "Inflact architecture instagram downloader" },
+			{},
+			undefined,
+			fakeUi(),
+			"/tmp",
+		);
+		tool.setExpanded(true);
+		tool.setArgsComplete();
+		tool.updateResult({
+			content: [
+				{
+					type: "text",
+					text: JSON.stringify({
+						results: [
+							{
+								title: "Inflact Review",
+								url: "https://example.com/inflact",
+								summary: "A tool for downloading Instagram content.",
+							},
+						],
+					}),
+				},
+			],
+			isError: false,
+		});
+		const joined = tool.render(100).join("\n");
+		expect(joined).toContain("Inflact architecture instagram downloader");
+		expect(joined).toContain("Inflact Review");
+		expect(joined).toContain("example.com");
+		expect(joined).toContain("downloading Instagram content");
+		expect(joined).not.toContain("no preview yet");
+	});
 });
