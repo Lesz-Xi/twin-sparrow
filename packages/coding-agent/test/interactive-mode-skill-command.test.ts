@@ -55,6 +55,46 @@ describe("InteractiveMode skill command handling", () => {
 		expect(fakeThis.renderSkillCommandExplanation).not.toHaveBeenCalled();
 	});
 
+	test("dispatches inline chained commands through the composed skill prompt", async () => {
+		const fakeThis = {
+			session: {
+				isStreaming: false,
+				isCompacting: false,
+				prompt: vi.fn().mockResolvedValue(undefined),
+			},
+			editor: {
+				setText: vi.fn(),
+				addToHistory: vi.fn(),
+			},
+			showWarning: vi.fn(),
+			showError: vi.fn(),
+			noteUserTurnText: vi.fn(),
+			renderSkillCommandExplanation: vi.fn(),
+			buildResolvedSkillPrompt: vi.fn(() => "<expanded-chain-prompt>"),
+		};
+
+		const tryHandleSkillCommandInput = Reflect.get(
+			InteractiveMode.prototype,
+			"tryHandleSkillCommandInput",
+		) as (this: typeof fakeThis, text: string) => Promise<boolean>;
+
+		const handled = await tryHandleSkillCommandInput.call(
+			fakeThis,
+			"/represent /fpt https://example.com/video",
+		);
+
+		expect(handled).toBe(true);
+		expect(fakeThis.buildResolvedSkillPrompt).toHaveBeenCalled();
+		expect(fakeThis.session.prompt).toHaveBeenCalledWith(
+			"<expanded-chain-prompt>",
+			{
+				images: undefined,
+				contextMessages: undefined,
+			},
+		);
+		expect(fakeThis.renderSkillCommandExplanation).not.toHaveBeenCalled();
+	});
+
 	test("preserves pending composer image chips when dispatching a skill command", async () => {
 		const pendingImages = [
 			{ type: "image" as const, mimeType: "image/png", data: "abc" },

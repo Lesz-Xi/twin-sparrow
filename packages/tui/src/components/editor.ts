@@ -613,7 +613,7 @@ export class Editor implements Component, Focusable {
 				line.text,
 				cursorPos,
 				marker,
-				line.logicalLine === 0,
+				true,
 			);
 		};
 		const padToWidth = (text: string): string => {
@@ -789,44 +789,78 @@ export class Editor implements Component, Focusable {
 		const colorInputText = (value: string): string =>
 			this.theme.inputTextColor?.(value) ?? value;
 		const colorSlashCommand = this.theme.slashCommandColor;
-		const leadingWhitespaceLength = text.match(/^\s*/)?.[0].length ?? 0;
 		if (
 			!allowSlashCommandColor ||
 			!colorSlashCommand ||
-			text[leadingWhitespaceLength] !== "/"
+			!text.includes("/")
 		) {
 			return colorInputText(insertCursor(text));
 		}
 
-		let commandEnd = leadingWhitespaceLength;
-		while (
-			commandEnd < text.length &&
-			!isWhitespaceChar(text[commandEnd] ?? "")
-		) {
-			commandEnd += 1;
+		// Find slash-command tokens at word boundaries: /name or /name:depth.
+		const commandRegex = /(^|\s)(\/[a-z0-9-]+(?::(?:quick|strict|max))?)(?=\s|$)/g;
+		interface TextSpan {
+			kind: "input" | "command";
+			text: string;
+		}
+		const spans: TextSpan[] = [];
+		let match: RegExpExecArray | null;
+		let lastEnd = 0;
+		while ((match = commandRegex.exec(text)) !== null) {
+			const command = match[2]!;
+			const start = match.index + (match[1] === "" ? 0 : 1);
+			const end = start + command.length;
+
+			if (start > lastEnd) {
+				spans.push({ kind: "input", text: text.slice(lastEnd, start) });
+			}
+			spans.push({ kind: "command", text: command });
+			lastEnd = end;
+		}
+		if (lastEnd < text.length) {
+			spans.push({ kind: "input", text: text.slice(lastEnd) });
 		}
 
-		const beforeCommand = text.slice(0, leadingWhitespaceLength);
-		const command = text.slice(leadingWhitespaceLength, commandEnd);
-		const afterCommand = text.slice(commandEnd);
+		if (spans.length === 0) {
+			return colorInputText(insertCursor(text));
+		}
+
+		const renderSpan = (span: TextSpan): string =>
+			span.kind === "command"
+				? colorSlashCommand(span.text)
+				: colorInputText(span.text);
 
 		if (cursorPos === undefined) {
-			return `${colorInputText(beforeCommand)}${colorSlashCommand(command)}${colorInputText(afterCommand)}`;
+			return spans.map(renderSpan).join("");
 		}
 
-		if (cursorPos <= leadingWhitespaceLength) {
-			const beforeCursor = text.slice(0, cursorPos);
-			const afterCursor = text.slice(cursorPos, leadingWhitespaceLength);
-			return `${colorInputText(`${beforeCursor}${marker}${afterCursor}`)}${colorSlashCommand(command)}${colorInputText(afterCommand)}`;
+		// Split the span containing the cursor and insert the marker around the
+		// split, *before* applying color. This keeps the marker in visible text
+		// rather than inside escape sequences.
+		let result = "";
+		let pos = 0;
+		for (const span of spans) {
+			const spanEnd = pos + span.text.length;
+			if (cursorPos > pos && cursorPos < spanEnd) {
+				const offset = cursorPos - pos;
+				const before = span.text.slice(0, offset);
+				const after = span.text.slice(offset);
+				if (span.kind === "command") {
+					result += `${colorSlashCommand(before)}${marker}${colorSlashCommand(after)}`;
+				} else {
+					result += `${colorInputText(before)}${marker}${colorInputText(after)}`;
+				}
+			} else if (cursorPos === pos) {
+				result += `${marker}${renderSpan(span)}`;
+			} else {
+				result += renderSpan(span);
+			}
+			pos = spanEnd;
 		}
-
-		if (cursorPos <= commandEnd) {
-			const commandCursorOffset = cursorPos - leadingWhitespaceLength;
-			return `${colorInputText(beforeCommand)}${colorSlashCommand(`${command.slice(0, commandCursorOffset)}${marker}${command.slice(commandCursorOffset)}`)}${colorInputText(afterCommand)}`;
+		if (cursorPos === text.length) {
+			result += marker;
 		}
-
-		const afterCommandCursorOffset = cursorPos - commandEnd;
-		return `${colorInputText(beforeCommand)}${colorSlashCommand(command)}${colorInputText(`${afterCommand.slice(0, afterCommandCursorOffset)}${marker}${afterCommand.slice(afterCommandCursorOffset)}`)}`;
+		return result;
 	}
 
 	handleInput(data: string): void {
@@ -1389,9 +1423,13 @@ export class Editor implements Component, Focusable {
 
 		// Check if we should trigger or update autocomplete
 		if (!this.autocompleteState) {
-			// Auto-trigger for "/" at the start of a line (slash commands)
-			if (char === "/" && this.isAtStartOfMessage()) {
-				this.tryTriggerAutocomplete();
+			// Auto-trigger for "/" when it starts a slash-command token anywhere in input.
+			if (char === "/") {
+				const currentLine = this.state.lines[this.state.cursorLine] || "";
+				const textBeforeCursor = currentLine.slice(0, this.state.cursorCol);
+				if (this.isInSlashCommandContext(textBeforeCursor)) {
+					this.tryTriggerAutocomplete();
+				}
 			}
 			// Auto-trigger for "@" file reference (fuzzy search)
 			else if (char === "@") {
@@ -2426,23 +2464,17 @@ export class Editor implements Component, Focusable {
 		this.setCursorCol(newCol);
 	}
 
-	// Slash menu only allowed on the first line of the editor
-	private isSlashMenuAllowed(): boolean {
-		return this.state.cursorLine === 0;
-	}
-
-	// Helper method to check if cursor is at start of message (for slash command detection)
-	private isAtStartOfMessage(): boolean {
-		if (!this.isSlashMenuAllowed()) return false;
-		const currentLine = this.state.lines[this.state.cursorLine] || "";
-		const beforeCursor = currentLine.slice(0, this.state.cursorCol);
-		return beforeCursor.trim() === "" || beforeCursor.trim() === "/";
-	}
-
 	private isInSlashCommandContext(textBeforeCursor: string): boolean {
-		return (
-			this.isSlashMenuAllowed() && textBeforeCursor.trimStart().startsWith("/")
-		);
+		// Find the start of the current token (last whitespace before cursor).
+		let tokenStart = 0;
+		for (let i = textBeforeCursor.length - 1; i >= 0; i--) {
+			if (isWhitespaceChar(textBeforeCursor[i] ?? "")) {
+				tokenStart = i + 1;
+				break;
+			}
+		}
+		const token = textBeforeCursor.slice(tokenStart);
+		return token.startsWith("/");
 	}
 
 	// Autocomplete methods
@@ -2503,10 +2535,7 @@ export class Editor implements Component, Focusable {
 		const currentLine = this.state.lines[this.state.cursorLine] || "";
 		const beforeCursor = currentLine.slice(0, this.state.cursorCol);
 
-		if (
-			this.isInSlashCommandContext(beforeCursor) &&
-			!beforeCursor.trimStart().includes(" ")
-		) {
+		if (this.isInSlashCommandContext(beforeCursor)) {
 			this.handleSlashCommandCompletion();
 		} else {
 			this.forceFileAutocomplete(true);
@@ -2761,7 +2790,7 @@ export class Editor implements Component, Focusable {
 		if (!this.autocompleteState) {
 			const currentLine = this.state.lines[this.state.cursorLine] || "";
 			const textBeforeCursor = currentLine.slice(0, this.state.cursorCol);
-			if (!textBeforeCursor.trimStart().startsWith("/")) {
+			if (!this.isInSlashCommandContext(textBeforeCursor)) {
 				return;
 			}
 			this.requestAutocomplete({ force: false, explicitTab: false });

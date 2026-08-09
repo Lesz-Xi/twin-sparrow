@@ -206,13 +206,17 @@ import {
 	expandAutoSkillPrompt,
 } from "../../core/skill-auto-router.js";
 import {
+	parseSkillCommandChain,
 	resolveSkillCommand,
+	resolveSkillCommandChain,
 	type SkillCommandResolution,
 } from "../../core/skill-command-resolver.js";
 import {
 	isPublicSkillAlias,
 	PUBLIC_SKILL_ALIASES,
 	SKILL_COMMAND_ROUTES,
+	type PublicSkillAlias,
+	type SkillCommandDepth,
 	type SkillCommandExecutionStep,
 } from "../../core/skill-command-routes.js";
 import {
@@ -587,6 +591,8 @@ type ParsedInteractiveSkillCommand =
 			kind: "execute";
 			invocationText: string;
 			subjectText: string;
+			aliases?: PublicSkillAlias[];
+			depth?: SkillCommandDepth;
 	  }
 	| {
 			kind: "explain";
@@ -1155,6 +1161,7 @@ function parseInteractiveSkillCommandText(
 				kind: "execute",
 				invocationText: "/fuse",
 				subjectText: "",
+				aliases: [],
 			};
 		}
 		const [aliasSpec, ...subjectParts] = remainder.split(/\s+/);
@@ -1162,19 +1169,43 @@ function parseInteractiveSkillCommandText(
 			kind: "execute",
 			invocationText: `/fuse ${aliasSpec}`,
 			subjectText: subjectParts.join(" ").trim(),
+			aliases: [],
 		};
 	}
 
-	const [head, ...subjectParts] = trimmed.split(/\s+/);
-	const alias = head.slice(1).split(":")[0]?.trim();
-	if (!alias || !isPublicSkillAlias(alias)) {
+	const chain = parseSkillCommandChain(trimmed);
+	if (chain.aliases.length === 0) {
 		return null;
 	}
 
+	const firstAlias = chain.aliases[0]!;
+	const invocationHead = chain.depth
+		? `/${firstAlias}:${chain.depth}`
+		: `/${firstAlias}`;
+
+	if (chain.aliases.length === 1) {
+		return {
+			kind: "execute",
+			invocationText: invocationHead,
+			subjectText: chain.subject,
+			aliases: [firstAlias],
+			depth: chain.depth,
+		};
+	}
+
+	const aliasTokens = chain.aliases.map((alias, index) => {
+		if (index === 0 && chain.depth) {
+			return `/${alias}:${chain.depth}`;
+		}
+		return `/${alias}`;
+	});
+
 	return {
 		kind: "execute",
-		invocationText: head,
-		subjectText: subjectParts.join(" ").trim(),
+		invocationText: aliasTokens.join(" "),
+		subjectText: chain.subject,
+		aliases: chain.aliases,
+		depth: chain.depth,
 	};
 }
 
@@ -10992,7 +11023,11 @@ export class InteractiveMode {
 
 		let resolution: SkillCommandResolution;
 		try {
-			resolution = resolveSkillCommand(parsed.invocationText);
+			if (parsed.aliases && parsed.aliases.length > 1) {
+				resolution = resolveSkillCommandChain(parsed.aliases, parsed.depth);
+			} else {
+				resolution = resolveSkillCommand(parsed.invocationText);
+			}
 		} catch (error) {
 			this.showWarning(error instanceof Error ? error.message : String(error));
 			return true;

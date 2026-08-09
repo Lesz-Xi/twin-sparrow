@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { resolveSkillCommand } from "../src/core/skill-command-resolver.js";
+import {
+	parseSkillCommandChain,
+	resolveSkillCommand,
+	resolveSkillCommandChain,
+} from "../src/core/skill-command-resolver.js";
 
 describe("skill command resolver", () => {
 	it("widens /plan:max to oppus plus architect review", () => {
@@ -300,5 +304,80 @@ describe("skill command resolver", () => {
 		expect(resolved.effectiveDepth).toBe("strict");
 		expect(resolved.skillSequence).toEqual(["twin-sparrow-computer-use"]);
 		expect(resolved.outputStyle).toBe("implementation");
+	});
+
+	describe("inline chaining", () => {
+		it("parses /represent /fpt subject into aliases and subject", () => {
+			const chain = parseSkillCommandChain(
+				"/represent /fpt synthesize this video",
+			);
+
+			expect(chain.aliases).toEqual(["represent", "fpt"]);
+			expect(chain.subject).toBe("synthesize this video");
+			expect(chain.depth).toBeUndefined();
+		});
+
+		it("parses depth from the first chained command", () => {
+			const chain = parseSkillCommandChain("/plan:max /ship build it");
+
+			expect(chain.aliases).toEqual(["plan", "ship"]);
+			expect(chain.depth).toBe("max");
+			expect(chain.subject).toBe("build it");
+		});
+
+		it("stops chain at first unknown alias and treats remainder as subject", () => {
+			const chain = parseSkillCommandChain("/represent /unknown /fpt task");
+
+			expect(chain.aliases).toEqual(["represent"]);
+			expect(chain.subject).toBe("/unknown /fpt task");
+		});
+
+		it("resolves chained aliases as a composition", () => {
+			const resolved = resolveSkillCommandChain(
+				["represent", "fpt"],
+				undefined,
+			);
+
+			expect(resolved.kind).toBe("composition");
+			expect(resolved.primaryCommand).toBe("represent");
+			expect(resolved.chainedAliases).toEqual(["represent", "fpt"]);
+			expect(resolved.skillSequence).toEqual([
+				"pearl-representation",
+				"first-principles-thinking",
+			]);
+			expect(resolved.outputStyle).toBe("representation");
+		});
+
+		it("applies first command's explicit depth to every route in chain", () => {
+			const resolved = resolveSkillCommandChain(["plan", "ship"], "max");
+
+			expect(resolved.effectiveDepth).toBe("max");
+			expect(resolved.skillSequence).toEqual([
+				"oppus-reasoning-contract",
+				"architect-review",
+				"expert-engineer",
+			]);
+		});
+
+		it("deduplicates duplicate skills across chained routes", () => {
+			const resolved = resolveSkillCommandChain(
+				["proof-first", "plan"],
+				"max",
+			);
+
+			expect(resolved.skillSequence).toEqual([
+				"oppus-reasoning-contract",
+				"rigorous-audit",
+				"architect-review",
+			]);
+		});
+
+		it("resolves a single alias chain as a native command", () => {
+			const resolved = resolveSkillCommandChain(["fpt"], undefined);
+
+			expect(resolved.kind).toBe("preset");
+			expect(resolved.chainedAliases).toBeUndefined();
+			expect(resolved.skillSequence).toEqual(["first-principles-thinking"]);
+		});
 	});
 });
