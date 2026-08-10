@@ -13,6 +13,7 @@ import {
 	parseStreamingJson,
 	type SimpleStreamOptions,
 	type StopReason,
+	StreamingJsonParser,
 	type ToolCall,
 } from "@twin-sparrow/ai";
 
@@ -117,6 +118,9 @@ export function streamProxy(
 			timestamp: Date.now(),
 		};
 
+		// Throttled parsers for streamed tool-call arguments, keyed by content index
+		const toolCallParsers = new Map<number, StreamingJsonParser>();
+
 		let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
 		const abortHandler = () => {
@@ -182,7 +186,11 @@ export function streamProxy(
 						const data = line.slice(6).trim();
 						if (data) {
 							const proxyEvent = JSON.parse(data) as ProxyAssistantMessageEvent;
-							const event = processProxyEvent(proxyEvent, partial);
+							const event = processProxyEvent(
+								proxyEvent,
+								partial,
+								toolCallParsers,
+							);
 							if (event) {
 								stream.push(event);
 							}
@@ -224,6 +232,7 @@ export function streamProxy(
 function processProxyEvent(
 	proxyEvent: ProxyAssistantMessageEvent,
 	partial: AssistantMessage,
+	toolCallParsers: Map<number, StreamingJsonParser>,
 ): AssistantMessageEvent | undefined {
 	switch (proxyEvent.type) {
 		case "start":
@@ -312,6 +321,7 @@ function processProxyEvent(
 				arguments: {},
 				partialJson: "",
 			} satisfies ToolCall & { partialJson: string } as ToolCall;
+			toolCallParsers.set(proxyEvent.contentIndex, new StreamingJsonParser());
 			return {
 				type: "toolcall_start",
 				contentIndex: proxyEvent.contentIndex,
@@ -322,8 +332,14 @@ function processProxyEvent(
 			const content = partial.content[proxyEvent.contentIndex];
 			if (content?.type === "toolCall") {
 				(content as any).partialJson += proxyEvent.delta;
-				content.arguments =
-					parseStreamingJson((content as any).partialJson) || {};
+				const parser = toolCallParsers.get(proxyEvent.contentIndex);
+				if (parser) {
+					parser.append(proxyEvent.delta);
+					content.arguments = parser.current;
+				} else {
+					content.arguments =
+						parseStreamingJson((content as any).partialJson) || {};
+				}
 				partial.content[proxyEvent.contentIndex] = { ...content }; // Trigger reactivity
 				return {
 					type: "toolcall_delta",
@@ -338,6 +354,11 @@ function processProxyEvent(
 		case "toolcall_end": {
 			const content = partial.content[proxyEvent.contentIndex];
 			if (content?.type === "toolCall") {
+				const parser = toolCallParsers.get(proxyEvent.contentIndex);
+				if (parser) {
+					toolCallParsers.delete(proxyEvent.contentIndex);
+					content.arguments = parser.finalize();
+				}
 				delete (content as any).partialJson;
 				return {
 					type: "toolcall_end",

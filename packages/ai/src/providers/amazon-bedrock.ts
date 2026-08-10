@@ -42,7 +42,10 @@ import type {
 	ToolResultMessage,
 } from "../types.js";
 import { AssistantMessageEventStream } from "../utils/event-stream.js";
-import { parseStreamingJson } from "../utils/json-parse.js";
+import {
+	parseStreamingJson,
+	StreamingJsonParser,
+} from "../utils/json-parse.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 import {
 	adjustMaxTokensForThinking,
@@ -103,6 +106,8 @@ export const streamBedrock: StreamFunction<
 		};
 
 		const blocks = output.content as Block[];
+		// Throttled parsers for streamed tool-call arguments, keyed by content block index
+		const toolCallParsers = new Map<number, StreamingJsonParser>();
 
 		const config: BedrockRuntimeClientConfig = {
 			profile: options.profile,
@@ -217,9 +222,16 @@ export const streamBedrock: StreamFunction<
 						blocks,
 						output,
 						stream,
+						toolCallParsers,
 					);
 				} else if (item.contentBlockStop) {
-					handleContentBlockStop(item.contentBlockStop, blocks, output, stream);
+					handleContentBlockStop(
+						item.contentBlockStop,
+						blocks,
+						output,
+						stream,
+						toolCallParsers,
+					);
 				} else if (item.messageStop) {
 					output.stopReason = mapStopReason(item.messageStop.stopReason);
 				} else if (item.metadata) {
@@ -378,6 +390,7 @@ function handleContentBlockDelta(
 	blocks: Block[],
 	output: AssistantMessage,
 	stream: AssistantMessageEventStream,
+	toolCallParsers: Map<number, StreamingJsonParser>,
 ): void {
 	const contentBlockIndex = event.contentBlockIndex!;
 	const delta = event.delta;
@@ -408,7 +421,13 @@ function handleContentBlockDelta(
 		}
 	} else if (delta?.toolUse && block?.type === "toolCall") {
 		block.partialJson = (block.partialJson || "") + (delta.toolUse.input || "");
-		block.arguments = parseStreamingJson(block.partialJson);
+		let parser = toolCallParsers.get(contentBlockIndex);
+		if (!parser) {
+			parser = new StreamingJsonParser();
+			toolCallParsers.set(contentBlockIndex, parser);
+		}
+		parser.append(delta.toolUse.input || "");
+		block.arguments = parser.current;
 		stream.push({
 			type: "toolcall_delta",
 			contentIndex: index,
@@ -476,6 +495,7 @@ function handleContentBlockStop(
 	blocks: Block[],
 	output: AssistantMessage,
 	stream: AssistantMessageEventStream,
+	toolCallParsers: Map<number, StreamingJsonParser>,
 ): void {
 	const index = blocks.findIndex((b) => b.index === event.contentBlockIndex);
 	const block = blocks[index];
@@ -499,8 +519,14 @@ function handleContentBlockStop(
 				partial: output,
 			});
 			break;
-		case "toolCall":
-			block.arguments = parseStreamingJson(block.partialJson);
+		case "toolCall": {
+			const parser = toolCallParsers.get(event.contentBlockIndex);
+			if (parser) {
+				toolCallParsers.delete(event.contentBlockIndex);
+				block.arguments = parser.finalize();
+			} else {
+				block.arguments = parseStreamingJson(block.partialJson);
+			}
 			delete (block as Block).partialJson;
 			stream.push({
 				type: "toolcall_end",
@@ -509,6 +535,7 @@ function handleContentBlockStop(
 				partial: output,
 			});
 			break;
+		}
 	}
 }
 

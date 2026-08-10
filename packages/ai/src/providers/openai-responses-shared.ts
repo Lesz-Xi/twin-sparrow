@@ -29,7 +29,10 @@ import type {
 } from "../types.js";
 import type { AssistantMessageEventStream } from "../utils/event-stream.js";
 import { shortHash } from "../utils/hash.js";
-import { parseStreamingJson } from "../utils/json-parse.js";
+import {
+	parseStreamingJson,
+	StreamingJsonParser,
+} from "../utils/json-parse.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 import { transformMessages } from "./transform-messages.js";
 
@@ -331,6 +334,8 @@ export async function processResponsesStream<TApi extends Api>(
 		| TextContent
 		| (ToolCall & { partialJson: string })
 		| null = null;
+	// Throttled parser for the current tool-call block's streamed arguments
+	let currentParser: StreamingJsonParser | null = null;
 	const blocks = output.content;
 	const blockIndex = () => blocks.length - 1;
 
@@ -366,6 +371,10 @@ export async function processResponsesStream<TApi extends Api>(
 					arguments: {},
 					partialJson: item.arguments || "",
 				};
+				currentParser = new StreamingJsonParser();
+				if (item.arguments) {
+					currentParser.append(item.arguments);
+				}
 				output.content.push(currentBlock);
 				stream.push({
 					type: "toolcall_start",
@@ -465,7 +474,12 @@ export async function processResponsesStream<TApi extends Api>(
 				currentBlock?.type === "toolCall"
 			) {
 				currentBlock.partialJson += event.delta;
-				currentBlock.arguments = parseStreamingJson(currentBlock.partialJson);
+				if (currentParser) {
+					currentParser.append(event.delta);
+					currentBlock.arguments = currentParser.current;
+				} else {
+					currentBlock.arguments = parseStreamingJson(currentBlock.partialJson);
+				}
 				stream.push({
 					type: "toolcall_delta",
 					contentIndex: blockIndex(),
@@ -480,7 +494,11 @@ export async function processResponsesStream<TApi extends Api>(
 			) {
 				const previousPartialJson = currentBlock.partialJson;
 				currentBlock.partialJson = event.arguments;
-				currentBlock.arguments = parseStreamingJson(currentBlock.partialJson);
+				// `done` delivers the complete arguments string, so finalize with it
+				// directly rather than relying on the accumulated deltas.
+				currentBlock.arguments = currentParser
+					? currentParser.finalize(event.arguments)
+					: parseStreamingJson(event.arguments);
 
 				if (event.arguments.startsWith(previousPartialJson)) {
 					const delta = event.arguments.slice(previousPartialJson.length);
@@ -526,7 +544,9 @@ export async function processResponsesStream<TApi extends Api>(
 			} else if (item.type === "function_call") {
 				const args =
 					currentBlock?.type === "toolCall" && currentBlock.partialJson
-						? parseStreamingJson(currentBlock.partialJson)
+						? currentParser
+							? currentParser.finalize()
+							: parseStreamingJson(currentBlock.partialJson)
 						: parseStreamingJson(item.arguments || "{}");
 				const toolCall: ToolCall = {
 					type: "toolCall",
@@ -536,6 +556,7 @@ export async function processResponsesStream<TApi extends Api>(
 				};
 
 				currentBlock = null;
+				currentParser = null;
 				stream.push({
 					type: "toolcall_end",
 					contentIndex: blockIndex(),

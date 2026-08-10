@@ -25,7 +25,10 @@ import type {
 	ToolResultMessage,
 } from "../types.js";
 import { AssistantMessageEventStream } from "../utils/event-stream.js";
-import { parseStreamingJson } from "../utils/json-parse.js";
+import {
+	parseStreamingJson,
+	StreamingJsonParser,
+} from "../utils/json-parse.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 
 import {
@@ -304,6 +307,8 @@ export const streamAnthropic: StreamFunction<
 				| (ToolCall & { partialJson: string })
 			) & { index: number };
 			const blocks = output.content as Block[];
+			// Throttled parsers for streamed tool-call arguments, keyed by content block index
+			const toolCallParsers = new Map<number, StreamingJsonParser>();
 
 			for await (const event of anthropicStream) {
 				if (event.type === "message_start") {
@@ -376,6 +381,7 @@ export const streamAnthropic: StreamFunction<
 							index: event.index,
 						};
 						output.content.push(block);
+						toolCallParsers.set(event.index, new StreamingJsonParser());
 						stream.push({
 							type: "toolcall_start",
 							contentIndex: output.content.length - 1,
@@ -412,7 +418,13 @@ export const streamAnthropic: StreamFunction<
 						const block = blocks[index];
 						if (block && block.type === "toolCall") {
 							block.partialJson += event.delta.partial_json;
-							block.arguments = parseStreamingJson(block.partialJson);
+							const parser = toolCallParsers.get(event.index);
+							if (parser) {
+								parser.append(event.delta.partial_json);
+								block.arguments = parser.current;
+							} else {
+								block.arguments = parseStreamingJson(block.partialJson);
+							}
 							stream.push({
 								type: "toolcall_delta",
 								contentIndex: index,
@@ -448,7 +460,11 @@ export const streamAnthropic: StreamFunction<
 								partial: output,
 							});
 						} else if (block.type === "toolCall") {
-							block.arguments = parseStreamingJson(block.partialJson);
+							const parser = toolCallParsers.get(event.index);
+							toolCallParsers.delete(event.index);
+							block.arguments = parser
+								? parser.finalize()
+								: parseStreamingJson(block.partialJson);
 							delete (block as any).partialJson;
 							stream.push({
 								type: "toolcall_end",

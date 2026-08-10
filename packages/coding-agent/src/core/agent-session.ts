@@ -370,6 +370,13 @@ const THINKING_LEVELS_WITH_XHIGH: ThinkingLevel[] = [
 ];
 
 /**
+ * Minimum milliseconds between getContextUsage() recomputations. The estimate
+ * walks and serializes every message, which is too expensive to run on every
+ * TUI frame; a half-second lag in the displayed context percentage is fine.
+ */
+const CONTEXT_USAGE_CACHE_MS = 500;
+
+/**
  * Trace-aperture continuity. Within an agent run, carry the latest reasoning
  * summary forward onto tool-batch messages that have no thinking of their own,
  * so the UI can rebuild the trace aperture ("⬡ …") even after the
@@ -1194,6 +1201,16 @@ export class AgentSession {
 
 	private async _processAgentEvent(event: AgentEvent): Promise<void> {
 		this._updateWorkingStateFromToolExecution(event);
+
+		// New or finalized messages change the context estimate; drop the cached
+		// value so the next getContextUsage() recomputes immediately.
+		if (
+			event.type === "message_start" ||
+			event.type === "message_end" ||
+			event.type === "agent_end"
+		) {
+			this._invalidateContextUsageCache();
+		}
 
 		if (
 			event.type === "message_start" ||
@@ -2989,6 +3006,7 @@ export class AgentSession {
 			await this.agent.prompt(appMessage);
 		} else {
 			this.agent.state.messages.push(appMessage);
+			this._invalidateContextUsageCache();
 			this._runtimeClaimStore.consumeMessage(appMessage);
 			this.sessionManager.appendCustomMessageEntry(
 				message.customType,
@@ -3471,6 +3489,7 @@ export class AgentSession {
 			const newEntries = this.sessionManager.getEntries();
 			const sessionContext = this.sessionManager.buildSessionContext();
 			this.agent.state.messages = sessionContext.messages;
+			this._invalidateContextUsageCache();
 			this._rebuildRuntimeClaimStoreFromCurrentMessages();
 			this._rebuildReviewableArtifactLedgerFromSessionBranch();
 
@@ -3611,6 +3630,7 @@ export class AgentSession {
 				messages[messages.length - 1].role === "assistant"
 			) {
 				this.agent.state.messages = messages.slice(0, -1);
+				this._invalidateContextUsageCache();
 			}
 			await this._runAutoCompaction("overflow", true);
 			return;
@@ -3775,6 +3795,7 @@ export class AgentSession {
 			const newEntries = this.sessionManager.getEntries();
 			const sessionContext = this.sessionManager.buildSessionContext();
 			this.agent.state.messages = sessionContext.messages;
+			this._invalidateContextUsageCache();
 			this._rebuildRuntimeClaimStoreFromCurrentMessages();
 			this._rebuildReviewableArtifactLedgerFromSessionBranch();
 
@@ -3818,6 +3839,7 @@ export class AgentSession {
 					(lastMsg as AssistantMessage).stopReason === "error"
 				) {
 					this.agent.state.messages = messages.slice(0, -1);
+					this._invalidateContextUsageCache();
 				}
 
 				setTimeout(() => {
@@ -4402,6 +4424,7 @@ export class AgentSession {
 			messages[messages.length - 1].role === "assistant"
 		) {
 			this.agent.state.messages = messages.slice(0, -1);
+			this._invalidateContextUsageCache();
 		}
 
 		// Wait with exponential backoff (abortable)
@@ -4551,6 +4574,7 @@ export class AgentSession {
 		} else {
 			// Add to agent state immediately
 			this.agent.state.messages.push(bashMessage);
+			this._invalidateContextUsageCache();
 
 			// Save to session
 			this.sessionManager.appendMessage(bashMessage);
@@ -4584,6 +4608,7 @@ export class AgentSession {
 		for (const bashMessage of this._pendingBashMessages) {
 			// Add to agent state
 			this.agent.state.messages.push(bashMessage);
+			this._invalidateContextUsageCache();
 
 			// Save to session
 			this.sessionManager.appendMessage(bashMessage);
@@ -4801,6 +4826,7 @@ export class AgentSession {
 		// Update agent state
 		const sessionContext = this.sessionManager.buildSessionContext();
 		this.agent.state.messages = sessionContext.messages;
+		this._invalidateContextUsageCache();
 		this._rebuildRuntimeClaimStoreFromCurrentMessages();
 		this._rebuildReviewableArtifactLedgerFromSessionBranch();
 		this._resetWorkingStateFromCurrentMessages();
@@ -4897,7 +4923,32 @@ export class AgentSession {
 		};
 	}
 
+	/** Cached getContextUsage() result; see CONTEXT_USAGE_CACHE_MS. */
+	private _contextUsageCache:
+		| { value: ContextUsage | undefined; computedAt: number }
+		| undefined;
+
+	/**
+	 * Drop the cached context usage so the next getContextUsage() call
+	 * recomputes. Called whenever the message list is structurally changed
+	 * (message pushed/replaced, compaction, agent_end).
+	 */
+	private _invalidateContextUsageCache(): void {
+		this._contextUsageCache = undefined;
+	}
+
 	getContextUsage(): ContextUsage | undefined {
+		const now = Date.now();
+		const cached = this._contextUsageCache;
+		if (cached && now - cached.computedAt < CONTEXT_USAGE_CACHE_MS) {
+			return cached.value;
+		}
+		const value = this._computeContextUsage();
+		this._contextUsageCache = { value, computedAt: now };
+		return value;
+	}
+
+	private _computeContextUsage(): ContextUsage | undefined {
 		const model = this.model;
 		if (!model) return undefined;
 

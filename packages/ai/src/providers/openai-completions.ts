@@ -27,7 +27,10 @@ import type {
 	ToolResultMessage,
 } from "../types.js";
 import { AssistantMessageEventStream } from "../utils/event-stream.js";
-import { parseStreamingJson } from "../utils/json-parse.js";
+import {
+	parseStreamingJson,
+	StreamingJsonParser,
+} from "../utils/json-parse.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 import {
 	buildCopilotDynamicHeaders,
@@ -112,6 +115,8 @@ export const streamOpenAICompletions: StreamFunction<
 				| ThinkingContent
 				| (ToolCall & { partialArgs?: string })
 				| null = null;
+			// Throttled parser for the current tool-call block's streamed arguments
+			let currentParser: StreamingJsonParser | null = null;
 			const blocks = output.content;
 			const blockIndex = () => blocks.length - 1;
 			const finishCurrentBlock = (block?: typeof currentBlock) => {
@@ -131,7 +136,10 @@ export const streamOpenAICompletions: StreamFunction<
 							partial: output,
 						});
 					} else if (block.type === "toolCall") {
-						block.arguments = parseStreamingJson(block.partialArgs);
+						block.arguments = currentParser
+							? currentParser.finalize()
+							: parseStreamingJson(block.partialArgs);
+						currentParser = null;
 						delete block.partialArgs;
 						stream.push({
 							type: "toolcall_end",
@@ -266,6 +274,7 @@ export const streamOpenAICompletions: StreamFunction<
 									arguments: {},
 									partialArgs: "",
 								};
+								currentParser = new StreamingJsonParser();
 								output.content.push(currentBlock);
 								stream.push({
 									type: "toolcall_start",
@@ -282,9 +291,14 @@ export const streamOpenAICompletions: StreamFunction<
 								if (toolCall.function?.arguments) {
 									delta = toolCall.function.arguments;
 									currentBlock.partialArgs += toolCall.function.arguments;
-									currentBlock.arguments = parseStreamingJson(
-										currentBlock.partialArgs,
-									);
+									if (currentParser) {
+										currentParser.append(toolCall.function.arguments);
+										currentBlock.arguments = currentParser.current;
+									} else {
+										currentBlock.arguments = parseStreamingJson(
+											currentBlock.partialArgs,
+										);
+									}
 								}
 								stream.push({
 									type: "toolcall_delta",

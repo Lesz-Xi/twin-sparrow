@@ -25,7 +25,10 @@ import type {
 } from "../types.js";
 import { AssistantMessageEventStream } from "../utils/event-stream.js";
 import { shortHash } from "../utils/hash.js";
-import { parseStreamingJson } from "../utils/json-parse.js";
+import {
+	parseStreamingJson,
+	StreamingJsonParser,
+} from "../utils/json-parse.js";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
 import { buildBaseOptions, clampReasoning } from "./simple-options.js";
 import { transformMessages } from "./transform-messages.js";
@@ -293,6 +296,8 @@ async function consumeChatStream(
 	const blocks = output.content;
 	const blockIndex = () => blocks.length - 1;
 	const toolBlocksByKey = new Map<string, number>();
+	// Throttled parsers for streamed tool-call arguments, keyed like toolBlocksByKey
+	const toolParsersByKey = new Map<string, StreamingJsonParser>();
 
 	const finishCurrentBlock = (block?: typeof currentBlock) => {
 		if (!block) return;
@@ -446,6 +451,7 @@ async function consumeChatStream(
 				};
 				output.content.push(block);
 				toolBlocksByKey.set(key, output.content.length - 1);
+				toolParsersByKey.set(key, new StreamingJsonParser());
 				stream.push({
 					type: "toolcall_start",
 					contentIndex: output.content.length - 1,
@@ -458,9 +464,15 @@ async function consumeChatStream(
 					? toolCall.function.arguments
 					: JSON.stringify(toolCall.function.arguments || {});
 			block.partialArgs = (block.partialArgs || "") + argsDelta;
-			block.arguments = parseStreamingJson<Record<string, unknown>>(
-				block.partialArgs,
-			);
+			const parser = toolParsersByKey.get(key);
+			if (parser) {
+				parser.append(argsDelta);
+				block.arguments = parser.current;
+			} else {
+				block.arguments = parseStreamingJson<Record<string, unknown>>(
+					block.partialArgs,
+				);
+			}
 			stream.push({
 				type: "toolcall_delta",
 				contentIndex: toolBlocksByKey.get(key)!,
@@ -471,13 +483,14 @@ async function consumeChatStream(
 	}
 
 	finishCurrentBlock(currentBlock);
-	for (const index of toolBlocksByKey.values()) {
+	for (const [key, index] of toolBlocksByKey) {
 		const block = output.content[index];
 		if (block.type !== "toolCall") continue;
 		const toolBlock = block as ToolCall & { partialArgs?: string };
-		toolBlock.arguments = parseStreamingJson<Record<string, unknown>>(
-			toolBlock.partialArgs,
-		);
+		const parser = toolParsersByKey.get(key);
+		toolBlock.arguments = parser
+			? parser.finalize()
+			: parseStreamingJson<Record<string, unknown>>(toolBlock.partialArgs);
 		delete toolBlock.partialArgs;
 		stream.push({
 			type: "toolcall_end",

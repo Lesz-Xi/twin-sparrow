@@ -46,6 +46,10 @@
 - Updated `/fork` so the user-message selector can drive a visible Ghost preview in the terminal UI, with `Tab` accepting the selected message into the composer and `Enter` preserving the existing branch behavior.
 - Moved Ghost into the composer surface as a real shadow buffer in the TUI editor, so history-backed Ghost text renders inline and `Tab` materializes it directly into the buffer.
 
+### Performance
+
+- Fixed the TUI freeze while streaming large `write`/`edit` tool calls: tool-call argument JSON is no longer re-parsed on every stream delta (a new throttled `StreamingJsonParser` in `@twin-sparrow/ai` re-parses at most every 80ms mid-stream and exactly once at block end), footer context-usage estimation is cached for 500ms with explicit invalidation on message/compaction/`agent_end` changes instead of recomputing every frame, and the edit tool now fuzzy-normalizes file content once per execution and skips the synchronous line diff for files over 50,000 lines (`MAX_DIFF_LINES`), rendering a compact summary instead.
+
 ### Fixed
 
 - Fixed Exa MCP web-search tool traces (`mcp__exa__web_search_exa` and `mcp__exa__web_search_advanced_exa`) to render a live preview showing the query, status, filters, and source candidates instead of "no preview yet".

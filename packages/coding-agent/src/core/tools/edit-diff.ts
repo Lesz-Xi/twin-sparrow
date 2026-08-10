@@ -57,6 +57,23 @@ export function normalizeForFuzzyMatch(text: string): string {
 	);
 }
 
+// Single-entry memo for fuzzy-normalizing file content. One edit execution
+// normalizes the same (potentially large) content several times — once per
+// fuzzyFindText call and once per countOccurrences call — so cache the last
+// result keyed by input. normalizeForFuzzyMatch is pure, so this is exact.
+let lastFuzzyContentInput: string | undefined;
+let lastFuzzyContentOutput = "";
+
+function normalizeContentForFuzzyMatch(content: string): string {
+	if (content === lastFuzzyContentInput) {
+		return lastFuzzyContentOutput;
+	}
+	const result = normalizeForFuzzyMatch(content);
+	lastFuzzyContentInput = content;
+	lastFuzzyContentOutput = result;
+	return result;
+}
+
 export interface FuzzyMatchResult {
 	/** Whether a match was found */
 	found: boolean;
@@ -113,7 +130,7 @@ export function fuzzyFindText(
 	}
 
 	// Try fuzzy match - work entirely in normalized space
-	const fuzzyContent = normalizeForFuzzyMatch(content);
+	const fuzzyContent = normalizeContentForFuzzyMatch(content);
 	const fuzzyOldText = normalizeForFuzzyMatch(oldText);
 	const fuzzyIndex = fuzzyContent.indexOf(fuzzyOldText);
 
@@ -147,7 +164,7 @@ export function stripBom(content: string): { bom: string; text: string } {
 }
 
 function countOccurrences(content: string, oldText: string): number {
-	const fuzzyContent = normalizeForFuzzyMatch(content);
+	const fuzzyContent = normalizeContentForFuzzyMatch(content);
 	const fuzzyOldText = normalizeForFuzzyMatch(oldText);
 	return fuzzyContent.split(fuzzyOldText).length - 1;
 }
@@ -233,7 +250,7 @@ export function applyEditsToNormalizedContent(
 		fuzzyFindText(normalizedContent, edit.oldText),
 	);
 	const baseContent = initialMatches.some((match) => match.usedFuzzyMatch)
-		? normalizeForFuzzyMatch(normalizedContent)
+		? normalizeContentForFuzzyMatch(normalizedContent)
 		: normalizedContent;
 
 	const matchedEdits: MatchedEdit[] = [];
@@ -285,6 +302,13 @@ export function applyEditsToNormalizedContent(
 }
 
 /**
+ * Above this line count, generateDiffString skips the full line diff: jsdiff's
+ * Myers algorithm is quadratic in the worst case and blocks the event loop on
+ * huge files. Callers receive a compact summary string instead.
+ */
+export const MAX_DIFF_LINES = 50_000;
+
+/**
  * Generate a unified diff string with line numbers and context.
  * Returns both the diff string and the first changed line number (in the new file).
  */
@@ -293,11 +317,19 @@ export function generateDiffString(
 	newContent: string,
 	contextLines = 4,
 ): { diff: string; firstChangedLine: number | undefined } {
+	const oldLines = oldContent.split("\n");
+	const newLines = newContent.split("\n");
+
+	if (oldLines.length > MAX_DIFF_LINES || newLines.length > MAX_DIFF_LINES) {
+		return {
+			diff: `+${newLines.length} lines, -${oldLines.length} lines (diff omitted for large file)`,
+			firstChangedLine: undefined,
+		};
+	}
+
 	const parts = Diff.diffLines(oldContent, newContent);
 	const output: string[] = [];
 
-	const oldLines = oldContent.split("\n");
-	const newLines = newContent.split("\n");
 	const maxLineNum = Math.max(oldLines.length, newLines.length);
 	const lineNumWidth = String(maxLineNum).length;
 
