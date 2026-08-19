@@ -253,7 +253,7 @@ describe("InteractiveMode skill command handling", () => {
 		expect(rendered).toContain("ship changes without appropriate verification");
 	});
 
-	test("injects phase TODO ledger requirements into /plan prompts", () => {
+	test("loads a user-only skill through explicit /plan and injects phase TODO ledger requirements", () => {
 		const tempDir = mkdtempSync(join(tmpdir(), "plan-skill-"));
 		const skillFile = join(tempDir, "SKILL.md");
 		writeFileSync(
@@ -304,7 +304,7 @@ describe("InteractiveMode skill command handling", () => {
 										baseDir: tempDir,
 										path: skillFile,
 									},
-									disableModelInvocation: false,
+									disableModelInvocation: true,
 								},
 							],
 							diagnostics: [],

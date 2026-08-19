@@ -30,6 +30,10 @@ import { DefaultPackageManager, type PathMetadata } from "./package-manager.js";
 import type { PromptTemplate } from "./prompt-templates.js";
 import { loadPromptTemplates } from "./prompt-templates.js";
 import { SettingsManager } from "./settings-manager.js";
+import {
+	createSkillManifestBudgetDiagnostic,
+	measureSkillManifestBudget,
+} from "./skill-manifest-budget.js";
 import type { Skill } from "./skills.js";
 import { loadSkills } from "./skills.js";
 import { createSourceInfo, type SourceInfo } from "./source-info.js";
@@ -659,7 +663,12 @@ export class DefaultResourceLoader implements ResourceLoader {
 				skill.sourceInfo ??
 				this.getDefaultSourceInfoForPath(skill.filePath),
 		}));
-		this.skillDiagnostics = resolvedSkills.diagnostics;
+		const manifestBudgetDiagnostic = createSkillManifestBudgetDiagnostic(
+			measureSkillManifestBudget(this.skills),
+		);
+		this.skillDiagnostics = manifestBudgetDiagnostic
+			? [...resolvedSkills.diagnostics, manifestBudgetDiagnostic]
+			: [...resolvedSkills.diagnostics];
 	}
 
 	private updatePromptsFromPaths(
