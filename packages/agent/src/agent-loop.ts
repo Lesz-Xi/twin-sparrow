@@ -188,6 +188,25 @@ async function runLoop(
 				pendingMessages = [];
 			}
 
+			// Give context-management owners a safe seam before the next model call.
+			// Ending here preserves message/tool ordering; the caller can compact the
+			// persisted transcript and resume with agent.continue().
+			const stopDecision = await config.shouldStopBeforeTurn?.(
+				currentContext.messages,
+				signal,
+			);
+			if (stopDecision) {
+				await emit({
+					type: "agent_end",
+					messages: newMessages,
+					stopReason:
+						typeof stopDecision === "boolean"
+							? "turn-guard"
+							: stopDecision.reason,
+				});
+				return;
+			}
+
 			// Stream assistant response
 			const message = await streamAssistantResponse(
 				currentContext,

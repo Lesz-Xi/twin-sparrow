@@ -18,6 +18,7 @@ import type {
 	AgentMessage,
 	AgentState,
 	AgentTool,
+	AgentTurnStopDecision,
 	BeforeToolCallContext,
 	BeforeToolCallResult,
 	StreamFn,
@@ -115,6 +116,10 @@ export interface AgentOptions {
 		messages: AgentMessage[],
 		signal?: AbortSignal,
 	) => Promise<AgentMessage[]>;
+	shouldStopBeforeTurn?: (
+		messages: readonly AgentMessage[],
+		signal?: AbortSignal,
+	) => AgentTurnStopDecision | Promise<AgentTurnStopDecision>;
 	streamFn?: StreamFn;
 	getApiKey?: (
 		provider: string,
@@ -198,6 +203,10 @@ export class Agent {
 		messages: AgentMessage[],
 		signal?: AbortSignal,
 	) => Promise<AgentMessage[]>;
+	public shouldStopBeforeTurn?: (
+		messages: readonly AgentMessage[],
+		signal?: AbortSignal,
+	) => AgentTurnStopDecision | Promise<AgentTurnStopDecision>;
 	public streamFn: StreamFn;
 	public getApiKey?: (
 		provider: string,
@@ -212,6 +221,7 @@ export class Agent {
 		signal?: AbortSignal,
 	) => Promise<AfterToolCallResult | undefined>;
 	private activeRun?: ActiveRun;
+	private pendingContinuation?: Promise<void>;
 	/** Session identifier forwarded to providers for cache-aware backends. */
 	public sessionId?: string;
 	/** Optional per-level thinking token budgets forwarded to the stream function. */
@@ -229,6 +239,7 @@ export class Agent {
 		this._state = createMutableAgentState(options.initialState);
 		this.convertToLlm = options.convertToLlm ?? defaultConvertToLlm;
 		this.transformContext = options.transformContext;
+		this.shouldStopBeforeTurn = options.shouldStopBeforeTurn;
 		this.streamFn = options.streamFn ?? streamSimple;
 		this.getApiKey = options.getApiKey;
 		this.onPayload = options.onPayload;
@@ -328,6 +339,11 @@ export class Agent {
 		return this.activeRun?.abortController.signal;
 	}
 
+	/** Whether a continuation owns the next run but has not settled yet. */
+	get hasPendingContinuation(): boolean {
+		return this.pendingContinuation !== undefined;
+	}
+
 	/** Abort the current run, if one is active. */
 	abort(): void {
 		this.activeRun?.abortController.abort();
@@ -339,7 +355,9 @@ export class Agent {
 	 * This resolves after `agent_end` listeners settle.
 	 */
 	waitForIdle(): Promise<void> {
-		return this.activeRun?.promise ?? Promise.resolve();
+		return (
+			this.pendingContinuation ?? this.activeRun?.promise ?? Promise.resolve()
+		);
 	}
 
 	/** Clear transcript state, runtime state, and queued messages. */
@@ -360,7 +378,7 @@ export class Agent {
 		input: string | AgentMessage | AgentMessage[],
 		images?: ImageContent[],
 	): Promise<void> {
-		if (this.activeRun) {
+		if (this.activeRun || this.pendingContinuation) {
 			throw new Error(
 				"Agent is already processing a prompt. Use steer() or followUp() to queue messages, or wait for completion.",
 			);
@@ -371,6 +389,49 @@ export class Agent {
 
 	/** Continue from the current transcript. The last message must be a user or tool-result message. */
 	async continue(): Promise<void> {
+		if (this.pendingContinuation) {
+			throw new Error(
+				"Agent already has a pending continuation. Wait for completion before continuing.",
+			);
+		}
+		await this.continueFromCurrentTranscript();
+	}
+
+	/**
+	 * Reserve the next run for a continuation, wait for the current run to settle,
+	 * then continue without exposing an idle race to competing prompts.
+	 */
+	continueWhenIdle(signal?: AbortSignal): Promise<void> {
+		if (this.pendingContinuation) {
+			return this.pendingContinuation;
+		}
+
+		const activeRun = this.activeRun?.promise;
+		let reservedContinuation: Promise<void>;
+		const continuation = (async () => {
+			if (activeRun) {
+				await activeRun;
+			}
+			// Defer one microtask so the owner can publish its state transition after
+			// reserving the run, while prompt() remains blocked by the reservation.
+			await Promise.resolve();
+			if (signal?.aborted) {
+				const error = new Error("Pending continuation was aborted");
+				error.name = "AbortError";
+				throw error;
+			}
+			await this.continueFromCurrentTranscript();
+		})();
+		reservedContinuation = continuation.finally(() => {
+			if (this.pendingContinuation === reservedContinuation) {
+				this.pendingContinuation = undefined;
+			}
+		});
+		this.pendingContinuation = reservedContinuation;
+		return reservedContinuation;
+	}
+
+	private async continueFromCurrentTranscript(): Promise<void> {
 		if (this.activeRun) {
 			throw new Error(
 				"Agent is already processing. Wait for completion before continuing.",
@@ -481,6 +542,7 @@ export class Agent {
 			afterToolCall: this.afterToolCall,
 			convertToLlm: this.convertToLlm,
 			transformContext: this.transformContext,
+			shouldStopBeforeTurn: this.shouldStopBeforeTurn,
 			getApiKey: this.getApiKey,
 			getSteeringMessages: async () => {
 				if (skipInitialSteeringPoll) {

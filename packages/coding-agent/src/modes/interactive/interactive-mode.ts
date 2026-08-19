@@ -7676,6 +7676,17 @@ export class InteractiveMode {
 				break;
 			}
 
+			case "continuation_error": {
+				this.showError(event.errorMessage);
+				this.updateBuiltInHeader({
+					lifecycle: "partial",
+					latestStateText: "Compaction continuation failed",
+					stale: false,
+				});
+				this.ui.requestRender();
+				break;
+			}
+
 			case "auto_retry_start": {
 				// Set up escape to abort retry
 				this.retryEscapeHandler = this.defaultEditor.onEscape;

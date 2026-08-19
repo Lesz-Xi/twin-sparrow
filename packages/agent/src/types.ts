@@ -166,6 +166,19 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	) => Promise<AgentMessage[]>;
 
 	/**
+	 * Optional circuit breaker checked immediately before each LLM call.
+	 *
+	 * Return true, or a decision carrying a reason, to end the current agent run
+	 * at this safe inter-turn boundary. The caller may then transform or compact
+	 * the persisted context and resume with `continue()`. The callback must not
+	 * mutate the message array.
+	 */
+	shouldStopBeforeTurn?: (
+		messages: readonly AgentMessage[],
+		signal?: AbortSignal,
+	) => AgentTurnStopDecision | Promise<AgentTurnStopDecision>;
+
+	/**
 	 * Resolves an API key dynamically for each LLM call.
 	 *
 	 * Useful for short-lived OAuth tokens (e.g., GitHub Copilot) that may expire
@@ -365,6 +378,11 @@ export interface AgentContext {
 	tools?: AgentTool<any>[];
 }
 
+/** A reason-bearing request to end an agent run at the next safe turn seam. */
+export type AgentTurnStopDecision =
+	| boolean
+	| { readonly stop: true; readonly reason: string };
+
 /**
  * Events emitted by the Agent for UI updates.
  *
@@ -375,7 +393,7 @@ export interface AgentContext {
 export type AgentEvent =
 	// Agent lifecycle
 	| { type: "agent_start" }
-	| { type: "agent_end"; messages: AgentMessage[] }
+	| { type: "agent_end"; messages: AgentMessage[]; stopReason?: string }
 	// Turn lifecycle - a turn is one assistant response + any tool calls/results
 	| { type: "turn_start" }
 	| {

@@ -8,6 +8,7 @@
 import type { AgentMessage } from "@twin-sparrow/agent";
 import type { AssistantMessage, Model, Usage } from "@twin-sparrow/ai";
 import { completeSimple } from "@twin-sparrow/ai";
+import { getContextPressureLevel } from "../context-pressure.js";
 import {
 	convertToLlm,
 	createBranchSummaryMessage,
@@ -206,7 +207,7 @@ export interface ContextUsageEstimate {
 }
 
 function getLastAssistantUsageInfo(
-	messages: AgentMessage[],
+	messages: readonly AgentMessage[],
 ): { usage: Usage; index: number } | undefined {
 	for (let i = messages.length - 1; i >= 0; i--) {
 		const usage = getAssistantUsage(messages[i]);
@@ -220,7 +221,7 @@ function getLastAssistantUsageInfo(
  * If there are messages after the last usage, estimate their tokens with estimateTokens.
  */
 export function estimateContextTokens(
-	messages: AgentMessage[],
+	messages: readonly AgentMessage[],
 ): ContextUsageEstimate {
 	const usageInfo = getLastAssistantUsageInfo(messages);
 
@@ -259,8 +260,15 @@ export function shouldCompact(
 	contextWindow: number,
 	settings: CompactionSettings,
 ): boolean {
-	if (!settings.enabled) return false;
-	return contextTokens > contextWindow - settings.reserveTokens;
+	if (!settings.enabled || contextWindow <= 0 || contextTokens < 0)
+		return false;
+
+	const reserveBoundary = contextWindow - settings.reserveTokens;
+	const percent = (contextTokens / contextWindow) * 100;
+	return (
+		contextTokens > reserveBoundary ||
+		getContextPressureLevel(percent) === "critical"
+	);
 }
 
 // ============================================================================

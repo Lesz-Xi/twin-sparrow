@@ -1,6 +1,7 @@
 import { type Component, truncateToWidth } from "@twin-sparrow/tui";
 import type { AgentSession } from "../../../core/agent-session.js";
 import { normalizeAutonomyPosture } from "../../../core/autonomy-posture.js";
+import { getContextPressureLevel } from "../../../core/context-pressure.js";
 import type { FocusMode } from "../../../core/focus-mode-context.js";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.js";
 import { theme } from "../theme/theme.js";
@@ -180,9 +181,10 @@ export class FooterComponent implements Component {
 				`${Math.round(contextPercentValue)}% ctx`,
 			);
 		}
-		if (contextPercentValue > 90) {
+		const contextPressure = getContextPressureLevel(contextPercentValue);
+		if (contextPressure === "critical") {
 			secondary.push(theme.fg("error", contextSignal));
-		} else if (contextPercentValue > 70) {
+		} else if (contextPressure === "warning") {
 			secondary.push(theme.fg("warning", contextSignal));
 		} else {
 			secondary.push(theme.fg("muted", contextSignal));
