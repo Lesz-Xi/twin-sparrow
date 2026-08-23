@@ -50,7 +50,9 @@ class FakeTerminal implements Terminal {
 }
 
 function flush(): Promise<void> {
-	return new Promise((resolve) => process.nextTick(resolve));
+	// TUI renders are scheduled via setImmediate (kept off process.nextTick so
+	// input/timers are never starved) — tests flush on the same phase.
+	return new Promise((resolve) => setImmediate(resolve));
 }
 
 function makeRows(count: number, tag: string): Text[] {

@@ -16,6 +16,9 @@ Authorization_Letter_*.docx
 .aurelian/
 .pi-glla/
 Twin-Sparrow-Checkpoint/
+
+# companion-collab mailbox -- local round state, never committed
+Coms/
 .env
 .env.*
 !.env.example

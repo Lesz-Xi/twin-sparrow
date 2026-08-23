@@ -192,6 +192,20 @@ function getMouseWheelScrollLines(): number {
 /** Vertical and/or horizontal wheel deltas from an SGR mouse event. */
 type MouseWheelDeltas = { vertical?: number; horizontal?: number };
 
+/**
+ * Complete SGR mouse event (`ESC[<Cb;Cx;CyM/m`). Events no listener consumed
+ * and no overlay owns must never reach the editor as literal text.
+ */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: SGR mouse escape prefix
+const SGR_MOUSE_EVENT_RE = /^\x1b\[<\d+;\d+;\d+[Mm]$/;
+
+/**
+ * Decapitated SGR mouse debris. An event-loop stall (expensive render at high
+ * context) splits the sequence after `ESC`/`ESC[`, and the tail — e.g.
+ * `<65;34;28M` — arrives as its own chunk. It is mouse input, not typed text.
+ */
+const SGR_MOUSE_DEBRIS_RE = /^\[?<\d+;\d+;\d+[Mm]?$/;
+
 /** Indexes of lines that carry Kitty/iTerm2 inline image payloads. */
 function imageLineIndexes(lines: readonly string[]): number[] {
 	const indexes: number[] = [];
@@ -1099,7 +1113,12 @@ export class TUI extends Container {
 		}
 		if (this.renderRequested) return;
 		this.renderRequested = true;
-		process.nextTick(() => {
+		// setImmediate, not process.nextTick: nextTick callbacks run before the
+		// event loop reaches poll, so back-to-back expensive renders (full
+		// transcript re-render at high context) starve stdin and timers — dead
+		// prompt, frozen loader, escape sequences split mid-byte. setImmediate
+		// lets pending input and loader ticks interleave between renders.
+		setImmediate(() => {
 			this.renderRequested = false;
 			this.doRender();
 		});
@@ -1178,6 +1197,11 @@ export class TUI extends Container {
 	}
 
 	private handleInput(data: string): void {
+		// Mouse debris from a sequence split across an event-loop stall — swallow
+		// before listeners or the editor can mistake it for typed text.
+		if (SGR_MOUSE_DEBRIS_RE.test(data)) {
+			return;
+		}
 		if (this.inputListeners.size > 0) {
 			let current = data;
 			for (const listener of this.inputListeners) {
@@ -1230,6 +1254,19 @@ export class TUI extends Container {
 				this.requestRender();
 			}
 			return;
+		}
+
+		// Complete SGR mouse events nothing consumed (right/middle buttons, button
+		// releases over the transcript): drop them unless the focused component is
+		// an overlay that owns mouse handling (Plan Aperture, help card). The
+		// editor must never receive them as literal text.
+		if (SGR_MOUSE_EVENT_RE.test(data)) {
+			const focusedIsOverlay = this.overlayStack.some(
+				(o) => o.component === this.focusedComponent,
+			);
+			if (!focusedIsOverlay) {
+				return;
+			}
 		}
 
 		// If focused component is an overlay, verify it's still visible
