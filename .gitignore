@@ -7,8 +7,15 @@ build/
 coverage/
 *.tsbuildinfo
 
+# personal documents and research -- never committed (see AGENTS.md)
+personal/
+pax_silica_ph/
+Authorization_Letter_*.docx
+
 # local/private runtime state
 .aurelian/
+.pi-glla/
+Twin-Sparrow-Checkpoint/
 .env
 .env.*
 !.env.example
