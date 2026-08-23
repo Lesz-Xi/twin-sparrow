@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { getAgentDir } from "../../config.js";
 
 export type McpServerTransport = "http" | "sse";
 
@@ -18,7 +19,10 @@ export interface McpConfigDiagnostic {
 }
 
 export interface McpConfigLoadResult {
-	path: string;
+	/** Config locations considered, ordered from lowest to highest precedence. */
+	paths: string[];
+	/** Config files that existed and contained a valid mcpServers object. */
+	loadedPaths: string[];
 	servers: McpServerDefinition[];
 	diagnostics: McpConfigDiagnostic[];
 }
@@ -104,44 +108,76 @@ function isValidUrl(value: string): boolean {
 }
 
 export function getMcpConfigPath(cwd: string): string {
-	return join(cwd, MCP_CONFIG_FILE);
+	return join(resolve(cwd), MCP_CONFIG_FILE);
 }
 
-export function loadMcpConfig(cwd: string): McpConfigLoadResult {
-	const configPath = getMcpConfigPath(cwd);
+/**
+ * Resolve MCP config from a user-wide baseline and an optional project overlay.
+ * Project entries replace user entries by server name. A project entry with
+ * `disabled: true` therefore acts as an explicit tombstone for a global server.
+ */
+export function getMcpConfigPaths(
+	cwd: string,
+	agentDir: string = getAgentDir(),
+): string[] {
+	const globalPath = join(resolve(agentDir), MCP_CONFIG_FILE);
+	const projectPath = getMcpConfigPath(cwd);
+	return globalPath === projectPath ? [globalPath] : [globalPath, projectPath];
+}
+
+interface RawMcpServerEntry {
+	path: string;
+	value: unknown;
+}
+
+export function loadMcpConfig(
+	cwd: string,
+	agentDir: string = getAgentDir(),
+): McpConfigLoadResult {
+	const paths = getMcpConfigPaths(cwd, agentDir);
+	const loadedPaths: string[] = [];
 	const diagnostics: McpConfigDiagnostic[] = [];
+	const mergedServers = new Map<string, RawMcpServerEntry>();
 
-	if (!existsSync(configPath)) {
-		return { path: configPath, servers: [], diagnostics };
-	}
+	for (const configPath of paths) {
+		if (!existsSync(configPath)) {
+			continue;
+		}
 
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(readFileSync(configPath, "utf-8"));
-	} catch (error) {
-		diagnostics.push({
-			type: "error",
-			path: configPath,
-			message: `Could not parse ${MCP_CONFIG_FILE}: ${error instanceof Error ? error.message : String(error)}`,
-		});
-		return { path: configPath, servers: [], diagnostics };
-	}
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(readFileSync(configPath, "utf-8"));
+		} catch (error) {
+			diagnostics.push({
+				type: "error",
+				path: configPath,
+				message: `Could not parse ${MCP_CONFIG_FILE}: ${error instanceof Error ? error.message : String(error)}`,
+			});
+			continue;
+		}
 
-	if (!isRecord(parsed) || !isRecord(parsed.mcpServers)) {
-		diagnostics.push({
-			type: "error",
-			path: configPath,
-			message: `${MCP_CONFIG_FILE} must contain an object field named "mcpServers"`,
-		});
-		return { path: configPath, servers: [], diagnostics };
+		if (!isRecord(parsed) || !isRecord(parsed.mcpServers)) {
+			diagnostics.push({
+				type: "error",
+				path: configPath,
+				message: `${MCP_CONFIG_FILE} must contain an object field named "mcpServers"`,
+			});
+			continue;
+		}
+
+		loadedPaths.push(configPath);
+		for (const [name, value] of Object.entries(parsed.mcpServers)) {
+			mergedServers.set(name, { path: configPath, value });
+		}
 	}
 
 	const servers: McpServerDefinition[] = [];
-	for (const [name, rawServer] of Object.entries(parsed.mcpServers)) {
+	for (const [name, entry] of mergedServers) {
+		const rawServer = entry.value;
 		if (!isRecord(rawServer)) {
 			diagnostics.push({
 				type: "warning",
-				path: configPath,
+				path: entry.path,
 				message: `Skipping MCP server "${name}": entry must be an object`,
 			});
 			continue;
@@ -154,7 +190,7 @@ export function loadMcpConfig(cwd: string): McpConfigLoadResult {
 		if (!type) {
 			diagnostics.push({
 				type: "warning",
-				path: configPath,
+				path: entry.path,
 				message: `Skipping MCP server "${name}": only "http" and "sse" transports are supported`,
 			});
 			continue;
@@ -163,7 +199,7 @@ export function loadMcpConfig(cwd: string): McpConfigLoadResult {
 		if (typeof rawServer.url !== "string" || !isValidUrl(rawServer.url)) {
 			diagnostics.push({
 				type: "warning",
-				path: configPath,
+				path: entry.path,
 				message: `Skipping MCP server "${name}": missing or invalid url`,
 			});
 			continue;
@@ -173,7 +209,7 @@ export function loadMcpConfig(cwd: string): McpConfigLoadResult {
 		if (rawServer.headers !== undefined && !headers) {
 			diagnostics.push({
 				type: "warning",
-				path: configPath,
+				path: entry.path,
 				message: `Skipping MCP server "${name}": headers must be string values`,
 			});
 			continue;
@@ -183,7 +219,7 @@ export function loadMcpConfig(cwd: string): McpConfigLoadResult {
 		if (missingVariables.length > 0) {
 			diagnostics.push({
 				type: "warning",
-				path: configPath,
+				path: entry.path,
 				message: `Skipping MCP server "${name}": missing environment ${missingVariables.length === 1 ? "variable" : "variables"} ${missingVariables.join(", ")}`,
 			});
 			continue;
@@ -198,5 +234,5 @@ export function loadMcpConfig(cwd: string): McpConfigLoadResult {
 		});
 	}
 
-	return { path: configPath, servers, diagnostics };
+	return { paths, loadedPaths, servers, diagnostics };
 }

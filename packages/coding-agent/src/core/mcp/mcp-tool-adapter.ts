@@ -7,6 +7,11 @@ import type {
 import type { ImageContent, TextContent } from "@twin-sparrow/ai";
 import type { ToolDefinition } from "../extensions/types.js";
 import {
+	LARGE_TOOL_RESULT_YIELD_BYTES,
+	looksLikeResearchSearch,
+	yieldToEventLoop,
+} from "../tools/research-search.js";
+import {
 	formatMcpBudgetGuidelines,
 	resolveMcpBudgetPolicy,
 } from "../tools/runtime-budget-policy.js";
@@ -14,19 +19,7 @@ import { DEFAULT_MAX_BYTES, formatSize } from "../tools/truncate.js";
 import { formatMcpError, type McpToolClient } from "./mcp-client.js";
 import type { McpServerDefinition } from "./mcp-config.js";
 
-/**
- * Research-search MCP servers/tools (Exa and similar) can return full page
- * or paper text for many results in one call ("advanced"/full-contents
- * search). Unlike every native tool (bash/read/grep/find/ls), MCP results
- * had no enforced size cap, so a single oversized call could blow past the
- * model's context window in one shot — compaction cannot rescue this
- * because it never trims inside the newest tool result. Give MCP results
- * the same enforced cap native tools already get, tuned tighter for
- * research-search servers via the existing (previously unused) McpBudgetPolicy.
- */
-function looksLikeResearchSearch(...names: string[]): boolean {
-	return names.some((name) => /exa|masa|semantic.?scholar/i.test(name));
-}
+export { looksLikeResearchSearch } from "../tools/research-search.js";
 
 export interface McpToolDetails {
 	serverName: string;
@@ -111,9 +104,173 @@ function truncateForContext(text: string, maxBytes: number): string {
 	return `${truncateUtf8Prefix(text, contentBudget)}${notice}`;
 }
 
+/**
+ * Walk a JSON value and abort once `limit` bytes are accounted for.
+ * Never pretty-prints. Used so oversized Exa `structuredContent` cannot
+ * stall the TUI event loop on `JSON.stringify`.
+ */
+function estimateJsonBytes(value: unknown, limit: number): number {
+	let total = 0;
+	const seen = new WeakSet<object>();
+	const visit = (node: unknown): boolean => {
+		if (total >= limit) {
+			return false;
+		}
+		if (node === null) {
+			total += 4;
+			return total < limit;
+		}
+		switch (typeof node) {
+			case "string":
+				total += 2 + Buffer.byteLength(node, "utf-8");
+				return total < limit;
+			case "number":
+				total += String(node).length;
+				return total < limit;
+			case "boolean":
+				total += node ? 4 : 5;
+				return total < limit;
+			case "undefined":
+				total += 4;
+				return total < limit;
+			case "object": {
+				if (seen.has(node as object)) {
+					total += 2;
+					return total < limit;
+				}
+				seen.add(node as object);
+				if (Array.isArray(node)) {
+					total += 2;
+					for (const item of node) {
+						if (!visit(item)) {
+							return false;
+						}
+						total += 1;
+						if (total >= limit) {
+							return false;
+						}
+					}
+					return true;
+				}
+				total += 2;
+				for (const [key, val] of Object.entries(
+					node as Record<string, unknown>,
+				)) {
+					total += 3 + Buffer.byteLength(key, "utf-8");
+					if (!visit(val) || total >= limit) {
+						return false;
+					}
+					total += 1;
+				}
+				return true;
+			}
+			default:
+				total += 4;
+				return total < limit;
+		}
+	};
+	visit(value);
+	return total;
+}
+
+function collectSlimResearchPreview(
+	value: unknown,
+	maxItems: number,
+): string[] {
+	const lines: string[] = [];
+	const visit = (node: unknown): void => {
+		if (lines.length >= maxItems || !node || typeof node !== "object") {
+			return;
+		}
+		if (Array.isArray(node)) {
+			for (const item of node) {
+				visit(item);
+				if (lines.length >= maxItems) {
+					return;
+				}
+			}
+			return;
+		}
+		const record = node as Record<string, unknown>;
+		const title =
+			typeof record.title === "string"
+				? record.title
+				: typeof record.name === "string"
+					? record.name
+					: undefined;
+		const url =
+			typeof record.url === "string"
+				? record.url
+				: typeof record.link === "string"
+					? record.link
+					: undefined;
+		if (title || url) {
+			const label = (title ?? "untitled").replace(/\s+/g, " ").slice(0, 80);
+			const locator = (url ?? "").slice(0, 96);
+			lines.push(locator ? `- ${label} (${locator})` : `- ${label}`);
+			return;
+		}
+		for (const key of ["results", "items", "data", "searchResults"]) {
+			if (key in record) {
+				visit(record[key]);
+			}
+			if (lines.length >= maxItems) {
+				return;
+			}
+		}
+	};
+	visit(value);
+	return lines;
+}
+
+function formatStructuredContent(
+	value: unknown,
+	maxBytes: number,
+): { text: string; omitted: boolean; estimatedBytes: number } {
+	const estimatedBytes = estimateJsonBytes(value, maxBytes + 1);
+	if (estimatedBytes <= maxBytes) {
+		return {
+			text: `Structured content:\n${JSON.stringify(value, null, 2)}`,
+			omitted: false,
+			estimatedBytes,
+		};
+	}
+	const preview = collectSlimResearchPreview(value, 5);
+	const notice = `[structured content omitted: exceeds ${formatSize(maxBytes)}]`;
+	return {
+		text: preview.length > 0 ? `${notice}\n${preview.join("\n")}` : notice,
+		omitted: true,
+		estimatedBytes,
+	};
+}
+
+function estimateIncomingResultBytes(result: CallToolResult): number {
+	let total = 0;
+	for (const content of result.content) {
+		if (content.type === "text") {
+			total += Buffer.byteLength(content.text, "utf-8");
+		} else if (content.type === "image" || content.type === "audio") {
+			total += content.data.length;
+		} else if (content.type === "resource" && "text" in content.resource) {
+			total += Buffer.byteLength(content.resource.text, "utf-8");
+		}
+		if (total >= LARGE_TOOL_RESULT_YIELD_BYTES) {
+			return total;
+		}
+	}
+	if (result.structuredContent) {
+		total += estimateJsonBytes(
+			result.structuredContent,
+			LARGE_TOOL_RESULT_YIELD_BYTES + 1,
+		);
+	}
+	return total;
+}
+
 function normalizeMcpContent(
 	result: CallToolResult,
 	maxBytes: number,
+	structuredText?: string,
 ): Array<TextContent | ImageContent> {
 	const textParts: string[] = [];
 	const images: ImageContent[] = [];
@@ -129,13 +286,8 @@ function normalizeMcpContent(
 		}
 		textParts.push(mcpContentToText(content));
 	}
-	if (
-		result.structuredContent &&
-		Object.keys(result.structuredContent).length > 0
-	) {
-		textParts.push(
-			`Structured content:\n${JSON.stringify(result.structuredContent, null, 2)}`,
-		);
+	if (structuredText) {
+		textParts.push(structuredText);
 	}
 
 	const normalized: Array<TextContent | ImageContent> = [];
@@ -155,15 +307,14 @@ function createDetails(
 	server: McpServerDefinition,
 	tool: Tool,
 	result: CallToolResult,
+	structuredContent?: Record<string, unknown>,
 ): McpToolDetails {
 	return {
 		serverName: server.name,
 		serverUrl: server.url,
 		remoteToolName: tool.name,
 		remoteIsError: result.isError === true,
-		...(result.structuredContent
-			? { structuredContent: result.structuredContent }
-			: {}),
+		...(structuredContent ? { structuredContent } : {}),
 		...(readRecord(result._meta) ? { meta: readRecord(result._meta) } : {}),
 		contentTypes: result.content.map((content) => content.type),
 	};
@@ -249,8 +400,35 @@ export function createMcpToolDefinitions(
 						args,
 						signal,
 					);
-					const details = createDetails(server, remoteTool, result);
-					const content = normalizeMcpContent(result, maxBytes);
+					if (
+						estimateIncomingResultBytes(result) >=
+						LARGE_TOOL_RESULT_YIELD_BYTES
+					) {
+						await yieldToEventLoop();
+					}
+					const structured =
+						result.structuredContent &&
+						Object.keys(result.structuredContent).length > 0
+							? formatStructuredContent(result.structuredContent, maxBytes)
+							: undefined;
+					const details = createDetails(
+						server,
+						remoteTool,
+						result,
+						structured
+							? structured.omitted
+								? {
+										omitted: true,
+										estimatedBytes: structured.estimatedBytes,
+									}
+								: result.structuredContent
+							: undefined,
+					);
+					const content = normalizeMcpContent(
+						result,
+						maxBytes,
+						structured?.text,
+					);
 					if (result.isError === true) {
 						throw new Error(
 							content

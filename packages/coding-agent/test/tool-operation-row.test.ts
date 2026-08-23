@@ -283,4 +283,67 @@ describe("operation row grammar (Grok-style)", () => {
 		expect(joined).toContain("downloading Instagram content");
 		expect(joined).not.toContain("no preview yet");
 	});
+
+	it("renders the research peek for Grok-style web-advanced-exa aliases", () => {
+		const tool = new ToolExecutionComponent(
+			"web-advanced-exa",
+			"call-exa-alias",
+			{ query: "what is the difference between W" },
+			{},
+			undefined,
+			fakeUi(),
+			"/tmp",
+		);
+		tool.setExpanded(true);
+		tool.setArgsComplete();
+		tool.updateResult({
+			content: [
+				{
+					type: "text",
+					text: JSON.stringify({
+						results: [
+							{
+								title: "Working set vs queued",
+								url: "https://example.com/queued",
+								summary: "Queue means the provider has not started.",
+							},
+						],
+					}),
+				},
+			],
+			isError: false,
+		});
+		const joined = tool.render(100).join("\n");
+		expect(joined).toContain("what is the difference between W");
+		expect(joined).toContain("Working set vs queued");
+		expect(joined).toContain("example.com");
+		expect(joined).not.toContain("no preview yet");
+	});
+
+	it("caps a huge Exa preview instead of wrapping the raw body", () => {
+		const article = `https://example.com/huge-paper\n${"lorem ipsum dolor sit amet ".repeat(800)}`;
+		const tool = new ToolExecutionComponent(
+			"web-advanced-exa",
+			"call-exa-huge",
+			{ query: "huge paper" },
+			{},
+			undefined,
+			fakeUi(),
+			"/tmp",
+		);
+		tool.setExpanded(true);
+		tool.setArgsComplete();
+		tool.updateResult({
+			content: [{ type: "text", text: article }],
+			isError: false,
+		});
+		const started = performance.now();
+		const lines = tool.render(80);
+		const elapsedMs = performance.now() - started;
+		const joined = lines.join("\n");
+		expect(elapsedMs).toBeLessThan(50);
+		expect(lines.length).toBeLessThan(40);
+		expect(joined).toContain("example.com");
+		expect(joined).not.toContain(article.slice(0, 400));
+	});
 });

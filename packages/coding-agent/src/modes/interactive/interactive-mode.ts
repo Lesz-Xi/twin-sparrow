@@ -445,6 +445,8 @@ function builtinSlashCommandIcon(name: string): string {
 			return "◇";
 		case "japanese-design":
 		case "apple-design":
+		case "record-browser-gif":
+		case "update-journal":
 			return "◇";
 		case "model":
 		case "scoped-models":

@@ -175,6 +175,11 @@ import {
 	getDefaultActiveToolNames,
 } from "./tools/index.js";
 import {
+	LARGE_TOOL_RESULT_YIELD_BYTES,
+	looksLikeResearchSearch,
+	yieldToEventLoop,
+} from "./tools/research-search.js";
+import {
 	createToolDefinitionFromAgentTool,
 	wrapToolDefinition,
 } from "./tools/tool-definition-wrapper.js";
@@ -1137,10 +1142,7 @@ export class AgentSession {
 			);
 			return;
 		}
-		if (
-			input.toolName.startsWith("exa-") ||
-			input.toolName.startsWith("masa-")
-		) {
+		if (looksLikeResearchSearch(input.toolName)) {
 			const text = this._extractToolResultText(
 				event.result as { content?: Array<{ type: string; text?: string }> },
 			);
@@ -1215,6 +1217,18 @@ export class AgentSession {
 
 	private async _processAgentEvent(event: AgentEvent): Promise<void> {
 		this._updateWorkingStateFromToolExecution(event);
+
+		if (event.type === "tool_execution_end") {
+			const text = this._extractToolResultText(
+				event.result as { content?: Array<{ type: string; text?: string }> },
+			);
+			if (
+				text &&
+				Buffer.byteLength(text, "utf-8") >= LARGE_TOOL_RESULT_YIELD_BYTES
+			) {
+				await yieldToEventLoop();
+			}
+		}
 
 		// New or finalized messages change the context estimate; drop the cached
 		// value so the next getContextUsage() recomputes immediately.

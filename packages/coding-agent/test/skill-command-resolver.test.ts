@@ -306,6 +306,41 @@ describe("skill command resolver", () => {
 		expect(resolved.outputStyle).toBe("implementation");
 	});
 
+	it("routes /record-browser-gif to the browser and local GIF preparation skill", () => {
+		const resolved = resolveSkillCommand("/record-browser-gif");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("record-browser-gif");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual(["record-browser-gif"]);
+		expect(resolved.outputStyle).toBe("implementation");
+		expect(resolved.constructorContract.possibleTransformations).toContain(
+			"turn browser UI states or a user-supplied local GIF into a verified demonstration artifact",
+		);
+		expect(resolved.constructorContract.refusedTransformations).toContain(
+			"treat an uninspected GIF as evidence of live product behavior",
+		);
+	});
+
+	it("routes /update-journal to the portable continuity capture skill", () => {
+		const resolved = resolveSkillCommand("/update-journal");
+
+		expect(resolved.kind).toBe("preset");
+		expect(resolved.primaryCommand).toBe("update-journal");
+		expect(resolved.effectiveDepth).toBe("strict");
+		expect(resolved.skillSequence).toEqual(["update-journal"]);
+		expect(resolved.outputStyle).toBe("implementation");
+		expect(resolved.constructorContract.possibleTransformations).toContain(
+			"turn recent work from any project directory into durable daily, creative, Twin, or collaboration journal continuity",
+		);
+		expect(resolved.constructorContract.refusedTransformations).toContain(
+			"split companion journaling into a second skill before the operation is proven distinct",
+		);
+		expect(resolved.constructorContract.verificationSignals).toContain(
+			"new notebook loop slugs are discoverable from indexes",
+		);
+	});
+
 	describe("inline chaining", () => {
 		it("parses /represent /fpt subject into aliases and subject", () => {
 			const chain = parseSkillCommandChain(

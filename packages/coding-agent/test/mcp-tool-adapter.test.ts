@@ -5,6 +5,7 @@ import type { McpServerDefinition } from "../src/core/mcp/mcp-config.js";
 import {
 	createMcpToolDefinitions,
 	createMcpToolName,
+	looksLikeResearchSearch,
 } from "../src/core/mcp/mcp-tool-adapter.js";
 
 const server: McpServerDefinition = {
@@ -250,5 +251,68 @@ describe("MCP tool adapter", () => {
 				line.includes("discovery layer"),
 			),
 		).toBe(false);
+	});
+
+	it("matches Grok-style and MCP-wrapped Exa names as research search", () => {
+		expect(looksLikeResearchSearch("web-advanced-exa")).toBe(true);
+		expect(looksLikeResearchSearch("web_search_advanced_exa")).toBe(true);
+		expect(looksLikeResearchSearch("mcp__exa__web_search_advanced_exa")).toBe(
+			true,
+		);
+		expect(looksLikeResearchSearch("bash")).toBe(false);
+	});
+
+	it("does not pretty-print multi-megabyte structuredContent onto the event loop", async () => {
+		const exaServer: McpServerDefinition = {
+			name: "exa",
+			type: "http",
+			url: "https://example.com/mcp",
+			timeoutMs: 1000,
+		};
+		const searchTool: Tool = {
+			name: "web_search_advanced_exa",
+			description: "Search the web with content controls",
+			inputSchema: { type: "object", properties: {} },
+		};
+		const client = new FakeMcpClient();
+		const results = Array.from({ length: 200 }, (_, index) => ({
+			title: `Result ${index}`,
+			url: `https://example.com/${index}`,
+			text: "z".repeat(10_000),
+		}));
+		client.result = {
+			content: [{ type: "text", text: "ok" }],
+			structuredContent: { results },
+		};
+
+		const { definitions } = createMcpToolDefinitions(
+			exaServer,
+			[searchTool],
+			client,
+		);
+		const definition = definitions[0];
+		if (!definition) {
+			throw new Error("expected MCP tool definition");
+		}
+
+		const started = performance.now();
+		const result = await definition.execute(
+			"tool-1",
+			{ query: "oversized" },
+			undefined,
+			undefined,
+			undefined as never,
+		);
+		const elapsedMs = performance.now() - started;
+
+		const text = result.content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("");
+		expect(elapsedMs).toBeLessThan(250);
+		expect(Buffer.byteLength(text, "utf-8")).toBeLessThanOrEqual(2_000);
+		expect(text).toContain("structured content omitted");
+		expect(text).not.toContain("z".repeat(1_000));
+		expect(result.details.structuredContent).toMatchObject({ omitted: true });
+		expect(result.details.structuredContent).not.toHaveProperty("results");
 	});
 });

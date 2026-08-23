@@ -56,6 +56,21 @@ describe("automatic skill routing", () => {
 		).toEqual(["expert-engineer"]);
 	});
 
+	test("selects update-journal for continuity and notebook journal requests", () => {
+		const skill = makeSkill({
+			name: "update-journal",
+			description:
+				"Update durable daily, Creative Loop, Twin Notebook, and collaboration journal continuity.",
+		});
+
+		expect(
+			routeAutoSkills(
+				"Please update our creative journal and Twin Notebook after working with other agents",
+				[skill],
+			).map((selected) => selected.name),
+		).toEqual(["update-journal"]);
+	});
+
 	test("excludes user-only skills from reported candidate counts", () => {
 		const visible = makeSkill({
 			name: "expert-engineer",

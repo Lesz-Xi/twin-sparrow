@@ -51,6 +51,7 @@ export class Loader extends Text {
 	private tickCount = 0;
 	private messagePrefix: string;
 	private messageSuffix: string;
+	private lastPaintedLine: string | undefined;
 
 	constructor(
 		ui: TUI,
@@ -133,9 +134,21 @@ export class Loader extends Text {
 		this.setText(
 			`${this.spinnerColorFn(frame)} ${this.messageColorFn(this.formatMessage())}`,
 		);
-		if (this.ui) {
-			this.ui.requestRender();
+		if (!this.ui) {
+			return;
 		}
+		const width = this.ui.contentRenderWidth;
+		const painted = this.render(width);
+		const line = painted[painted.length - 1] ?? "";
+		if (
+			this.lastPaintedLine !== undefined &&
+			this.ui.patchLiveLine(this.lastPaintedLine, line)
+		) {
+			this.lastPaintedLine = line;
+			return;
+		}
+		this.lastPaintedLine = line;
+		this.ui.requestRender();
 	}
 }
 

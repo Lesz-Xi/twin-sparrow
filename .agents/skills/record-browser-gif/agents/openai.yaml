@@ -1,0 +1,4 @@
+interface:
+  display_name: "Record Browser GIF"
+  short_description: "Record, verify, optimize, and publish browser or local GIF demos"
+  default_prompt: "Use $record-browser-gif to record or prepare this UI demo as a verified GIF."

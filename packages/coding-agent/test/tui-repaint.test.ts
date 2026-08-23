@@ -421,3 +421,67 @@ describe("short-frame in-place cursor parity (frozen transcript regression)", ()
 		expect(appended.at(-1)?.row).toBe(4);
 	});
 });
+
+describe("Working-tick live line patch", () => {
+	it("rewrites one cached line without walking new content or clearing", async () => {
+		const term = new FakeTerminal(80, 10);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(8, "L");
+		for (const row of rows) ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+
+		const frame = ui.getPaintedContentFrame();
+		expect(frame).not.toBeNull();
+		const previous = frame!.lines.find((line) =>
+			stripAnsiForHitTest(line).includes("L row 7"),
+		);
+		expect(previous).toBeDefined();
+		const next = previous!.replace("L row 7", "L row 7 patched");
+		expect(ui.patchLiveLine(previous!, next)).toBe(true);
+
+		const out = term.takeOutput();
+		expect(out).not.toContain(ED2);
+		expect(out).not.toContain(ED3);
+		expect(out).toContain("L row 7 patched");
+
+		const after = ui.getPaintedContentFrame();
+		expect(
+			after?.lines.some((line) =>
+				stripAnsiForHitTest(line).includes("L row 7 patched"),
+			),
+		).toBe(true);
+	});
+
+	it("patches the Working line on a tall cached frame (scrollbar reserved)", async () => {
+		const term = new FakeTerminal(80, 10);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(40, "T");
+		for (const row of rows) ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+
+		const frame = ui.getPaintedContentFrame();
+		expect(frame).not.toBeNull();
+		const previous = frame!.lines.find((line) =>
+			stripAnsiForHitTest(line).includes("T row 39"),
+		);
+		expect(previous).toBeDefined();
+		const next = previous!.replace("T row 39", "T row 39 patched");
+		expect(ui.patchLiveLine(previous!, next)).toBe(true);
+		expect(term.takeOutput()).not.toContain(ED2);
+		expect(
+			ui
+				.getPaintedContentFrame()
+				?.lines.some((line) =>
+					stripAnsiForHitTest(line).includes("T row 39 patched"),
+				),
+		).toBe(true);
+	});
+});

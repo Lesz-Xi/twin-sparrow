@@ -14,6 +14,7 @@ import type {
 	ToolRenderContext,
 } from "../../../core/extensions/types.js";
 import { allToolDefinitions } from "../../../core/tools/index.js";
+import { looksLikeResearchSearch } from "../../../core/tools/research-search.js";
 import { getTextOutput as getRenderedTextOutput } from "../../../core/tools/render-utils.js";
 import { convertToPng } from "../../../utils/image-convert.js";
 import { theme } from "../theme/theme.js";
@@ -129,6 +130,10 @@ const PEEK_WRITE_LINES = 8;
 const PEEK_EDIT_LINES = 12;
 const PEEK_COMMAND_LINES = 10;
 const RESEARCH_LENS_SOURCE_LIMIT = 5;
+/** Never JSON.parse / wrap more than this for a TUI peek. */
+const PREVIEW_MAX_PARSE_CHARS = 16_000;
+/** Hard cap on a single peek line so wrapTextWithAnsi cannot see a multi-MB token. */
+const PREVIEW_MAX_LINE_CHARS = 240;
 /** How far into the file to look for a leading # heading before giving up. */
 const READ_HEADING_SCAN_LINES = 12;
 
@@ -150,22 +155,37 @@ function stripMarkdownLight(line: string): string {
 		.trimEnd();
 }
 
+function capPreviewLine(line: string): string {
+	if (line.length <= PREVIEW_MAX_LINE_CHARS) {
+		return line;
+	}
+	return `${line.slice(0, PREVIEW_MAX_LINE_CHARS - 1)}…`;
+}
+
+function boundPreviewText(text: string): { text: string; clipped: boolean } {
+	if (text.length <= PREVIEW_MAX_PARSE_CHARS) {
+		return { text, clipped: false };
+	}
+	return { text: text.slice(0, PREVIEW_MAX_PARSE_CHARS), clipped: true };
+}
+
 function previewTextLines(
 	text: string,
 	options: { readonly maxLines?: number; readonly from?: "head" | "tail" } = {},
 ): { readonly lines: readonly string[]; readonly truncated: boolean } {
 	const maxLines = options.maxLines ?? PEEK_READ_LINES;
-	const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+	const bounded = boundPreviewText(text);
+	const normalized = bounded.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 	const rawLines = normalized.split("\n").map(stripMarkdownLight);
 	const meaningfulLines =
 		rawLines.length === 1 && rawLines[0] === "" ? [] : rawLines;
-	const truncated = meaningfulLines.length > maxLines;
+	const truncated = bounded.clipped || meaningfulLines.length > maxLines;
 	const selected =
 		options.from === "tail"
 			? meaningfulLines.slice(-maxLines)
 			: meaningfulLines.slice(0, maxLines);
 	return {
-		lines: selected,
+		lines: selected.map(capPreviewLine),
 		truncated,
 	};
 }
@@ -202,7 +222,8 @@ function buildReadEvidencePeek(
 	text: string,
 	maxLines = PEEK_READ_LINES,
 ): { readonly lines: readonly string[]; readonly truncated: boolean } {
-	const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+	const bounded = boundPreviewText(text);
+	const normalized = bounded.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 	const rawLines = normalized.split("\n").map(stripMarkdownLight);
 	const allEmpty = rawLines.length === 1 && rawLines[0] === "";
 	if (allEmpty) {
@@ -224,10 +245,11 @@ function buildReadEvidencePeek(
 	const collapsed = collapseBlankRuns(fromHead);
 	const selected = collapsed.slice(0, maxLines);
 	// Truncated if we drop prefix (pre-heading fluff) or tail past the peek.
-	const truncated = startIndex > 0 || collapsed.length > maxLines;
+	const truncated =
+		bounded.clipped || startIndex > 0 || collapsed.length > maxLines;
 
 	return {
-		lines: selected,
+		lines: selected.map(capPreviewLine),
 		truncated,
 	};
 }
@@ -283,15 +305,7 @@ function formatVitestContext(command: string): string | undefined {
 }
 
 function isResearchSearchTool(toolName: string): boolean {
-	const normalized = toolName.toLowerCase();
-	// Matches both the native tool name and the MCP-wrapped name emitted by
-	// Kimi Code CLI (e.g. mcp__exa__web_search_advanced_exa).
-	return (
-		normalized === "exa-web-search-exa" ||
-		normalized === "exa-web-search-advanced-exa" ||
-		normalized === "mcp__exa__web_search_exa" ||
-		normalized === "mcp__exa__web_search_advanced_exa"
-	);
+	return looksLikeResearchSearch(toolName);
 }
 
 function getResearchSearchQuery(args: unknown): string | undefined {
@@ -372,6 +386,27 @@ function collectResearchSources(
 	}
 }
 
+function scanResearchSourcesFromText(
+	text: string,
+): readonly ResearchSearchSource[] {
+	const window = text.slice(0, PREVIEW_MAX_PARSE_CHARS);
+	const sources: ResearchSearchSource[] = [];
+	const seen = new Set<string>();
+	const urlRe = /https?:\/\/[^\s"'\\<>]+/g;
+	for (const match of window.match(urlRe) ?? []) {
+		const url = match.replace(/[),.;]+$/, "");
+		if (seen.has(url)) {
+			continue;
+		}
+		seen.add(url);
+		sources.push({ url, domain: getUrlDomain(url) });
+		if (sources.length >= RESEARCH_LENS_SOURCE_LIMIT) {
+			break;
+		}
+	}
+	return sources;
+}
+
 function parseResearchSourcesFromText(
 	text: string,
 ): readonly ResearchSearchSource[] {
@@ -379,14 +414,17 @@ function parseResearchSourcesFromText(
 	if (!trimmed) {
 		return [];
 	}
-	try {
-		const parsed: unknown = JSON.parse(trimmed);
-		const sources: ResearchSearchSource[] = [];
-		collectResearchSources(parsed, sources);
-		return sources;
-	} catch {
-		return [];
+	if (trimmed.length <= PREVIEW_MAX_PARSE_CHARS) {
+		try {
+			const parsed: unknown = JSON.parse(trimmed);
+			const sources: ResearchSearchSource[] = [];
+			collectResearchSources(parsed, sources);
+			return sources;
+		} catch {
+			return scanResearchSourcesFromText(trimmed);
+		}
 	}
+	return scanResearchSourcesFromText(trimmed);
 }
 
 function formatLensValue(label: string, value: string): string {
@@ -616,6 +654,12 @@ export class ToolExecutionComponent extends Container {
 		new Map();
 	private hideComponent = false;
 	private tracePosition: ToolTracePosition = "single";
+	private lensCache?: {
+		result: ToolExecutionComponent["result"];
+		args: unknown;
+		status: OperationDockStatus;
+		payload: OperationDockLensPayload | undefined;
+	};
 
 	constructor(
 		toolName: string,
@@ -945,6 +989,7 @@ export class ToolExecutionComponent extends Container {
 			const summary = this.formatOperationDockSummary();
 			const showedCmdMeta = meta.some((line) => line.includes("$ "));
 			for (const line of lines) {
+				const clipped = capPreviewLine(line);
 				// Skip redundant $ command line when already in header or meta.
 				if (this.toolName === "bash" && line.startsWith("$ ")) {
 					if (showedCmdMeta || summary.startsWith("$ ")) {
@@ -959,7 +1004,7 @@ export class ToolExecutionComponent extends Container {
 						: line.startsWith("$ ")
 							? "accent"
 							: "toolOutput";
-				bodyLines.push(`${rail}${theme.fg(lineColor, line)}`);
+				bodyLines.push(`${rail}${theme.fg(lineColor, clipped)}`);
 			}
 			if (payload.truncated) {
 				bodyLines.push(`${rail}${theme.fg("dim", "…")}`);
@@ -1051,10 +1096,32 @@ export class ToolExecutionComponent extends Container {
 	private createOperationDockLensPayload():
 		| OperationDockLensPayload
 		| undefined {
+		const status = this.getOperationDockStatus();
+		if (
+			this.lensCache &&
+			this.lensCache.result === this.result &&
+			this.lensCache.args === this.args &&
+			this.lensCache.status === status
+		) {
+			return this.lensCache.payload;
+		}
+		const payload = this.computeOperationDockLensPayload(status);
+		this.lensCache = {
+			result: this.result,
+			args: this.args,
+			status,
+			payload,
+		};
+		return payload;
+	}
+
+	private computeOperationDockLensPayload(
+		status: OperationDockStatus,
+	): OperationDockLensPayload | undefined {
 		if (isResearchSearchTool(this.toolName)) {
 			const preview = formatResearchSearchLensLines(
 				this.args,
-				this.getOperationDockStatus(),
+				status,
 				this.getTextOutput(),
 			);
 			return {
@@ -1125,7 +1192,16 @@ export class ToolExecutionComponent extends Container {
 			};
 		}
 
-		return undefined;
+		const output = this.getTextOutput();
+		if (!output) {
+			return undefined;
+		}
+		const preview = previewTextLines(output, { maxLines: PEEK_COMMAND_LINES });
+		return {
+			kind: "commandOutput",
+			lines: preview.lines,
+			truncated: preview.truncated,
+		};
 	}
 
 	private formatBranchedOutput(output: string): string {

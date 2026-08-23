@@ -54,6 +54,7 @@ import {
 	type ProofObligationEvaluationDetails,
 } from "../proof-obligations/index.js";
 import { countTextTokens, enforceTokenBudget } from "./../token-budget.js";
+import { looksLikeResearchSearch } from "../tools/research-search.js";
 import { DEFAULT_RUNTIME_BUDGET_POLICY } from "./../tools/runtime-budget-policy.js";
 import { findLastUserGoal, shouldPromoteTaskSignal } from "../working-state.js";
 import {
@@ -822,10 +823,7 @@ export function createHardeningExtension(
 					toolUsage.bashCommands += 1;
 					break;
 				default:
-					if (
-						event.toolName.startsWith("exa-") ||
-						event.toolName.startsWith("masa-")
-					) {
+					if (looksLikeResearchSearch(event.toolName)) {
 						toolUsage.webQueries += 1;
 					} else {
 						toolUsage.other.add(event.toolName);

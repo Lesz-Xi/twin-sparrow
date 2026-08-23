@@ -227,6 +227,16 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 		description:
 			"Use Computer Use for Twin Sparrow tasks that require local Mac app UI",
 	},
+	{
+		name: "record-browser-gif",
+		description:
+			"Record, verify, optimize, or prepare browser and local GIF UI demos",
+	},
+	{
+		name: "update-journal",
+		description:
+			"Update durable daily, Creative Loop, Twin Notebook, or collaboration journal continuity",
+	},
 	{ name: "twin", description: COMMAND_FAMILY_METADATA.twin.description },
 	{
 		name: "brainstorm",

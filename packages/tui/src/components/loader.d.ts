@@ -33,6 +33,7 @@ export declare class Loader extends Text {
     private tickCount;
     private messagePrefix;
     private messageSuffix;
+    private lastPaintedLine;
     constructor(ui: TUI, spinnerColorFn: (str: string) => string, messageColorFn: (str: string) => string, message?: string, options?: LoaderOptions);
     render(width: number): string[];
     start(): void;

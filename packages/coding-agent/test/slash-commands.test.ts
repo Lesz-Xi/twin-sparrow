@@ -19,16 +19,24 @@ describe("built-in slash commands", () => {
 		expect(command?.description).toContain("external clone-site workflow");
 	});
 
-	it("registers Twin Sparrow plugin commands for autocomplete", () => {
+	it("registers Twin Sparrow plugin, media, and journal commands for autocomplete", () => {
 		const appsCommand = BUILTIN_SLASH_COMMANDS.find(
 			(candidate) => candidate.name === "apps",
 		);
 		const computerUseCommand = BUILTIN_SLASH_COMMANDS.find(
 			(candidate) => candidate.name === "computer-use",
 		);
+		const recordBrowserGifCommand = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "record-browser-gif",
+		);
+		const updateJournalCommand = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "update-journal",
+		);
 
 		expect(appsCommand?.description).toContain("Codex app connectors");
 		expect(computerUseCommand?.description).toContain("Computer Use");
+		expect(recordBrowserGifCommand?.description).toContain("local GIF");
+		expect(updateJournalCommand?.description).toContain("journal continuity");
 	});
 
 	it("registers apple-design for Ana/iOS surface autocomplete", () => {

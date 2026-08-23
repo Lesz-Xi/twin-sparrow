@@ -16,6 +16,10 @@ function createTempDir(): string {
 	return dir;
 }
 
+function loadProjectConfig(cwd: string) {
+	return loadMcpConfig(cwd, createTempDir());
+}
+
 describe("MCP config loading", () => {
 	afterEach(() => {
 		while (tempDirs.length > 0) {
@@ -41,7 +45,7 @@ describe("MCP config loading", () => {
 			}),
 		);
 
-		const result = loadMcpConfig(cwd);
+		const result = loadProjectConfig(cwd);
 
 		expect(result.diagnostics).toEqual([]);
 		expect(result.servers).toEqual([
@@ -52,6 +56,107 @@ describe("MCP config loading", () => {
 				timeoutMs: 1234,
 			},
 		]);
+	});
+
+	it("loads the user-wide config from an unrelated working directory", () => {
+		const cwd = createTempDir();
+		const agentDir = createTempDir();
+		const globalConfigPath = join(agentDir, ".mcp.json");
+		writeFileSync(
+			globalConfigPath,
+			JSON.stringify({
+				mcpServers: {
+					exa: {
+						type: "http",
+						url: "https://mcp.exa.ai/mcp",
+					},
+				},
+			}),
+		);
+
+		const result = loadMcpConfig(cwd, agentDir);
+
+		expect(result.paths).toEqual([globalConfigPath, join(cwd, ".mcp.json")]);
+		expect(result.loadedPaths).toEqual([globalConfigPath]);
+		expect(result.servers.map((server) => server.name)).toEqual(["exa"]);
+		expect(result.diagnostics).toEqual([]);
+	});
+
+	it("lets project config override global servers while preserving the baseline", () => {
+		const cwd = createTempDir();
+		const agentDir = createTempDir();
+		writeFileSync(
+			join(agentDir, ".mcp.json"),
+			JSON.stringify({
+				mcpServers: {
+					exa: { type: "http", url: "https://global.example/mcp" },
+					shared: { type: "http", url: "https://shared.example/mcp" },
+				},
+			}),
+		);
+		writeFileSync(
+			join(cwd, ".mcp.json"),
+			JSON.stringify({
+				mcpServers: {
+					exa: { type: "http", url: "https://project.example/mcp" },
+				},
+			}),
+		);
+
+		const result = loadMcpConfig(cwd, agentDir);
+
+		expect(result.servers).toHaveLength(2);
+		expect(result.servers.find((server) => server.name === "exa")?.url).toBe(
+			"https://project.example/mcp",
+		);
+		expect(result.servers.find((server) => server.name === "shared")?.url).toBe(
+			"https://shared.example/mcp",
+		);
+	});
+
+	it("lets a project explicitly disable a global server", () => {
+		const cwd = createTempDir();
+		const agentDir = createTempDir();
+		writeFileSync(
+			join(agentDir, ".mcp.json"),
+			JSON.stringify({
+				mcpServers: {
+					exa: { type: "http", url: "https://mcp.exa.ai/mcp" },
+				},
+			}),
+		);
+		writeFileSync(
+			join(cwd, ".mcp.json"),
+			JSON.stringify({ mcpServers: { exa: { disabled: true } } }),
+		);
+
+		const result = loadMcpConfig(cwd, agentDir);
+
+		expect(result.servers).toEqual([]);
+		expect(result.diagnostics).toEqual([]);
+	});
+
+	it("keeps a valid global baseline when project config cannot be parsed", () => {
+		const cwd = createTempDir();
+		const agentDir = createTempDir();
+		const globalConfigPath = join(agentDir, ".mcp.json");
+		const projectConfigPath = join(cwd, ".mcp.json");
+		writeFileSync(
+			globalConfigPath,
+			JSON.stringify({
+				mcpServers: {
+					exa: { type: "http", url: "https://mcp.exa.ai/mcp" },
+				},
+			}),
+		);
+		writeFileSync(projectConfigPath, "{invalid");
+
+		const result = loadMcpConfig(cwd, agentDir);
+
+		expect(result.loadedPaths).toEqual([globalConfigPath]);
+		expect(result.servers.map((server) => server.name)).toEqual(["exa"]);
+		expect(result.diagnostics).toHaveLength(1);
+		expect(result.diagnostics[0]?.path).toBe(projectConfigPath);
 	});
 
 	it("resolves MCP header values from the environment", () => {
@@ -75,7 +180,7 @@ describe("MCP config loading", () => {
 				}),
 			);
 
-			const result = loadMcpConfig(cwd);
+			const result = loadProjectConfig(cwd);
 
 			expect(result.diagnostics).toEqual([]);
 			expect(result.servers[0]?.headers).toEqual({
@@ -111,7 +216,7 @@ describe("MCP config loading", () => {
 				}),
 			);
 
-			const result = loadMcpConfig(cwd);
+			const result = loadProjectConfig(cwd);
 
 			expect(result.servers).toEqual([]);
 			expect(result.diagnostics[0]?.message).toContain(
@@ -136,7 +241,7 @@ describe("MCP config loading", () => {
 			}),
 		);
 
-		const result = loadMcpConfig(cwd);
+		const result = loadProjectConfig(cwd);
 
 		expect(result.servers.map((server) => server.name)).toEqual(["rindler"]);
 		expect(result.diagnostics).toHaveLength(1);

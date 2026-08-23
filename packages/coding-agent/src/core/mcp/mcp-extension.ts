@@ -11,7 +11,8 @@ import { getMcpOAuthStorageKey } from "./mcp-oauth-provider.js";
 import { createMcpToolDefinitions } from "./mcp-tool-adapter.js";
 
 interface McpExtensionStatus {
-	configPath: string | undefined;
+	configPaths: string[];
+	loadedConfigPaths: string[];
 	servers: McpServerDefinition[];
 	registeredToolCount: number;
 	diagnostics: string[];
@@ -24,12 +25,14 @@ interface McpAuthContext {
 }
 
 function formatDiagnostic(diagnostic: McpConfigDiagnostic): string {
-	return `${diagnostic.type}: ${diagnostic.message}`;
+	const source = diagnostic.path ? ` (${diagnostic.path})` : "";
+	return `${diagnostic.type}: ${diagnostic.message}${source}`;
 }
 
 function createEmptyStatus(): McpExtensionStatus {
 	return {
-		configPath: undefined,
+		configPaths: [],
+		loadedConfigPaths: [],
 		servers: [],
 		registeredToolCount: 0,
 		diagnostics: [],
@@ -40,7 +43,16 @@ function createEmptyStatus(): McpExtensionStatus {
 
 function formatStatus(status: McpExtensionStatus): string {
 	const lines = ["MCP status"];
-	lines.push(`config: ${status.configPath ?? "not loaded"}`);
+	lines.push(`loaded configs: ${status.loadedConfigPaths.length}`);
+	for (const configPath of status.loadedConfigPaths) {
+		lines.push(`- ${configPath}`);
+	}
+	if (status.loadedConfigPaths.length === 0 && status.configPaths.length > 0) {
+		lines.push("searched configs:");
+		for (const configPath of status.configPaths) {
+			lines.push(`- ${configPath}`);
+		}
+	}
 	lines.push(`servers: ${status.servers.length}`);
 	lines.push(`registered tools: ${status.registeredToolCount}`);
 	if (status.servers.length > 0) {
@@ -160,7 +172,8 @@ export default function mcpExtension(pi: ExtensionAPI): void {
 		storage.reload();
 		const config = loadMcpConfig(cwd);
 		const nextStatus: McpExtensionStatus = {
-			configPath: config.path,
+			configPaths: config.paths,
+			loadedConfigPaths: config.loadedPaths,
 			servers: config.servers,
 			registeredToolCount: 0,
 			diagnostics: config.diagnostics.map(formatDiagnostic),

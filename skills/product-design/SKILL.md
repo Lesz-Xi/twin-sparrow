@@ -76,7 +76,7 @@ Product-design decides what typography, motion, and animation must accomplish:
 - animation timing, easing, inertia, and reduced-motion behavior
 - material transitions, photographic sequencing, and surface tactility
 
-When typography is needed, load `japanese-design` (Hara + Relics type). When motion or animation is needed, load `japanese-design` motion character and `../japanese-design/references/motion-relics.md` via craft — do not invent a separate Western motion language unless the user explicitly asks.
+When typography is needed, load `japanese-design`. When motion or animation is needed, load `japanese-design` motion character via craft — do not invent a separate Western motion language unless the user explicitly asks.
 
 Product-design may require a heading to be stronger, a CTA to be more visible, a proof block to appear earlier, or an interaction to reveal causality. But `japanese-design` determines the letterform, weight, spacing, easing, restraint, and material expression used to satisfy that requirement.
 

@@ -1109,6 +1109,74 @@ export class TUI extends Container {
 		this.requestRender({ force: true, preserveViewport: true });
 	}
 
+	/** Width last used to render content lines (excludes the scrollbar gutter). */
+	get contentRenderWidth(): number {
+		const cached = this.cachedViewportContent;
+		if (cached) {
+			return cached.scrollbarReserved
+				? Math.max(1, cached.width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
+				: cached.width;
+		}
+		return this.terminal.columns;
+	}
+
+	/**
+	 * Replace one already-painted line in the cached frame without walking the
+	 * transcript tree. Used by the Working loader so morph ticks stay off the
+	 * event-loop critical path. Returns false when a full render is required.
+	 */
+	patchLiveLine(previousLine: string, nextLine: string): boolean {
+		if (this.stopped || this.contentRenderPending) {
+			return false;
+		}
+		if (this.hasVisibleExclusiveOverlay()) {
+			return false;
+		}
+		const cached = this.cachedViewportContent;
+		if (!cached || cached.lines.length === 0) {
+			return false;
+		}
+		if (previousLine === nextLine) {
+			return true;
+		}
+		if (isImageLine(previousLine) || isImageLine(nextLine)) {
+			return false;
+		}
+
+		let idx = -1;
+		for (let i = cached.lines.length - 1; i >= 0; i--) {
+			if (cached.lines[i] === previousLine) {
+				idx = i;
+				break;
+			}
+		}
+		if (idx === -1) {
+			return false;
+		}
+
+		cached.lines[idx] = nextLine;
+		if (this.previousLines[idx] === previousLine) {
+			this.previousLines[idx] = nextLine;
+		}
+		if (this.hitTestFrame && this.hitTestFrame.lines[idx] === previousLine) {
+			this.hitTestFrame.lines[idx] = nextLine;
+		}
+
+		const height = this.terminal.rows;
+		const contentLines = cached.lines.length;
+		const viewportTop =
+			this.manualViewportTop ?? Math.max(0, contentLines - height);
+		const screenRow = idx - viewportTop;
+		if (screenRow < 0 || screenRow >= height) {
+			return true;
+		}
+
+		this.terminal.write(
+			`\x1b[?2026h\x1b7\x1b[${screenRow + 1};1H\x1b[2K${nextLine}\x1b8\x1b[?2026l`,
+		);
+		return true;
+	}
+
 	private handleInput(data: string): void {
 		if (this.inputListeners.size > 0) {
 			let current = data;

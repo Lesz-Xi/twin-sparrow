@@ -90,6 +90,32 @@ const SKILL_KEYWORDS: Record<string, readonly string[]> = {
 		"seijaku",
 		"kanso",
 	],
+	"record-browser-gif": [
+		"gif",
+		"browser gif",
+		"record gif",
+		"record browser gif",
+		"demo gif",
+		"ui demo",
+		"web ui demo",
+		"local gif",
+		"downloaded gif",
+		"attach gif",
+		"publish gif",
+	],
+	"update-journal": [
+		"update journal",
+		"update-journal",
+		"journal update",
+		"daily journal",
+		"creative journal",
+		"creative loop notebook",
+		"twin notebook",
+		"memory notebook",
+		"continuity catch-up",
+		"other agents",
+		"companion journal",
+	],
 	"oppus-reasoning-contract": [
 		"analyze",
 		"reasoning",
@@ -173,6 +199,8 @@ const AUTO_SKILL_COMMAND_ALIASES_BY_SKILL_NAME: Partial<
 	"rigorous-audit": "audit",
 	"skill-creator": "skill-creator",
 	"youtube-transcript": "yt-transcript",
+	"record-browser-gif": "record-browser-gif",
+	"update-journal": "update-journal",
 };
 
 const AUTO_SKILL_CONSTRUCTOR_CONTRACTS: Readonly<

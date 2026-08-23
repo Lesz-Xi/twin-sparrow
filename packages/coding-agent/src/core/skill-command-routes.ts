@@ -27,6 +27,8 @@ export const PUBLIC_SKILL_ALIASES = [
 	"literature-arxiv",
 	"apps",
 	"computer-use",
+	"record-browser-gif",
+	"update-journal",
 ] as const;
 
 export type PublicSkillAlias = (typeof PUBLIC_SKILL_ALIASES)[number];
@@ -347,6 +349,20 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 			"implementation",
 		),
 	},
+	"record-browser-gif": {
+		command: "record-browser-gif",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "ship-safe",
+		depthBehavior: sameSkillRoute(["record-browser-gif"], "implementation"),
+	},
+	"update-journal": {
+		command: "update-journal",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "twin",
+		depthBehavior: sameSkillRoute(["update-journal"], "implementation"),
+	},
 };
 
 export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
@@ -619,6 +635,40 @@ export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
 		verificationSignals: [
 			"target app and observed UI state are named",
 			"confirmation boundaries are explicit for risky actions",
+		],
+	},
+	"record-browser-gif": {
+		possibleTransformations: [
+			"turn browser UI states or a user-supplied local GIF into a verified demonstration artifact",
+			"separate recording or local preparation from optional pull-request asset publication",
+		],
+		refusedTransformations: [
+			"treat an uninspected GIF as evidence of live product behavior",
+			"commit binary GIF media to a pull-request branch instead of an assets branch",
+			"substitute fixture or mock flows for real-server evidence without saying so",
+		],
+		scaleAnchors: ["source", "runtime-output", "risk", "user-commitment"],
+		verificationSignals: [
+			"artifact provenance names browser recording, fixture flow, or local supplied GIF",
+			"prepared GIF dimensions, duration, frame count, and byte size are verified",
+			"publication is explicit and separate from local artifact generation",
+		],
+	},
+	"update-journal": {
+		possibleTransformations: [
+			"turn recent work from any project directory into durable daily, creative, Twin, or collaboration journal continuity",
+			"select the smallest memory surface that preserves evidence-bounded future retrieval",
+		],
+		refusedTransformations: [
+			"mutate durable memory from unverified or unlabeled other-agent claims",
+			"split companion journaling into a second skill before the operation is proven distinct",
+			"promote transient task logs into Creative Loop or Twin Notebook doctrine",
+		],
+		scaleAnchors: ["memory", "source", "file", "user-commitment"],
+		verificationSignals: [
+			"created or modified journal files are named",
+			"new notebook loop slugs are discoverable from indexes",
+			"other-agent findings are labeled as fact, user-reported, inference, or open",
 		],
 	},
 };
