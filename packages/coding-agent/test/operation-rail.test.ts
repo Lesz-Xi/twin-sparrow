@@ -31,6 +31,20 @@ function bash(command: string): ToolExecutionComponent {
 	return tool;
 }
 
+function readPath(path: string): ToolExecutionComponent {
+	const tool = new ToolExecutionComponent(
+		"read",
+		`read-${path.length}`,
+		{ path },
+		{},
+		undefined,
+		fakeUi(),
+		"/tmp",
+	);
+	tool.setArgsComplete();
+	return tool;
+}
+
 function stripAnsi(s: string): string {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI strip
 	return s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -86,6 +100,75 @@ describe("operations rail (ctrl+o)", () => {
 		expect(out).toContain("test -e"); // completed row remains in the trail
 		expect(out).toMatch(/close/);
 		expect(out).toMatch(/active/); // "N active · M done" tally
+	});
+
+	it("expanded: handoff prompt renders the design-polish operations contract", () => {
+		const card = new ToolTraceCardComponent();
+		const prompt = readPath(
+			"/Users/lesz/Developer/Twin-Sparrow/04-twin-sparrow-tui-handoff-prompt.md",
+		);
+		prompt.updateResult({
+			content: [{ type: "text", text: "# high-production template polish" }],
+			isError: false,
+		});
+		card.addTool(prompt);
+		const rail = new OperationRailComponent({ traceCard: card, ui: fakeUi() });
+		rail.setExpanded(true);
+		const out = stripAnsi(rail.render(112).join("\n"));
+		expect(out).toContain("operations contract");
+		expect(out).toContain("operation high-production template polish");
+		expect(out).toContain("gate");
+		expect(out).toContain("direction unset");
+		expect(out).toContain("spines");
+		expect(out).toContain("value missing");
+		expect(out).toContain("budget");
+		expect(out).toContain("proof");
+		expect(out).toContain("artifact");
+		expect(out).toContain("standalone html");
+		expect(out).toContain("status planning");
+		expect(out).not.toContain("# high-production template polish");
+	});
+
+	it("expanded: ordinary standalone-html operations keep the generic ledger", () => {
+		const card = new ToolTraceCardComponent();
+		const ordinaryHtml = readPath("/tmp/standalone.html");
+		ordinaryHtml.updateResult({
+			content: [{ type: "text", text: "ordinary standalone html fixture" }],
+			isError: false,
+		});
+		card.addTool(ordinaryHtml);
+		const rail = new OperationRailComponent({ traceCard: card, ui: fakeUi() });
+		rail.setExpanded(true);
+		const out = stripAnsi(rail.render(112).join("\n"));
+		expect(out).toContain("operations");
+		expect(out).toContain("/tmp/standalone.html");
+		expect(out).not.toContain("operations contract");
+		expect(out).not.toContain("high-production template polish");
+	});
+
+	it("expanded: contract proof does not mark file verification from html alone", () => {
+		const card = new ToolTraceCardComponent();
+		const prompt = readPath(
+			"/Users/lesz/Developer/Twin-Sparrow/04-twin-sparrow-tui-handoff-prompt.md",
+		);
+		prompt.updateResult({
+			content: [{ type: "text", text: "# high-production template polish" }],
+			isError: false,
+		});
+		const weakHtmlCheck = bash("git diff --check -- page.html");
+		weakHtmlCheck.updateResult({
+			content: [{ type: "text", text: "html checked" }],
+			isError: false,
+		});
+		card.addTool(prompt);
+		card.addTool(weakHtmlCheck);
+		const rail = new OperationRailComponent({ traceCard: card, ui: fakeUi() });
+		rail.setExpanded(true);
+		const out = stripAnsi(rail.render(112).join("\n"));
+		expect(out).toContain("operations contract");
+		expect(out).toContain("status proof open");
+		expect(out).toContain("file:// unverified");
+		expect(out).not.toContain("file:// pass");
 	});
 
 	it("stays visible at rest when explicitly expanded", () => {

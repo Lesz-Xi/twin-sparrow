@@ -18,6 +18,36 @@ const HINT_CLOSE = "⌃O  close";
 const MAX_QUEUED_ROWS = 4;
 const MAX_COMPLETED_ROWS = 6;
 
+const DESIGN_POLISH_CONTRACT_STRONG_PATTERNS: readonly string[] = [
+	"04-twin-sparrow-tui-handoff-prompt.md",
+	"high-production template polish",
+];
+
+const DESIGN_POLISH_CONTRACT_SUPPORTING_PATTERNS: readonly string[] = [
+	"xi-frontend-design-pro",
+	"product-design/skill.md",
+	"standalone html",
+];
+
+const REDUCED_MOTION_PATTERNS: readonly string[] = [
+	"reduced-motion",
+	"reduced motion",
+	"prefers-reduced",
+];
+
+interface DesignPolishProofState {
+	readonly voiceStatus: string;
+	readonly consoleStatus: string;
+	readonly screenshotStatus: string;
+	readonly mobileStatus: string;
+	readonly reducedMotionStatus: string;
+	readonly standaloneStatus: string;
+}
+
+interface DesignPolishContractState extends DesignPolishProofState {
+	readonly artifactStatus: string;
+}
+
 /**
  * Pinned operations trail (ctrl+o). Sits just above the prompt and shows the
  * live operation ledger — the running command, what is queued behind it, and
@@ -85,7 +115,14 @@ export class OperationRailComponent implements Component {
 		}
 		const contentWidth = Math.max(24, width);
 		const lines = this.expanded
-			? this.renderExpanded(contentWidth, running, queued, completed)
+			? this.renderExpanded(
+					contentWidth,
+					snapshot.items,
+					snapshot.counts,
+					running,
+					queued,
+					completed,
+				)
 			: this.renderCollapsed(contentWidth, running, queued);
 		// Hard backstop: the engine throws on any line wider than the terminal.
 		// The budget math above should already fit; truncate to the real width
@@ -130,10 +167,16 @@ export class OperationRailComponent implements Component {
 
 	private renderExpanded(
 		width: number,
+		items: readonly OperationDockItem[],
+		counts: Readonly<Record<OperationDockItem["section"], number>>,
 		running: readonly OperationDockItem[],
 		queued: readonly OperationDockItem[],
 		completed: readonly OperationDockItem[],
 	): string[] {
+		if (this.shouldRenderDesignPolishContract(items)) {
+			return this.renderDesignPolishContract(width, items, counts);
+		}
+
 		const lines: string[] = [];
 		const active = running.length + queued.length;
 		const glyph = theme.bold(theme.fg("iconAccent", "⬡"));
@@ -198,7 +241,6 @@ export class OperationRailComponent implements Component {
 		lines.push(
 			`  ${theme.fg("borderMuted", "─".repeat(Math.max(8, width - 2)))}`,
 		);
-		const counts = this.traceCard.getOperationDockSnapshot().counts;
 		const sections = (["inspect", "execute", "verify", "modify"] as const)
 			.filter((s) => counts[s] > 0)
 			.map((s) => `${s} ${counts[s]}`)
@@ -209,6 +251,258 @@ export class OperationRailComponent implements Component {
 			`     ${this.padRight(sectionText, width - visibleWidth(hint) - 5)}${hint}`,
 		);
 		return lines;
+	}
+
+	private shouldRenderDesignPolishContract(
+		items: readonly OperationDockItem[],
+	): boolean {
+		const haystack = items
+			.map((item) => this.operationSearchText(item))
+			.join("\n");
+		if (
+			DESIGN_POLISH_CONTRACT_STRONG_PATTERNS.some((pattern) =>
+				haystack.includes(pattern),
+			)
+		) {
+			return true;
+		}
+		const supportingHits = DESIGN_POLISH_CONTRACT_SUPPORTING_PATTERNS.filter(
+			(pattern) => haystack.includes(pattern),
+		);
+		return supportingHits.length >= 2;
+	}
+
+	private renderDesignPolishContract(
+		width: number,
+		items: readonly OperationDockItem[],
+		counts: Readonly<Record<OperationDockItem["section"], number>>,
+	): string[] {
+		const state = this.deriveDesignPolishContractState(items);
+		const lines: string[] = [];
+		const glyph = theme.bold(theme.fg("iconAccent", "⬡"));
+		const header = `${glyph}  ${theme.fg("muted", "operations contract")}`;
+		const status = theme.fg("muted", `status ${state.artifactStatus}`);
+		lines.push(
+			`  ${this.padRight(header, width - 2 - visibleWidth(status))}${status}`,
+		);
+		lines.push(
+			`  ${theme.fg("borderMuted", "─".repeat(Math.max(8, width - 2)))}`,
+		);
+		lines.push(
+			this.contractRow(width, "operation", "high-production template polish"),
+		);
+		lines.push(
+			this.contractRow(
+				width,
+				"gate",
+				"direction unset · scroll unset · instrument unset",
+			),
+		);
+		lines.push(
+			this.contractRow(width, "spines", "value missing · behavior missing"),
+		);
+		lines.push(
+			this.contractRow(
+				width,
+				"budget",
+				"gesture ?/1 · handoffs ?/2 · reveals ?/2 · hover unset · colors ?/4 · type ?/2",
+			),
+		);
+		lines.push(
+			this.contractRow(
+				width,
+				"proof",
+				`voices ${state.voiceStatus} · console ${state.consoleStatus} · shots ${state.screenshotStatus}`,
+			),
+		);
+		lines.push(
+			this.contractRow(
+				width,
+				"proof+",
+				`mobile ${state.mobileStatus} · reduced ${state.reducedMotionStatus} · file:// ${state.standaloneStatus}`,
+			),
+		);
+		lines.push(
+			this.contractRow(
+				width,
+				"artifact",
+				`owner single · deliverable standalone html · status ${state.artifactStatus}`,
+			),
+		);
+		lines.push(
+			`  ${theme.fg("borderMuted", "─".repeat(Math.max(8, width - 2)))}`,
+		);
+		const activity =
+			this.formatSectionCounts(counts) || "inspect details on rows";
+		const hint = theme.fg("dim", HINT_CLOSE);
+		const activityText = theme.fg("muted", activity);
+		lines.push(
+			`     ${this.padRight(activityText, width - visibleWidth(hint) - 5)}${hint}`,
+		);
+		return lines;
+	}
+
+	private deriveDesignPolishContractState(
+		items: readonly OperationDockItem[],
+	): DesignPolishContractState {
+		const proofState: DesignPolishProofState = {
+			voiceStatus: this.deriveVoiceProofStatus(items),
+			consoleStatus: this.deriveVerificationProbeStatus(
+				items,
+				(text) => text.includes("console"),
+				"clean",
+			),
+			screenshotStatus: this.deriveVerificationProbeStatus(
+				items,
+				(text) =>
+					text.includes("screenshot") ||
+					(["entry", "mid", "end"] as const).every((term) =>
+						text.includes(term),
+					),
+				"captured",
+				"entry·mid·end",
+			),
+			mobileStatus: this.deriveVerificationProbeStatus(
+				items,
+				(text) => text.includes("mobile") || text.includes("viewport"),
+				"pass",
+			),
+			reducedMotionStatus: this.deriveVerificationProbeStatus(
+				items,
+				(text) =>
+					REDUCED_MOTION_PATTERNS.some((pattern) => text.includes(pattern)),
+				"pass",
+			),
+			standaloneStatus: this.deriveVerificationProbeStatus(
+				items,
+				(text) =>
+					text.includes("file://") ||
+					(text.includes("standalone") && text.includes("html")),
+				"pass",
+			),
+		};
+		return {
+			...proofState,
+			artifactStatus: this.deriveArtifactStatus(items, proofState),
+		};
+	}
+
+	private deriveArtifactStatus(
+		items: readonly OperationDockItem[],
+		proofState: DesignPolishProofState,
+	): string {
+		if (items.some((item) => item.status === "error")) {
+			return "blocked";
+		}
+		if (items.some((item) => item.status === "running")) {
+			return items.some((item) => item.section === "verify")
+				? "verifying"
+				: "building";
+		}
+		if (items.some((item) => item.status === "queued")) {
+			return "queued";
+		}
+		if (this.isDesignPolishProofComplete(proofState)) {
+			return "verified";
+		}
+		const hasModify = items.some((item) => item.section === "modify");
+		if (hasModify) {
+			return "built · proof open";
+		}
+		const hasVerification = items.some(
+			(item) => item.section === "verify" && item.status === "done",
+		);
+		if (hasVerification) {
+			return "proof open";
+		}
+		return "planning";
+	}
+
+	private deriveVoiceProofStatus(items: readonly OperationDockItem[]): string {
+		const matchingItems = items.filter((item) => {
+			const text = this.operationSearchText(item);
+			return (
+				text.includes("fabricated") ||
+				text.includes("fake") ||
+				text.includes("testimonial") ||
+				text.includes("proof theater")
+			);
+		});
+		if (matchingItems.some((item) => item.status === "error")) {
+			return "risk";
+		}
+		if (
+			matchingItems.some((item) => {
+				const text = this.operationSearchText(item);
+				return (
+					item.section === "verify" &&
+					item.status === "done" &&
+					(/\b(no|none|zero)\b.*\bfabricated\b/.test(text) ||
+						/\bfabricated\b.*\b(no|none|zero)\b/.test(text))
+				);
+			})
+		) {
+			return "none";
+		}
+		return "unverified";
+	}
+
+	private isDesignPolishProofComplete(
+		proofState: DesignPolishProofState,
+	): boolean {
+		return (
+			proofState.voiceStatus === "none" &&
+			proofState.consoleStatus === "clean" &&
+			proofState.screenshotStatus === "captured" &&
+			proofState.mobileStatus === "pass" &&
+			proofState.reducedMotionStatus === "pass" &&
+			proofState.standaloneStatus === "pass"
+		);
+	}
+
+	private deriveVerificationProbeStatus(
+		items: readonly OperationDockItem[],
+		matchesProbe: (text: string) => boolean,
+		verifiedLabel: string,
+		unverifiedLabel = "unverified",
+	): string {
+		const matchingItems = items.filter((item) =>
+			matchesProbe(this.operationSearchText(item)),
+		);
+		if (matchingItems.some((item) => item.status === "error")) {
+			return "failed";
+		}
+		if (
+			matchingItems.some(
+				(item) => item.section === "verify" && item.status === "done",
+			)
+		) {
+			return verifiedLabel;
+		}
+		return unverifiedLabel;
+	}
+
+	private formatSectionCounts(
+		counts: Readonly<Record<OperationDockItem["section"], number>>,
+	): string {
+		return (["inspect", "modify", "verify", "execute"] as const)
+			.filter((section) => counts[section] > 0)
+			.map((section) => `${section} ${counts[section]}`)
+			.join(" · ");
+	}
+
+	private contractRow(width: number, label: string, value: string): string {
+		const rail = theme.fg("railLine", "│");
+		const labelText = theme.fg("muted", label.padEnd(9));
+		const lead = `  ${rail}  ${labelText} `;
+		const valueBudget = Math.max(8, width - visibleWidth(lead));
+		return `${lead}${theme.fg("text", truncateToWidth(value, valueBudget))}`;
+	}
+
+	private operationSearchText(item: OperationDockItem): string {
+		return [item.toolName, item.summary, ...(item.lensPayload?.lines ?? [])]
+			.join("\n")
+			.toLowerCase();
 	}
 
 	/** Single-line command, `$ ` prefix trimmed for a cleaner rail. */
