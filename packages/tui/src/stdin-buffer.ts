@@ -228,6 +228,39 @@ function extractCompleteSequences(buffer: string): {
 	return { sequences, remainder: "" };
 }
 
+/**
+ * Incomplete SGR mouse remainder. `ESC[` is held too: flushing it after 10ms
+ * splits `\x1b[<0;12;8M` so the tail is swallowed as debris and the click dies.
+ * A lone ESC (Alt/meta / Escape key) is NOT held — that still flushes at 10ms.
+ */
+function isIncompleteSgrMouseRemainder(buffer: string): boolean {
+	if (buffer === `${ESC}[`) {
+		return true;
+	}
+	if (!buffer.startsWith(`${ESC}[<`)) {
+		return false;
+	}
+	return isCompleteCsiSequence(buffer) === "incomplete";
+}
+
+/** Drop incomplete SGR rather than emit it as text if the host never finishes it. */
+export const SGR_MOUSE_HOLD_CAP_MS = 500;
+
+/**
+ * Unbracketed paste: hosts (Aurelian/iTerm Ctrl+V) may dump a clipboard chunk
+ * with a trailing CR/LF and without CSI 200~/201~. Splitting that into
+ * per-character events makes the trailing CR look like Enter and submits.
+ */
+function looksLikeUnbracketedPaste(buffer: string): boolean {
+	if (buffer.length <= 1) {
+		return false;
+	}
+	if (buffer.includes(ESC)) {
+		return false;
+	}
+	return /[\r\n]/.test(buffer);
+}
+
 export type StdinBufferOptions = {
 	/**
 	 * Maximum time to wait for sequence completion (default: 10ms)
@@ -251,10 +284,41 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 	private readonly timeoutMs: number;
 	private pasteMode: boolean = false;
 	private pasteBuffer: string = "";
+	private sgrHoldStartedAt: number | null = null;
 
 	constructor(options: StdinBufferOptions = {}) {
 		super();
 		this.timeoutMs = options.timeout ?? 10;
+	}
+
+	private scheduleSgrMouseHold(): void {
+		if (this.sgrHoldStartedAt === null) {
+			this.sgrHoldStartedAt = Date.now();
+		}
+		const elapsed = Date.now() - this.sgrHoldStartedAt;
+		const remaining = SGR_MOUSE_HOLD_CAP_MS - elapsed;
+		if (remaining <= 0) {
+			this.buffer = "";
+			this.sgrHoldStartedAt = null;
+			return;
+		}
+		this.timeout = setTimeout(() => {
+			this.timeout = null;
+			if (!isIncompleteSgrMouseRemainder(this.buffer)) {
+				const flushed = this.flush();
+				for (const sequence of flushed) {
+					this.emit("data", sequence);
+				}
+				return;
+			}
+			const waited = Date.now() - (this.sgrHoldStartedAt ?? Date.now());
+			if (waited >= SGR_MOUSE_HOLD_CAP_MS) {
+				this.buffer = "";
+				this.sgrHoldStartedAt = null;
+				return;
+			}
+			this.scheduleSgrMouseHold();
+		}, Math.min(this.timeoutMs, remaining));
 	}
 
 	public process(data: string | Buffer): void {
@@ -344,6 +408,14 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 			return;
 		}
 
+		if (looksLikeUnbracketedPaste(this.buffer)) {
+			const content = this.buffer;
+			this.buffer = "";
+			this.sgrHoldStartedAt = null;
+			this.emit("paste", content);
+			return;
+		}
+
 		const result = extractCompleteSequences(this.buffer);
 		this.buffer = result.remainder;
 
@@ -351,15 +423,23 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 			this.emit("data", sequence);
 		}
 
-		if (this.buffer.length > 0) {
-			this.timeout = setTimeout(() => {
-				const flushed = this.flush();
-
-				for (const sequence of flushed) {
-					this.emit("data", sequence);
-				}
-			}, this.timeoutMs);
+		if (this.buffer.length === 0) {
+			this.sgrHoldStartedAt = null;
+			return;
 		}
+
+		if (isIncompleteSgrMouseRemainder(this.buffer)) {
+			this.scheduleSgrMouseHold();
+			return;
+		}
+
+		this.sgrHoldStartedAt = null;
+		this.timeout = setTimeout(() => {
+			const flushed = this.flush();
+			for (const sequence of flushed) {
+				this.emit("data", sequence);
+			}
+		}, this.timeoutMs);
 	}
 
 	flush(): string[] {
@@ -369,11 +449,22 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 		}
 
 		if (this.buffer.length === 0) {
+			this.sgrHoldStartedAt = null;
+			return [];
+		}
+
+		// Incomplete SGR must never reach the editor as typed text — Aurelian
+		// treats those echoed bytes as a "stuck mouse reporting" turd and can
+		// disable reporting for the rest of the session.
+		if (isIncompleteSgrMouseRemainder(this.buffer)) {
+			this.buffer = "";
+			this.sgrHoldStartedAt = null;
 			return [];
 		}
 
 		const sequences = [this.buffer];
 		this.buffer = "";
+		this.sgrHoldStartedAt = null;
 		return sequences;
 	}
 
@@ -385,6 +476,7 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 		this.buffer = "";
 		this.pasteMode = false;
 		this.pasteBuffer = "";
+		this.sgrHoldStartedAt = null;
 	}
 
 	getBuffer(): string {

@@ -87,7 +87,7 @@ export class Input implements Component, Focusable {
 				// Handle any remaining input after the paste marker
 				const remaining = this.pasteBuffer.substring(endIndex + 6); // 6 = length of \x1b[201~
 				this.pasteBuffer = "";
-				if (remaining) {
+				if (remaining && !/^[\r\n]+$/.test(remaining)) {
 					this.handleInput(remaining);
 				}
 			}

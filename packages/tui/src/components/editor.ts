@@ -907,7 +907,8 @@ export class Editor implements Component, Focusable {
 				this.isInPaste = false;
 				const remaining = this.pasteBuffer.substring(endIndex + 6);
 				this.pasteBuffer = "";
-				if (remaining.length > 0) {
+				// Hosts sometimes append CR after CSI 201~; that must not submit.
+				if (remaining.length > 0 && !/^[\r\n]+$/.test(remaining)) {
 					this.handleInput(remaining);
 				}
 				return;
@@ -1478,6 +1479,9 @@ export class Editor implements Component, Focusable {
 			.split("")
 			.filter((char) => char === "\n" || char.charCodeAt(0) >= 32)
 			.join("");
+		// Clipboard text often ends with a newline. Keep it in the composer —
+		// do not treat it as Submit.
+		filteredText = filteredText.replace(/\n+$/g, "");
 
 		// If pasting a file path (starts with /, ~, or .) and the character before
 		// the cursor is a word character, prepend a space for better readability

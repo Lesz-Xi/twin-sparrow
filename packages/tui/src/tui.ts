@@ -444,39 +444,69 @@ export interface OverlayHandle {
  */
 export class Container implements Component {
 	children: Component[] = [];
+	private renderCache:
+		| {
+				width: number;
+				childArrays: readonly (readonly string[])[];
+				lines: string[];
+		  }
+		| undefined;
 
 	addChild(component: Component): void {
 		this.children.push(component);
+		this.renderCache = undefined;
 	}
 
 	removeChild(component: Component): void {
 		const index = this.children.indexOf(component);
 		if (index !== -1) {
 			this.children.splice(index, 1);
+			this.renderCache = undefined;
 		}
 	}
 
 	clear(): void {
 		this.children = [];
+		this.renderCache = undefined;
 	}
 
 	invalidate(): void {
+		this.renderCache = undefined;
 		for (const child of this.children) {
 			child.invalidate?.();
 		}
 	}
 
 	prepareForTerminalResize(): void {
+		this.renderCache = undefined;
 		for (const child of this.children) {
 			child.prepareForTerminalResize?.();
 		}
 	}
 
 	render(width: number): string[] {
-		const lines: string[] = [];
-		for (const child of this.children) {
-			lines.push(...child.render(width));
+		const childArrays: string[][] = [];
+		let cacheHit =
+			this.renderCache !== undefined &&
+			this.renderCache.width === width &&
+			this.renderCache.childArrays.length === this.children.length;
+		for (let i = 0; i < this.children.length; i++) {
+			const childLines = this.children[i]!.render(width);
+			childArrays.push(childLines);
+			if (cacheHit && childLines !== this.renderCache!.childArrays[i]) {
+				cacheHit = false;
+			}
 		}
+		if (cacheHit && this.renderCache) {
+			return this.renderCache.lines;
+		}
+		const lines: string[] = [];
+		for (const childLines of childArrays) {
+			for (const line of childLines) {
+				lines.push(line);
+			}
+		}
+		this.renderCache = { width, childArrays, lines };
 		return lines;
 	}
 }
@@ -506,6 +536,10 @@ export class TUI extends Container {
 	/** Global callback for debug key (Shift+Ctrl+D). Called before input is forwarded to focused component. */
 	public onDebug?: () => void;
 	private renderRequested = false;
+	/** Last paint duration in ms. Hosts (Aurelian) drop mouse reporting after long stalls. */
+	lastDoRenderMs = 0;
+	/** Re-send `?1000h?1006h` after paints this slow. Tests may lower this. */
+	static mouseReassertAfterMs = 50;
 	private cursorRow = 0; // Logical cursor row (end of rendered content)
 	private hardwareCursorRow = 0; // Actual terminal cursor row (may differ due to IME positioning)
 	private showHardwareCursor = process.env.PI_HARDWARE_CURSOR === "1";
@@ -1122,6 +1156,11 @@ export class TUI extends Container {
 			this.renderRequested = false;
 			this.doRender();
 		});
+	}
+
+	/** Re-enable xterm SGR mouse reporting. Recover from a host that turned it off. */
+	reassertMouseReporting(): void {
+		this.terminal.reassertMouseReporting?.();
 	}
 
 	requestFullRedrawPreservingViewport(): void {
@@ -2267,6 +2306,22 @@ export class TUI extends Container {
 	private doRender(): void {
 		if (this.stopped) return;
 		const renderStartedAt = Date.now();
+		this.paintFrame(renderStartedAt);
+		const durationMs = Date.now() - renderStartedAt;
+		this.lastDoRenderMs = durationMs;
+		if (process.env.TWIN_TUI_RENDER_TRACE === "1") {
+			traceTwinScroll("render.frame", {
+				durationMs,
+				metrics: this.getViewportMetrics(),
+			});
+		}
+		if (durationMs >= TUI.mouseReassertAfterMs) {
+			this.reassertMouseReporting();
+		}
+	}
+
+	private paintFrame(renderStartedAt: number): void {
+		if (this.stopped) return;
 		const width = this.terminal.columns;
 		const height = this.terminal.rows;
 		traceTwinScroll("render.started", {

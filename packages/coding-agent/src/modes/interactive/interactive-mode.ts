@@ -7675,6 +7675,7 @@ export class InteractiveMode {
 				}
 				void this.flushCompactionQueue({ willRetry: event.willRetry });
 				this.ui.requestRender();
+				this.ui.reassertMouseReporting();
 				break;
 			}
 
@@ -8667,7 +8668,8 @@ export class InteractiveMode {
 				return;
 			}
 			// Exclusive instruments (plan/help) own their own mouse handling.
-			if (this.ui.hasOverlay()) {
+			// Non-exclusive overlays must not black-hole transcript ❯ clicks.
+			if (this.ui.hasVisibleExclusiveOverlay()) {
 				return;
 			}
 
@@ -8736,6 +8738,14 @@ export class InteractiveMode {
 				paintedLine,
 				paintedLines: lines.length > 0 ? lines : undefined,
 			});
+			if (process.env.TWIN_TUI_CLICK_TRACE === "1") {
+				this.traceToolRowClick({
+					row: click.row,
+					contentLine,
+					hit: Boolean(hit),
+					exclusiveOverlay: this.ui.hasVisibleExclusiveOverlay(),
+				});
+			}
 			if (!hit) {
 				return consume;
 			}
@@ -8780,6 +8790,28 @@ export class InteractiveMode {
 			this.applyToolRowExpandHit(hit);
 			return consume;
 		});
+	}
+
+	private traceToolRowClick(entry: {
+		row: number;
+		contentLine: number;
+		hit: boolean;
+		exclusiveOverlay: boolean;
+	}): void {
+		const logPath = path.join(
+			os.homedir(),
+			".twin-sparrow",
+			"agent",
+			"tui-click.log",
+		);
+		try {
+			fs.appendFileSync(
+				logPath,
+				`${JSON.stringify({ t: new Date().toISOString(), ...entry })}\n`,
+			);
+		} catch {
+			// Tracing must never affect input handling.
+		}
 	}
 
 	/** Apply expand/collapse for a resolved tool hit. */

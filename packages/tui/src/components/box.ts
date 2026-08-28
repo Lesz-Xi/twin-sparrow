@@ -22,6 +22,7 @@ export class Box implements Component {
 
 	// Cache for rendered output
 	private cache?: RenderCache;
+	private childRenderCache: (readonly string[])[] | undefined;
 
 	constructor(paddingX = 1, paddingY = 1, bgFn?: (text: string) => string) {
 		this.paddingX = paddingX;
@@ -65,21 +66,7 @@ export class Box implements Component {
 
 	private invalidateCache(): void {
 		this.cache = undefined;
-	}
-
-	private matchCache(
-		width: number,
-		childLines: string[],
-		bgSample: string | undefined,
-	): boolean {
-		const cache = this.cache;
-		return (
-			!!cache &&
-			cache.width === width &&
-			cache.bgSample === bgSample &&
-			cache.childLines.length === childLines.length &&
-			cache.childLines.every((line, i) => line === childLines[i])
-		);
+		this.childRenderCache = undefined;
 	}
 
 	invalidate(): void {
@@ -99,25 +86,40 @@ export class Box implements Component {
 		const contentWidth = Math.max(1, width - horizontalOverhead);
 		const leftPad = " ".repeat(this.paddingX);
 
-		// Render all children
+		// Render children first. Same array identity + width means the padded
+		// frame cannot have changed — skip left-pad / bg / border work.
+		const childArrays: string[][] = [];
+		let childrenUnchanged =
+			this.childRenderCache !== undefined &&
+			this.childRenderCache.length === this.children.length;
+		for (let i = 0; i < this.children.length; i++) {
+			const lines = this.children[i]!.render(contentWidth);
+			childArrays.push(lines);
+			if (childrenUnchanged && lines !== this.childRenderCache![i]) {
+				childrenUnchanged = false;
+			}
+		}
+
+		const bgSample = this.bgFn ? this.bgFn("test") : undefined;
+		if (
+			childrenUnchanged &&
+			this.cache &&
+			this.cache.width === width &&
+			this.cache.bgSample === bgSample
+		) {
+			return this.cache.lines;
+		}
+
 		const childLines: string[] = [];
-		for (const child of this.children) {
-			const lines = child.render(contentWidth);
+		for (const lines of childArrays) {
 			for (const line of lines) {
 				childLines.push(leftPad + line);
 			}
 		}
 
 		if (childLines.length === 0) {
+			this.childRenderCache = childArrays;
 			return [];
-		}
-
-		// Check if bgFn output changed by sampling
-		const bgSample = this.bgFn ? this.bgFn("test") : undefined;
-
-		// Check cache validity (simplified, title/border changes also invalidate)
-		if (this.matchCache(width, childLines, bgSample)) {
-			return this.cache!.lines;
 		}
 
 		// Apply background and padding
@@ -159,6 +161,7 @@ export class Box implements Component {
 
 		// Update cache
 		this.cache = { childLines, width, bgSample, lines: result };
+		this.childRenderCache = childArrays;
 
 		return result;
 	}

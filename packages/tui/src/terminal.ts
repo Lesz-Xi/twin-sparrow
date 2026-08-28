@@ -48,6 +48,12 @@ export interface Terminal {
 
 	// Title operations
 	setTitle(title: string): void; // Set terminal window title
+
+	/**
+	 * Re-send xterm SGR mouse enable. Hosts (Aurelian/iTerm) can turn mouse
+	 * reporting off after a stall/echo; the TUI only enabled it once at start.
+	 */
+	reassertMouseReporting?(): void;
 }
 
 /**
@@ -150,8 +156,8 @@ export class ProcessTerminal implements Terminal {
 		if (shouldEnableMouseScrollReporting()) {
 			// Enable xterm button-event mouse reporting plus SGR encoding so wheel
 			// events arrive as CSI < 64/65 ; col ; row M and can drive the TUI viewport.
-			process.stdout.write("\x1b[?1000h\x1b[?1006h");
 			this.mouseScrollReportingActive = true;
+			this.writeMouseReportingEnable();
 		}
 
 		// Mouse pointer: classic arrow (CSS default / X11 left_ptr) — not I-beam, not hand.
@@ -389,6 +395,17 @@ export class ProcessTerminal implements Terminal {
 			process.removeListener("exit", this.altScreenExitHandler);
 			this.altScreenExitHandler = undefined;
 		}
+	}
+
+	reassertMouseReporting(): void {
+		if (!this.mouseScrollReportingActive) {
+			return;
+		}
+		this.writeMouseReportingEnable();
+	}
+
+	private writeMouseReportingEnable(): void {
+		this.write("\x1b[?1000h\x1b[?1006h");
 	}
 
 	write(data: string): void {

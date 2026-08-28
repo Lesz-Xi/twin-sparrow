@@ -148,6 +148,8 @@ export class Loader extends Text {
 			return;
 		}
 		this.lastPaintedLine = line;
+		// Missed the live line (compaction rebuild, overlay, pending content).
+		// Never force-clear — that re-emits the Aurelian image plane.
 		this.ui.requestRender();
 	}
 }

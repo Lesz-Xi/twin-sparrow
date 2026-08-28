@@ -79,6 +79,7 @@ export {
 } from "./keys.js";
 // Input buffering for batch splitting
 export {
+	SGR_MOUSE_HOLD_CAP_MS,
 	StdinBuffer,
 	type StdinBufferEventMap,
 	type StdinBufferOptions,
