@@ -11972,7 +11972,11 @@ export class InteractiveMode {
 					{ key: cursorLineEnd, action: "End of line" },
 					{ key: jumpForward, action: "Jump forward to character" },
 					{ key: jumpBackward, action: "Jump backward to character" },
-					{ key: `${pageUp} / ${pageDown}`, action: "Scroll by page" },
+					{
+						key: `${pageUp} / ${pageDown}`,
+						action:
+							"Page the composer, or the transcript when the composer is short",
+					},
 				],
 			},
 			{

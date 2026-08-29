@@ -2,6 +2,7 @@ import {
 	Editor,
 	type EditorOptions,
 	type EditorTheme,
+	resolveHostScrollProfile,
 	type TUI,
 } from "@twin-sparrow/tui";
 import type {
@@ -111,6 +112,31 @@ export class CustomEditor extends Editor {
 		// Empty-editor instrument keys (e.g. reopen plan aperture)
 		if (this.getText().length === 0 && this.onEmptyEditorKey?.(data)) {
 			return;
+		}
+
+		// On hosts that steal native scrollback (Warp), unused PageUp/PageDown
+		// scroll the transcript when the composer already fits in its viewport.
+		if (resolveHostScrollProfile().treatUnusedPageKeysAsViewport) {
+			if (
+				this.keybindings.matches(data, "tui.editor.pageUp") &&
+				!this.hasVerticalOverflow()
+			) {
+				const handler = this.actionHandlers.get("app.viewport.scrollUp");
+				if (handler) {
+					handler();
+					return;
+				}
+			}
+			if (
+				this.keybindings.matches(data, "tui.editor.pageDown") &&
+				!this.hasVerticalOverflow()
+			) {
+				const handler = this.actionHandlers.get("app.viewport.scrollDown");
+				if (handler) {
+					handler();
+					return;
+				}
+			}
 		}
 
 		// Pass to parent for editor handling

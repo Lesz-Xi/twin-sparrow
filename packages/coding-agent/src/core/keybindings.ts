@@ -119,15 +119,15 @@ export const KEYBINDINGS = {
 		description: "Restore queued messages",
 	},
 	"app.viewport.scrollUp": {
-		defaultKeys: "shift+pageUp",
+		defaultKeys: ["shift+pageUp", "ctrl+up"],
 		description: "Scroll transcript up",
 	},
 	"app.viewport.scrollDown": {
-		defaultKeys: "shift+pageDown",
+		defaultKeys: ["shift+pageDown", "ctrl+down"],
 		description: "Scroll transcript down",
 	},
 	"app.viewport.bottom": {
-		defaultKeys: "shift+end",
+		defaultKeys: ["shift+end", "ctrl+end"],
 		description: "Return transcript to latest output",
 	},
 	"app.clipboard.pasteImage": {

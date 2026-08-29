@@ -1,6 +1,10 @@
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
+import {
+	shouldEnableMouseScrollReporting,
+	shouldUseAlternateScreen,
+} from "./host-profile.js";
 import { setKittyProtocolActive } from "./keys.js";
 import { StdinBuffer } from "./stdin-buffer.js";
 
@@ -56,27 +60,10 @@ export interface Terminal {
 	reassertMouseReporting?(): void;
 }
 
-/**
- * Whether the TUI should run on the terminal's alternate screen buffer.
- *
- * Opt-in via PI_TUI_ALT_SCREEN=1. The alternate screen has no scrollback, which avoids
- * host re-compositing of primary-screen frames on relayout — but it also drops the
- * native transcript scrollback, so it is not the default. Banner duplication in the
- * Aurelian embedded terminal is instead solved at the source: the inline image is
- * disabled there (TWIN_SPARROW_STARTUP_IMAGE=0) and the banner is rendered natively.
- */
-export function shouldUseAlternateScreen(): boolean {
-	return process.env.PI_TUI_ALT_SCREEN === "1";
-}
-
-function shouldEnableMouseScrollReporting(): boolean {
-	if (process.env.PI_TUI_MOUSE_SCROLL === "0") return false;
-	return (
-		process.env.PI_TUI_MOUSE_SCROLL === "1" ||
-		process.env.AURELIAN_EMBEDDED_TERMINAL === "1" ||
-		process.env.AURELIAN_EVENT_BRIDGE === "1"
-	);
-}
+export {
+	shouldEnableMouseScrollReporting,
+	shouldUseAlternateScreen,
+} from "./host-profile.js";
 
 /**
  * Real terminal using process.stdin/stdout

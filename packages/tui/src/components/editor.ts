@@ -1279,6 +1279,18 @@ export class Editor implements Component, Focusable {
 		return this.state.lines.join("\n");
 	}
 
+	/**
+	 * True when the composer content exceeds the editor viewport (30% of
+	 * terminal height, minimum 5 lines). Used to decide whether PageUp/Down
+	 * should page the composer or fall through to the transcript viewport.
+	 */
+	hasVerticalOverflow(): boolean {
+		const terminalRows = this.tui.terminal.rows;
+		const maxVisibleLines = Math.max(5, Math.floor(terminalRows * 0.3));
+		const visualLines = this.buildVisualLineMap(this.lastWidth);
+		return visualLines.length > maxVisibleLines;
+	}
+
 	private expandPasteMarkers(text: string): string {
 		let result = text;
 		for (const [pasteId, pasteContent] of this.pastes) {

@@ -84,6 +84,15 @@ export {
 	type StdinBufferEventMap,
 	type StdinBufferOptions,
 } from "./stdin-buffer.js";
+// Host scroll profile (alt-screen / mouse / PageUp routing per terminal host)
+export {
+	type HostScrollProfile,
+	type HostScrollProfileId,
+	isWarpHost,
+	resolveHostScrollProfile,
+	shouldEnableMouseScrollReporting,
+	shouldUseAlternateScreen,
+} from "./host-profile.js";
 // Terminal interface and implementations
 export { ProcessTerminal, type Terminal } from "./terminal.js";
 // Terminal image support
