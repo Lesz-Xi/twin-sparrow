@@ -503,6 +503,11 @@ function buildParams(
 					compat.reasoningEffortMap,
 				),
 			};
+		} else if (compat.mandatoryReasoning) {
+			// GLM-5.3 Flash and other mandatory-reasoning endpoints 400 on effort "none".
+			openRouterParams.reasoning = {
+				effort: mapReasoningEffort("low", compat.reasoningEffortMap),
+			};
 		} else {
 			openRouterParams.reasoning = { effort: "none" };
 		}
@@ -980,6 +985,7 @@ function detectCompat(
 		supportsDeveloperRole: !isNonStandard,
 		supportsReasoningEffort: !isGrok && !isZai,
 		reasoningEffortMap,
+		mandatoryReasoning: false,
 		supportsUsageInStreaming: true,
 		maxTokensField: useMaxTokens ? "max_tokens" : "max_completion_tokens",
 		requiresToolResultName: false,
@@ -1016,6 +1022,8 @@ function getCompat(
 			model.compat.supportsReasoningEffort ?? detected.supportsReasoningEffort,
 		reasoningEffortMap:
 			model.compat.reasoningEffortMap ?? detected.reasoningEffortMap,
+		mandatoryReasoning:
+			model.compat.mandatoryReasoning ?? detected.mandatoryReasoning,
 		supportsUsageInStreaming:
 			model.compat.supportsUsageInStreaming ??
 			detected.supportsUsageInStreaming,

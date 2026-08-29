@@ -64,4 +64,87 @@ describe("model registry", () => {
 		expect(supportsXhigh(terra)).toBe(true);
 		expect(supportsXhigh(luna)).toBe(true);
 	});
+
+	it("registers OpenRouter GLM-5.3 Flash (Ox Alpha) and the free GLM-5.2 route", () => {
+		const flash = MODELS.openrouter["z-ai/glm-5.3-flash"];
+		const glm53 = MODELS.openrouter["z-ai/glm-5.3"];
+		const glm52Free = MODELS.openrouter["z-ai/glm-5.2:free"];
+
+		expect(flash).toMatchObject({
+			id: "z-ai/glm-5.3-flash",
+			name: "Z.ai: GLM 5.3 Flash (Ox Alpha)",
+			api: "openai-completions",
+			provider: "openrouter",
+			baseUrl: "https://openrouter.ai/api/v1",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: {
+				input: 0.075,
+				output: 0.25,
+				cacheRead: 0.015,
+				cacheWrite: 0,
+			},
+			contextWindow: 1048576,
+			maxTokens: 131072,
+		});
+		expect(flash.compat).toMatchObject({
+			mandatoryReasoning: true,
+			reasoningEffortMap: {
+				minimal: "low",
+				low: "low",
+				medium: "high",
+				high: "high",
+				xhigh: "max",
+			},
+		});
+
+		expect(glm53).toMatchObject({
+			id: "z-ai/glm-5.3",
+			name: "Z.ai: GLM 5.3",
+			provider: "openrouter",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 0 },
+			contextWindow: 1048576,
+			maxTokens: 131072,
+		});
+
+		expect(glm52Free).toMatchObject({
+			id: "z-ai/glm-5.2:free",
+			name: "Z.ai: GLM 5.2 (free)",
+			provider: "openrouter",
+			reasoning: true,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 256000,
+			maxTokens: 230400,
+		});
+
+		expect(supportsXhigh(flash)).toBe(false);
+	});
+
+	it("registers GLM-5.3 Flash on the direct Z.ai provider", () => {
+		const flash = MODELS.zai["glm-5.3-flash"];
+		expect(flash).toMatchObject({
+			id: "glm-5.3-flash",
+			name: "GLM-5.3-Flash (Ox Alpha)",
+			api: "openai-completions",
+			provider: "zai",
+			baseUrl: "https://api.z.ai/api/coding/paas/v4",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: {
+				input: 0.075,
+				output: 0.25,
+				cacheRead: 0.015,
+				cacheWrite: 0,
+			},
+			contextWindow: 1048576,
+			maxTokens: 131072,
+		});
+		expect(flash.compat).toMatchObject({
+			supportsDeveloperRole: false,
+			thinkingFormat: "zai",
+			zaiToolStream: true,
+		});
+	});
 });

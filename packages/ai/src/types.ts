@@ -315,6 +315,11 @@ export interface OpenAICompletionsCompat {
 	supportsReasoningEffort?: boolean;
 	/** Optional mapping from pi-ai reasoning levels to provider/model-specific `reasoning_effort` values. */
 	reasoningEffortMap?: Partial<Record<ThinkingLevel, string>>;
+	/**
+	 * When true, the upstream model rejects `reasoning.effort: "none"`.
+	 * OpenRouter then sends the mapped `low` effort instead of disabling reasoning.
+	 */
+	mandatoryReasoning?: boolean;
 	/** Whether the provider supports `stream_options: { include_usage: true }` for token usage in streaming responses. Default: true. */
 	supportsUsageInStreaming?: boolean;
 	/** Which field to use for max tokens. Default: auto-detected from URL. */
