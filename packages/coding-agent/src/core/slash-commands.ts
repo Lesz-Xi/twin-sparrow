@@ -225,7 +225,7 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 	{
 		name: "computer-use",
 		description:
-			"Use Computer Use for Twin Sparrow tasks that require local Mac app UI",
+			"Show Computer Use helper status, or operate local Mac app UI when files, shell, and connectors are not enough",
 	},
 	{
 		name: "record-browser-gif",

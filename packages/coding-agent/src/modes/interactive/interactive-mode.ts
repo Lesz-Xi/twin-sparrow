@@ -11078,6 +11078,16 @@ export class InteractiveMode {
 			return true;
 		}
 
+		if (
+			resolution.primaryCommand === "computer-use" &&
+			!parsed.subjectText &&
+			!resolution.fusedAliases
+		) {
+			this.editor.addToHistory?.(text);
+			await this.session.prompt("/computer-use");
+			return true;
+		}
+
 		if (resolution.primaryCommand === "crucible" && !resolution.fusedAliases) {
 			const composerSubmission =
 				typeof this.takeComposerImageSubmission === "function"

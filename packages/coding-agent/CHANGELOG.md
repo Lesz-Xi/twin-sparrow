@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added a first-class computer-use runtime (`find_roots`, `observe_ui`, `act_ui`, and related outline tools) adapted from `pi-computer-use`: immutable state-scoped observations, per-resource scheduling, and the signed macOS helper at `/Applications/pi-computer-use.app`. `/computer-use` with no args prints helper/TCC/config status; `/computer-use <task>` loads the in-package `twin-sparrow-computer-use` skill.
 - Added inline slash-command chaining so prompts like `/represent /fpt subject` compose multiple skill routes, with multi-line slash-command coloring and autocomplete for `/` tokens anywhere in the input.
 - Added the `pearl-representation` skill as a project-scope Kimi CLI skill, available via `/pearl-representation` or `/represent`.
 - Added Anthropic Claude Fable 5 availability in the TUI model registry after `/login anthropic` OAuth subscription authentication.
@@ -30,6 +31,10 @@
 - Added `buildCrucibleSandboxPrompt` in `AgentSession` to generate implementation prompts with structured verifier feedback and changed-file summaries.
 - Added durable standing-goal controls with `/goal`, `/subgoal`, observe-only judging, one-shot `/goal continue`, and explicitly armed one-shot `/goal auto` continuation.
 - Added constructor-contract metadata for skill-command routing so `/why-this` and auto-skill route summaries can explain expected transformations, scale anchors, verification signals, and refusal boundaries.
+
+### Fixed
+
+- Project extension discovery now reads `<cwd>/.twin-sparrow/extensions` (with a one-release `.pi/extensions` fallback) instead of only the leftover Pi path.
 
 ### Changed
 

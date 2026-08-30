@@ -187,6 +187,40 @@ describe("InteractiveMode skill command handling", () => {
 		expect(fakeThis.session.prompt).not.toHaveBeenCalled();
 	});
 
+	test("routes /computer-use with no args to the extension diagnostic", async () => {
+		const fakeThis = {
+			session: {
+				isStreaming: false,
+				isCompacting: false,
+				prompt: vi.fn().mockResolvedValue(undefined),
+			},
+			editor: {
+				setText: vi.fn(),
+				addToHistory: vi.fn(),
+			},
+			showWarning: vi.fn(),
+			showError: vi.fn(),
+			noteUserTurnText: vi.fn(),
+			renderSkillCommandExplanation: vi.fn(),
+			buildResolvedSkillPrompt: vi.fn(),
+		};
+
+		const tryHandleSkillCommandInput = Reflect.get(
+			InteractiveMode.prototype,
+			"tryHandleSkillCommandInput",
+		) as (this: typeof fakeThis, text: string) => Promise<boolean>;
+
+		const handled = await tryHandleSkillCommandInput.call(
+			fakeThis,
+			"/computer-use",
+		);
+
+		expect(handled).toBe(true);
+		expect(fakeThis.showWarning).not.toHaveBeenCalled();
+		expect(fakeThis.buildResolvedSkillPrompt).not.toHaveBeenCalled();
+		expect(fakeThis.session.prompt).toHaveBeenCalledWith("/computer-use");
+	});
+
 	test("renders constructor-contract details in /why-this output", () => {
 		type Renderable = { render: (width: number) => string[] };
 		const isRenderable = (value: unknown): value is Renderable =>

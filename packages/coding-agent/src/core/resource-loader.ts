@@ -11,6 +11,7 @@ import type { ResourceDiagnostic } from "./diagnostics.js";
 
 export type { ResourceCollision, ResourceDiagnostic } from "./diagnostics.js";
 
+import computerUseExtension from "./computer-use/extension.js";
 import crucibleExtension from "./crucible/crucible-extension.js";
 import drawExtension from "./draw/draw-extension.js";
 import { createEventBus, type EventBus } from "./event-bus.js";
@@ -294,6 +295,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 		this.extensionFactories.push(crucibleExtension);
 		this.extensionFactories.push(mcpExtension);
 		this.extensionFactories.push(drawExtension);
+		this.extensionFactories.push(computerUseExtension);
 
 		this.extensionsResult = {
 			extensions: [],

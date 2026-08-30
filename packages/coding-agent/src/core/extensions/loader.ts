@@ -19,7 +19,7 @@ import * as _bundledPiAi from "@twin-sparrow/ai";
 import * as _bundledPiAiOauth from "@twin-sparrow/ai/oauth";
 import type { KeyId } from "@twin-sparrow/tui";
 import * as _bundledPiTui from "@twin-sparrow/tui";
-import { getAgentDir, isBunBinary } from "../../config.js";
+import { CONFIG_DIR_NAME, getAgentDir, isBunBinary } from "../../config.js";
 // NOTE: This import works because loader.ts exports are NOT re-exported from index.ts,
 // avoiding a circular dependency. Extensions can import from @twin-sparrow/coding-agent.
 import * as _bundledPiCodingAgent from "../../index.js";
@@ -53,6 +53,8 @@ const VIRTUAL_MODULES: Record<string, unknown> = {
 	"@twin-sparrow/ai/oauth": _bundledPiAiOauth,
 	"@twin-sparrow/coding-agent": _bundledPiCodingAgent,
 	"@twin-sparrow/coding-agent/hardening": _bundledPiCodingAgentHardening,
+	"@earendil-works/pi-coding-agent": _bundledPiCodingAgent,
+	"@mariozechner/pi-coding-agent": _bundledPiCodingAgent,
 };
 
 const require = createRequire(import.meta.url);
@@ -105,6 +107,8 @@ function getAliases(): Record<string, string> {
 
 	_aliases = {
 		"@twin-sparrow/coding-agent": packageIndex,
+		"@earendil-works/pi-coding-agent": packageIndex,
+		"@mariozechner/pi-coding-agent": packageIndex,
 		"@twin-sparrow/coding-agent/hardening": path.resolve(
 			__dirname,
 			"../hardening/index.js",
@@ -642,9 +646,14 @@ export async function discoverAndLoadExtensions(
 		}
 	};
 
-	// 1. Project-local extensions: cwd/.pi/extensions/
-	const localExtDir = path.join(cwd, ".pi", "extensions");
+	// 1. Project-local extensions under the Twin-Sparrow config dir, with a
+	// one-release fallback for leftover `.pi/extensions` from Pi installs.
+	const localExtDir = path.join(cwd, CONFIG_DIR_NAME, "extensions");
 	addPaths(discoverExtensionsInDir(localExtDir));
+	const legacyPiExtDir = path.join(cwd, ".pi", "extensions");
+	if (legacyPiExtDir !== localExtDir) {
+		addPaths(discoverExtensionsInDir(legacyPiExtDir));
+	}
 
 	// 2. Global extensions: agentDir/extensions/
 	const globalExtDir = path.join(agentDir, "extensions");
