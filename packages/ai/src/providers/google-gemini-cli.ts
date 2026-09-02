@@ -229,11 +229,11 @@ function needsClaudeThinkingBetaHeader(
 }
 
 function isGemini3ProModel(modelId: string): boolean {
-	return /gemini-3(?:\.1)?-pro/.test(modelId.toLowerCase());
+	return /gemini-3(?:\.\d+)?-pro/.test(modelId.toLowerCase());
 }
 
 function isGemini3FlashModel(modelId: string): boolean {
-	return /gemini-3(?:\.1)?-flash/.test(modelId.toLowerCase());
+	return /gemini-3(?:\.\d+)?-flash/.test(modelId.toLowerCase());
 }
 
 function isGemini3Model(modelId: string): boolean {
@@ -483,7 +483,15 @@ export const streamGoogleGeminiCli: StreamFunction<
 						// If 4.5 also 404s, it drops to the physical proxy identifier for 3.5 Sonnet.
 						if (response.status === 404) {
 							const oldModel = requestBody.model;
-							if (oldModel.includes("4-6")) {
+							if (oldModel.includes("gemini-3.8-flash")) {
+								requestBody.model = oldModel.replace(
+									"gemini-3.8-flash",
+									"gemini-3.7-flash-tiered",
+								);
+								requestBodyJson = JSON.stringify(requestBody);
+								endpointIndex = 0; // Reset cascade
+								continue;
+							} else if (oldModel.includes("4-6")) {
 								requestBody.model = oldModel.replace("4-6", "4-5");
 								requestBodyJson = JSON.stringify(requestBody);
 								endpointIndex = 0; // Reset cascade
