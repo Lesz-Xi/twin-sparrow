@@ -6,12 +6,9 @@ import {
 	Spacer,
 	Text,
 } from "@twin-sparrow/tui";
+import { marked } from "marked";
 import { getMarkdownTheme, theme } from "../theme/theme.js";
-import {
-	appendRhythmSectionBreak,
-	assistantLeadingRows,
-	MESSAGE_RHYTHM,
-} from "./message-rhythm.js";
+import { assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
 import { extractSkillGateFromText } from "./skill-gate-display.js";
 import { ThinkingShimmerText } from "./thinking-shimmer.js";
 import {
@@ -53,6 +50,7 @@ const DELIVERY_NOTE_SECTION_TITLES: Readonly<
 	Record<string, DeliveryNoteSection>
 > = {
 	result: { kind: "result", title: "Result" },
+	results: { kind: "result", title: "Results" },
 	summary: { kind: "result", title: "Result" },
 	done: { kind: "result", title: "Result" },
 	changed: { kind: "changed", title: "Changed" },
@@ -554,157 +552,60 @@ export function formatContinuityNoteForDisplay(
 	return `${theme.fg("success", "◌")} ${theme.fg("text", theme.bold("Wake-up restored"))}${suffix}`;
 }
 
-function isDeliveryNoteCandidate(text: string): boolean {
-	if (text.includes("```")) {
-		return false;
-	}
-
-	const lines = text
-		.split("\n")
-		.map((line) => line.trim())
-		.filter(Boolean);
-	const sectionKinds = new Set<DeliveryNoteSectionKind>();
-	for (const line of lines) {
-		const section = parseDeliverySection(line);
-		if (section) {
-			sectionKinds.add(section.kind);
-		}
-	}
-
-	if (sectionKinds.size >= 2) {
-		return true;
-	}
-
-	const normalized = text.toLowerCase();
-	const hasImplementationOpening =
-		/^\s*(?:implemented|done|patched|fixed|updated|landed|verified)\b/.test(
-			normalized,
-		);
-	return (
-		hasImplementationOpening &&
-		(sectionKinds.has("changed") || sectionKinds.has("verified"))
-	);
-}
-
-function deliverySectionGlyph(kind: DeliveryNoteSectionKind): string {
-	// Align with evidence grammar (verify / action) — not a fourth dialect
-	if (kind === "result" || kind === "verified") {
-		return theme.fg("success", "✓");
-	}
-	if (kind === "next") {
-		return theme.fg("dim", "›");
-	}
-	return theme.fg("dim", "·");
-}
-
-function formatDeliverySectionHeader(title: string): string[] {
-	return [
-		theme.fg("text", theme.bold(title)),
-		theme.fg("borderMuted", "─".repeat(title.length)),
-	];
-}
-
-function formatDeliveryBodyLine(
-	line: string,
-	section: DeliveryNoteSection,
-): string | undefined {
-	if (!line.trim()) {
-		return "";
-	}
-
-	const leadingWhitespace = line.match(/^\s*/)?.[0].length ?? 0;
-	const trimmed = line.trim();
-	const listItem = trimmed.match(/^[-*]\s+(.+)$/);
-	const numberedItem = trimmed.match(/^\d+[.)]\s+(.+)$/);
-	const content = stripMarkdownEmphasis(
-		listItem?.[1] ?? numberedItem?.[1] ?? trimmed,
-	);
-	if (!content) {
-		return undefined;
-	}
-
-	if (listItem || numberedItem) {
-		if (leadingWhitespace >= 2) {
-			return `${" ".repeat(4)}${theme.fg("borderMuted", "└─")} ${theme.fg("muted", content)}`;
-		}
-		return `  ${deliverySectionGlyph(section.kind)} ${theme.fg("userMessageText", content)}`;
-	}
-
-	if (section.kind === "result") {
-		return `  ${deliverySectionGlyph(section.kind)} ${theme.fg("userMessageText", content)}`;
-	}
-
-	return `  ${theme.fg("userMessageText", content)}`;
-}
-
+/**
+ * Normalize only recognized top-level report labels. Keep body Markdown and
+ * source gaps (including reference-link definitions) intact. Lexer boundaries
+ * prevent labels inside code, lists, quotes and HTML from becoming sections.
+ */
 export function formatDeliveryNoteForDisplay(text: string): string | undefined {
-	const normalized = text
-		.trim()
-		.replace(/\r\n/g, "\n")
-		.replace(/\n{3,}/g, "\n\n");
-	if (!isDeliveryNoteCandidate(normalized)) {
+	const source = text.trim().replace(/\r\n/g, "\n");
+	const sections: {
+		start: number;
+		end: number;
+		replacement: string;
+		kind: DeliveryNoteSectionKind;
+	}[] = [];
+	let cursor = 0;
+	for (const token of marked.lexer(source)) {
+		const start = source.indexOf(token.raw, cursor);
+		if (start < 0) return undefined;
+		cursor = start + token.raw.length;
+		if (token.type !== "heading" && token.type !== "paragraph") continue;
+		const firstLine = token.raw.split("\n")[0] ?? "";
+		const label = token.type === "heading" ? token.text : firstLine;
+		const section = parseDeliverySection(label);
+		if (!section) continue;
+		// Sentence-case the authored label, not the alias's canonical title.
+		const key = normalizeDeliverySectionKey(label);
+		const title = key.charAt(0).toUpperCase() + key.slice(1);
+		const depth = token.type === "heading" ? token.depth : 2;
+		let end = token.type === "heading" ? cursor : start + firstLine.length;
+		while (source[end] === "\n") end += 1;
+		sections.push({
+			start,
+			end,
+			replacement: `${"#".repeat(depth)} ${title}\n\n`,
+			kind: section.kind,
+		});
+	}
+	const kinds = new Set(sections.map((section) => section.kind));
+	const implementationOpening =
+		/^\s*(?:implemented|done|patched|fixed|updated|landed|verified)\b/i.test(
+			source,
+		);
+	if (
+		kinds.size < 2 &&
+		!(implementationOpening && (kinds.has("changed") || kinds.has("verified")))
+	) {
 		return undefined;
 	}
-
-	const lines = normalized.split("\n");
-	const output: string[] = [];
-	let activeSection: DeliveryNoteSection | undefined;
-	let hasRenderedSection = false;
-	let introLines: string[] = [];
-	let consumedIntro = false;
-
-	function renderSection(section: DeliveryNoteSection): void {
-		appendRhythmSectionBreak(output);
-		output.push(...formatDeliverySectionHeader(section.title));
-		hasRenderedSection = true;
+	let output = "";
+	cursor = 0;
+	for (const section of sections) {
+		output += source.slice(cursor, section.start) + section.replacement;
+		cursor = section.end;
 	}
-
-	function flushIntro(): void {
-		if (consumedIntro || introLines.length === 0) {
-			return;
-		}
-		const section: DeliveryNoteSection = { kind: "result", title: "Result" };
-		renderSection(section);
-		for (const introLine of introLines) {
-			const formatted = formatDeliveryBodyLine(introLine, section);
-			if (formatted !== undefined) {
-				output.push(formatted);
-			}
-		}
-		introLines = [];
-		consumedIntro = true;
-	}
-
-	for (const line of lines) {
-		const section = parseDeliverySection(line);
-		if (section) {
-			flushIntro();
-			renderSection(section);
-			activeSection = section;
-			continue;
-		}
-
-		if (!activeSection && !hasRenderedSection) {
-			introLines.push(line);
-			continue;
-		}
-
-		if (!activeSection) {
-			continue;
-		}
-
-		const formatted = formatDeliveryBodyLine(line, activeSection);
-		if (formatted !== undefined) {
-			output.push(formatted);
-		}
-	}
-
-	flushIntro();
-	while (output[output.length - 1] === "") {
-		output.pop();
-	}
-
-	return output.length > 0 ? output.join("\n") : undefined;
+	return output + source.slice(cursor);
 }
 
 /**
@@ -979,17 +880,24 @@ export class AssistantMessageComponent extends Container {
 				}
 
 				// Set paddingY=0 to avoid extra spacing before tool executions.
-				const authoredNote =
-					formatContinuityNoteForDisplay(bodyText) ??
-					formatDeliveryNoteForDisplay(bodyText);
+				const continuityNote = formatContinuityNoteForDisplay(bodyText);
+				const deliveryNote = continuityNote
+					? undefined
+					: formatDeliveryNoteForDisplay(bodyText);
 				this.contentContainer.addChild(
-					authoredNote
-						? new Text(authoredNote, ASSISTANT_CONTENT_PADDING_X, 0)
+					continuityNote
+						? new Text(continuityNote, ASSISTANT_CONTENT_PADDING_X, 0)
 						: new Markdown(
-								bodyText,
+								deliveryNote ?? bodyText,
 								ASSISTANT_CONTENT_PADDING_X,
 								0,
-								this.markdownTheme,
+								deliveryNote
+									? {
+											...this.markdownTheme,
+											headingStyle: "plain",
+											heading: (text: string) => theme.fg("text", text),
+										}
+									: this.markdownTheme,
 								{
 									color: (text: string) => theme.fg("userMessageText", text),
 								},

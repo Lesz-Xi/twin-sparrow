@@ -32,6 +32,8 @@ export interface DefaultTextStyle {
  * Each function takes text and returns styled text with ANSI codes.
  */
 export interface MarkdownTheme {
+	/** Plain headings retain bold hierarchy without underlines or literal # markers. */
+	headingStyle?: "plain" | "decorated";
 	heading: (text: string) => string;
 	link: (text: string) => string;
 	linkUrl: (text: string) => string;
@@ -332,7 +334,7 @@ export class Markdown implements Component {
 				// restore heading styling after their own ANSI resets instead of falling back to
 				// the default text style.
 				let headingStyleFn: (text: string) => string;
-				if (headingLevel === 1) {
+				if (headingLevel === 1 && this.theme.headingStyle !== "plain") {
 					headingStyleFn = (text: string) =>
 						this.theme.heading(this.theme.bold(this.theme.underline(text)));
 				} else {
@@ -350,7 +352,7 @@ export class Markdown implements Component {
 					headingStyleContext,
 				);
 				const styledHeading =
-					headingLevel >= 3
+					headingLevel >= 3 && this.theme.headingStyle !== "plain"
 						? headingStyleFn(headingPrefix) + headingText
 						: headingText;
 				lines.push(styledHeading);
