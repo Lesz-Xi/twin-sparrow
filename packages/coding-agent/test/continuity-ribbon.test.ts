@@ -15,6 +15,19 @@ function stripAnsi(text: string): string {
 }
 
 describe("continuity ribbon liveness", () => {
+	it.each(["solaris", "atoman", "blended", "none"] as const)(
+		"does not duplicate the %s transcript identity or leave an empty separator",
+		(pole) => {
+			const snapshot = emptyContinuitySnapshot({
+				pole,
+				posture: "default",
+				artifactGate: { state: "blocked" },
+			});
+			expect(formatContinuityRibbon(snapshot, 120)).toBe("");
+			expect(snapshot.pole).toBe(pole);
+			expect(snapshot.artifactGate?.state).toBe("blocked");
+		},
+	);
 	it("omits redundant working copy from the footer", () => {
 		const output = stripAnsi(
 			formatContinuityRibbon(
@@ -27,7 +40,7 @@ describe("continuity ribbon liveness", () => {
 			),
 		);
 
-		expect(output).toContain("Solaris");
+		expect(output).not.toContain("Solaris");
 		expect(output).toContain("always-approve");
 		expect(output).not.toContain("working");
 	});
@@ -52,7 +65,7 @@ describe("continuity ribbon liveness", () => {
 });
 
 describe("continuity ribbon artifact gate signal", () => {
-	it("shows blocked and stale", () => {
+	it("omits the ambient blocked badge while retaining the existing stale warning", () => {
 		const blocked = stripAnsi(
 			formatContinuityRibbon(
 				emptyContinuitySnapshot({
@@ -72,7 +85,7 @@ describe("continuity ribbon artifact gate signal", () => {
 			),
 		);
 
-		expect(blocked).toContain("blocked");
+		expect(blocked).not.toContain("blocked");
 		expect(stale).toContain("stale");
 	});
 
@@ -95,10 +108,7 @@ describe("continuity ribbon artifact gate signal", () => {
 
 	it("omits the slot entirely when no artifact gate signal is present", () => {
 		const output = stripAnsi(
-			formatContinuityRibbon(
-				emptyContinuitySnapshot({ pole: "atoman" }),
-				120,
-			),
+			formatContinuityRibbon(emptyContinuitySnapshot({ pole: "atoman" }), 120),
 		);
 		expect(output).not.toContain("blocked");
 		expect(output).not.toContain("stale");

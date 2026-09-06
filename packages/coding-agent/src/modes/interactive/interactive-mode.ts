@@ -5455,7 +5455,7 @@ export class InteractiveMode {
 		}
 		if (!canArtifactUnlockAction(artifact)) {
 			this.showWarning(
-				`Artifact action gate locked: ${artifact.actionGateReason ?? "approval is incomplete"}`,
+				`Artifact action gate locked: ${artifact.label} — ${artifact.actionGateReason ?? "approval is incomplete"}`,
 			);
 			return;
 		}

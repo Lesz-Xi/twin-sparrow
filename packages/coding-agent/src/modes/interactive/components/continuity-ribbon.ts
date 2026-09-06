@@ -1,10 +1,10 @@
 /**
  * Continuity ribbon — one orientation line for the sovereign instrument.
  *
- *   [pole] · [arc] · [posture] · [liveness] · [next]
+ *   [liveness] · [stale warning] · [posture] · [focus] · [arc] · [next]
  *
- * Lives in the footer left cluster. Transcript companion labels stay per-turn
- * but must match the stamped pole (session routing + lock).
+ * Lives in the footer left cluster. The transcript owns companion labels;
+ * artifact/approval surfaces own actionable blocker explanations.
  */
 
 import {
@@ -25,6 +25,7 @@ export type ContinuityPole = "solaris" | "atoman" | "blended" | "none";
 export type ContinuityLiveness = "idle" | "working" | "plan" | "error";
 
 export type ContinuitySnapshot = {
+	/** Routing metadata retained for compatibility; not displayed in the footer. */
 	pole: ContinuityPole;
 	/** Optional short task/goal label (omit in v1 if noisy) */
 	arc?: string;
@@ -35,20 +36,12 @@ export type ContinuitySnapshot = {
 	/** ≤ ~40 chars when present */
 	nextHint?: string;
 	/**
-	 * Current code artifact's derived gate state. Only "blocked"/"stale" render
-	 * — "locked" (the normal mid-edit resting state, before anything has
-	 * re-evaluated it) and "ready" stay silent, so this slot can never be
-	 * misread as a "verified" badge for mere absence of evidence
-	 * (reviewable-artifact-contract.md invariants 6/7/9).
+	 * Current code artifact's derived gate state. Retained as metadata without
+	 * changing enforcement. The bare blocked badge is omitted: specific reasons
+	 * belong in Artifact Review and action-denial messages. Existing stale
+	 * warnings remain visible; locked/ready still do not imply verification.
 	 */
 	artifactGate?: { readonly state: "locked" | "ready" | "blocked" | "stale" };
-};
-
-const POLE_GLYPH: Readonly<
-	Record<Exclude<ContinuityPole, "none" | "blended">, string>
-> = {
-	solaris: "◌",
-	atoman: "›",
 };
 
 const MAX_NEXT_HINT = 40;
@@ -69,15 +62,6 @@ function truncateQuiet(text: string, max: number): string {
 	const t = text.replace(/\s+/g, " ").trim();
 	if (t.length <= max) return t;
 	return `${t.slice(0, Math.max(1, max - 1))}…`;
-}
-
-function formatPoleSlot(pole: ContinuityPole): string | undefined {
-	if (pole === "none" || pole === "blended") {
-		return undefined;
-	}
-	const glyph = POLE_GLYPH[pole];
-	const name = pole === "solaris" ? "Solaris" : "Atoman";
-	return `${theme.fg("dim", glyph)} ${theme.fg("muted", name)}`;
 }
 
 function formatPostureSlot(posture: AutonomyPosture): string | undefined {
@@ -115,7 +99,6 @@ function formatLivenessSlot(liveness: ContinuityLiveness): string | undefined {
 function formatArtifactGateSlot(
 	gate: ContinuitySnapshot["artifactGate"],
 ): string | undefined {
-	if (gate?.state === "blocked") return formatEvidenceLine("blocked", "blocked");
 	if (gate?.state === "stale") return formatEvidenceLine("stale", "stale");
 	return undefined;
 }
@@ -139,9 +122,6 @@ export function formatContinuityRibbon(
 	width: number,
 ): string {
 	const slots: Array<{ id: string; priority: number; text: string }> = [];
-
-	const pole = formatPoleSlot(snapshot.pole);
-	if (pole) slots.push({ id: "pole", priority: 0, text: pole });
 
 	const liveness = formatLivenessSlot(snapshot.liveness);
 	if (liveness) slots.push({ id: "liveness", priority: 1, text: liveness });
