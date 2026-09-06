@@ -82,6 +82,73 @@ describe("AssistantMessageComponent transcript spacing", () => {
 		},
 	);
 
+	it.each([40, 80, 120])(
+		"keeps one gap between consecutive tool groups at width %s",
+		(width) => {
+			const root = new Container();
+			const ui = {
+				requestRender() {},
+				requestFullRedrawPreservingViewport() {},
+			} as unknown as TUI;
+			const cards: ToolTraceCardComponent[] = [];
+			for (const [index, toolName] of ["read", "read", "bash"].entries()) {
+				const card = new ToolTraceCardComponent();
+				const tool = new ToolExecutionComponent(
+					toolName,
+					`call-${index}`,
+					toolName === "bash" ? { command: "echo final" } : { path: "app.ts" },
+					{},
+					undefined,
+					ui,
+					"/tmp",
+				);
+				tool.updateResult({
+					content: [{ type: "text", text: "ok" }],
+					isError: false,
+				});
+				card.addTool(tool);
+				root.addChild(card);
+				cards.push(card);
+				// Tool-only assistant chunks between groups must add no competing gap.
+				root.addChild(
+					new AssistantMessageComponent(
+						fauxAssistantMessage(fauxToolCall("read", { path: "app.ts" }), {
+							stopReason: "toolUse",
+						}),
+					),
+				);
+			}
+			for (let pass = 0; pass < 3; pass += 1) {
+				const lines = root.render(width).map(stripAnsiForHitTest);
+				const headers = lines.flatMap((line, row) =>
+					/^\s*▸ (Read|Bash)\b/.test(line) ? [row] : [],
+				);
+				expect(headers).toHaveLength(3);
+				expect(headers[1] - headers[0]).toBe(2);
+				expect(headers[2] - headers[1]).toBe(2);
+				for (const header of headers.slice(1))
+					expect(lines[header - 1].trim()).toBe("");
+			}
+			// Appending a new operation after an already-painted card preserves its gap.
+			const extra = new ToolExecutionComponent(
+				"bash",
+				"extra",
+				{ command: "echo extra" },
+				{},
+				undefined,
+				ui,
+				"/tmp",
+			);
+			cards[1].addTool(extra);
+			const lines = root.render(width).map(stripAnsiForHitTest);
+			const headers = lines.flatMap((line, row) =>
+				/^\s*▸ (Read|Bash)\b/.test(line) ? [row] : [],
+			);
+			for (let i = 1; i < headers.length; i += 1)
+				expect(headers[i] - headers[i - 1]).toBe(2);
+		},
+	);
+
 	it("does not remove the prose gap when a streaming response gains tool calls", () => {
 		const component = new AssistantMessageComponent(
 			fauxAssistantMessage(fauxText("Checking next.")),

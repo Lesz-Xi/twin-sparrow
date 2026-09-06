@@ -138,6 +138,7 @@ export class ToolTraceCardComponent extends Container {
 	private toolCount = 0;
 	private viewMode: ToolOutputViewMode = "compact";
 	private readonly sectionCounts = new Map<ToolTraceSection, number>();
+	private streamRenderCache?: { source: readonly string[]; lines: string[] };
 
 	constructor() {
 		super();
@@ -387,14 +388,20 @@ export class ToolTraceCardComponent extends Container {
 
 	/** Inline operation ledger: optional thought summary + one row per tool. */
 	private renderStream(width: number): string[] {
-		const lines = super.render(width);
-		// Trim air above phase marks and below last › so groups sit tight.
-		while (lines.length > 0 && (lines[0] ?? "").trim() === "") {
-			lines.shift();
+		const source = super.render(width);
+		if (this.streamRenderCache?.source === source) {
+			return this.streamRenderCache.lines;
 		}
-		while (lines.length > 0 && (lines.at(-1) ?? "").trim() === "") {
-			lines.pop();
-		}
+		// Preserve one boundary row after the final operation too: adjacent
+		// groups must have the same gap as operations within a group. Never
+		// shift/pop the parent Container's cached array in place.
+		let start = 0;
+		let end = source.length;
+		while (start < end && !(source[start] ?? "").trim()) start += 1;
+		while (end > start && !(source[end - 1] ?? "").trim()) end -= 1;
+		const lines = source.slice(start, end);
+		if (lines.length > 0) lines.push("");
+		this.streamRenderCache = { source, lines };
 		return lines;
 	}
 
