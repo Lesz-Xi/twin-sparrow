@@ -2,7 +2,6 @@ import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
 import {
-	resolveHostScrollProfile,
 	shouldEnableMouseScrollReporting,
 	shouldUseAlternateScreen,
 } from "./host-profile.js";
@@ -148,12 +147,9 @@ export class ProcessTerminal implements Terminal {
 			this.writeMouseReportingEnable();
 		}
 
-		// 2041 maps OSC 22 "pointer" to its custom pixel hand. Do not overwrite
-		// that with the classic arrow on every start/resume. Other hosts keep
-		// their existing arrow policy; stop() returns ownership to the host.
-		this.setMousePointerShape(
-			resolveHostScrollProfile().id === "aurelian" ? "pointer" : "default",
-		);
+		// Request the classic arrow on every host, including 2041. Do not opt
+		// into the host's custom hand; stop() returns ownership to the host.
+		this.setMousePointerShape("default");
 
 		// Set up resize handler immediately
 		process.stdout.on("resize", this.resizeHandler);
@@ -456,7 +452,7 @@ export class ProcessTerminal implements Terminal {
 
 	/**
 	 * OSC 22 mouse pointer shape (CSS / X11 names).
-	 * Aurelian uses its custom hand (`pointer`); other hosts keep the classic arrow.
+	 * The TUI requests the classic arrow (`default` plus legacy X11 aliases).
 	 * Empty string resets to host default.
 	 * @see https://sw.kovidgoyal.net/kitty/pointer-shapes/
 	 */

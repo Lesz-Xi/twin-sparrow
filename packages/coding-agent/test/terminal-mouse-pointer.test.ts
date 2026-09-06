@@ -3,6 +3,11 @@ import { ProcessTerminal } from "../../tui/src/terminal.js";
 
 let terminal: ProcessTerminal | undefined;
 let writes: string[] = [];
+const CLASSIC_ARROW = [
+	"\x1b]22;default\x07",
+	"\x1b]22;left_ptr\x07",
+	"\x1b]22;arrow\x07",
+];
 
 beforeEach(() => {
 	writes = [];
@@ -51,36 +56,32 @@ function shapes(): string[] {
 
 describe("terminal mouse pointer ownership", () => {
 	it.each(["AURELIAN_EMBEDDED_TERMINAL", "AURELIAN_EVENT_BRIDGE"])(
-		"requests the existing pixel hand for %s",
+		"requests the classic arrow, not the custom hand, for %s",
 		(key) => {
 			vi.stubEnv(key, "1");
 			start();
-			expect(shapes()).toEqual(["\x1b]22;pointer\x07"]);
+			expect(shapes()).toEqual(CLASSIC_ARROW);
 		},
 	);
 
 	it("keeps the classic arrow behavior in other terminal hosts", () => {
 		start();
-		expect(shapes()).toEqual([
-			"\x1b]22;default\x07",
-			"\x1b]22;left_ptr\x07",
-			"\x1b]22;arrow\x07",
-		]);
+		expect(shapes()).toEqual(CLASSIC_ARROW);
 	});
 
-	it("uses the explicit Aurelian host profile too", () => {
+	it("keeps the classic arrow with an explicit Aurelian host profile", () => {
 		vi.stubEnv("PI_TUI_HOST", "aurelian");
 		start();
-		expect(shapes()).toEqual(["\x1b]22;pointer\x07"]);
+		expect(shapes()).toEqual(CLASSIC_ARROW);
 	});
 
-	it("resets host ownership on stop and restores the custom pointer on restart", () => {
+	it("resets host ownership on stop and restores the classic arrow on restart", () => {
 		vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", "1");
 		start();
 		terminal?.stop();
 		expect(shapes().at(-1)).toBe("\x1b]22;\x07");
 		writes = [];
 		start();
-		expect(shapes()).toEqual(["\x1b]22;pointer\x07"]);
+		expect(shapes()).toEqual(CLASSIC_ARROW);
 	});
 });
