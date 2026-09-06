@@ -960,11 +960,12 @@ export class AssistantMessageComponent extends Container {
 			hasVisibleContent ||
 			hasAbortOrErrorChrome ||
 			Boolean(this.preservedCompactHiddenThinkingStatus);
-		// Tool turns: no trailing blank so phase mark + › rows sit tight under prose
-		// (avoids phase floating mid-gap between answer and ops).
-		const trailingRows = hasToolCalls
-			? 0
-			: MESSAGE_RHYTHM.assistant.trailingRows;
+		// Keep one blank row between authored prose and the following tool group.
+		// Tool-only/thinking-only batches retain their existing compact rhythm.
+		const trailingRows =
+			hasToolCalls && !hasTextContent
+				? 0
+				: MESSAGE_RHYTHM.assistant.trailingRows;
 		this.trailingSpacer.setLines(shouldTrail ? trailingRows : 0);
 	}
 }
