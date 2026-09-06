@@ -19,10 +19,12 @@ export type ExpandableToolRow = {
 	setExpanded(expanded: boolean): void;
 	isExpanded?: () => boolean;
 	toggleExpanded?: () => void;
+	handleBodyAction?: (localRow: number, paintedLine: string) => boolean;
 	render(width: number): string[];
 	getOperationDockItem?: () =>
 		| {
 				readonly summary: string;
+				readonly headerLabel?: string;
 				readonly toolName: string;
 				readonly id: string;
 		  }
@@ -33,6 +35,7 @@ export type ToolRowHit = {
 	readonly tool: ExpandableToolRow & Component;
 	/** 0 = header line (› …); >0 = expanded body */
 	readonly localRow: number;
+	readonly paintedLine?: string;
 	readonly card?: ToolTraceCardComponent;
 };
 
@@ -176,6 +179,24 @@ function rankToolsForHeaderLine(
 		if (!summary && !toolName) continue;
 
 		let score = 0;
+		const visibleLabel = plain.replace(/^[›>▸▾•❯⌄⬡]\s+/, "").trim();
+		if (item.headerLabel) {
+			if (visibleLabel === item.headerLabel) {
+				score += 2000 + item.headerLabel.length;
+			} else {
+				const prefix = visibleLabel.replace(/(?:…|\.\.\.)\s*$/, "");
+				if (
+					prefix !== visibleLabel &&
+					prefix.length >= 4 &&
+					item.headerLabel.startsWith(prefix)
+				)
+					score += 1600 + prefix.length;
+			}
+		}
+		if (score >= 1600) {
+			candidates.push({ tool, card, score, order });
+			continue;
+		}
 
 		// Full summary in the painted line (paths after ~ expansion already match dock).
 		if (summary.length >= 3 && plain.includes(summary)) {
@@ -353,7 +374,7 @@ export function findToolFromPaintedFrame(
 	// 1) Exact header click — only this line identity-matches.
 	if (looksLikeToolHeaderLine(plainAtClick)) {
 		const hit = matchToolFromPaintedHeader(root, paintedLines, contentLine);
-		return hit ? { ...hit, localRow: 0 } : undefined;
+		return hit ? { ...hit, localRow: 0, paintedLine: rawAtClick } : undefined;
 	}
 
 	// 2) Blank / empty under the ledger — never promote the last › upward.
@@ -368,7 +389,9 @@ export function findToolFromPaintedFrame(
 
 	// Expanded peeks put one quiet blank between header and payload — allow a
 	// single blank while scanning up. Multiple blanks = left the peek (footer).
-	const scanFloor = Math.max(0, contentLine - 12);
+	// Reading controls can sit well beyond the old twelve-line peek. Stop at
+	// a real content boundary, not an arbitrary distance from the header.
+	const scanFloor = 0;
 	let blankRun = 0;
 	for (let i = contentLine - 1; i >= scanFloor; i--) {
 		const raw = paintedLines[i] ?? "";
@@ -383,7 +406,9 @@ export function findToolFromPaintedFrame(
 		blankRun = 0;
 		if (looksLikeToolHeaderLine(plain)) {
 			const hit = matchToolFromPaintedHeader(root, paintedLines, i);
-			return hit ? { ...hit, localRow: contentLine - i } : undefined;
+			return hit
+				? { ...hit, localRow: contentLine - i, paintedLine: rawAtClick }
+				: undefined;
 		}
 		if (!looksLikeToolPeekBodyLine(raw, plain)) {
 			return undefined;

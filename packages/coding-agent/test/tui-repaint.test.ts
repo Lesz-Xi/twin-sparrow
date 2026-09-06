@@ -113,6 +113,7 @@ describe("in-place repaint (no ED 2 screen blank)", () => {
 		expect(out).not.toContain(ED2);
 		expect(out).not.toContain(ED3);
 		// Absolute per-row rewrite addressing must be present.
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: assert emitted terminal control sequences
 		expect(out).toMatch(/\x1b\[\d+;1H\x1b\[2K/);
 	});
 
@@ -138,6 +139,7 @@ describe("in-place repaint (no ED 2 screen blank)", () => {
 		const out = term.takeOutput();
 		expect(out).not.toContain(ED2);
 		expect(out).not.toContain(ED3);
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: assert emitted terminal control sequences
 		expect(out).toMatch(/\x1b\[\d+;1H\x1b\[2K/);
 	});
 });
@@ -206,7 +208,7 @@ describe("scrolled hit-test frame (dead-click regression)", () => {
 		// contentLine = metrics.top + (screenRow - 1).
 		const headerIndex = frame!.lines.findIndex((line) => {
 			const plain = stripAnsiForHitTest(line);
-			return /alpha\/SKILL\.md/.test(plain);
+			return /▸\s+Read SKILL\.md/.test(plain);
 		});
 		expect(headerIndex).toBeGreaterThanOrEqual(0);
 		// Header must be inside the visible window for a real click.

@@ -234,9 +234,9 @@ describe("painted identity — repeated visible labels", () => {
 			stripAnsi(first.render(120)[0] ?? ""),
 			stripAnsi(second.render(120)[0] ?? ""),
 		];
-		expect(painted[0]).toBe(painted[1]);
-		// A detached line remains ambiguous by design.
-		expect(matchToolFromHeaderLine(root, painted[0] ?? "")).toBeUndefined();
+		expect(painted[0]).not.toBe(painted[1]);
+		// Explicit failure text now distinguishes these formerly identical headers.
+		expect(matchToolFromHeaderLine(root, painted[0] ?? "")?.tool).toBe(first);
 		// The complete painted frame provides the missing occurrence identity.
 		expect(findToolFromPaintedFrame(root, painted, 0)?.tool).toBe(first);
 		expect(findToolFromPaintedFrame(root, painted, 1)?.tool).toBe(second);
@@ -269,7 +269,7 @@ describe("painted identity — repeated visible labels", () => {
 		];
 
 		expect(painted[0]).toMatch(/^\s*▾/);
-		expect(painted[1]).toMatch(/^\s*❯/);
+		expect(painted[1]).toMatch(/^\s*▸/);
 		expect(findToolFromPaintedFrame(root, painted, 0)?.tool).toBe(first);
 		expect(findToolFromPaintedFrame(root, painted, 1)?.tool).toBe(second);
 	});
@@ -638,11 +638,11 @@ describe("⬡ thought row: expansion omits header-redundant lines", () => {
 	});
 });
 
-describe("disclosure chevron flip (❯ collapsed → ▾ expanded)", () => {
-	it("renders ▾ when expanded and ❯ when collapsed", () => {
+describe("disclosure chevron flip (▸ collapsed → ▾ expanded)", () => {
+	it("renders ▾ when expanded and ▸ when collapsed", () => {
 		const t = makeReadTool("d", "/tmp/dir/file.md", "# F\nbody\n");
 		const collapsed = t.render(80).join("\n");
-		expect(collapsed).toContain("❯");
+		expect(collapsed).toContain("▸");
 		expect(collapsed).not.toContain("▾");
 		t.setExpanded(true);
 		const expanded = t.render(80).join("\n");

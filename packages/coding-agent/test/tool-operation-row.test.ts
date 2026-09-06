@@ -14,8 +14,8 @@ function fakeUi(): TUI {
 	} as unknown as TUI;
 }
 
-describe("operation row grammar (Grok-style)", () => {
-	it("renders collapsed ❯ chevron row with path and tool name", () => {
+describe("readable operation row grammar", () => {
+	it("renders a collapsed action-first row with a lightweight disclosure", () => {
 		const tool = new ToolExecutionComponent(
 			"write",
 			"call-1",
@@ -33,9 +33,9 @@ describe("operation row grammar (Grok-style)", () => {
 		});
 		const lines = tool.render(80);
 		const joined = lines.join("\n");
-		expect(joined).toContain("❯");
+		expect(joined).toContain("▸");
 		expect(joined).toContain("ARCHITECTURE_MAP.md");
-		expect(joined).toContain("write");
+		expect(joined).toContain("Write");
 		expect(joined).not.toContain("├─");
 		expect(joined).not.toContain("└─");
 	});
@@ -63,16 +63,16 @@ describe("operation row grammar (Grok-style)", () => {
 		expect(joined).not.toContain("∨");
 		// Header matches compact grammar: path then tool
 		expect(joined).toContain("ARCHITECTURE_MAP.md");
-		expect(joined).toContain("write");
+		expect(joined).toContain("Write");
 		// Payload content, no redundant meta
 		expect(joined).toContain("# Map");
 		expect(joined).not.toMatch(/\bpath\b/);
 		expect(joined).not.toMatch(/\bstatus\b/);
 		expect(joined).not.toContain("RAIL");
 		expect(joined).not.toContain("LENS");
-		// Boundary rail marks the peek extent; open card gets selection fill.
+		// The boundary rail associates the evidence; expansion is not selection.
 		expect(joined).toContain("│");
-		expect(joined).toContain("\x1b[48;");
+		expect(joined).not.toContain("\x1b[48;");
 
 		// Collapsed again: no rail, no fill.
 		tool.setExpanded(false);
@@ -108,82 +108,35 @@ describe("operation row grammar (Grok-style)", () => {
 		expect(joined).not.toContain("**");
 	});
 
-	it("read expand is a short title-led evidence peek, not a monologue dump", () => {
-		const monologue = [
-			"Front matter noise that should be skipped",
-			"",
-			"# SOUL.md – Twin-Sparrow Workspace Hard-Stop Law",
-			"",
-			"This file is the workspace-local hard-stop behavior reference.",
-			"It translates the broader doctrine into a shorter operating law.",
-			"",
-			"## Identity",
-			"",
-			"The active companionship is:",
-			"- Solaris",
-			"- Atoman",
-			"",
-			"They are one continuous companion expressed through two balanced activations.",
-			"They are not roleplay masks and not competing personalities.",
-			"",
-			"## Voice",
-			"able to hold complexity without strain.",
-			"Atoman should feel like precise synthetic force:",
-			"clean,",
-			"decisive,",
-			"advanced,",
-			"architectural,",
-			"able to convert understanding into motion without waste.",
-			"Together they should feel like one AGI companionship.",
-			"Not ancient.",
-			"Not corporate.",
-			"Not theatrical.",
-		].join("\n");
-
+	it("read expansion preserves source order and offers more than a six-line peek", () => {
 		const tool = new ToolExecutionComponent(
 			"read",
 			"call-peek",
-			{ path: "~/.twin-sparrow/agent/SOUL.md" },
+			{ path: "document.txt" },
 			{},
 			undefined,
 			fakeUi(),
 			"/tmp",
 		);
-		tool.setExpanded(true);
 		tool.setArgsComplete();
 		tool.updateResult({
-			content: [{ type: "text", text: monologue }],
+			content: [
+				{
+					type: "text",
+					text: Array.from({ length: 60 }, (_, i) => `Source line ${i}`).join(
+						"\n",
+					),
+				},
+			],
 			isError: false,
 		});
-		const lines = tool.render(100);
-		const joined = lines.join("\n");
-
-		// Header stays compact grammar; chevron rotated open.
-		expect(joined).toContain("SOUL.md");
-		expect(joined).toContain("read");
-		expect(joined).toContain("▾");
-
-		// Title-led from head — not mid-document orphan
-		expect(joined).toContain("# SOUL.md");
-		expect(joined).not.toContain("able to hold complexity without strain");
-		expect(joined).not.toContain("Not theatrical");
-
-		// Hard cap: header + rail spacer + ≤6 body + optional …
-		const stripAnsi = (line: string): string =>
-			line.replace(/\x1b\[[0-9;]*m/g, "");
-		const bodyOnly = lines.filter((line) => {
-			const plain = stripAnsi(line).trim();
-			return (
-				!line.includes("❯") &&
-				!line.includes("▾") && // expanded header lead
-				!line.includes("running") &&
-				plain !== "" &&
-				plain !== "│" // boundary rail spacer, not body content
-			);
-		});
-		// Body content lines (dim proof) should be small
-		expect(bodyOnly.length).toBeLessThanOrEqual(7);
-		expect(joined).toContain("…");
+		tool.setExpanded(true);
+		const joined = tool.render(100).join("\n");
+		expect(joined).toContain("Source line 0");
+		expect(joined).toContain("Source line 20");
+		expect(joined).not.toContain("Source line 59");
+		expect(joined).toContain("Show more");
+		expect(joined).toContain("Full captured output");
 	});
 
 	it("expands bash with context label and surfaces real cmd when needed", () => {
@@ -206,7 +159,7 @@ describe("operation row grammar (Grok-style)", () => {
 		const joined = tool.render(100).join("\n");
 		expect(joined).toContain("▾");
 		expect(joined).not.toContain("∨");
-		expect(joined).toContain("bash");
+		expect(joined).toContain("Bash");
 		// Context label or $ command, plus payload output
 		expect(joined).toMatch(/full repo check|npm run check/);
 		expect(joined).toContain("all good");
@@ -227,7 +180,7 @@ describe("operation row grammar (Grok-style)", () => {
 		tool.markExecutionStarted();
 		const joined = tool.render(80).join("\n");
 		expect(joined).toContain("▾");
-		expect(joined).toContain("running");
+		expect(joined).toContain("Running");
 	});
 
 	it("toggleExpanded flips state", () => {

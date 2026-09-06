@@ -14,11 +14,12 @@ import type {
 	ToolRenderContext,
 } from "../../../core/extensions/types.js";
 import { allToolDefinitions } from "../../../core/tools/index.js";
-import { looksLikeResearchSearch } from "../../../core/tools/research-search.js";
 import { getTextOutput as getRenderedTextOutput } from "../../../core/tools/render-utils.js";
+import { looksLikeResearchSearch } from "../../../core/tools/research-search.js";
 import { convertToPng } from "../../../utils/image-convert.js";
 import { theme } from "../theme/theme.js";
 import { MESSAGE_RHYTHM } from "./message-rhythm.js";
+import { cleanToolReadingText, ToolReadingView } from "./tool-reading-view.js";
 
 export interface ToolExecutionOptions {
 	showImages?: boolean;
@@ -46,6 +47,8 @@ export interface OperationDockItem {
 	readonly section: ToolTraceSection;
 	readonly status: OperationDockStatus;
 	readonly summary: string;
+	/** Exact action-first header, used for painted-frame identity matching. */
+	readonly headerLabel?: string;
 	readonly lensPayload?: OperationDockLensPayload;
 }
 
@@ -124,7 +127,7 @@ function truncateLabel(label: string, maxLength = 76): string {
 		: `${label.slice(0, maxLength - 1)}…`;
 }
 
-/** Evidence peek caps — ctrl+o verifies the op, not a document dump. */
+/** Compact operation-dock summaries. Expanded reading views use captured text instead. */
 const PEEK_READ_LINES = 6;
 const PEEK_WRITE_LINES = 8;
 const PEEK_EDIT_LINES = 12;
@@ -621,6 +624,7 @@ function isSuccessfulEmbeddedAttachmentImageRead(
 }
 
 export class ToolExecutionComponent extends Container {
+	private readingView?: ToolReadingView;
 	private contentBox: Box;
 	private contentText: Text;
 	private callRendererComponent?: Component;
@@ -695,7 +699,14 @@ export class ToolExecutionComponent extends Container {
 			PLAIN_BG,
 		);
 
-		if (this.hasRendererDefinition()) {
+		if (["read", "bash", "edit", "write"].includes(toolName)) {
+			this.readingView = new ToolReadingView({
+				header: "",
+				expanded: false,
+				source: "",
+			});
+			this.addChild(this.readingView);
+		} else if (this.hasRendererDefinition()) {
 			this.addChild(this.contentBox);
 		} else {
 			this.addChild(this.contentText);
@@ -888,6 +899,7 @@ export class ToolExecutionComponent extends Container {
 			section: this.getTraceSection(),
 			status: this.getOperationDockStatus(),
 			summary: this.formatOperationDockSummary(),
+			headerLabel: this.readingView ? this.getReadingHeaderLabel() : undefined,
 			lensPayload: this.createOperationDockLensPayload(),
 		};
 	}
@@ -904,18 +916,125 @@ export class ToolExecutionComponent extends Container {
 		return super.render(width);
 	}
 
+	/** Body clicks never collapse a reading view; only its explicit controls act. */
+	handleBodyAction(localRow: number, paintedLine: string): boolean {
+		return this.readingView?.activate(localRow, paintedLine) ?? false;
+	}
+
+	private getReadingHeaderLabel(): string {
+		const name = this.toolName.charAt(0).toUpperCase() + this.toolName.slice(1);
+		const path = this.getToolArgPath();
+		const summary = path ? basename(path) : this.formatOperationDockSummary();
+		const status = this.getOperationDockStatus();
+		const state =
+			status === "error"
+				? " · Failed"
+				: status === "running"
+					? " · Running"
+					: status === "queued"
+						? " · Queued"
+						: "";
+		return cleanToolReadingText(`${name}${state}  ${summary}`)
+			.replace(/\s+/g, " ")
+			.trim();
+	}
+
+	private updateReadingView(): void {
+		if (!this.readingView) return;
+		const output = this.getTextOutput();
+		const details = getRecord(this.result?.details);
+		const status = this.getOperationDockStatus();
+		let source =
+			output ||
+			(status === "done"
+				? "(no text output)"
+				: status === "error"
+					? "(tool failed without text output)"
+					: "(waiting for output)");
+		let markdown = false;
+		let diff = false;
+		if (this.toolName === "bash") {
+			const command = getBashCommandArg(this.args) ?? "";
+			const exit =
+				typeof details?.exitCode === "number" &&
+				Number.isInteger(details.exitCode)
+					? details.exitCode
+					: output.match(/(?:^|\n)Command exited with code (-?\d+)\s*$/)?.[1];
+			source = `Command\n$ ${command}\n\nOutput${exit !== undefined ? ` · Exit code ${exit}` : ""}\n${output || (status === "done" ? "(no output)" : "(waiting for output)")}`;
+		} else if (this.toolName === "write") {
+			const content = getStringArg(this.args, "content") ?? "";
+			source = `Tool response\n${output || "(pending)"}\n\nSubmitted content\n${content}`;
+		} else if (this.toolName === "edit" && status !== "error") {
+			if (typeof details?.diff === "string") {
+				source = `${output}\n\n${status === "done" ? "Applied diff" : "Returned diff (execution incomplete)"}\n${details.diff}`;
+				diff = true;
+			} else {
+				const pairs = getEditPairs(this.args);
+				const oldText = getStringArg(this.args, "oldText");
+				const newText = getStringArg(this.args, "newText");
+				const edits = pairs.length
+					? pairs
+					: oldText !== undefined && newText !== undefined
+						? [{ oldText, newText }]
+						: [];
+				source = `${output || "(pending)"}\n\nSubmitted replacements (no contextual diff returned)\n${edits
+					.map(
+						(edit) =>
+							edit.oldText
+								.split("\n")
+								.map((line) => `- ${line}`)
+								.join("\n") +
+							"\n" +
+							edit.newText
+								.split("\n")
+								.map((line) => `+ ${line}`)
+								.join("\n"),
+					)
+					.join("\n\n")}`;
+				diff = true;
+			}
+		} else if (this.toolName === "read") {
+			markdown =
+				output.length > 0 &&
+				status !== "error" &&
+				/\.(md|markdown)$/i.test(this.getToolArgPath() ?? "");
+		}
+		const truncation = getRecord(details?.truncation);
+		const notices: string[] = [];
+		if (
+			truncation?.truncated === true ||
+			/\[(?:Showing (?:lines|last)|[^\]\n]*more lines in file\.)/.test(output)
+		) {
+			notices.push(
+				"Tool returned a partial capture. Full captured output shows only the text received, not omitted file/output data.",
+			);
+		}
+		if (typeof details?.fullOutputPath === "string")
+			notices.push(`Complete output saved at: ${details.fullOutputPath}`);
+		const path = this.getToolArgPath();
+		this.readingView.setData({
+			header: this.getReadingHeaderLabel(),
+			path:
+				path && formatToolPath(path) !== basename(path)
+					? cleanToolReadingText(formatToolPath(path))
+					: undefined,
+			expanded: this.expanded,
+			source: cleanToolReadingText(source),
+			markdown,
+			diff,
+			notice: notices.length
+				? cleanToolReadingText(notices.join("\n"))
+				: undefined,
+		});
+	}
+
 	private getToolArgPath(): string | undefined {
 		return getToolPathArg(this.args);
 	}
 
-	/**
-	 * Disclosure lead: ❯ points right when collapsed, becomes the solid ▾ when
-	 * expanded — a heavier down-marker that matches ❯'s ink weight (the thin ⌄
-	 * arrowhead read too small). Both are width-1 and admitted by the hit-test
-	 * header grammar so the open header stays clickable to collapse.
-	 */
+	/** Disclosure indicates expansion only; status is carried by explicit text. */
 	private getRowChevron(): string {
-		return this.expanded ? "▾" : "❯";
+		return this.expanded ? "▾" : "▸";
 	}
 
 	/**
@@ -925,14 +1044,7 @@ export class ToolExecutionComponent extends Container {
 	 */
 	private formatCompactLabel(): string {
 		const status = this.getOperationDockStatus();
-		// Sage icon accent at rest; status color only when it carries meaning.
-		const chevronColor =
-			status === "error"
-				? "error"
-				: status === "running"
-					? "accent"
-					: "iconAccent";
-		const chevron = theme.bold(theme.fg(chevronColor, this.getRowChevron()));
+		const chevron = theme.fg("dim", this.getRowChevron());
 		const summary = this.formatOperationDockSummary();
 		const summaryText =
 			status === "error"
@@ -1238,13 +1350,13 @@ export class ToolExecutionComponent extends Container {
 		let hasContent = false;
 		this.hideComponent = false;
 
-		// Monochrome selection: the open card reads as one selected plane (tone,
-		// not elevation). Collapsed rows stay plain.
-		const cardBg = this.expanded
-			? (text: string): string => theme.bg("selectedBg", text)
-			: PLAIN_BG;
+		// Expansion is not selection. Keep the transcript background unchanged.
+		const cardBg = PLAIN_BG;
 
-		if (!this.expanded) {
+		if (this.readingView) {
+			this.updateReadingView();
+			hasContent = true;
+		} else if (!this.expanded) {
 			// Collapsed: Grok-style one-line operation row
 			if (this.hasRendererDefinition()) {
 				this.contentBox.setBgFn(cardBg);

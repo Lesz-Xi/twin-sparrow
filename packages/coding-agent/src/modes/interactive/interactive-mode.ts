@@ -8832,8 +8832,16 @@ export class InteractiveMode {
 	/** Apply expand/collapse for a resolved tool hit. */
 	private applyToolRowExpandHit(hit: {
 		tool: ExpandableToolRow & Component;
+		localRow?: number;
+		paintedLine?: string;
 		card?: { toggleToolExpanded(tool: unknown): boolean | undefined };
 	}): void {
+		if ((hit.localRow ?? 0) > 0 && hit.tool.handleBodyAction) {
+			if (hit.tool.handleBodyAction(hit.localRow ?? 0, hit.paintedLine ?? "")) {
+				this.ui.requestRender({ repaint: true, preserveViewport: true });
+			}
+			return;
+		}
 		const currentlyOpen =
 			typeof hit.tool.isExpanded === "function" ? hit.tool.isExpanded() : false;
 		const willExpand = !currentlyOpen;
