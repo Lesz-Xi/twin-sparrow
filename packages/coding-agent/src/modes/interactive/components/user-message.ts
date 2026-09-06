@@ -1,5 +1,11 @@
 import { pathToFileURL } from "node:url";
-import { Container, Markdown, type MarkdownTheme } from "@twin-sparrow/tui";
+import type { ImageContent, TextContent } from "@twin-sparrow/ai";
+import {
+	Container,
+	getImageDimensions,
+	Markdown,
+	type MarkdownTheme,
+} from "@twin-sparrow/tui";
 import { getMarkdownTheme, tangerine, theme } from "../theme/theme.js";
 import { keyText } from "./keybinding-hints.js";
 
@@ -136,9 +142,40 @@ function terminalHyperlink(label: string, url: string): string {
 	return `\x1b]8;;${url}\x07${label}\x1b]8;;\x07`;
 }
 
+export function formatImageChipLabel(
+	index: number,
+	_dimensions?: { widthPx: number; heightPx: number },
+): string {
+	// Keep the visible attachment label minimal even when dimensions are known.
+	return `[Image #${index}]`;
+}
+
+function uniqueImageChipIndexes(text: string): number[] {
+	const indexes: number[] = [];
+	const seen = new Set<number>();
+	IMAGE_CHIP_PATTERN.lastIndex = 0;
+	for (const match of text.matchAll(IMAGE_CHIP_PATTERN)) {
+		const index = Number.parseInt(match[1] ?? "", 10);
+		if (!Number.isInteger(index) || index < 1 || seen.has(index)) continue;
+		seen.add(index);
+		indexes.push(index);
+	}
+	return indexes;
+}
+
+export function getUserMessageImageBlocks(
+	content: string | (TextContent | ImageContent)[],
+): ImageContent[] {
+	if (typeof content === "string") return [];
+	return content.filter(
+		(block): block is ImageContent => block.type === "image",
+	);
+}
+
 export function formatVisibleUserMessageText(
 	text: string,
 	expanded: boolean,
+	dimensionsByChip?: ReadonlyMap<number, { widthPx: number; heightPx: number }>,
 ): string {
 	const readablePathsByIndex = attachmentReadablePathsByIndex(text);
 	const displaySource = expanded ? text : collapseVisibleCommandEnvelope(text);
@@ -150,12 +187,13 @@ export function formatVisibleUserMessageText(
 
 	return withoutAttachmentSuffix.replace(
 		IMAGE_CHIP_PATTERN,
-		(label, indexText: string) => {
+		(_label, indexText: string) => {
 			const index = Number.parseInt(indexText, 10);
 			const readablePath = readablePathsByIndex.get(index);
+			const chip = formatImageChipLabel(index, dimensionsByChip?.get(index));
 			return readablePath
-				? terminalHyperlink(label, pathToFileURL(readablePath).href)
-				: label;
+				? terminalHyperlink(chip, pathToFileURL(readablePath).href)
+				: chip;
 		},
 	);
 }
@@ -165,15 +203,26 @@ export function formatVisibleUserMessageText(
  * Skill command payloads are collapsed by default because the model needs the
  * full context, but the human transcript usually needs the short route summary.
  */
+export interface UserMessageComponentOptions {
+	/** Used for chip dimensions only; attachment bytes are never painted in the transcript. */
+	images?: readonly ImageContent[];
+}
+
 export class UserMessageComponent extends Container {
 	private readonly text: string;
 	private readonly markdownTheme: MarkdownTheme;
+	private readonly images: readonly ImageContent[];
 	private expanded = false;
 
-	constructor(text: string, markdownTheme: MarkdownTheme = getMarkdownTheme()) {
+	constructor(
+		text: string,
+		markdownTheme: MarkdownTheme = getMarkdownTheme(),
+		options: UserMessageComponentOptions = {},
+	) {
 		super();
 		this.text = text;
 		this.markdownTheme = markdownTheme;
+		this.images = options.images ?? [];
 		this.updateDisplay();
 	}
 
@@ -193,13 +242,33 @@ export class UserMessageComponent extends Container {
 	private updateDisplay(): void {
 		this.clear();
 
-		const displayText = formatVisibleUserMessageText(this.text, this.expanded);
+		const chipIndexes = uniqueImageChipIndexes(this.text);
+		const dimensionsByChip = new Map<
+			number,
+			{ widthPx: number; heightPx: number }
+		>();
+		for (const [index, image] of this.images.entries()) {
+			const chipIndex = chipIndexes[index] ?? index + 1;
+			const dimensions = getImageDimensions(image.data, image.mimeType);
+			if (dimensions) {
+				dimensionsByChip.set(chipIndex, dimensions);
+			}
+		}
+
+		const displayText = formatVisibleUserMessageText(
+			this.text,
+			this.expanded,
+			dimensionsByChip,
+		);
 		const chevronedText = `${MATERIAL_CHEVRON}${displayText}`;
 		this.addChild(
 			new Markdown(chevronedText, 1, 0, this.markdownTheme, {
 				color: (text: string) => theme.fg("userMessageText", text),
 			}),
 		);
+
+		// Keep user attachments as text chips/links, as in the pre-preview TUI.
+		// Model delivery and persisted image data are independent of this view.
 	}
 
 	override render(width: number): string[] {

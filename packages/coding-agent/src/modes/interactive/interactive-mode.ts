@@ -309,7 +309,10 @@ import {
 	ToolTraceCardComponent,
 } from "./components/tool-trace-card.js";
 import { TreeSelectorComponent } from "./components/tree-selector.js";
-import { UserMessageComponent } from "./components/user-message.js";
+import {
+	getUserMessageImageBlocks,
+	UserMessageComponent,
+} from "./components/user-message.js";
 import {
 	appendSubmittedComposerImageSuffix,
 	persistSubmittedComposerImages,
@@ -7793,7 +7796,10 @@ export class InteractiveMode {
 		requestSoftUiRender(this.ui);
 	}
 
-	private addUserPromptToChat(text: string): void {
+	private addUserPromptToChat(
+		text: string,
+		images?: readonly ImageContent[],
+	): void {
 		const leadingRows =
 			this.chatContainer.children.length > 0
 				? MESSAGE_RHYTHM.userPrompt.leadingRows
@@ -7802,7 +7808,9 @@ export class InteractiveMode {
 			this.chatContainer.addChild(new Spacer(leadingRows));
 		}
 		this.chatContainer.addChild(
-			new UserMessageComponent(text, this.getMarkdownThemeWithSettings()),
+			new UserMessageComponent(text, this.getMarkdownThemeWithSettings(), {
+				images,
+			}),
 		);
 	}
 
@@ -7888,12 +7896,17 @@ export class InteractiveMode {
 			}
 			case "user": {
 				const textContent = this.getUserMessageText(message);
-				if (textContent) {
-					const skillBlock = parseSkillBlock(textContent);
+				const images = getUserMessageImageBlocks(message.content);
+				if (textContent || images.length > 0) {
+					const skillBlock = textContent
+						? parseSkillBlock(textContent)
+						: undefined;
 					if (skillBlock) {
 						if (this.suppressEmbeddedTerminalInternals) {
 							if (skillBlock.userMessage) {
-								this.addUserPromptToChat(skillBlock.userMessage);
+								this.addUserPromptToChat(skillBlock.userMessage, images);
+							} else if (images.length > 0) {
+								this.addUserPromptToChat("", images);
 							}
 						} else {
 							// Render skill blocks collapsed by default even when global tool expansion is enabled.
@@ -7907,13 +7920,15 @@ export class InteractiveMode {
 							this.chatContainer.addChild(component);
 							// Render user message separately if present
 							if (skillBlock.userMessage) {
-								this.addUserPromptToChat(skillBlock.userMessage);
+								this.addUserPromptToChat(skillBlock.userMessage, images);
+							} else if (images.length > 0) {
+								this.addUserPromptToChat("", images);
 							}
 						}
 					} else {
-						this.addUserPromptToChat(textContent);
+						this.addUserPromptToChat(textContent, images);
 					}
-					if (options?.populateHistory) {
+					if (options?.populateHistory && textContent) {
 						this.editor.addToHistory?.(textContent);
 					}
 				}

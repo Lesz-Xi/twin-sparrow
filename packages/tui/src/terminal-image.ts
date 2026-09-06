@@ -22,6 +22,8 @@ export interface ImageRenderOptions {
 	preserveAspectRatio?: boolean;
 	/** Kitty image ID. If provided, reuses/replaces existing image with this ID. */
 	imageId?: number;
+	/** Override auto-detected terminal image protocol; null explicitly disables images. */
+	protocol?: ImageProtocol;
 }
 
 let cachedCapabilities: TerminalCapabilities | null = null;
@@ -368,9 +370,12 @@ export function renderImage(
 	imageDimensions: ImageDimensions,
 	options: ImageRenderOptions = {},
 ): { sequence: string; rows: number; imageId?: number } | null {
-	const caps = getCapabilities();
+	const protocol =
+		options.protocol === undefined
+			? getCapabilities().images
+			: options.protocol;
 
-	if (!caps.images) {
+	if (!protocol) {
 		return null;
 	}
 
@@ -381,7 +386,7 @@ export function renderImage(
 		getCellDimensions(),
 	);
 
-	if (caps.images === "kitty") {
+	if (protocol === "kitty") {
 		// Only use imageId if explicitly provided - static images don't need IDs
 		const sequence = encodeKitty(base64Data, {
 			columns: maxWidth,
@@ -391,10 +396,12 @@ export function renderImage(
 		return { sequence, rows, imageId: options.imageId };
 	}
 
-	if (caps.images === "iterm2") {
+	if (protocol === "iterm2") {
 		const sequence = encodeITerm2(base64Data, {
 			width: maxWidth,
-			height: "auto",
+			// The host must occupy exactly the rows reserved by the TUI, even when
+			// its actual cell dimensions differ from our cached/default dimensions.
+			height: rows,
 			preserveAspectRatio: options.preserveAspectRatio ?? true,
 		});
 		return { sequence, rows };

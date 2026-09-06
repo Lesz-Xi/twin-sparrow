@@ -166,16 +166,20 @@ function stripImagePayloadsAboveVisibleViewport(
 	lines: string[],
 	height: number,
 ): string[] {
-	if (!shouldStripImagePayloadsFromViewportCache()) {
-		return lines;
-	}
 	const visibleTop = Math.max(0, lines.length - Math.max(1, height));
-	if (visibleTop === 0) {
-		return lines;
-	}
-	return lines.map((line, index) =>
-		index < visibleTop && isImageLine(line) ? "" : line,
-	);
+	const stripOffscreen = shouldStripImagePayloadsFromViewportCache();
+	return lines.map((line, index) => {
+		if (!isImageLine(line)) return line;
+		if (index < visibleTop) return stripOffscreen ? "" : line;
+		// A payload at the image's last row moves up to its first row. If that
+		// first row was sliced off, CUU clamps at the viewport top and the host
+		// paints the WHOLE image over later text. Do not replay clipped images;
+		// keep their reserved rows and restore the preview when it fits again.
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: image cursor-up prefix
+		const match = line.match(/\x1b\[(\d+)A/);
+		const up = match ? Number.parseInt(match[1] ?? "0", 10) : 0;
+		return index - up < visibleTop ? "" : line;
+	});
 }
 
 function getMouseWheelScrollLines(): number {
@@ -1783,7 +1787,7 @@ export class TUI extends Container {
 		while (slice.length < height) {
 			slice.push("");
 		}
-		return slice;
+		return stripImagePayloadsAboveVisibleViewport(slice, height);
 	}
 
 	private static readonly VIEWPORT_SCROLLBAR_GAP_COLS = 1;

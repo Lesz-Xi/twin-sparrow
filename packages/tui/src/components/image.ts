@@ -3,6 +3,7 @@ import {
 	getCapabilities,
 	getImageDimensions,
 	type ImageDimensions,
+	type ImageProtocol,
 	imageFallback,
 	renderImage,
 } from "../terminal-image.js";
@@ -18,6 +19,8 @@ export interface ImageOptions {
 	filename?: string;
 	/** Kitty image ID. If provided, reuses this ID (for animations/updates). */
 	imageId?: number;
+	/** Override auto-detected terminal image protocol; null explicitly disables images. */
+	protocol?: ImageProtocol;
 }
 
 export class Image implements Component {
@@ -72,13 +75,17 @@ export class Image implements Component {
 			Math.min(availableWidth, this.options.maxWidthCells ?? 60),
 		);
 
-		const caps = getCapabilities();
+		const protocol =
+			this.options.protocol === undefined
+				? getCapabilities().images
+				: this.options.protocol;
 		let lines: string[];
 
-		if (caps.images) {
+		if (protocol) {
 			const result = renderImage(this.base64Data, this.dimensions, {
 				maxWidthCells: maxWidth,
 				imageId: this.imageId,
+				protocol,
 			});
 
 			if (result) {
