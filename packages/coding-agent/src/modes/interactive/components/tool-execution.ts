@@ -47,6 +47,8 @@ export interface OperationDockItem {
 	readonly section: ToolTraceSection;
 	readonly status: OperationDockStatus;
 	readonly summary: string;
+	/** Unabridged file path or command for the operations index; display only. */
+	readonly target?: string;
 	/** Exact action-first header, used for painted-frame identity matching. */
 	readonly headerLabel?: string;
 	readonly lensPayload?: OperationDockLensPayload;
@@ -899,6 +901,11 @@ export class ToolExecutionComponent extends Container {
 			section: this.getTraceSection(),
 			status: this.getOperationDockStatus(),
 			summary: this.formatOperationDockSummary(),
+			target: cleanToolReadingText(
+				this.getToolArgPath() ??
+					getBashCommandArg(this.args) ??
+					this.formatOperationDockSummary(),
+			),
 			headerLabel: this.readingView ? this.getReadingHeaderLabel() : undefined,
 			lensPayload: this.createOperationDockLensPayload(),
 		};

@@ -295,13 +295,19 @@ import {
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.js";
 import { SessionSelectorComponent } from "./components/session-selector.js";
 import { SettingsSelectorComponent } from "./components/settings-selector.js";
-import { parseSgrMouseClick } from "./components/sgr-mouse.js";
+import {
+	parseSgrMouseClick,
+	stripAnsiForHitTest,
+} from "./components/sgr-mouse.js";
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.js";
 import { SovereignMascotComponent } from "./components/sovereign-mascot.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
 import {
 	collapseAllExpandableToolsExcept,
+	collectExpandableTools,
 	type ExpandableToolRow,
+	findToolFromPaintedFrame,
+	looksLikeToolHeaderLine,
 	resolveToolRowClick,
 } from "./components/tool-row-hit-test.js";
 import {
@@ -2158,6 +2164,9 @@ export class InteractiveMode {
 	private operationRail: OperationRailComponent | undefined = undefined;
 	/** Explicit open state; when true the trail stays mounted after work settles. */
 	private operationRailExpanded = false;
+	private operationRailInputUnsubscribe?: () => void;
+	private operationRailRevealRequest?: ReturnType<typeof setImmediate>;
+	private operationRailMousePressHandled = false;
 
 	// Thinking block visibility state
 	private hideThinkingBlock = false;
@@ -2667,6 +2676,7 @@ export class InteractiveMode {
 
 		this.setupKeyHandlers();
 		this.setupEditorSubmitHandler();
+		this.setupOperationRailInputHandler();
 		this.setupToolRowClickHandler();
 
 		const hasExistingMessages =
@@ -4520,11 +4530,7 @@ export class InteractiveMode {
 		if (this.operationRail) {
 			this.operationDockContainer.addChild(this.operationRail);
 		}
-		if (this.ui.requestFullRedrawPreservingViewport) {
-			this.ui.requestFullRedrawPreservingViewport();
-			return;
-		}
-		this.ui.requestRender(true);
+		this.ui.requestRender({ repaint: true, preserveViewport: true });
 	}
 
 	private renderExtensionMainSurface(): void {
@@ -8494,7 +8500,9 @@ export class InteractiveMode {
 					maxLines,
 					metricsBefore: this.ui.getViewportMetrics?.(),
 				});
-				if (this.ui.queueViewportScroll) {
+				if (this.operationRail?.focused && this.operationRail.isExpanded()) {
+					this.operationRail.scrollBy(boundedLines);
+				} else if (this.ui.queueViewportScroll) {
 					this.ui.queueViewportScroll(boundedLines);
 				} else {
 					this.ui.scrollViewport(boundedLines);
@@ -8513,7 +8521,13 @@ export class InteractiveMode {
 				control: command,
 				metricsBefore: this.ui.getViewportMetrics?.(),
 			});
-			if (command === "scrollUp") {
+			if (
+				(command === "scrollUp" || command === "scrollDown") &&
+				this.operationRail?.focused &&
+				this.operationRail.isExpanded()
+			) {
+				this.operationRail.scrollBy(command === "scrollUp" ? -1 : 1);
+			} else if (command === "scrollUp") {
 				this.scrollTranscript(-1);
 			} else if (command === "scrollDown") {
 				this.scrollTranscript(1);
@@ -8668,14 +8682,127 @@ export class InteractiveMode {
 		return Boolean(this.session.isStreaming || this.loadingAnimation);
 	}
 
-	/**
-	 * Click › tool rows to open the same evidence peek as expand.
-	 * Global listener: tool rows are not focused (editor holds focus).
-	 *
-	 * Idle: painted-frame identity (stable, precise).
-	 * Working: freeze viewport so auto-follow stops sliding rows; soft re-paint
-	 * (no force clear) so expand does not shove the stream under the cursor.
-	 */
+	/** Route index mouse hits before transcript disclosures; preserve explicit input ownership. */
+	private setupOperationRailInputHandler(): void {
+		this.operationRailInputUnsubscribe?.();
+		this.operationRailInputUnsubscribe = this.ui.addInputListener((data) =>
+			this.handleOperationRailMouseInput(data),
+		);
+	}
+
+	private handleOperationRailMouseInput(
+		data: string,
+	): { consume: true } | undefined {
+		const click = parseSgrMouseClick(data);
+		if (!click) return;
+		if (this.ui.hasVisibleExclusiveOverlay()) {
+			if (!click.press) this.operationRailMousePressHandled = false;
+			return;
+		}
+		if (!click.press && this.operationRailMousePressHandled) {
+			this.operationRailMousePressHandled = false;
+			return { consume: true };
+		}
+		const rail = this.operationRail;
+		const frame = this.ui.getPaintedContentFrame();
+		if (!rail?.isExpanded() || !frame) return;
+		const contentLine = frame.viewportTop + click.row - 1;
+		const hit = rail.resolveClick(frame.lines, contentLine);
+		if (hit) {
+			this.operationRailMousePressHandled = click.press;
+			this.ui.setFocus(rail);
+			rail.leaveResult();
+			if (hit.id && rail.select(hit.id)) rail.openSelected();
+			this.ui.requestRender({ repaint: true, preserveViewport: true });
+			return { consume: true };
+		}
+		// A result's body controls must retain reader focus so Esc is safe even
+		// during streaming. A click in the composer returns input ownership.
+		const range = rail.getPaintedRange(frame.lines);
+		if (
+			rail.focused &&
+			(!rail.isInspectingResult() || (range && contentLine >= range.end))
+		) {
+			this.returnFromOperationRail(undefined, false);
+		}
+		return;
+	}
+
+	private cancelOperationRailReveal(): void {
+		if (this.operationRailRevealRequest)
+			clearImmediate(this.operationRailRevealRequest);
+		this.operationRailRevealRequest = undefined;
+	}
+
+	private returnFromOperationRail(
+		input?: string,
+		scrollToComposer = true,
+	): void {
+		this.cancelOperationRailReveal();
+		this.operationRail?.leaveResult();
+		this.ui.setFocus(this.editor);
+		if (scrollToComposer) this.ui.scrollViewportToBottom();
+		if (input !== undefined) this.editor.handleInput(input);
+		this.ui.requestRender({ repaint: true, preserveViewport: true });
+	}
+
+	/** Reveal an existing operation's captured result. Never execute/retry a tool. */
+	private openOperationRailResult(
+		id: string,
+		card: ToolTraceCardComponent,
+	): boolean {
+		const rail = this.operationRail;
+		if (!rail) return false;
+		const entry = collectExpandableTools(this.chatContainer).find(
+			({ tool, card: owner }) =>
+				owner === card && tool.getOperationDockItem?.()?.id === id,
+		);
+		if (!entry) return false;
+		this.cancelOperationRailReveal();
+		collapseAllExpandableToolsExcept(this.chatContainer, entry.tool);
+		entry.tool.setExpanded(true);
+		this.ui.requestRender({ repaint: true, preserveViewport: true });
+		// Render scheduling is setImmediate. Resolve against the newly painted
+		// full frame after expansion has changed the heights above the target.
+		this.operationRailRevealRequest = setImmediate(() => {
+			this.operationRailRevealRequest = undefined;
+			if (
+				this.operationRail !== rail ||
+				!rail.focused ||
+				!rail.isInspectingResult() ||
+				rail.getSelectedId() !== id ||
+				rail.getTraceCard() !== card
+			)
+				return;
+			const frame = this.ui.getPaintedContentFrame();
+			if (!frame) {
+				rail.resultUnavailable();
+				return;
+			}
+			const boundary =
+				rail.getPaintedRange(frame.lines)?.start ?? frame.lines.length;
+			for (let row = 0; row < boundary; row += 1) {
+				if (
+					!looksLikeToolHeaderLine(stripAnsiForHitTest(frame.lines[row] ?? ""))
+				)
+					continue;
+				const hit = findToolFromPaintedFrame(
+					this.chatContainer,
+					frame.lines,
+					row,
+				);
+				if (hit?.localRow === 0 && hit.tool === entry.tool) {
+					this.ui.scrollViewport(row - this.ui.getViewportMetrics().top);
+					this.ui.freezeViewport();
+					return;
+				}
+			}
+			rail.resultUnavailable();
+		});
+		return true;
+	}
+
+	/** Existing transcript disclosure and reading controls, resolved from the painted frame. */
 	private setupToolRowClickHandler(): void {
 		this.ui.addInputListener((data) => {
 			const click = parseSgrMouseClick(data);
@@ -8872,15 +8999,25 @@ export class InteractiveMode {
 	}
 
 	/**
-	 * ctrl+o — toggle the operations trail. Opening pins the latest ledger even
-	 * after streaming ends; closing returns to the automatic live-only line.
+	 * Open/focus the latest-group index, or return to it from a result.
+	 * Closing returns input to the composer and restores the automatic live line.
 	 */
 	private toggleOperationRail(): void {
+		if (this.operationRail?.isInspectingResult()) {
+			this.operationRail.showIndex();
+			this.ui.setFocus(this.operationRail);
+			return;
+		}
 		this.operationRailExpanded = !this.operationRailExpanded;
+		if (!this.operationRailExpanded) this.returnFromOperationRail();
 		this.syncOperationRail();
-		this.operationRail?.setExpanded(this.operationRailExpanded);
-		// In-place repaint, not force: force wipes prev dims → widthChanged →
-		// guaranteed \x1b[2J black flash on every ctrl+o.
+		if (this.operationRailExpanded && this.operationRail) {
+			this.ui.setFocus(this.operationRail);
+			this.ui.scrollViewportToBottom();
+		} else if (this.operationRailExpanded) {
+			this.operationRailExpanded = false;
+			this.showStatus("No operations in this session yet.");
+		}
 		this.ui.requestRender({ repaint: true, preserveViewport: true });
 	}
 
@@ -8933,7 +9070,7 @@ export class InteractiveMode {
 	/**
 	 * Mount / update the operations trail while work is live or Chief has pinned
 	 * it open. At rest, the collapsed automatic line disappears; an explicitly
-	 * opened trail remains attached to the latest trace card until toggled closed.
+	 * opened index stays on its viewed group; newer groups are offered explicitly.
 	 */
 	private syncOperationRail(): void {
 		const card =
@@ -8948,25 +9085,50 @@ export class InteractiveMode {
 			return;
 		}
 		if (this.operationRail) {
+			if (
+				!this.chatContainer.children.includes(this.operationRail.getTraceCard())
+			) {
+				this.cancelOperationRailReveal();
+				const selectedId = this.operationRail.getSelectedId();
+				const replacement = this.chatContainer.children.find(
+					(child) =>
+						child instanceof ToolTraceCardComponent &&
+						child
+							.getOperationDockSnapshot()
+							.items.some((item) => item.id === selectedId),
+				);
+				this.operationRail.replaceTraceCard(
+					replacement instanceof ToolTraceCardComponent ? replacement : card,
+				);
+				if (this.operationRail.focused) this.ui.scrollViewportToBottom();
+			}
 			this.operationRail.setTraceCard(card);
 			this.operationRail.setExpanded(this.operationRailExpanded);
 		} else {
 			this.operationRail = new OperationRailComponent({
 				traceCard: card,
 				ui: this.ui,
+				onOpen: (id, owner) => this.openOperationRailResult(id, owner),
+				onClose: () => this.toggleOperationRail(),
+				onReturnToComposer: (input) => this.returnFromOperationRail(input),
+				isToggleKey: (input) =>
+					this.keybindings.matches(input, "app.tools.expand"),
+				toggleHint: () => keyText("app.tools.expand") || "unbound",
 			});
 			this.operationRail.setExpanded(this.operationRailExpanded);
 			this.renderOperationDockContainer();
 		}
 	}
 
-	private clearOperationRail(): void {
-		if (!this.operationRail) {
-			return;
-		}
+	private clearOperationRail(render = true): void {
+		this.cancelOperationRailReveal();
+		if (!this.operationRail) return;
+		if (this.operationRail.focused) this.ui.setFocus(this.editor);
 		this.operationRail.dispose();
 		this.operationRail = undefined;
-		this.renderOperationDockContainer();
+		this.operationRailMousePressHandled = false;
+		if (render) this.renderOperationDockContainer();
+		else this.operationDockContainer.clear();
 	}
 
 	private getLatestToolTraceCard(): ToolTraceCardComponent | undefined {
@@ -12045,7 +12207,7 @@ export class InteractiveMode {
 					{ key: selectModel, action: "Open model selector" },
 					{
 						key: expandTools,
-						action: "Zoom the ledger: outline the turn to its spine",
+						action: "Toggle operations index; Enter opens a result, Esc returns to composer",
 					},
 					{ key: toggleThinking, action: "Toggle thinking block visibility" },
 					{ key: externalEditor, action: "Edit message in external editor" },
@@ -12494,6 +12656,9 @@ export class InteractiveMode {
 	}
 
 	stop(): void {
+		this.operationRailInputUnsubscribe?.();
+		this.operationRailInputUnsubscribe = undefined;
+		this.clearOperationRail(false);
 		this.clearDeferredViewportUpdates();
 		this.goalController?.destroy();
 		if (this.startupMascotDemotionTimer) {

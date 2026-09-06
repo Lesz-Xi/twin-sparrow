@@ -1,517 +1,451 @@
 import {
 	type Component,
+	matchesKey,
+	sliceByColumn,
 	type TUI,
 	truncateToWidth,
 	visibleWidth,
 } from "@twin-sparrow/tui";
 import { theme } from "../theme/theme.js";
-import type { OperationDockItem } from "./tool-execution.js";
+import { stripAnsiForHitTest } from "./sgr-mouse.js";
+import type {
+	OperationDockItem,
+	OperationDockStatus,
+} from "./tool-execution.js";
+import { cleanToolReadingText } from "./tool-reading-view.js";
 import type { ToolTraceCardComponent } from "./tool-trace-card.js";
 
 export interface OperationRailOptions {
 	readonly traceCard: ToolTraceCardComponent;
 	readonly ui: TUI;
+	readonly onOpen?: (id: string, card: ToolTraceCardComponent) => boolean;
+	readonly onClose?: () => void;
+	readonly onReturnToComposer?: (input?: string) => void;
+	readonly isToggleKey?: (input: string) => boolean;
+	readonly toggleHint?: () => string;
 }
 
-const HINT_OPEN = "⌃O";
-const HINT_CLOSE = "⌃O  close";
-const MAX_QUEUED_ROWS = 4;
-const MAX_COMPLETED_ROWS = 6;
-
-const DESIGN_POLISH_CONTRACT_STRONG_PATTERNS: readonly string[] = [
-	"04-twin-sparrow-tui-handoff-prompt.md",
-	"high-production template polish",
-];
-
-const DESIGN_POLISH_CONTRACT_SUPPORTING_PATTERNS: readonly string[] = [
-	"xi-frontend-design-pro",
-	"product-design/skill.md",
-	"standalone html",
-];
-
-const REDUCED_MOTION_PATTERNS: readonly string[] = [
-	"reduced-motion",
-	"reduced motion",
-	"prefers-reduced",
-];
-
-interface DesignPolishProofState {
-	readonly voiceStatus: string;
-	readonly consoleStatus: string;
-	readonly screenshotStatus: string;
-	readonly mobileStatus: string;
-	readonly reducedMotionStatus: string;
-	readonly standaloneStatus: string;
+export type OperationStatusCounts = Readonly<
+	Record<OperationDockStatus, number>
+>;
+export function countOperationStatuses(
+	items: readonly OperationDockItem[],
+): OperationStatusCounts {
+	const counts = { queued: 0, running: 0, done: 0, error: 0 };
+	for (const item of items) counts[item.status] += 1;
+	return counts;
 }
 
-interface DesignPolishContractState extends DesignPolishProofState {
-	readonly artifactStatus: string;
+function cleanLabel(value: string): string {
+	return cleanToolReadingText(value).replace(/\s+/g, " ").trim();
+}
+
+/** Keep both command identity and its ending target when a column must be shortened. */
+function middleFit(value: string, width: number): string {
+	if (visibleWidth(value) <= width) return value;
+	if (width < 8) return truncateToWidth(value, Math.max(0, width));
+	const head = Math.floor((width - 1) / 3);
+	const tail = width - head - 1;
+	return `${sliceByColumn(value, 0, head, true)}…${sliceByColumn(value, visibleWidth(value) - tail, tail, true)}`;
+}
+
+function describeOperation(item: OperationDockItem): {
+	primary: string;
+	target: string;
+} {
+	const name = item.toolName.charAt(0).toUpperCase() + item.toolName.slice(1);
+	const target = cleanLabel(item.target ?? item.summary).replace(/^\$\s+/, "");
+	const isFile = ["read", "write", "edit"].includes(item.toolName);
+	const basename = target.split(/[/\\]/).filter(Boolean).at(-1) ?? target;
+	return {
+		primary: `${name}  ${isFile ? basename : cleanLabel(item.summary).replace(/^\$\s+/, "")}`,
+		target: isFile
+			? target.slice(0, Math.max(0, target.length - basename.length))
+			: target,
+	};
 }
 
 /**
- * Pinned operations trail (ctrl+o). Sits just above the prompt and shows the
- * live operation ledger — the running command, what is queued behind it, and
- * recent completed/error steps — in our own language (sage ⬡, the │ boundary
- * rail, one accent pip on the running op, everything else muted).
- *
- * Two zoom levels:
- *   collapsed — one live line while work is active
- *   expanded  — an explicitly opened trail that remains useful at rest
- *
- * Stateless against the trace card: reads getOperationDockSnapshot() on every
- * render, so status changes (queued → running → done) update in place on the
- * existing streaming render cadence — no timers.
+ * A bounded index into one operation group, not another output viewer.
+ * An open group stays pinned by reference and selection stays keyed by tool ID.
+ * Newer groups are offered explicitly, never substituted under a user's cursor.
  */
 export class OperationRailComponent implements Component {
+	focused = false;
 	private traceCard: ToolTraceCardComponent;
-	private readonly ui: TUI;
+	private latestTraceCard: ToolTraceCardComponent;
 	private expanded = false;
+	private inspecting = false;
+	private selectedId: string | undefined;
+	private windowStart = 0;
+	private feedback = "";
+	private painted?: {
+		lines: readonly string[];
+		rowIds: ReadonlyMap<number, string>;
+	};
 
-	constructor(options: OperationRailOptions) {
+	constructor(private readonly options: OperationRailOptions) {
 		this.traceCard = options.traceCard;
-		this.ui = options.ui;
+		this.latestTraceCard = options.traceCard;
 	}
 
-	/** Point at a different (newer) trace card without losing zoom state. */
-	setTraceCard(traceCard: ToolTraceCardComponent): void {
-		this.traceCard = traceCard;
+	getTraceCard(): ToolTraceCardComponent {
+		return this.traceCard;
 	}
-
-	setExpanded(expanded: boolean): void {
-		this.expanded = expanded;
+	getSelectedId(): string | undefined {
+		this.items();
+		return this.selectedId;
 	}
-
+	isInspectingResult(): boolean {
+		return this.inspecting;
+	}
 	isExpanded(): boolean {
 		return this.expanded;
 	}
 
+	setTraceCard(card: ToolTraceCardComponent): void {
+		this.latestTraceCard = card;
+		if (!this.expanded) this.replaceTraceCard(card);
+	}
+
+	/** Rebind after transcript reconstruction; never retain a detached card. */
+	replaceTraceCard(card: ToolTraceCardComponent): void {
+		const previousId = this.selectedId;
+		this.traceCard = card;
+		this.latestTraceCard = card;
+		this.inspecting = false;
+		this.items();
+		if (
+			this.expanded &&
+			previousId !== undefined &&
+			previousId !== this.selectedId
+		) {
+			this.feedback =
+				"Previous selection is no longer in this transcript group.";
+		}
+	}
+
+	setExpanded(expanded: boolean): void {
+		if (expanded && !this.expanded && this.traceCard !== this.latestTraceCard) {
+			this.replaceTraceCard(this.latestTraceCard);
+		}
+		this.expanded = expanded;
+		if (!expanded) this.inspecting = false;
+	}
+
 	toggleExpanded(): boolean {
-		this.expanded = !this.expanded;
+		this.setExpanded(!this.expanded);
 		return this.expanded;
 	}
-
+	leaveResult(): void {
+		this.inspecting = false;
+	}
 	dispose(): void {
-		// Stateless (no timers) — nothing to tear down.
+		this.focused = false;
+		this.inspecting = false;
+		this.painted = undefined;
+	}
+	invalidate(): void {
+		/* Derived from live tool state on the next paint. */
 	}
 
-	invalidate(): void {
-		// Content is derived live from the trace card; nothing cached.
+	private capacity(): number {
+		const height = this.options.ui.terminal?.rows ?? 30;
+		return Math.max(1, Math.min(6, Math.floor(height / 2) - 6));
+	}
+
+	private items(): readonly OperationDockItem[] {
+		const items = this.traceCard.getOperationDockSnapshot().items;
+		if (!items.some((item) => item.id === this.selectedId)) {
+			this.selectedId = (
+				items.find((item) => item.status === "running") ??
+				items.find((item) => item.status === "queued") ??
+				items.at(-1)
+			)?.id;
+			this.windowStart = Math.max(
+				0,
+				items.findIndex((item) => item.id === this.selectedId) -
+					this.capacity() +
+					1,
+			);
+		}
+		return items;
+	}
+
+	private repaint(): void {
+		this.options.ui.requestRender({ repaint: true, preserveViewport: true });
+	}
+
+	select(id: string): boolean {
+		if (!this.items().some((item) => item.id === id)) return false;
+		this.selectedId = id;
+		this.feedback = "";
+		return true;
+	}
+
+	moveSelection(delta: number): void {
+		const items = this.items();
+		if (!items.length) return;
+		const current = Math.max(
+			0,
+			items.findIndex((item) => item.id === this.selectedId),
+		);
+		this.selectedId =
+			items[Math.max(0, Math.min(items.length - 1, current + delta))]?.id;
+		this.feedback = "";
+		this.repaint();
+	}
+
+	openSelected(): boolean {
+		const id = this.getSelectedId();
+		if (!id || !this.options.onOpen?.(id, this.traceCard)) {
+			this.feedback = "Result no longer available in this transcript.";
+			this.repaint();
+			return false;
+		}
+		this.inspecting = true;
+		return true;
+	}
+
+	resultUnavailable(): void {
+		this.feedback = "Result no longer available in this transcript.";
+		this.showIndex();
+	}
+
+	showIndex(): void {
+		this.inspecting = false;
+		this.options.ui.scrollViewportToBottom();
+		this.repaint();
+	}
+
+	private followLatest(): void {
+		this.selectedId = undefined;
+		this.replaceTraceCard(this.latestTraceCard);
+		this.feedback = "";
+		this.repaint();
+	}
+
+	private nextFailed(): void {
+		const items = this.items();
+		const current = items.findIndex((item) => item.id === this.selectedId);
+		const failed = [
+			...items.slice(current + 1),
+			...items.slice(0, current + 1),
+		].find((item) => item.status === "error");
+		if (failed) this.select(failed.id);
+		else this.feedback = "No failed operations in this group.";
+		this.repaint();
+	}
+
+	scrollBy(lines: number): void {
+		if (this.inspecting) this.options.ui.scrollViewport(lines);
+		else this.moveSelection(lines);
+	}
+
+	handleInput(data: string): void {
+		if (!this.expanded || !this.focused) return;
+		if (
+			(this.options.isToggleKey ?? ((input) => matchesKey(input, "ctrl+o")))(
+				data,
+			)
+		) {
+			if (this.inspecting) this.showIndex();
+			else this.options.onClose?.();
+			return;
+		}
+		if (matchesKey(data, "escape")) {
+			this.inspecting = false;
+			this.options.onReturnToComposer?.();
+			return;
+		}
+		const down = matchesKey(data, "down");
+		const up = matchesKey(data, "up");
+		const pageDown = matchesKey(data, "pageDown");
+		const pageUp = matchesKey(data, "pageUp");
+		if (down || up || pageDown || pageUp) {
+			const page = this.inspecting
+				? Math.max(1, (this.options.ui.terminal?.rows ?? 24) - 2)
+				: this.capacity();
+			this.scrollBy(
+				(down || pageDown ? 1 : -1) * (pageUp || pageDown ? page : 1),
+			);
+			return;
+		}
+		if (matchesKey(data, "home") || matchesKey(data, "end")) {
+			const end = matchesKey(data, "end");
+			if (this.inspecting)
+				this.options.ui.scrollViewport(
+					end ? Number.MAX_SAFE_INTEGER : -Number.MAX_SAFE_INTEGER,
+				);
+			else
+				this.moveSelection(
+					end ? Number.MAX_SAFE_INTEGER : -Number.MAX_SAFE_INTEGER,
+				);
+			return;
+		}
+		if (matchesKey(data, "enter")) {
+			if (!this.inspecting) this.openSelected();
+			return; // Never submit the composer's draft from the index or result reader.
+		}
+		if (!this.inspecting && (data === "f" || data === "F")) {
+			this.nextFailed();
+			return;
+		}
+		if (!this.inspecting && (data === "l" || data === "L")) {
+			this.followLatest();
+			return;
+		}
+		// Normal typing/pasting returns to the composer and forwards the bytes once.
+		this.inspecting = false;
+		this.options.onReturnToComposer?.(data);
+	}
+
+	/** Resolve only the actual painted panel, not a tool output with similar words. */
+	getPaintedRange(
+		frame: readonly string[],
+	): { start: number; end: number } | undefined {
+		const painted = this.painted;
+		if (!painted || !this.expanded || !painted.lines.length) return undefined;
+		const first = painted.lines[0];
+		for (
+			let start = frame.length - painted.lines.length;
+			start >= 0;
+			start -= 1
+		) {
+			if (stripAnsiForHitTest(frame[start] ?? "").trimEnd() !== first) continue;
+			if (
+				!painted.lines.every(
+					(line, offset) =>
+						stripAnsiForHitTest(frame[start + offset] ?? "").trimEnd() === line,
+				)
+			)
+				continue;
+			return { start, end: start + painted.lines.length };
+		}
+		return undefined;
+	}
+
+	resolveClick(
+		frame: readonly string[],
+		contentLine: number,
+	): { id?: string } | undefined {
+		const range = this.getPaintedRange(frame);
+		if (!range || contentLine < range.start || contentLine >= range.end)
+			return undefined;
+		return { id: this.painted?.rowIds.get(contentLine - range.start) };
 	}
 
 	render(width: number): string[] {
-		const snapshot = this.traceCard.getOperationDockSnapshot();
-		const running = snapshot.items.filter((i) => i.status === "running");
-		const queued = snapshot.items.filter((i) => i.status === "queued");
-		const completed = snapshot.items.filter(
-			(i) => i.status === "done" || i.status === "error",
-		);
-		if (!this.expanded && running.length + queued.length === 0) {
-			// The automatic collapsed line is live-only. An explicitly opened trail
-			// remains visible at rest so completed work can still be inspected.
-			return [];
+		const items = this.items();
+		const counts = countOperationStatuses(items);
+		const hint = this.options.toggleHint?.() ?? "⌃O";
+		if (!this.expanded) {
+			this.painted = undefined;
+			const active =
+				items.find((item) => item.status === "running") ??
+				items.find((item) => item.status === "queued");
+			if (!active) return [];
+			const tally = [
+				counts.running ? `${counts.running} running` : "",
+				counts.queued ? `${counts.queued} queued` : "",
+			]
+				.filter(Boolean)
+				.join(" · ");
+			return [
+				truncateToWidth(
+					`  ${theme.fg("muted", "Operations")}  ${theme.fg("text", describeOperation(active).primary)}  ${theme.fg("muted", tally)}  ${theme.fg("dim", hint)}`,
+					width,
+				),
+			];
 		}
-		if (snapshot.items.length === 0) {
-			return [];
-		}
-		const contentWidth = Math.max(24, width);
-		const lines = this.expanded
-			? this.renderExpanded(
-					contentWidth,
-					snapshot.items,
-					snapshot.counts,
-					running,
-					queued,
-					completed,
-				)
-			: this.renderCollapsed(contentWidth, running, queued);
-		// Hard backstop: the engine throws on any line wider than the terminal.
-		// The budget math above should already fit; truncate to the real width
-		// so arithmetic drift (or a sub-24 terminal) can never crash the TUI.
-		return lines.map((line) => truncateToWidth(line, width));
-	}
-
-	/** ⬡  running  <cmd>   · N queued                              ⌃O */
-	private renderCollapsed(
-		width: number,
-		running: readonly OperationDockItem[],
-		queued: readonly OperationDockItem[],
-	): string[] {
-		const focus = running[0] ?? queued[0];
-		if (!focus) {
-			return [];
-		}
-		const isRunning = running.length > 0;
-		const glyph = theme.bold(theme.fg("iconAccent", "⬡"));
-		const label = isRunning
-			? theme.fg("accent", "running")
-			: theme.fg("muted", "queued");
-		const behind = running.length + queued.length - 1;
-		const tail = behind > 0 ? theme.fg("muted", `· ${behind} queued`) : "";
-		const hint = theme.fg("dim", HINT_OPEN);
-
-		// Budget the command to what's left after the fixed chrome + hint.
-		// The tail is joined with a 3-space gap ("   "), so reserve 3 — not 2 —
-		// or the row is width + 1 when a queued tail is present.
-		const lead = `${glyph}  ${label}  `;
-		const fixed = visibleWidth(lead) + (tail ? visibleWidth(tail) + 3 : 0);
-		const hintW = visibleWidth(hint) + 2;
-		const cmdBudget = Math.max(8, width - fixed - hintW);
-		const cmd = theme.fg(
-			"text",
-			truncateToWidth(this.commandText(focus), cmdBudget),
-		);
-
-		const left = tail ? `${lead}${cmd}   ${tail}` : `${lead}${cmd}`;
-		return [`  ${this.padRight(left, width - hintW)}${hint}`];
-	}
-
-	private renderExpanded(
-		width: number,
-		items: readonly OperationDockItem[],
-		counts: Readonly<Record<OperationDockItem["section"], number>>,
-		running: readonly OperationDockItem[],
-		queued: readonly OperationDockItem[],
-		completed: readonly OperationDockItem[],
-	): string[] {
-		if (this.shouldRenderDesignPolishContract(items)) {
-			return this.renderDesignPolishContract(width, items, counts);
-		}
-
 		const lines: string[] = [];
-		const active = running.length + queued.length;
-		const glyph = theme.bold(theme.fg("iconAccent", "⬡"));
-		const tallyText = [
-			active > 0 ? `${active} active` : "",
-			completed.length > 0 ? `${completed.length} done` : "",
-		]
-			.filter(Boolean)
-			.join(" · ");
-		const tally = theme.fg("muted", tallyText || "idle");
-		const header = `${glyph}  ${theme.fg("muted", "operations")}`;
-		// `- 2` accounts for the 2-space lead below; without it the row is
-		// width + 2 and trips the engine render guard at every terminal width.
-		lines.push(
-			`  ${this.padRight(header, width - 2 - visibleWidth(tally))}${tally}`,
-		);
-		lines.push(
-			`  ${theme.fg("borderMuted", "─".repeat(Math.max(8, width - 2)))}`,
-		);
-
-		const rail = theme.fg("railLine", "│");
-		const cmdBudget = Math.max(8, width - 18);
-		for (const item of running) {
-			const pip = theme.fg("accent", "▶");
-			const word = theme.fg("accent", "running");
+		const rowIds = new Map<number, string>();
+		const available = Math.max(1, width - 2);
+		const latest = this.traceCard === this.latestTraceCard;
+		const title = `Operations · ${latest ? "latest group" : "pinned group"}`;
+		const tally = `${counts.running} running · ${counts.queued} queued · ${counts.done} completed · ${counts.error} failed`;
+		lines.push(`  ${theme.fg("text", theme.bold(title))}`);
+		if (visibleWidth(tally) <= available)
+			lines.push(`  ${theme.fg("muted", tally)}`);
+		else {
 			lines.push(
-				`  ${rail}  ${pip}  ${word}   ${theme.fg("text", truncateToWidth(this.commandText(item), cmdBudget))}`,
+				`  ${theme.fg("muted", `${counts.running} running · ${counts.queued} queued`)}`,
+			);
+			lines.push(
+				`  ${theme.fg("muted", `${counts.done} completed · ${counts.error} failed`)}`,
 			);
 		}
-		let shown = 0;
-		for (const item of queued) {
-			if (shown >= MAX_QUEUED_ROWS) {
-				lines.push(
-					`  ${rail}  ${theme.fg("muted", `· ${queued.length - shown} more queued`)}`,
-				);
-				break;
-			}
-			const pip = theme.fg("muted", "·");
-			const word = theme.fg("muted", "queued");
-			lines.push(
-				`  ${rail}  ${pip}  ${word}    ${theme.fg("dim", truncateToWidth(this.commandText(item), cmdBudget))}`,
+		lines.push(`  ${theme.fg("borderMuted", "─".repeat(available))}`);
+		const selected = Math.max(
+			0,
+			items.findIndex((item) => item.id === this.selectedId),
+		);
+		const capacity = this.capacity();
+		this.windowStart = Math.max(
+			0,
+			Math.min(this.windowStart, Math.max(0, items.length - capacity)),
+		);
+		if (selected < this.windowStart) this.windowStart = selected;
+		if (selected >= this.windowStart + capacity)
+			this.windowStart = selected - capacity + 1;
+		const visible = items.slice(this.windowStart, this.windowStart + capacity);
+		for (const item of visible) {
+			const selected = this.focused && item.id === this.selectedId;
+			const label = describeOperation(item);
+			const status =
+				item.status === "error"
+					? "× Failed  "
+					: item.status === "running"
+						? "Running  "
+						: item.status === "queued"
+							? "Queued  "
+							: "";
+			const lead = `${selected ? "›" : " "} ${status}${label.primary}`;
+			const primaryWidth = Math.max(
+				12,
+				Math.min(visibleWidth(lead), Math.floor(available * 0.55)),
 			);
-			shown += 1;
+			const primary = truncateToWidth(
+				lead,
+				label.target && width >= 55 ? primaryWidth : available,
+			);
+			const primaryText = theme.fg(
+				item.status === "error" ? "error" : "text",
+				selected ? theme.bold(primary) : primary,
+			);
+			const row =
+				label.target && width >= 55
+					? `${primaryText}${" ".repeat(Math.max(2, primaryWidth - visibleWidth(primary) + 2))}${theme.fg("muted", middleFit(label.target, Math.max(1, available - primaryWidth - 2)))}`
+					: primaryText;
+			rowIds.set(lines.length, item.id);
+			lines.push(`  ${row}`);
 		}
-
-		const recentCompleted = completed.slice(-MAX_COMPLETED_ROWS).reverse();
-		for (const item of recentCompleted) {
-			const isError = item.status === "error";
-			const pip = theme.fg(isError ? "error" : "muted", isError ? "×" : "✓");
-			const label = (isError ? "failed" : "done").padEnd(7);
-			const word = theme.fg(isError ? "error" : "muted", label);
+		if (!items.length)
+			lines.push(`  ${theme.fg("muted", "No operations in this group.")}`);
+		const current = items.find((item) => item.id === this.selectedId);
+		if (current)
 			lines.push(
-				`  ${rail}  ${pip}  ${word} ${theme.fg("dim", truncateToWidth(this.commandText(item), cmdBudget))}`,
+				`  ${theme.fg("dim", middleFit(`Target: ${cleanLabel(current.target ?? current.summary)}`, available))}`,
+			);
+		lines.push(
+			`  ${theme.fg("muted", `Showing ${visible.length ? this.windowStart + 1 : 0}–${this.windowStart + visible.length} of ${items.length}${!latest ? " · L Latest group" : ""}`)}`,
+		);
+		if (this.feedback) lines.push(`  ${theme.fg("warning", this.feedback)}`);
+		if (width >= 85)
+			lines.push(
+				`  ${theme.fg("dim", `↑↓ Select · Enter Open result · F Next failed · Esc Composer · ${hint} Close`)}`,
+			);
+		else {
+			lines.push(`  ${theme.fg("dim", "↑↓ Select · Enter Open result")}`);
+			lines.push(
+				`  ${theme.fg("dim", `F Failed · Esc Composer · ${hint} Close`)}`,
 			);
 		}
-		if (completed.length > recentCompleted.length) {
-			lines.push(
-				`  ${rail}  ${theme.fg("muted", `· ${completed.length - recentCompleted.length} earlier`)}`,
-			);
-		}
-
-		lines.push(
-			`  ${theme.fg("borderMuted", "─".repeat(Math.max(8, width - 2)))}`,
-		);
-		const sections = (["inspect", "execute", "verify", "modify"] as const)
-			.filter((s) => counts[s] > 0)
-			.map((s) => `${s} ${counts[s]}`)
-			.join(" · ");
-		const hint = theme.fg("dim", HINT_CLOSE);
-		const sectionText = theme.fg("muted", sections || "operations");
-		lines.push(
-			`     ${this.padRight(sectionText, width - visibleWidth(hint) - 5)}${hint}`,
-		);
-		return lines;
-	}
-
-	private shouldRenderDesignPolishContract(
-		items: readonly OperationDockItem[],
-	): boolean {
-		const haystack = items
-			.map((item) => this.operationSearchText(item))
-			.join("\n");
-		if (
-			DESIGN_POLISH_CONTRACT_STRONG_PATTERNS.some((pattern) =>
-				haystack.includes(pattern),
-			)
-		) {
-			return true;
-		}
-		const supportingHits = DESIGN_POLISH_CONTRACT_SUPPORTING_PATTERNS.filter(
-			(pattern) => haystack.includes(pattern),
-		);
-		return supportingHits.length >= 2;
-	}
-
-	private renderDesignPolishContract(
-		width: number,
-		items: readonly OperationDockItem[],
-		counts: Readonly<Record<OperationDockItem["section"], number>>,
-	): string[] {
-		const state = this.deriveDesignPolishContractState(items);
-		const lines: string[] = [];
-		const glyph = theme.bold(theme.fg("iconAccent", "⬡"));
-		const header = `${glyph}  ${theme.fg("muted", "operations contract")}`;
-		const status = theme.fg("muted", `status ${state.artifactStatus}`);
-		lines.push(
-			`  ${this.padRight(header, width - 2 - visibleWidth(status))}${status}`,
-		);
-		lines.push(
-			`  ${theme.fg("borderMuted", "─".repeat(Math.max(8, width - 2)))}`,
-		);
-		lines.push(
-			this.contractRow(width, "operation", "high-production template polish"),
-		);
-		lines.push(
-			this.contractRow(
-				width,
-				"gate",
-				"direction unset · scroll unset · instrument unset",
-			),
-		);
-		lines.push(
-			this.contractRow(width, "spines", "value missing · behavior missing"),
-		);
-		lines.push(
-			this.contractRow(
-				width,
-				"budget",
-				"gesture ?/1 · handoffs ?/2 · reveals ?/2 · hover unset · colors ?/4 · type ?/2",
-			),
-		);
-		lines.push(
-			this.contractRow(
-				width,
-				"proof",
-				`voices ${state.voiceStatus} · console ${state.consoleStatus} · shots ${state.screenshotStatus}`,
-			),
-		);
-		lines.push(
-			this.contractRow(
-				width,
-				"proof+",
-				`mobile ${state.mobileStatus} · reduced ${state.reducedMotionStatus} · file:// ${state.standaloneStatus}`,
-			),
-		);
-		lines.push(
-			this.contractRow(
-				width,
-				"artifact",
-				`owner single · deliverable standalone html · status ${state.artifactStatus}`,
-			),
-		);
-		lines.push(
-			`  ${theme.fg("borderMuted", "─".repeat(Math.max(8, width - 2)))}`,
-		);
-		const activity =
-			this.formatSectionCounts(counts) || "inspect details on rows";
-		const hint = theme.fg("dim", HINT_CLOSE);
-		const activityText = theme.fg("muted", activity);
-		lines.push(
-			`     ${this.padRight(activityText, width - visibleWidth(hint) - 5)}${hint}`,
-		);
-		return lines;
-	}
-
-	private deriveDesignPolishContractState(
-		items: readonly OperationDockItem[],
-	): DesignPolishContractState {
-		const proofState: DesignPolishProofState = {
-			voiceStatus: this.deriveVoiceProofStatus(items),
-			consoleStatus: this.deriveVerificationProbeStatus(
-				items,
-				(text) => text.includes("console"),
-				"clean",
-			),
-			screenshotStatus: this.deriveVerificationProbeStatus(
-				items,
-				(text) =>
-					text.includes("screenshot") ||
-					(["entry", "mid", "end"] as const).every((term) =>
-						text.includes(term),
-					),
-				"captured",
-				"entry·mid·end",
-			),
-			mobileStatus: this.deriveVerificationProbeStatus(
-				items,
-				(text) => text.includes("mobile") || text.includes("viewport"),
-				"pass",
-			),
-			reducedMotionStatus: this.deriveVerificationProbeStatus(
-				items,
-				(text) =>
-					REDUCED_MOTION_PATTERNS.some((pattern) => text.includes(pattern)),
-				"pass",
-			),
-			standaloneStatus: this.deriveVerificationProbeStatus(
-				items,
-				(text) =>
-					text.includes("file://") ||
-					(text.includes("standalone") && text.includes("html")),
-				"pass",
-			),
+		const fitted = lines.map((line) => truncateToWidth(line, width));
+		this.painted = {
+			lines: fitted.map((line) => stripAnsiForHitTest(line).trimEnd()),
+			rowIds,
 		};
-		return {
-			...proofState,
-			artifactStatus: this.deriveArtifactStatus(items, proofState),
-		};
-	}
-
-	private deriveArtifactStatus(
-		items: readonly OperationDockItem[],
-		proofState: DesignPolishProofState,
-	): string {
-		if (items.some((item) => item.status === "error")) {
-			return "blocked";
-		}
-		if (items.some((item) => item.status === "running")) {
-			return items.some((item) => item.section === "verify")
-				? "verifying"
-				: "building";
-		}
-		if (items.some((item) => item.status === "queued")) {
-			return "queued";
-		}
-		if (this.isDesignPolishProofComplete(proofState)) {
-			return "verified";
-		}
-		const hasModify = items.some((item) => item.section === "modify");
-		if (hasModify) {
-			return "built · proof open";
-		}
-		const hasVerification = items.some(
-			(item) => item.section === "verify" && item.status === "done",
-		);
-		if (hasVerification) {
-			return "proof open";
-		}
-		return "planning";
-	}
-
-	private deriveVoiceProofStatus(items: readonly OperationDockItem[]): string {
-		const matchingItems = items.filter((item) => {
-			const text = this.operationSearchText(item);
-			return (
-				text.includes("fabricated") ||
-				text.includes("fake") ||
-				text.includes("testimonial") ||
-				text.includes("proof theater")
-			);
-		});
-		if (matchingItems.some((item) => item.status === "error")) {
-			return "risk";
-		}
-		if (
-			matchingItems.some((item) => {
-				const text = this.operationSearchText(item);
-				return (
-					item.section === "verify" &&
-					item.status === "done" &&
-					(/\b(no|none|zero)\b.*\bfabricated\b/.test(text) ||
-						/\bfabricated\b.*\b(no|none|zero)\b/.test(text))
-				);
-			})
-		) {
-			return "none";
-		}
-		return "unverified";
-	}
-
-	private isDesignPolishProofComplete(
-		proofState: DesignPolishProofState,
-	): boolean {
-		return (
-			proofState.voiceStatus === "none" &&
-			proofState.consoleStatus === "clean" &&
-			proofState.screenshotStatus === "captured" &&
-			proofState.mobileStatus === "pass" &&
-			proofState.reducedMotionStatus === "pass" &&
-			proofState.standaloneStatus === "pass"
-		);
-	}
-
-	private deriveVerificationProbeStatus(
-		items: readonly OperationDockItem[],
-		matchesProbe: (text: string) => boolean,
-		verifiedLabel: string,
-		unverifiedLabel = "unverified",
-	): string {
-		const matchingItems = items.filter((item) =>
-			matchesProbe(this.operationSearchText(item)),
-		);
-		if (matchingItems.some((item) => item.status === "error")) {
-			return "failed";
-		}
-		if (
-			matchingItems.some(
-				(item) => item.section === "verify" && item.status === "done",
-			)
-		) {
-			return verifiedLabel;
-		}
-		return unverifiedLabel;
-	}
-
-	private formatSectionCounts(
-		counts: Readonly<Record<OperationDockItem["section"], number>>,
-	): string {
-		return (["inspect", "modify", "verify", "execute"] as const)
-			.filter((section) => counts[section] > 0)
-			.map((section) => `${section} ${counts[section]}`)
-			.join(" · ");
-	}
-
-	private contractRow(width: number, label: string, value: string): string {
-		const rail = theme.fg("railLine", "│");
-		const labelText = theme.fg("muted", label.padEnd(9));
-		const lead = `  ${rail}  ${labelText} `;
-		const valueBudget = Math.max(8, width - visibleWidth(lead));
-		return `${lead}${theme.fg("text", truncateToWidth(value, valueBudget))}`;
-	}
-
-	private operationSearchText(item: OperationDockItem): string {
-		return [item.toolName, item.summary, ...(item.lensPayload?.lines ?? [])]
-			.join("\n")
-			.toLowerCase();
-	}
-
-	/** Single-line command, `$ ` prefix trimmed for a cleaner rail. */
-	private commandText(item: OperationDockItem): string {
-		return item.summary.replace(/^\$\s+/, "").trim();
-	}
-
-	private padRight(text: string, width: number): string {
-		const pad = Math.max(0, width - visibleWidth(text));
-		return `${text}${" ".repeat(pad)}`;
+		return fitted;
 	}
 }

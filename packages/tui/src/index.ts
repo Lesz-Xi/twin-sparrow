@@ -51,6 +51,15 @@ export { TruncatedText } from "./components/truncated-text.js";
 export type { EditorComponent } from "./editor-component.js";
 // Fuzzy matching
 export { type FuzzyMatch, fuzzyFilter, fuzzyMatch } from "./fuzzy.js";
+// Host scroll profile (alt-screen / mouse / PageUp routing per terminal host)
+export {
+	type HostScrollProfile,
+	type HostScrollProfileId,
+	isWarpHost,
+	resolveHostScrollProfile,
+	shouldEnableMouseScrollReporting,
+	shouldUseAlternateScreen,
+} from "./host-profile.js";
 // Keybindings
 export {
 	getKeybindings,
@@ -84,15 +93,6 @@ export {
 	type StdinBufferEventMap,
 	type StdinBufferOptions,
 } from "./stdin-buffer.js";
-// Host scroll profile (alt-screen / mouse / PageUp routing per terminal host)
-export {
-	type HostScrollProfile,
-	type HostScrollProfileId,
-	isWarpHost,
-	resolveHostScrollProfile,
-	shouldEnableMouseScrollReporting,
-	shouldUseAlternateScreen,
-} from "./host-profile.js";
 // Terminal interface and implementations
 export { ProcessTerminal, type Terminal } from "./terminal.js";
 // Terminal image support
@@ -155,4 +155,9 @@ export {
 	toLogicalHardwareCursorRow,
 } from "./tui.js";
 // Utilities
-export { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "./utils.js";
+export {
+	sliceByColumn,
+	truncateToWidth,
+	visibleWidth,
+	wrapTextWithAnsi,
+} from "./utils.js";

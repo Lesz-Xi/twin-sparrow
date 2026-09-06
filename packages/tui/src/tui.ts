@@ -1115,6 +1115,9 @@ export class TUI extends Container {
 			// Coherent in-place repaint of the visible frame — no state wipe (the real
 			// previous frame is needed for vacated-row clearing and image-row safety).
 			this.pendingInPlaceRepaint = true;
+			// An explicit expansion/navigation repaint must supersede a queued
+			// scroll-only paint, otherwise hit-test consumers see the old layout.
+			this.viewportOnlyRenderRequested = false;
 		}
 		traceTwinScroll("render.requested", {
 			force,
