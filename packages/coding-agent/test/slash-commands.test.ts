@@ -48,6 +48,18 @@ describe("built-in slash commands", () => {
 		expect(command?.description).toContain("SwiftUI expertise");
 	});
 
+	it("registers design-engineer and expert-engineer commands for autocomplete", () => {
+		const designCmd = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "design-engineer",
+		);
+		const expertCmd = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "expert-engineer",
+		);
+
+		expect(designCmd?.description).toContain("micro/material layout doctrine");
+		expect(expertCmd?.description).toContain("multi-domain expert-engineer");
+	});
+
 	it("registers literature-arxiv for scientific research autocomplete", () => {
 		const command = BUILTIN_SLASH_COMMANDS.find(
 			(candidate) => candidate.name === "literature-arxiv",
@@ -55,6 +67,30 @@ describe("built-in slash commands", () => {
 
 		expect(command?.description).toContain("arXiv");
 		expect(command?.description).toContain("journal literature");
+	});
+
+	it("registers science and regulatory database commands for autocomplete", () => {
+		const openalex = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "literature-search-openalex",
+		);
+		const stringDb = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "string-database",
+		);
+		const quickGo = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "quickgo-database",
+		);
+		const openFda = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "openfda-database",
+		);
+		const uv = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "uv",
+		);
+
+		expect(openalex?.description).toContain("OpenAlex");
+		expect(stringDb?.description).toContain("STRING database");
+		expect(quickGo?.description).toContain("QuickGO");
+		expect(openFda?.description).toContain("openFDA");
+		expect(uv?.description).toContain("uv Python package manager");
 	});
 
 	it("registers focus-mode for transcript density control", () => {
@@ -87,6 +123,15 @@ describe("built-in slash commands", () => {
 		);
 
 		expect(command?.description).toContain("Verification Strip");
+	});
+
+	it("registers kernel-shadow for Conversation Kernel ledger inspection", () => {
+		const command = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "kernel-shadow",
+		);
+
+		expect(command?.description).toContain("Conversation Kernel");
+		expect(command?.description).toContain("shadow ledger");
 	});
 
 	it("registers explicit Context Bundle mutation commands", () => {

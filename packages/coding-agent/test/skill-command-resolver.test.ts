@@ -151,48 +151,38 @@ describe("skill command resolver", () => {
 		);
 	});
 
-	it("routes /japanese-design to the doctrine-native design skill", () => {
-		const resolved = resolveSkillCommand("/japanese-design");
+	it("routes /design-engineer through layout doctrine and engineering discipline", () => {
+		const resolved = resolveSkillCommand("/design-engineer");
 
 		expect(resolved.kind).toBe("preset");
-		expect(resolved.primaryCommand).toBe("japanese-design");
+		expect(resolved.primaryCommand).toBe("design-engineer");
 		expect(resolved.effectiveDepth).toBe("strict");
-		expect(resolved.skillSequence).toEqual(["japanese-design"]);
+		expect(resolved.skillSequence).toEqual([
+			"design-engineer",
+			"expert-engineer",
+		]);
 		expect(resolved.outputStyle).toBe("design");
 		expect(resolved.constructorContract.refusedTransformations).toContain(
-			"apply Japanese-coded decoration instead of structural design principles",
+			"treat decoration or heavy visual containers as modern layout",
 		);
 	});
 
-	it("widens /japanese-design:max to include Oppus reasoning", () => {
-		const resolved = resolveSkillCommand("/japanese-design:max");
+	it("routes /expert-engineer through multi-domain engineering with depth scaling", () => {
+		const quick = resolveSkillCommand("/expert-engineer:quick");
+		const strict = resolveSkillCommand("/expert-engineer");
+		const max = resolveSkillCommand("/expert-engineer:max");
 
-		expect(resolved.primaryCommand).toBe("japanese-design");
-		expect(resolved.effectiveDepth).toBe("max");
-		expect(resolved.skillSequence).toEqual([
-			"japanese-design",
-			"oppus-reasoning-contract",
-		]);
-		expect(resolved.outputStyle).toBe("design");
-	});
-
-	it("composes japanese-design with ship-safe without losing design framing", () => {
-		const resolved = resolveSkillCommand("/fuse japanese-design+ship-safe");
-
-		expect(resolved.kind).toBe("composition");
-		expect(resolved.primaryCommand).toBe("japanese-design");
-		expect(resolved.skillSequence).toEqual([
-			"japanese-design",
+		expect(quick.skillSequence).toEqual(["expert-engineer"]);
+		expect(strict.skillSequence).toEqual([
 			"expert-engineer",
 			"code-quality-skill",
 		]);
-		expect(resolved.outputStyle).toBe("design");
-		expect(resolved.constructorContract.verificationSignals).toContain(
-			"motion and visual choices preserve product truth",
-		);
-		expect(resolved.constructorContract.verificationSignals).toContain(
-			"tests or type checks are named",
-		);
+		expect(max.skillSequence).toEqual([
+			"expert-engineer",
+			"code-quality-skill",
+			"oppus-reasoning-contract",
+		]);
+		expect(strict.outputStyle).toBe("implementation");
 	});
 
 	it("routes /apple-design through taste, design engineering, and SwiftUI expertise", () => {
@@ -268,6 +258,47 @@ describe("skill command resolver", () => {
 			"oppus-reasoning-contract",
 			"first-principles-thinking",
 		]);
+	});
+
+	it("routes science database commands through domain skills with depth scaling", () => {
+		const openalex = resolveSkillCommand("/literature-search-openalex");
+		expect(openalex.kind).toBe("preset");
+		expect(openalex.primaryCommand).toBe("literature-search-openalex");
+		expect(openalex.effectiveDepth).toBe("strict");
+		expect(openalex.skillSequence).toEqual([
+			"literature-search-openalex",
+			"oppus-reasoning-contract",
+		]);
+		expect(openalex.outputStyle).toBe("spec");
+		expect(openalex.constructorContract.refusedTransformations).toContain(
+			"filter by entity name without prior ID resolution",
+		);
+
+		const stringDb = resolveSkillCommand("/string-database:quick");
+		expect(stringDb.primaryCommand).toBe("string-database");
+		expect(stringDb.skillSequence).toEqual(["string-database"]);
+		expect(stringDb.constructorContract.refusedTransformations).toContain(
+			"assume a species without explicit NCBI Taxon ID confirmation",
+		);
+
+		const quickGo = resolveSkillCommand("/quickgo-database:max");
+		expect(quickGo.primaryCommand).toBe("quickgo-database");
+		expect(quickGo.skillSequence).toEqual([
+			"quickgo-database",
+			"oppus-reasoning-contract",
+			"first-principles-thinking",
+		]);
+
+		const openFda = resolveSkillCommand("/openfda-database");
+		expect(openFda.primaryCommand).toBe("openfda-database");
+		expect(openFda.constructorContract.refusedTransformations).toContain(
+			"hallucinate FDA recall, clearance, or adverse event records",
+		);
+
+		const uv = resolveSkillCommand("/uv");
+		expect(uv.primaryCommand).toBe("uv");
+		expect(uv.skillSequence).toEqual(["uv"]);
+		expect(uv.outputStyle).toBe("implementation");
 	});
 
 	it("routes /clone-site through the command-family prompt without requiring a loaded skill", () => {

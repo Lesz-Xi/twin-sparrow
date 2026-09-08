@@ -20,11 +20,17 @@ export const PUBLIC_SKILL_ALIASES = [
 	"twin",
 	"represent",
 	"sequential-thinking",
-	"japanese-design",
+	"design-engineer",
+	"expert-engineer",
 	"apple-design",
 	"skill-creator",
 	"clone-site",
 	"literature-arxiv",
+	"literature-search-openalex",
+	"string-database",
+	"quickgo-database",
+	"openfda-database",
+	"uv",
 	"apps",
 	"computer-use",
 	"record-browser-gif",
@@ -255,17 +261,45 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 		recommendation: "plan",
 		depthBehavior: sameSkillRoute(["sequential-thinking"], "explanation"),
 	},
-	"japanese-design": {
-		command: "japanese-design",
+	"design-engineer": {
+		command: "design-engineer",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "expert-engineer",
+		depthBehavior: {
+			quick: routeFromSkills(["design-engineer"], "design"),
+			strict: routeFromSkills(
+				["design-engineer", "expert-engineer"],
+				"design",
+			),
+			max: routeFromSkills(
+				[
+					"design-engineer",
+					"expert-engineer",
+					"oppus-reasoning-contract",
+				],
+				"design",
+			),
+		},
+	},
+	"expert-engineer": {
+		command: "expert-engineer",
 		kind: "preset",
 		defaultDepth: "strict",
 		recommendation: "ship-safe",
 		depthBehavior: {
-			quick: routeFromSkills(["japanese-design"], "design"),
-			strict: routeFromSkills(["japanese-design"], "design"),
+			quick: routeFromSkills(["expert-engineer"], "implementation"),
+			strict: routeFromSkills(
+				["expert-engineer", "code-quality-skill"],
+				"implementation",
+			),
 			max: routeFromSkills(
-				["japanese-design", "oppus-reasoning-contract"],
-				"design",
+				[
+					"expert-engineer",
+					"code-quality-skill",
+					"oppus-reasoning-contract",
+				],
+				"implementation",
 			),
 		},
 	},
@@ -305,7 +339,7 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 		command: "clone-site",
 		kind: "preset",
 		defaultDepth: "strict",
-		recommendation: "japanese-design",
+		recommendation: "apple-design",
 		depthBehavior: sameStepRoute(
 			[commandFamilyStep("clone-site")],
 			"implementation",
@@ -331,6 +365,97 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 				"spec",
 			),
 		},
+	},
+	"literature-search-openalex": {
+		command: "literature-search-openalex",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "literature-arxiv",
+		depthBehavior: {
+			quick: routeFromSkills(["literature-search-openalex"], "spec"),
+			strict: routeFromSkills(
+				["literature-search-openalex", "oppus-reasoning-contract"],
+				"spec",
+			),
+			max: routeFromSkills(
+				[
+					"literature-search-openalex",
+					"oppus-reasoning-contract",
+					"first-principles-thinking",
+				],
+				"spec",
+			),
+		},
+	},
+	"string-database": {
+		command: "string-database",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "quickgo-database",
+		depthBehavior: {
+			quick: routeFromSkills(["string-database"], "spec"),
+			strict: routeFromSkills(
+				["string-database", "oppus-reasoning-contract"],
+				"spec",
+			),
+			max: routeFromSkills(
+				[
+					"string-database",
+					"oppus-reasoning-contract",
+					"first-principles-thinking",
+				],
+				"spec",
+			),
+		},
+	},
+	"quickgo-database": {
+		command: "quickgo-database",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "string-database",
+		depthBehavior: {
+			quick: routeFromSkills(["quickgo-database"], "spec"),
+			strict: routeFromSkills(
+				["quickgo-database", "oppus-reasoning-contract"],
+				"spec",
+			),
+			max: routeFromSkills(
+				[
+					"quickgo-database",
+					"oppus-reasoning-contract",
+					"first-principles-thinking",
+				],
+				"spec",
+			),
+		},
+	},
+	"openfda-database": {
+		command: "openfda-database",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "plan",
+		depthBehavior: {
+			quick: routeFromSkills(["openfda-database"], "spec"),
+			strict: routeFromSkills(
+				["openfda-database", "oppus-reasoning-contract"],
+				"spec",
+			),
+			max: routeFromSkills(
+				[
+					"openfda-database",
+					"oppus-reasoning-contract",
+					"first-principles-thinking",
+				],
+				"spec",
+			),
+		},
+	},
+	uv: {
+		command: "uv",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "ship",
+		depthBehavior: sameSkillRoute(["uv"], "implementation"),
 	},
 	apps: {
 		command: "apps",
@@ -525,21 +650,33 @@ export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
 			"hypotheses are checked before the final answer",
 		],
 	},
-	"japanese-design": {
+	"design-engineer": {
 		possibleTransformations: [
-			"turn visual, motion, typography, and interface-direction requests into doctrine-grounded design guidance",
+			"turn UI/UX layout requirements into minimal, thin/micro, material layout architecture and production implementation",
 		],
 		refusedTransformations: [
-			"apply Japanese-coded decoration instead of structural design principles",
-			"treat aesthetic preference as verified product correctness",
-			"load external style references without the required user confirmation gate",
+			"treat decoration or heavy visual containers as modern layout",
+			"apply layout changes without component or responsive evidence",
 		],
-		scaleAnchors: ["source", "user-commitment", "invariant", "uncertainty"],
+		scaleAnchors: ["file", "runtime-output", "invariant", "risk"],
 		verificationSignals: [
-			"grounding files or selected reference are named",
-			"facts are separated from implementation interpretation",
-			"minor polish remains outside the design-doctrine route",
-			"motion and visual choices preserve product truth",
+			"layout hierarchy and hairline rules are named",
+			"component architecture and accessibility are verified",
+		],
+	},
+	"expert-engineer": {
+		possibleTransformations: [
+			"deliver production-quality engineering solutions across debugging, full-stack, backend, TypeScript, security, and refactoring",
+		],
+		refusedTransformations: [
+			"change behavioral contracts without task permission",
+			"prescribe solutions without root-cause diagnosis",
+		],
+		scaleAnchors: ["file", "runtime-output", "invariant", "risk"],
+		verificationSignals: [
+			"active roles are explicitly stated",
+			"smallest effective change is preserved",
+			"tests and type checks pass",
 		],
 	},
 	"apple-design": {
@@ -607,6 +744,85 @@ export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
 			"paper status and stable identifiers are named",
 			"claims distinguish established findings from author interpretation",
 			"limitations and next search paths are explicit",
+		],
+	},
+	"literature-search-openalex": {
+		possibleTransformations: [
+			"query OpenAlex scholarly database for papers, authors, institutions, topics, and bibliometrics",
+			"resolve entity names to canonical IDs and retrieve verified DOI metadata",
+		],
+		refusedTransformations: [
+			"filter by entity name without prior ID resolution",
+			"invent OpenAlex IDs, citation counts, or paper metadata",
+		],
+		scaleAnchors: ["source", "uncertainty", "risk"],
+		verificationSignals: [
+			"canonical OpenAlex IDs or DOIs are resolved and verified",
+			"sources and URLs are listed for all papers used",
+			"rate limits and budget constraints are handled cleanly",
+		],
+	},
+	"string-database": {
+		possibleTransformations: [
+			"query the STRING database for protein-protein interactions, functional enrichment, and network homology",
+			"map protein identifiers and assess interaction evidence confidence scores",
+		],
+		refusedTransformations: [
+			"assume a species without explicit NCBI Taxon ID confirmation",
+			"invent protein interaction evidence or scores not verified from the STRING database",
+		],
+		scaleAnchors: ["source", "uncertainty", "risk"],
+		verificationSignals: [
+			"NCBI Taxon ID and protein identifiers are mapped and verified",
+			"interaction scores and evidence codes are documented",
+			"licensed source notification recorded",
+		],
+	},
+	"quickgo-database": {
+		possibleTransformations: [
+			"query QuickGO and ECO ontologies to map genes to biological processes, molecular functions, and cellular components",
+			"trace Gene Ontology hierarchy, ancestors, descendants, and slim summaries",
+		],
+		refusedTransformations: [
+			"rely on unverified electronic annotations over experimental evidence without qualification",
+			"invent GO terms, aspect mappings, or gene product relationships",
+		],
+		scaleAnchors: ["source", "uncertainty", "risk"],
+		verificationSignals: [
+			"GO and ECO identifiers are verified",
+			"evidence codes (experimental vs electronic) are distinguished",
+			"pagination and limit constraints are respected",
+		],
+	},
+	"openfda-database": {
+		possibleTransformations: [
+			"query and count openFDA datasets across drugs, devices, foods, adverse events, recalls, and labeling",
+			"aggregate regulatory and safety data with exact term resolution",
+		],
+		refusedTransformations: [
+			"hallucinate FDA recall, clearance, or adverse event records",
+			"conflate tokenized partial matches with exact entity matches",
+		],
+		scaleAnchors: ["source", "uncertainty", "risk"],
+		verificationSignals: [
+			"openFDA endpoint and search parameters are explicit",
+			"output is saved to file with count and result summaries",
+			"rate limits and API key rules are respected",
+		],
+	},
+	uv: {
+		possibleTransformations: [
+			"check uv installation, install uv if missing, and ensure uv is on PATH",
+			"provide isolated Python environments for CLI execution",
+		],
+		refusedTransformations: [
+			"claim uv is available or functioning without execution evidence",
+			"modify system PATH destructively",
+		],
+		scaleAnchors: ["file", "runtime-output", "risk"],
+		verificationSignals: [
+			"uv version and binary path are verified",
+			"PATH updates are verified with executable invocation",
 		],
 	},
 	apps: {

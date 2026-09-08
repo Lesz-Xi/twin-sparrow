@@ -69,27 +69,6 @@ const SKILL_KEYWORDS: Record<string, readonly string[]> = {
 		"architecture",
 		"code review",
 	],
-	"japanese-design": [
-		"design language",
-		"visual doctrine",
-		"aura",
-		"japanese design",
-		"japanese-design",
-		"layout",
-		"spacing",
-		"typography",
-		"motion direction",
-		"motion doctrine",
-		"interface direction",
-		"design system",
-		"restyle",
-		"reference",
-		"ma",
-		"shibui",
-		"wabi-sabi",
-		"seijaku",
-		"kanso",
-	],
 	"record-browser-gif": [
 		"gif",
 		"browser gif",
@@ -148,13 +127,54 @@ const SKILL_KEYWORDS: Record<string, readonly string[]> = {
 		"command line",
 		"theme",
 	],
+	"literature-search-openalex": [
+		"openalex",
+		"citation",
+		"bibliometrics",
+		"doi",
+		"scholarly",
+		"h-index",
+		"academic papers",
+	],
+	"string-database": [
+		"string",
+		"ppi",
+		"protein interaction",
+		"protein-protein",
+		"homology",
+		"enrichment",
+	],
+	"quickgo-database": [
+		"quickgo",
+		"go term",
+		"gene ontology",
+		"eco",
+		"molecular function",
+		"biological process",
+		"cellular component",
+	],
+	"openfda-database": [
+		"openfda",
+		"fda",
+		"adverse event",
+		"drug recall",
+		"meddra",
+		"510k",
+		"ndc",
+	],
+	uv: [
+		"uv",
+		"python package manager",
+		"astral uv",
+		"uv run",
+	],
 };
 
 const DOMAIN_PATTERNS: Array<{ pattern: RegExp; skills: readonly string[] }> = [
 	{
 		pattern:
 			/\b(frontend|ui|ux|component|design system|react|css|tailwind|layout)\b/,
-		skills: ["design-engineer", "japanese-design"],
+		skills: ["design-engineer"],
 	},
 	{
 		pattern:
@@ -180,7 +200,7 @@ const DOMAIN_PATTERNS: Array<{ pattern: RegExp; skills: readonly string[] }> = [
 const PREFERRED_SECONDARY_SKILL: Partial<Record<string, string>> = {
 	"architect-review": "oppus-reasoning-contract",
 	"deep-audit": "rigorous-audit",
-	"design-engineer": "japanese-design",
+	"design-engineer": "oppus-reasoning-contract",
 	"code-quality-skill": "expert-engineer",
 };
 
@@ -190,10 +210,10 @@ const AUTO_SKILL_COMMAND_ALIASES_BY_SKILL_NAME: Partial<
 	"architect-review": "plan",
 	"code-quality-skill": "ship-safe",
 	"deep-audit": "audit",
-	"expert-engineer": "ship",
+	"design-engineer": "design-engineer",
+	"expert-engineer": "expert-engineer",
 	"expert-review": "review",
 	"first-principles-thinking": "fpt",
-	"japanese-design": "japanese-design",
 	"oppus-reasoning-contract": "proof-first",
 	"pearl-representation": "represent",
 	"rigorous-audit": "audit",
@@ -201,6 +221,11 @@ const AUTO_SKILL_COMMAND_ALIASES_BY_SKILL_NAME: Partial<
 	"youtube-transcript": "yt-transcript",
 	"record-browser-gif": "record-browser-gif",
 	"update-journal": "update-journal",
+	"literature-search-openalex": "literature-search-openalex",
+	"string-database": "string-database",
+	"quickgo-database": "quickgo-database",
+	"openfda-database": "openfda-database",
+	uv: "uv",
 };
 
 const AUTO_SKILL_CONSTRUCTOR_CONTRACTS: Readonly<
@@ -387,7 +412,7 @@ function tokenize(value: string): string[] {
 }
 
 function isDesignLanguageSkill(skillName: string): boolean {
-	return skillName === "design-engineer" || skillName === "japanese-design";
+	return skillName === "design-engineer";
 }
 
 function isMinorPolishTask(normalizedTask: string): boolean {

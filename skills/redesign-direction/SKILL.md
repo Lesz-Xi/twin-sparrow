@@ -1,4 +1,4 @@
-x---
+---
 name: redesign-direction
 description: >
   Turn an exported site-analysis bundle into 3–4 grounded redesign directions and stop for a human choice. Reads the export folder's tokens, package, and trust report; states what was observed versus inferred; proposes directions on a deliberate axis derived from a named inspiration corpus; never auto-picks the theme language.

@@ -62,7 +62,6 @@ const SKILL_LOW_FLOOR: Partial<Record<string, AdaptiveLowThinkingBudget>> = {
 	"rigorous-audit": 8000,
 	"expert-review": 5000,
 	"design-engineer": 5000,
-	"japanese-design": 5000,
 	"expert-engineer": 4000,
 	"code-quality-skill": 4000,
 	"oppus-reasoning-contract": 5000,

@@ -155,6 +155,11 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 			"Enable, disable, or inspect the opt-in browser_harness_run tool",
 	},
 	{
+		name: "kernel-shadow",
+		description:
+			"Inspect the latest passive Conversation Kernel shadow ledger for the current interactive session",
+	},
+	{
 		name: "review",
 		description: "Run the review route through the skill command layer",
 	},
@@ -190,9 +195,14 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 		description: "Run the sequential-thinking skill route",
 	},
 	{
-		name: "japanese-design",
+		name: "design-engineer",
 		description:
-			"Run Hara + Relics surface doctrine: ma, shibui, proof plates, and restrained motion character",
+			"Run the design-engineer skill pairing modern micro/material layout doctrine with engineering discipline",
+	},
+	{
+		name: "expert-engineer",
+		description:
+			"Run the multi-domain expert-engineer skill across debugging, full-stack, TypeScript, and architecture",
 	},
 	{
 		name: "apple-design",
@@ -213,6 +223,31 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 		name: "literature-arxiv",
 		description:
 			"Run arXiv and journal literature research with source-grounded synthesis",
+	},
+	{
+		name: "literature-search-openalex",
+		description:
+			"Query OpenAlex scholarly graph for papers, authors, citations, and bibliometrics",
+	},
+	{
+		name: "string-database",
+		description:
+			"Query the STRING database for protein-protein interactions, functional enrichment, and homology",
+	},
+	{
+		name: "quickgo-database",
+		description:
+			"Query QuickGO and ECO REST API for gene ontology annotations and hierarchy",
+	},
+	{
+		name: "openfda-database",
+		description:
+			"Query openFDA API for drugs, devices, adverse events, recalls, and regulatory data",
+	},
+	{
+		name: "uv",
+		description:
+			"Verify or install the uv Python package manager required for science CLI wrappers",
 	},
 	{
 		name: "clone-site",
