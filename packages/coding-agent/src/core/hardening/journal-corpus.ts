@@ -253,13 +253,22 @@ export function extractSessionDate(filename: string): string | null {
  * @param journalDir - Path to the journal directory (e.g. ~/.twin-sparrow/agent/memory/journal)
  * @returns JournalCorpus with parsed entries and error list
  */
-export function scanJournalDir(journalDir: string): JournalCorpus {
+export function scanJournalDir(
+	journalDir: string,
+	options?: { maxFiles?: number },
+): JournalCorpus {
 	const entries: JournalCorpusEntry[] = [];
 	const unparseableFiles: string[] = [];
 
 	let files: string[];
 	try {
-		files = readdirSync(journalDir).filter((f) => f.endsWith(".md"));
+		files = readdirSync(journalDir)
+			.filter((f) => f.endsWith(".md"))
+			.sort()
+			.reverse();
+		if (options?.maxFiles && options.maxFiles > 0) {
+			files = files.slice(0, options.maxFiles);
+		}
 	} catch {
 		return { entries: [], unparseableFiles: [], totalScanned: 0 };
 	}

@@ -11,6 +11,11 @@ import {
 	type McpAuthorizationRequest,
 	TwinSparrowMcpOAuthProvider,
 } from "./mcp-oauth-provider.js";
+import {
+	callModernMcpTool,
+	isModernMcpRequired,
+	listModernMcpTools,
+} from "./mcp-modern-http.js";
 
 export interface McpToolClient {
 	listTools(server: McpServerDefinition, signal?: AbortSignal): Promise<Tool[]>;
@@ -57,6 +62,7 @@ export function formatMcpError(error: unknown, serverName: string): string {
 
 export class McpClientManager implements McpToolClient {
 	private readonly connections = new Map<string, Promise<McpConnection>>();
+	private readonly modernServers = new Set<string>();
 	private readonly authStorage: AuthStorage | undefined;
 	private readonly onAuthorizationUrl: McpClientManagerOptions["onAuthorizationUrl"];
 
@@ -65,17 +71,35 @@ export class McpClientManager implements McpToolClient {
 		this.onAuthorizationUrl = options.onAuthorizationUrl;
 	}
 
+	private usesModernProtocol(server: McpServerDefinition): boolean {
+		return (
+			server.protocol === "modern" || this.modernServers.has(server.name)
+		);
+	}
+
 	async listTools(
 		server: McpServerDefinition,
 		signal?: AbortSignal,
 	): Promise<Tool[]> {
-		const connection = await this.getConnection(server, signal);
-		const result = await connection.client.listTools(undefined, {
-			signal,
-			timeout: server.timeoutMs,
-			maxTotalTimeout: server.timeoutMs,
-		});
-		return result.tools;
+		if (this.usesModernProtocol(server)) {
+			return listModernMcpTools(server, signal);
+		}
+		try {
+			const connection = await this.getConnection(server, signal);
+			const result = await connection.client.listTools(undefined, {
+				signal,
+				timeout: server.timeoutMs,
+				maxTotalTimeout: server.timeoutMs,
+			});
+			return result.tools;
+		} catch (error) {
+			if (server.protocol === "legacy" || !isModernMcpRequired(error)) {
+				throw error;
+			}
+			this.modernServers.add(server.name);
+			this.connections.delete(server.name);
+			return listModernMcpTools(server, signal);
+		}
 	}
 
 	async callTool(
@@ -84,16 +108,29 @@ export class McpClientManager implements McpToolClient {
 		args: Record<string, unknown>,
 		signal?: AbortSignal,
 	): Promise<CallToolResult> {
-		const connection = await this.getConnection(server, signal);
-		const result: unknown = await connection.client.callTool(
-			{ name: toolName, arguments: args },
-			undefined,
-			{
-				signal,
-				timeout: server.timeoutMs,
-				maxTotalTimeout: server.timeoutMs,
-			},
-		);
+		if (this.usesModernProtocol(server)) {
+			return callModernMcpTool(server, toolName, args, signal);
+		}
+		let result: unknown;
+		try {
+			const connection = await this.getConnection(server, signal);
+			result = await connection.client.callTool(
+				{ name: toolName, arguments: args },
+				undefined,
+				{
+					signal,
+					timeout: server.timeoutMs,
+					maxTotalTimeout: server.timeoutMs,
+				},
+			);
+		} catch (error) {
+			if (server.protocol === "legacy" || !isModernMcpRequired(error)) {
+				throw error;
+			}
+			this.modernServers.add(server.name);
+			this.connections.delete(server.name);
+			return callModernMcpTool(server, toolName, args, signal);
+		}
 		if (hasMcpContent(result)) {
 			return result;
 		}

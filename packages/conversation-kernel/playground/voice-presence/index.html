@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Twin-Sparrow Voice Presence Playground</title>
+		<link rel="stylesheet" href="./styles.css" />
+	</head>
+	<body>
+		<main class="shell" aria-labelledby="page-title">
+			<section class="presence-card" aria-label="Deterministic Twin-Sparrow voice presence playground">
+				<div class="topline">
+					<p class="kicker">M3.4 local audible Mac/Web playground</p>
+					<p class="runtime-pill" id="runtime-pill">adapter driven · local speech optional</p>
+				</div>
+
+				<div class="hero-grid">
+					<section class="copy-panel">
+						<h1 id="page-title">Voice host presence, without stealing the mind.</h1>
+						<p class="lede">
+							A local proof that Solaris and Atoman can speak through a standalone host surface while the kernel keeps session truth and the visualizer remains an honest host projection.
+						</p>
+						<div class="controls" aria-label="Playground controls">
+							<button id="run-button" type="button">Run voice host</button>
+							<button id="interrupt-button" type="button">Stop / interrupt</button>
+							<button id="idle-button" type="button">Return idle</button>
+						</div>
+						<label class="audio-option" for="audio-enabled">
+							<input id="audio-enabled" type="checkbox" checked />
+							<span>
+								Local browser speech
+								<small id="audio-availability">checking availability…</small>
+							</span>
+						</label>
+						<p class="audio-truth">
+							Speech stays local. Browser SpeechSynthesis does not expose PCM, so this slice labels the bars as deterministic presence fallback rather than measured audio.
+						</p>
+						<p class="status" id="status-line" role="status">Loading deterministic voice host…</p>
+					</section>
+
+					<section class="presence-panel" aria-label="Audio-reactive presence visualization">
+						<div class="ambient-lines" aria-hidden="true">
+							<span></span>
+							<span></span>
+							<span></span>
+						</div>
+						<div class="presence-orbit" aria-hidden="true"></div>
+						<div class="bar-field" id="bar-field" aria-label="Vertical presence bars"></div>
+					</section>
+				</div>
+
+				<section class="evidence-panel" aria-label="Adapter evidence">
+					<div>
+						<p class="section-label">Companion output fixture</p>
+						<p class="output" id="output-text"></p>
+					</div>
+					<div>
+						<p class="section-label">Kernel / host ledger projection</p>
+						<dl class="ledger" id="ledger-list"></dl>
+					</div>
+				</section>
+			</section>
+		</main>
+
+		<script type="module" src="./playground.js"></script>
+	</body>
+</html>

@@ -23,8 +23,14 @@ function createEvidenceRef(
 	return note ? { ref, source, note } : { ref, source };
 }
 
-function normalizeLine(value: string | undefined): string {
-	return value?.replace(/\s+/g, " ").trim() ?? "";
+function normalizeLine(value: unknown): string {
+	if (typeof value === "string") {
+		return value.replace(/\s+/g, " ").trim();
+	}
+	if (value && typeof value === "object" && "fact" in value && typeof (value as { fact: unknown }).fact === "string") {
+		return (value as { fact: string }).fact.replace(/\s+/g, " ").trim();
+	}
+	return typeof value === "number" || typeof value === "boolean" ? String(value) : "";
 }
 
 function addUniqueBelief(
@@ -126,7 +132,7 @@ function buildBeliefs(
 		});
 	}
 
-	if (workingState.activeFiles.length > 0) {
+	if (workingState.activeFiles && workingState.activeFiles.length > 0) {
 		addUniqueBelief(beliefs, {
 			id: "belief-active-files",
 			statement: `${workingState.activeFiles.length} active file(s) are currently in focus.`,
@@ -138,7 +144,7 @@ function buildBeliefs(
 		});
 	}
 
-	for (const [index, fact] of workingState.establishedFacts.entries()) {
+	for (const [index, fact] of (workingState.establishedFacts ?? []).entries()) {
 		const statement = normalizeLine(fact);
 		if (!statement) continue;
 		addUniqueBelief(beliefs, {
@@ -231,23 +237,25 @@ function buildConstraints(
 		});
 	}
 
-	for (const [
-		index,
-		requirement,
-	] of workingState.verification.required.entries()) {
-		const statement = normalizeLine(requirement);
-		if (!statement) continue;
-		addUniqueConstraint(constraints, {
-			id: `constraint-verification-${index + 1}`,
-			statement: `Verification required: ${statement}`,
-			source: "runtime",
-			evidence: [
-				createEvidenceRef(
-					`working-state.verification.required[${index}]`,
-					"working_state",
-				),
-			],
-		});
+	if (workingState.verification?.required) {
+		for (const [
+			index,
+			requirement,
+		] of workingState.verification.required.entries()) {
+			const statement = normalizeLine(requirement);
+			if (!statement) continue;
+			addUniqueConstraint(constraints, {
+				id: `constraint-verification-${index + 1}`,
+				statement: `Verification required: ${statement}`,
+				source: "runtime",
+				evidence: [
+					createEvidenceRef(
+						`working-state.verification.required[${index}]`,
+						"working_state",
+					),
+				],
+			});
+		}
 	}
 
 	return constraints;
@@ -259,7 +267,7 @@ function buildUncertainties(
 ): CognitiveUncertainty[] {
 	const uncertainties: CognitiveUncertainty[] = [];
 
-	for (const [index, question] of workingState.openQuestions.entries()) {
+	for (const [index, question] of (workingState.openQuestions ?? []).entries()) {
 		const statement = normalizeLine(question);
 		if (!statement) continue;
 		addUniqueUncertainty(uncertainties, {
@@ -289,7 +297,7 @@ function buildUncertainties(
 
 	if (
 		!normalizeLine(workingState.nextStep) &&
-		workingState.pendingActions.length === 0
+		(workingState.pendingActions ?? []).length === 0
 	) {
 		addUniqueUncertainty(uncertainties, {
 			id: "uncertainty-next-step",
@@ -334,7 +342,7 @@ function buildOptions(
 			actionCandidate: {
 				kind: "complete_verification",
 				payload: {
-					required: workingState.verification.required,
+					required: workingState.verification?.required ?? [],
 				},
 			},
 		});
@@ -371,7 +379,7 @@ function buildOptions(
 		});
 	}
 
-	const firstQuestion = normalizeLine(workingState.openQuestions[0]);
+	const firstQuestion = normalizeLine((workingState.openQuestions ?? [])[0]);
 	if (firstQuestion) {
 		options.push({
 			id: "option-resolve-open-question",

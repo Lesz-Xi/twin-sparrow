@@ -18,8 +18,8 @@
  */
 
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { getAgentDir } from "../../config.js";
 import {
 	ADMISSION_CREATIVE_LOOP_CUSTOM_TYPE,
 	createAdmissionCreativeLoopSnapshot,
@@ -321,14 +321,15 @@ function findLatestUserPrompt(
 // ============================================================================
 
 /**
- * Resolve the default journal directory path.
+ * Resolve the default journal directory path from the single vault resolver
+ * (env-overridable via TWIN_SPARROW_CODING_AGENT_DIR).
  */
 function defaultJournalDir(): string {
-	return join(homedir(), ".twin-sparrow", "agent", "memory", "journal");
+	return join(getAgentDir(), "memory", "journal");
 }
 
 function defaultCompanionRootDir(): string {
-	return join(homedir(), ".twin-sparrow", "agent", "companion", "memory");
+	return join(getAgentDir(), "companion", "memory");
 }
 
 export function enforceOverlayTokenBudget(
@@ -588,6 +589,8 @@ export function createHardeningExtension(
 		// Collected tool results for the current turn (reset at context event)
 		const pendingToolResults: TurnToolResult[] = [];
 		let lastToolExitCode: number | undefined;
+		let lastInjectedTokens = 0;
+		let lastPreflightMs: number | undefined;
 
 		// ── Phase 9: Journal Synthesis Engine ─────────────────────────────
 		// Lazy-scanned, memoized journal reasoning priors
@@ -598,7 +601,7 @@ export function createHardeningExtension(
 
 			try {
 				const journalDir = defaultJournalDir();
-				const corpus = scanJournalDir(journalDir);
+				const corpus = scanJournalDir(journalDir, { maxFiles: 15 });
 
 				if (corpus.entries.length === 0) {
 					journalPriorBlock = "";
@@ -776,12 +779,7 @@ export function createHardeningExtension(
 				});
 
 				// 1f. Parse persona file and cache rules (fail-safe)
-				const personaPath = join(
-					homedir(),
-					".twin-sparrow",
-					"agent",
-					"APPEND_SYSTEM.md",
-				);
+				const personaPath = join(getAgentDir(), "APPEND_SYSTEM.md");
 				try {
 					const raw = readFileSync(personaPath, "utf-8");
 					persona = PersonaHeader.fromString(raw);
@@ -798,6 +796,19 @@ export function createHardeningExtension(
 						);
 					}
 				}
+
+				// 1g. Warm up reasoning priors & companion store caches for instant turn 1 preflight
+				try {
+					getReasoningPriorBlock();
+					const cwd =
+						event.systemPrompt.match(/Current working directory: (.*)/)?.[1] ??
+						process.cwd();
+					const store = CompanionStore.forWorkspace(
+						cfg.companionRootDir ?? defaultCompanionRootDir(),
+						cwd,
+					);
+					store.readObjects();
+				} catch {}
 
 				if (cfg.logLevel === "debug") {
 					console.error(
@@ -831,7 +842,7 @@ export function createHardeningExtension(
 					break;
 			}
 
-			const content = event.content
+			const content = (event.content ?? [])
 				.filter((c): c is { type: "text"; text: string } => c.type === "text")
 				.map((c) => c.text)
 				.join("\n");
@@ -863,6 +874,7 @@ export function createHardeningExtension(
 				event: ContextEvent,
 				ctx: ExtensionContext,
 			): Promise<ContextEventResult> => {
+				const preflightStart = Date.now();
 				// 3-pre. Restore memory from history if null (e.g. after reload)
 				if (!memory) {
 					const historicalGoal = findLastUserGoal(
@@ -1145,11 +1157,23 @@ export function createHardeningExtension(
 					}).tokens;
 				}
 
+				const preflightMs = Date.now() - preflightStart;
+				lastPreflightMs = preflightMs;
+				lastInjectedTokens = injectedTokens;
+
+				const maxPreflightBudgetMs =
+					DEFAULT_OVERLAY_BUDGETS.maxPreflightMs ?? 100;
+				if (preflightMs > maxPreflightBudgetMs && cfg.logLevel !== "off") {
+					console.error(
+						`[hardening] turn ${memory.turnIndex} preflight took ${preflightMs}ms (> ${maxPreflightBudgetMs}ms budget)`,
+					);
+				}
+
 				if (cfg.logLevel === "debug") {
 					console.error(
 						`[hardening] turn ${memory.turnIndex} — skill="${activeSkillName ?? "none"}" ` +
 							`step="${currentStepType}" slice="${activeSlice?.sectionHeading ?? "none"}" ` +
-							`+${injectedTokens}tok`,
+							`+${injectedTokens}tok in ${preflightMs}ms`,
 					);
 				}
 
@@ -1214,7 +1238,8 @@ export function createHardeningExtension(
 									?.sectionHeading ?? null
 							);
 						})(),
-						injectedTokens: 0, // set at context time; we log 0 here as delta only
+						injectedTokens: lastInjectedTokens,
+						preflightMs: lastPreflightMs,
 						memoryDelta: delta,
 						hierarchyHeaderEnabled: cfg.hierarchyHeader,
 						sliceEnabled: cfg.skillSlice,
@@ -1237,7 +1262,8 @@ export function createHardeningExtension(
 					turn: event.turnIndex,
 					stepType: currentStepType,
 					sliceSection: null,
-					injectedTokens: 0,
+					injectedTokens: lastInjectedTokens,
+					preflightMs: lastPreflightMs,
 					memoryDelta: null,
 					hierarchyHeaderEnabled: cfg.hierarchyHeader,
 					sliceEnabled: cfg.skillSlice,
@@ -1259,7 +1285,7 @@ export function createHardeningExtension(
 						),
 						state: cognitiveState,
 						workspaceName: basename(ctx.cwd),
-						sessionId: ctx.sessionManager.getSessionId(),
+						sessionId: ctx.sessionManager?.getSessionId() ?? "session",
 						companionOrientation: memory.companionOrientation,
 					});
 				} catch (error) {

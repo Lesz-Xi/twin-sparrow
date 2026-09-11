@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { MODELS } from "../src/models.generated.ts";
-import { supportsXhigh } from "../src/models.ts";
+import {
+	clampOpenAIReasoningEffort,
+	rejectsNoneReasoning,
+	supportsXhigh,
+} from "../src/models.ts";
 
 describe("model registry", () => {
 	it("registers Claude Sonnet 5 for the direct Anthropic provider", () => {
@@ -63,6 +67,87 @@ describe("model registry", () => {
 		expect(supportsXhigh(sol)).toBe(true);
 		expect(supportsXhigh(terra)).toBe(true);
 		expect(supportsXhigh(luna)).toBe(true);
+	});
+
+	it("registers GPT-6 Astra for ChatGPT subscription, API, Azure, and OpenRouter", () => {
+		const codex = MODELS["openai-codex"]["gpt-6-astra"];
+		const api = MODELS.openai["gpt-6-astra"];
+		const azure = MODELS["azure-openai-responses"]["gpt-6-astra"];
+		const openrouter = MODELS.openrouter["openai/gpt-6-astra"];
+		const openrouterPro = MODELS.openrouter["openai/gpt-6-astra-pro"];
+		const sol = MODELS["openai-codex"]["gpt-5.6-sol"];
+
+		expect(codex).toMatchObject({
+			id: "gpt-6-astra",
+			name: "GPT-6 Astra",
+			api: "openai-codex-responses",
+			provider: "openai-codex",
+			baseUrl: "https://chatgpt.com/backend-api",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 0 },
+			contextWindow: 1050000,
+			maxTokens: 128000,
+		});
+		expect(api).toMatchObject({
+			id: "gpt-6-astra",
+			name: "GPT-6 Astra",
+			api: "openai-responses",
+			provider: "openai",
+			baseUrl: "https://api.openai.com/v1",
+			cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+			contextWindow: 1050000,
+			maxTokens: 128000,
+		});
+		expect(azure).toMatchObject({
+			id: "gpt-6-astra",
+			provider: "azure-openai-responses",
+			api: "azure-openai-responses",
+			cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+			contextWindow: 1050000,
+		});
+		expect(openrouter).toMatchObject({
+			id: "openai/gpt-6-astra",
+			name: "OpenAI: GPT-6 Astra",
+			provider: "openrouter",
+			cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+			contextWindow: 1050000,
+			maxTokens: 128000,
+		});
+		expect(openrouter.compat).toMatchObject({
+			mandatoryReasoning: true,
+			reasoningEffortMap: {
+				minimal: "low",
+				low: "low",
+				medium: "medium",
+				high: "high",
+				xhigh: "xhigh",
+			},
+		});
+		expect(openrouterPro).toMatchObject({
+			id: "openai/gpt-6-astra-pro",
+			name: "OpenAI: GPT-6 Astra Pro",
+			provider: "openrouter",
+			compat: { mandatoryReasoning: true },
+		});
+
+		expect(supportsXhigh(codex)).toBe(true);
+		expect(supportsXhigh(api)).toBe(true);
+		expect(supportsXhigh(openrouter)).toBe(true);
+		expect(rejectsNoneReasoning(codex)).toBe(true);
+		expect(rejectsNoneReasoning(api)).toBe(true);
+		expect(rejectsNoneReasoning(openrouterPro)).toBe(true);
+		expect(rejectsNoneReasoning(sol)).toBe(false);
+	});
+
+	it("clamps GPT-6 Astra reasoning away from none and minimal", () => {
+		expect(clampOpenAIReasoningEffort("gpt-6-astra", "none")).toBe("low");
+		expect(clampOpenAIReasoningEffort("gpt-6-astra", "minimal")).toBe("low");
+		expect(clampOpenAIReasoningEffort("openai/gpt-6-astra", "xhigh")).toBe(
+			"xhigh",
+		);
+		expect(clampOpenAIReasoningEffort("gpt-5.6-sol", "none")).toBe("none");
+		expect(clampOpenAIReasoningEffort("gpt-5.6-sol", "minimal")).toBe("low");
 	});
 
 	it("registers OpenRouter GLM-5.3 Flash (Ox Alpha) and the free GLM-5.2 route", () => {

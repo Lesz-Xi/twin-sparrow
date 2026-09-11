@@ -41,6 +41,12 @@ describe("MCP config loading", () => {
 						url: "https://rindler-server-production.up.railway.app/mcp",
 						timeoutMs: 1234,
 					},
+					vgpu: {
+						type: "http",
+						url: "https://vgpu.sh/api/mcp",
+						timeoutMs: 30000,
+						protocol: "modern",
+					},
 				},
 			}),
 		);
@@ -54,6 +60,13 @@ describe("MCP config loading", () => {
 				type: "http",
 				url: "https://rindler-server-production.up.railway.app/mcp",
 				timeoutMs: 1234,
+			},
+			{
+				name: "vgpu",
+				type: "http",
+				url: "https://vgpu.sh/api/mcp",
+				timeoutMs: 30000,
+				protocol: "modern",
 			},
 		]);
 	});

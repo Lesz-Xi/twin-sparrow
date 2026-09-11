@@ -8,11 +8,13 @@
 		"clean": "shx rm -rf dist",
 		"build": "tsgo -p tsconfig.build.json",
 		"dev": "tsgo -p tsconfig.build.json --watch --preserveWatchOutput",
+		"kernel:probe": "npm --workspace @twin-sparrow/conversation-kernel run build && tsx src/conversation-kernel-probe-cli.ts",
 		"test": "vitest --run",
 		"prepublishOnly": "npm run clean && npm run build"
 	},
 	"dependencies": {
-		"@twin-sparrow/ai": "^0.65.0"
+		"@twin-sparrow/ai": "^0.65.0",
+		"@twin-sparrow/conversation-kernel": "^0.1.0"
 	},
 	"devDependencies": {
 		"@types/node": "^24.3.0",

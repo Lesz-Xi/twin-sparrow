@@ -112,6 +112,7 @@ import {
 	type AgentSessionEvent,
 	parseSkillBlock,
 } from "../../core/agent-session.js";
+import { formatConversationKernelShadowDebug } from "../../core/conversation-kernel-shadow-debug.js";
 import type { AgentSessionRuntime } from "../../core/agent-session-runtime.js";
 import {
 	type AutonomyPosture,
@@ -321,9 +322,13 @@ import {
 } from "./components/user-message.js";
 import {
 	appendSubmittedComposerImageSuffix,
+	persistPendingComposerImage,
 	persistSubmittedComposerImages,
 } from "./composer-image-attachments.js";
-import { resolveInteractiveImageReferences } from "./image-reference-resolver.js";
+import {
+	chipIndexForResolvedImage,
+	resolveInteractiveImageReferences,
+} from "./image-reference-resolver.js";
 import {
 	PLAN_APERTURE_SUBSTANTIVE_MIN,
 	shouldRouteTurnToPlanAperture as planIntentShouldRoute,
@@ -452,7 +457,6 @@ function builtinSlashCommandIcon(name: string): string {
 		case "learn-skill-from-session":
 		case "learn-skill":
 			return "◇";
-		case "japanese-design":
 		case "apple-design":
 		case "record-browser-gif":
 		case "update-journal":
@@ -6401,6 +6405,13 @@ export class InteractiveMode {
 
 			const ext = extensionForImageMimeType(attachment.mimeType) ?? "png";
 			const fileName = `clipboard-image-${fileIndex}.${ext}`;
+			void persistPendingComposerImage(attachment, {
+				agentDir: getAgentDir(),
+				sessionId: this.sessionManager.getSessionId(),
+				chipIndex: fileIndex,
+			}).catch(() => {
+				// Submit still has in-memory bytes; disk recovery is best-effort.
+			});
 			this.editor.insertTextAtCursor?.(`${marker} `);
 			this.showStatus(`Attached ${marker} from clipboard (${fileName})`);
 			this.ui.requestRender();
@@ -6530,25 +6541,23 @@ export class InteractiveMode {
 		chipIndexes?: readonly number[],
 	): Promise<SubmittedInput> {
 		const contextMessages = this.takeAdmissionContextMessagesForModelInput();
+		const chipsInText = parseComposerImageChipIndexes(text);
+		const pendingByChip = new Map<number, ImageContent>();
 		if (images && images.length > 0) {
-			return this.prepareSubmittedImagesInput(
-				text,
-				images,
-				chipIndexes,
-				contextMessages,
-			);
+			const indexes =
+				chipIndexes && chipIndexes.length === images.length
+					? chipIndexes
+					: images.map((_, index) => index + 1);
+			for (const [index, image] of images.entries()) {
+				pendingByChip.set(indexes[index] ?? index + 1, image);
+			}
 		}
 
-		const clipboardSubmission =
-			await this.tryHydrateBareImageChipFromClipboard(text);
-		if (clipboardSubmission) {
-			this.showStatus(
-				`Attached ${formatComposerImageChip(clipboardSubmission.chipIndexes[0] ?? 1)} from clipboard image payload`,
-			);
+		if (pendingByChip.size > 0 && chipsInText.length === 0) {
 			return this.prepareSubmittedImagesInput(
 				text,
-				clipboardSubmission.images,
-				clipboardSubmission.chipIndexes,
+				[...pendingByChip.values()],
+				[...pendingByChip.keys()],
 				contextMessages,
 			);
 		}
@@ -6560,22 +6569,108 @@ export class InteractiveMode {
 			sessionId: this.sessionManager.getSessionId(),
 		});
 
+		const diskByChip = new Map<number, ImageContent>();
+		for (const [index, resolved] of resolution.resolved.entries()) {
+			const chip = chipIndexForResolvedImage(resolved);
+			const image = resolution.images[index];
+			if (chip !== undefined && image) {
+				diskByChip.set(chip, image);
+			}
+		}
+
+		const orderedChips =
+			chipsInText.length > 0 ? chipsInText : [...pendingByChip.keys()];
+
+		if (orderedChips.length === 0) {
+			for (const warning of resolution.warnings) {
+				this.showWarning(warning);
+			}
+			if (resolution.resolved.length > 0) {
+				this.showStatus(
+					`Attached ${resolution.resolved.length} image reference${resolution.resolved.length === 1 ? "" : "s"}: ${resolution.resolved.map((item) => item.displayName).join(", ")}`,
+				);
+			} else if (resolution.unresolved.length > 0) {
+				this.showWarning(
+					`Image reference not found or unreadable: ${resolution.unresolved.join(", ")}`,
+				);
+			}
+			return {
+				text: resolution.text,
+				images: resolution.images.length > 0 ? resolution.images : undefined,
+				...(contextMessages ? { contextMessages } : {}),
+			};
+		}
+
+		const mergedImages: ImageContent[] = [];
+		const mergedChipIndexes: number[] = [];
+		const unresolved: string[] = [];
+
+		for (const chip of orderedChips) {
+			const image = pendingByChip.get(chip) ?? diskByChip.get(chip);
+			if (image) {
+				mergedImages.push(image);
+				mergedChipIndexes.push(chip);
+			} else {
+				unresolved.push(formatComposerImageChip(chip));
+			}
+		}
+
+		if (unresolved.length > 0) {
+			const clipboardSubmission =
+				await this.tryHydrateBareImageChipFromClipboard(
+					unresolved[unresolved.length - 1] ?? text,
+				);
+			if (clipboardSubmission) {
+				const chip = clipboardSubmission.chipIndexes[0];
+				const image = clipboardSubmission.images[0];
+				if (chip && image && !mergedChipIndexes.includes(chip)) {
+					mergedImages.push(image);
+					mergedChipIndexes.push(chip);
+					const unresolvedIndex = unresolved.indexOf(
+						formatComposerImageChip(chip),
+					);
+					if (unresolvedIndex >= 0) {
+						unresolved.splice(unresolvedIndex, 1);
+					}
+					this.showStatus(
+						`Attached ${formatComposerImageChip(chip)} from clipboard image payload`,
+					);
+				}
+			}
+		}
+
 		for (const warning of resolution.warnings) {
 			this.showWarning(warning);
 		}
-		if (resolution.resolved.length > 0) {
-			this.showStatus(
-				`Attached ${resolution.resolved.length} image reference${resolution.resolved.length === 1 ? "" : "s"}: ${resolution.resolved.map((item) => item.displayName).join(", ")}`,
+
+		if (mergedImages.length > 0) {
+			if (resolution.resolved.length > 0 && pendingByChip.size === 0) {
+				this.showStatus(
+					`Attached ${mergedImages.length} image reference${mergedImages.length === 1 ? "" : "s"}: ${mergedChipIndexes.map((chip) => formatComposerImageChip(chip)).join(", ")}`,
+				);
+			}
+			if (unresolved.length > 0) {
+				this.showWarning(
+					`Image reference not found or unreadable: ${unresolved.join(", ")}`,
+				);
+			}
+			return this.prepareSubmittedImagesInput(
+				text,
+				mergedImages,
+				mergedChipIndexes,
+				contextMessages,
 			);
-		} else if (resolution.unresolved.length > 0) {
+		}
+
+		if (unresolved.length > 0 || resolution.unresolved.length > 0) {
 			this.showWarning(
-				`Image reference not found or unreadable: ${resolution.unresolved.join(", ")}`,
+				`Image reference not found or unreadable: ${(unresolved.length > 0 ? unresolved : resolution.unresolved).join(", ")}`,
 			);
 		}
 
 		return {
 			text: resolution.text,
-			images: resolution.images.length > 0 ? resolution.images : undefined,
+			images: undefined,
 			...(contextMessages ? { contextMessages } : {}),
 		};
 	}
@@ -6858,6 +6953,11 @@ export class InteractiveMode {
 				await this.handleReloadConfigCommand();
 				return;
 			}
+			if (text === "/kernel-shadow") {
+				this.editor.setText("");
+				await this.handleKernelShadowCommand();
+				return;
+			}
 			if (text === "/debug") {
 				this.handleDebugCommand();
 				this.editor.setText("");
@@ -6925,7 +7025,7 @@ export class InteractiveMode {
 								composerSubmission?.chipIndexes,
 							)
 						: { text, images: composerSubmission?.images };
-				this.editor.addToHistory?.(text);
+				this.editor.addToHistory?.(preparedInput.text);
 				this.editor.setText("");
 				this.noteUserTurnText(preparedInput.text);
 				await this.session.prompt(preparedInput.text, {
@@ -6954,17 +7054,19 @@ export class InteractiveMode {
 
 			if (this.onInputCallback) {
 				const composerSubmission = this.takeComposerImageSubmission(text);
-				this.onInputCallback(
+				const preparedInput =
 					typeof this.prepareSubmittedInput === "function"
 						? await this.prepareSubmittedInput(
 								text,
 								composerSubmission?.images,
 								composerSubmission?.chipIndexes,
 							)
-						: { text, images: composerSubmission?.images },
-				);
+						: { text, images: composerSubmission?.images };
+				this.onInputCallback(preparedInput);
+				this.editor.addToHistory?.(preparedInput.text);
+			} else {
+				this.editor.addToHistory?.(text);
 			}
-			this.editor.addToHistory?.(text);
 			this.editor.setText("");
 		};
 	}
@@ -8316,7 +8418,7 @@ export class InteractiveMode {
 							composerSubmission?.chipIndexes,
 						)
 					: { text, images: composerSubmission?.images };
-			this.editor.addToHistory?.(text);
+			this.editor.addToHistory?.(preparedInput.text);
 			this.editor.setText("");
 			this.noteUserTurnText(preparedInput.text);
 			await this.session.prompt(preparedInput.text, {
@@ -12436,6 +12538,24 @@ export class InteractiveMode {
 		} catch (error: unknown) {
 			await this.handleFatalRuntimeError("Failed to create session", error);
 		}
+	}
+
+	private async handleKernelShadowCommand(): Promise<void> {
+		const snapshot = await this.session.getConversationKernelShadowSnapshot();
+		const body = formatConversationKernelShadowDebug(
+			snapshot === undefined
+				? {
+						status: "unavailable",
+						reason:
+							this.session.conversationKernelShadowError ??
+							"no completed agent run has been shadow-recorded yet",
+					}
+				: { status: "available", snapshot },
+		);
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new Text(body, 1, 1));
+		this.ui.requestRender();
 	}
 
 	private handleDebugCommand(): void {

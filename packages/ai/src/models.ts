@@ -64,11 +64,19 @@ export function calculateCost<TApi extends Api>(
 	return usage.cost;
 }
 
+function openaiModelLeafId(modelId: string): string {
+	return modelId.includes("/") ? modelId.split("/").pop()! : modelId;
+}
+
+function isGpt6Family(modelId: string): boolean {
+	return openaiModelLeafId(modelId).startsWith("gpt-6");
+}
+
 /**
  * Check if a model supports xhigh thinking level.
  *
  * Supported today:
- * - GPT-5.2 / GPT-5.3 / GPT-5.4 / GPT-5.5 / GPT-5.6 model families
+ * - GPT-5.2 / GPT-5.3 / GPT-5.4 / GPT-5.5 / GPT-5.6 / GPT-6 model families
  * - Opus 4.6 models (xhigh maps to adaptive effort "max" on Anthropic-compatible providers)
  */
 export function supportsXhigh<TApi extends Api>(model: Model<TApi>): boolean {
@@ -77,7 +85,8 @@ export function supportsXhigh<TApi extends Api>(model: Model<TApi>): boolean {
 		model.id.includes("gpt-5.3") ||
 		model.id.includes("gpt-5.4") ||
 		model.id.includes("gpt-5.5") ||
-		model.id.includes("gpt-5.6")
+		model.id.includes("gpt-5.6") ||
+		isGpt6Family(model.id)
 	) {
 		return true;
 	}
@@ -87,6 +96,62 @@ export function supportsXhigh<TApi extends Api>(model: Model<TApi>): boolean {
 	}
 
 	return false;
+}
+
+/**
+ * GPT-6 Astra rejects `reasoning.effort: "none"` (HTTP 400).
+ * Official efforts are `low`, `medium`, `high`, `xhigh`, and `max`.
+ */
+export function rejectsNoneReasoning<TApi extends Api>(
+	model: Model<TApi>,
+): boolean {
+	return isGpt6Family(model.id);
+}
+
+export type OpenAIReasoningEffort =
+	| "none"
+	| "minimal"
+	| "low"
+	| "medium"
+	| "high"
+	| "xhigh";
+
+/**
+ * Clamp OpenAI reasoning effort to what the selected model accepts.
+ * GPT-5.2+ reject `minimal` (map to `low`). GPT-6 Astra also rejects `none`.
+ */
+export function clampOpenAIReasoningEffort(
+	modelId: string,
+	effort: string,
+): OpenAIReasoningEffort {
+	const id = openaiModelLeafId(modelId);
+	if (
+		(id.startsWith("gpt-5.2") ||
+			id.startsWith("gpt-5.3") ||
+			id.startsWith("gpt-5.4") ||
+			id.startsWith("gpt-5.5") ||
+			id.startsWith("gpt-5.6") ||
+			id.startsWith("gpt-6")) &&
+		effort === "minimal"
+	) {
+		return "low";
+	}
+	if (id.startsWith("gpt-6") && effort === "none") return "low";
+	if (id === "gpt-5.1" && effort === "xhigh") return "high";
+	if (id === "gpt-5.1-codex-mini") {
+		return effort === "high" || effort === "xhigh" ? "high" : "medium";
+	}
+	if (
+		effort === "none" ||
+		effort === "minimal" ||
+		effort === "low" ||
+		effort === "medium" ||
+		effort === "high" ||
+		effort === "xhigh"
+	) {
+		return effort;
+	}
+	return "medium";
 }
 
 /**
