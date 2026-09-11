@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { getAgentDir } from "../../config.js";
 
 export type McpServerTransport = "http" | "sse";
+export type McpProtocol = "legacy" | "modern";
 
 export interface McpServerDefinition {
 	name: string;
@@ -10,6 +11,11 @@ export interface McpServerDefinition {
 	url: string;
 	timeoutMs: number;
 	headers?: Record<string, string>;
+	/**
+	 * `modern` is MCP 2026-07-28: stateless Streamable HTTP, no initialize.
+	 * Hosted VGPU (`https://vgpu.sh/api/mcp`) requires this.
+	 */
+	protocol?: McpProtocol;
 }
 
 export interface McpConfigDiagnostic {
@@ -94,6 +100,16 @@ function normalizeTransport(value: unknown): McpServerTransport | undefined {
 	}
 	if (value === "sse") {
 		return "sse";
+	}
+	return undefined;
+}
+
+function normalizeProtocol(value: unknown): McpProtocol | undefined {
+	if (value === "modern" || value === "2026-07-28") {
+		return "modern";
+	}
+	if (value === "legacy") {
+		return "legacy";
 	}
 	return undefined;
 }
@@ -225,12 +241,14 @@ export function loadMcpConfig(
 			continue;
 		}
 
+		const protocol = normalizeProtocol(rawServer.protocol);
 		servers.push({
 			name,
 			type,
 			url: rawServer.url,
 			timeoutMs: normalizeTimeoutMs(rawServer.timeoutMs),
 			...(resolvedHeaders ? { headers: resolvedHeaders } : {}),
+			...(protocol ? { protocol } : {}),
 		});
 	}
 

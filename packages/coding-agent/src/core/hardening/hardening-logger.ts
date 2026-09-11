@@ -81,6 +81,7 @@ export class HardeningLogger {
 		stepType: StepType;
 		sliceSection: string | null;
 		injectedTokens: number;
+		preflightMs?: number;
 		memoryDelta: MemoryDelta | null;
 		hierarchyHeaderEnabled: boolean;
 		sliceEnabled: boolean;

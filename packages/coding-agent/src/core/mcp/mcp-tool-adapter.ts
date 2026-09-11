@@ -58,6 +58,18 @@ function readRecord(value: unknown): Record<string, unknown> | undefined {
 		: undefined;
 }
 
+/**
+ * Twin-Sparrow's shared tool validator currently uses AJV's default JSON Schema
+ * dialect. Remote MCP servers may declare a newer dialect even when the schema
+ * itself only uses compatible keywords. Remove the annotation at this boundary
+ * so validation preserves the constraints instead of failing during compilation.
+ */
+function normalizeMcpInputSchema(inputSchema: Tool["inputSchema"]): TSchema {
+	const schema: Record<string, unknown> = { ...inputSchema };
+	delete schema.$schema;
+	return schema as TSchema;
+}
+
 function mcpContentToText(content: CallToolResult["content"][number]): string {
 	switch (content.type) {
 		case "text":
@@ -370,7 +382,7 @@ export function createMcpToolDefinitions(
 				`If ${toolName} reports an authentication failure, tell the user to sign in and run /mcp reload.`,
 				...(isResearchSearch ? formatMcpBudgetGuidelines(budgetPolicy) : []),
 			],
-			parameters: remoteTool.inputSchema as unknown as TSchema,
+			parameters: normalizeMcpInputSchema(remoteTool.inputSchema),
 			execute: async (
 				_toolCallId: string,
 				params: unknown,
@@ -401,8 +413,7 @@ export function createMcpToolDefinitions(
 						signal,
 					);
 					if (
-						estimateIncomingResultBytes(result) >=
-						LARGE_TOOL_RESULT_YIELD_BYTES
+						estimateIncomingResultBytes(result) >= LARGE_TOOL_RESULT_YIELD_BYTES
 					) {
 						await yieldToEventLoop();
 					}

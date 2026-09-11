@@ -1,4 +1,5 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
+import { validateToolArguments } from "@twin-sparrow/ai";
 import { describe, expect, it } from "vitest";
 import type { McpToolClient } from "../src/core/mcp/mcp-client.js";
 import type { McpServerDefinition } from "../src/core/mcp/mcp-config.js";
@@ -54,6 +55,47 @@ describe("MCP tool adapter", () => {
 		expect(createMcpToolName("Rindler AI", "search-things")).toBe(
 			"mcp__rindler_ai__search_things",
 		);
+	});
+
+	it("normalizes compatible remote schema dialect declarations", () => {
+		const client = new FakeMcpClient();
+		const paperTool: Tool = {
+			name: "get_basic_info",
+			description: "Get the active Paper document",
+			inputSchema: {
+				type: "object",
+				properties: { fileId: { type: "string" } },
+				additionalProperties: false,
+				$schema: "https://json-schema.org/draft/2020-12/schema",
+			},
+		};
+		const { definitions } = createMcpToolDefinitions(
+			server,
+			[paperTool],
+			client,
+		);
+		const definition = definitions[0];
+		if (!definition) {
+			throw new Error("expected MCP tool definition");
+		}
+
+		expect(definition.parameters).not.toHaveProperty("$schema");
+		expect(() =>
+			validateToolArguments(definition, {
+				type: "toolCall",
+				id: "tool-1",
+				name: definition.name,
+				arguments: {},
+			}),
+		).not.toThrow();
+		expect(() =>
+			validateToolArguments(definition, {
+				type: "toolCall",
+				id: "tool-2",
+				name: definition.name,
+				arguments: { unexpected: true },
+			}),
+		).toThrow("must NOT have additional properties");
 	});
 
 	it("wraps MCP tools as Twin-Sparrow tool definitions", async () => {

@@ -23,7 +23,11 @@ if (
 }
 
 import { getEnvApiKey } from "../env-api-keys.js";
-import { supportsXhigh } from "../models.js";
+import {
+	clampOpenAIReasoningEffort,
+	rejectsNoneReasoning,
+	supportsXhigh,
+} from "../models.js";
 import type {
 	Api,
 	AssistantMessage,
@@ -550,31 +554,20 @@ function buildRequestBody(
 		body.tools = convertResponsesTools(context.tools, { strict: null });
 	}
 
-	if (options?.reasoningEffort !== undefined) {
+	const reasoningEffort =
+		options?.reasoningEffort !== undefined
+			? clampOpenAIReasoningEffort(model.id, options.reasoningEffort)
+			: rejectsNoneReasoning(model)
+				? "low"
+				: undefined;
+	if (reasoningEffort !== undefined) {
 		body.reasoning = {
-			effort: clampReasoningEffort(model.id, options.reasoningEffort),
-			summary: options.reasoningSummary ?? "auto",
+			effort: reasoningEffort,
+			summary: options?.reasoningSummary ?? "auto",
 		};
 	}
 
 	return body;
-}
-
-function clampReasoningEffort(modelId: string, effort: string): string {
-	const id = modelId.includes("/") ? modelId.split("/").pop()! : modelId;
-	if (
-		(id.startsWith("gpt-5.2") ||
-			id.startsWith("gpt-5.3") ||
-			id.startsWith("gpt-5.4") ||
-			id.startsWith("gpt-5.5") ||
-			id.startsWith("gpt-5.6")) &&
-		effort === "minimal"
-	)
-		return "low";
-	if (id === "gpt-5.1" && effort === "xhigh") return "high";
-	if (id === "gpt-5.1-codex-mini")
-		return effort === "high" || effort === "xhigh" ? "high" : "medium";
-	return effort;
 }
 
 function resolveCodexUrl(baseUrl?: string): string {

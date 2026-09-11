@@ -28,6 +28,9 @@ import {
 	type AgentMessage,
 	type AgentState,
 	type AgentTool,
+	attachConversationKernelShadowRecorder,
+	type ConversationKernelShadowRecorder,
+	type ConversationKernelShadowSnapshot,
 	type ThinkingLevel,
 } from "@twin-sparrow/agent";
 import type {
@@ -75,6 +78,11 @@ import {
 	shouldCompact,
 } from "./compaction/index.js";
 import { routeAssistantCompanion } from "./companion/companion-routing.js";
+import {
+	CONVERSATION_KERNEL_SHADOW_LEDGER_CUSTOM_TYPE,
+	createPersistedConversationKernelShadowLedger,
+	findLatestPersistedConversationKernelShadowSnapshot,
+} from "./conversation-kernel-shadow-persistence.js";
 import {
 	CrucibleOrchestrator,
 	type CrucibleResult,
@@ -432,6 +440,15 @@ interface CompletedToolExecution {
 	readonly isError: boolean;
 }
 
+type ActiveConversationKernelShadowRecorder = {
+	readonly recorder: ConversationKernelShadowRecorder;
+	readonly unsubscribe: () => void;
+};
+
+type ConversationKernelShadowCompanionId = NonNullable<
+	Parameters<typeof attachConversationKernelShadowRecorder>[1]
+>["companionId"];
+
 export interface RecordPlanArtifactApprovalInput {
 	readonly body: string;
 	readonly label?: string;
@@ -536,6 +553,10 @@ export class AgentSession {
 	private _activeCompanion: AssistantCompanion | undefined = undefined;
 	private _responseCompanionOverride: AssistantCompanion | undefined =
 		undefined;
+	private _latestConversationKernelShadowRecorder:
+		| ConversationKernelShadowRecorder
+		| undefined = undefined;
+	private _conversationKernelShadowError: string | undefined = undefined;
 	private readonly _companionPreservingMessages = new WeakSet<Message>();
 	public readonly crucible: CrucibleOrchestrator;
 
@@ -647,6 +668,103 @@ export class AgentSession {
 
 	get activeCompanion(): AssistantCompanion | undefined {
 		return this._activeCompanion;
+	}
+
+	get conversationKernelShadowError(): string | undefined {
+		return this._conversationKernelShadowError;
+	}
+
+	async getConversationKernelShadowSnapshot(): Promise<
+		ConversationKernelShadowSnapshot | undefined
+	> {
+		const recorder = this._latestConversationKernelShadowRecorder;
+		if (recorder === undefined) {
+			return this._getPersistedConversationKernelShadowSnapshot();
+		}
+		try {
+			const snapshot = await recorder.snapshot();
+			this._conversationKernelShadowError = undefined;
+			return snapshot;
+		} catch (error) {
+			this._conversationKernelShadowError = this._errorMessage(error);
+			return this._getPersistedConversationKernelShadowSnapshot();
+		}
+	}
+
+	private _getPersistedConversationKernelShadowSnapshot():
+		| ConversationKernelShadowSnapshot
+		| undefined {
+		return findLatestPersistedConversationKernelShadowSnapshot(
+			this.sessionManager.getBranch(),
+		);
+	}
+
+	private _persistConversationKernelShadowSnapshot(
+		snapshot: ConversationKernelShadowSnapshot,
+	): void {
+		try {
+			this.sessionManager.appendCustomEntry(
+				CONVERSATION_KERNEL_SHADOW_LEDGER_CUSTOM_TYPE,
+				createPersistedConversationKernelShadowLedger(snapshot),
+			);
+			this._conversationKernelShadowError = undefined;
+		} catch (error) {
+			this._conversationKernelShadowError = this._errorMessage(error);
+		}
+	}
+
+	private _conversationKernelShadowCompanionId(): ConversationKernelShadowCompanionId {
+		switch (this._activeCompanion) {
+			case "solaris":
+				return "solaris";
+			case "atoman":
+				return "atoman";
+			case "blended":
+			case undefined:
+				return "twin-sparrow-base";
+			default: {
+				const exhaustiveCheck: never = this._activeCompanion;
+				return exhaustiveCheck;
+			}
+		}
+	}
+
+	private _errorMessage(error: unknown): string {
+		return error instanceof Error ? error.message : String(error);
+	}
+
+	private async _startConversationKernelShadowRecorder(): Promise<
+		ActiveConversationKernelShadowRecorder | undefined
+	> {
+		try {
+			const handle = await attachConversationKernelShadowRecorder(this.agent, {
+				companionId: this._conversationKernelShadowCompanionId(),
+				sessionContext: `coding-agent:${this.sessionManager.getSessionId()}`,
+				surface: "tui",
+			});
+			this._latestConversationKernelShadowRecorder = handle.recorder;
+			this._conversationKernelShadowError = undefined;
+			return handle;
+		} catch (error) {
+			this._conversationKernelShadowError = this._errorMessage(error);
+			return undefined;
+		}
+	}
+
+	private async _settleConversationKernelShadowRecorder(
+		handle: ActiveConversationKernelShadowRecorder | undefined,
+	): Promise<void> {
+		if (handle === undefined) {
+			return;
+		}
+		try {
+			const snapshot = await handle.recorder.snapshot();
+			this._persistConversationKernelShadowSnapshot(snapshot);
+		} catch (error) {
+			this._conversationKernelShadowError = this._errorMessage(error);
+		} finally {
+			handle.unsubscribe();
+		}
 	}
 
 	private async _getRequiredRequestAuth(model: Model<any>): Promise<{
@@ -2771,6 +2889,7 @@ export class AgentSession {
 			this.agent.state.systemPrompt = effectiveBaseSystemPrompt;
 		}
 
+		const shadowRecorder = await this._startConversationKernelShadowRecorder();
 		try {
 			this._resolveCurrentThinkingBudgets([
 				...this.agent.state.messages,
@@ -2779,6 +2898,7 @@ export class AgentSession {
 			await this.agent.prompt(messages);
 			await this.waitForRetry();
 		} finally {
+			await this._settleConversationKernelShadowRecorder(shadowRecorder);
 			if (preserveCompanion) {
 				this._responseCompanionOverride = originalResponseCompanionOverride;
 				this._activeCompanion = originalCompanion;

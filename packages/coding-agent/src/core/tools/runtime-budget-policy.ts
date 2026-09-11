@@ -52,6 +52,7 @@ export interface PromptOverlayBudgetPolicy {
 	maxHierarchyTokens: number;
 	maxMemoryTokens: number;
 	maxCompanionTokens: number;
+	maxPreflightMs?: number;
 }
 
 export interface McpBudgetPolicy {
@@ -121,6 +122,7 @@ export const DEFAULT_RUNTIME_BUDGET_POLICY: RuntimeBudgetPolicy = {
 		maxHierarchyTokens: 160,
 		maxMemoryTokens: 500,
 		maxCompanionTokens: 350,
+		maxPreflightMs: 100,
 	},
 	mcp: {
 		exaDefaultResults: 3,

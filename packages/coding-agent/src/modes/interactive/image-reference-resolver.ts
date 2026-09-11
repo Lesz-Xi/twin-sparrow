@@ -135,14 +135,19 @@ function getAurelianAttachmentDirs(cwd: string, sessionId?: string): string[] {
 		? path.join(process.env.AURELIAN_WORKSPACE, ".aurelian", "attachments")
 		: undefined;
 	const candidates = [
+		sessionId
+			? path.join(agentAttachmentDir, sessionId, "pending")
+			: undefined,
+		sessionId ? path.join(agentAttachmentDir, sessionId) : undefined,
 		aurelianAttachmentDir && sessionId
 			? path.join(aurelianAttachmentDir, sessionId)
-			: aurelianAttachmentDir,
-		sessionId ? path.join(agentAttachmentDir, sessionId) : undefined,
-		process.env.AURELIAN_ATTACHMENT_DIR,
+			: undefined,
 		workspaceAttachmentDir && sessionId
 			? path.join(workspaceAttachmentDir, sessionId)
-			: workspaceAttachmentDir,
+			: undefined,
+		process.env.AURELIAN_ATTACHMENT_DIR,
+		aurelianAttachmentDir,
+		workspaceAttachmentDir,
 	];
 	const seen = new Set<string>();
 	const dirs: string[] = [];
@@ -154,6 +159,31 @@ function getAurelianAttachmentDirs(cwd: string, sessionId?: string): string[] {
 		dirs.push(resolved);
 	}
 	return dirs;
+}
+
+function isSessionScopedAttachmentDir(
+	dir: string,
+	sessionId: string | undefined,
+): boolean {
+	if (!sessionId) return true;
+	const normalized = path.resolve(dir);
+	const needle = `${path.sep}${sessionId}`;
+	return (
+		normalized.endsWith(needle) ||
+		normalized.includes(`${needle}${path.sep}`)
+	);
+}
+
+export function chipIndexForResolvedImage(
+	resolved: ResolvedInteractiveImageReference,
+): number | undefined {
+	const chipMatch = resolved.displayName.match(/^\[Image #(\d+)\]$/i);
+	const pathMatch = path
+		.basename(resolved.readablePath)
+		.match(/^image-(\d+)\.(?:png|jpe?g|webp|gif)$/i);
+	const chip = Number.parseInt(chipMatch?.[1] ?? pathMatch?.[1] ?? "", 10);
+	if (!Number.isInteger(chip) || chip < 1) return undefined;
+	return chip;
 }
 
 function resolveSyntheticAurelianImageName(
@@ -187,17 +217,39 @@ function resolveSyntheticAurelianImageName(
 		}
 	};
 
-	const legacyCandidates: string[] = [];
-	for (const attachmentDir of getAurelianAttachmentDirs(
+	const attachmentDirs = getAurelianAttachmentDirs(
 		options.cwd,
 		options.sessionId,
-	)) {
-		const images = listAttachmentImages(attachmentDir).filter(isFreshEnough);
+	);
+	const sessionScopedDirs = new Set(
+		attachmentDirs.filter((dir) =>
+			isSessionScopedAttachmentDir(dir, options.sessionId),
+		),
+	);
+	const legacyCandidates: string[] = [];
+	for (const attachmentDir of attachmentDirs) {
+		const images = listAttachmentImages(attachmentDir).filter((candidate) => {
+			if (path.basename(path.dirname(candidate)) === "pending") return true;
+			return isFreshEnough(candidate);
+		});
 		const namedCandidate = images.find((candidate) =>
 			expectedNamePattern.test(path.basename(candidate)),
 		);
 		if (namedCandidate) return namedCandidate;
-		legacyCandidates.push(...images);
+		if (sessionScopedDirs.has(path.resolve(attachmentDir))) {
+			for (const candidate of images) {
+				const namedIndex = path
+					.basename(candidate)
+					.match(/^image-(\d+)\.(?:png|jpe?g|webp|gif)$/i);
+				if (
+					namedIndex &&
+					Number.parseInt(namedIndex[1] ?? "", 10) !== oneBasedIndex
+				) {
+					continue;
+				}
+				legacyCandidates.push(candidate);
+			}
+		}
 	}
 
 	return legacyCandidates[oneBasedIndex - 1] ?? null;

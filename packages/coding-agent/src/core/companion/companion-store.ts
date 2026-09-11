@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
 	type AuthorizationRecord,
@@ -27,6 +27,14 @@ export interface CompanionStoreOptions {
 	rootDir: string;
 	workspaceKey: string;
 }
+
+interface FileCacheEntry<T> {
+	mtimeMs: number;
+	size: number;
+	parsed: T[];
+}
+
+const fileCache = new Map<string, FileCacheEntry<unknown>>();
 
 export function workspaceKeyForPath(workspacePath: string): string {
 	return createHash("sha256").update(workspacePath).digest("hex").slice(0, 16);
@@ -188,40 +196,71 @@ export class CompanionStore {
 	private _appendJsonLine(path: string, value: unknown): void {
 		this._ensureStoreDir();
 		appendFileSync(path, `${JSON.stringify(value)}\n`, "utf8");
+		const cached = fileCache.get(path);
+		if (cached) {
+			try {
+				const stat = statSync(path);
+				cached.parsed.push(value);
+				cached.mtimeMs = stat.mtimeMs;
+				cached.size = stat.size;
+			} catch {
+				fileCache.delete(path);
+			}
+		}
 	}
 
 	private _readJsonLines<T>(path: string, parser: (value: unknown) => T): T[] {
 		if (!existsSync(path)) {
+			fileCache.delete(path);
 			return [];
 		}
 
-		const content = readFileSync(path, "utf8");
-		const lines = content.split(/\r?\n/);
-		const parsed: T[] = [];
-
-		for (let index = 0; index < lines.length; index += 1) {
-			const line = lines[index]?.trim();
-			if (!line) {
-				continue;
+		try {
+			const stat = statSync(path);
+			const cached = fileCache.get(path) as FileCacheEntry<T> | undefined;
+			if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+				return cached.parsed;
 			}
 
-			let rawValue: unknown;
-			try {
-				rawValue = JSON.parse(line);
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				throw new Error(`Invalid JSON in ${path}:${index + 1} — ${message}`);
+			const content = readFileSync(path, "utf8");
+			const lines = content.split(/\r?\n/);
+			const parsed: T[] = [];
+
+			for (let index = 0; index < lines.length; index += 1) {
+				const line = lines[index]?.trim();
+				if (!line) {
+					continue;
+				}
+
+				let rawValue: unknown;
+				try {
+					rawValue = JSON.parse(line);
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					throw new Error(`Invalid JSON in ${path}:${index + 1} — ${message}`);
+				}
+
+				try {
+					parsed.push(parser(rawValue));
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					throw new Error(`Invalid record in ${path}:${index + 1} — ${message}`);
+				}
 			}
 
-			try {
-				parsed.push(parser(rawValue));
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				throw new Error(`Invalid record in ${path}:${index + 1} — ${message}`);
+			fileCache.set(path, {
+				mtimeMs: stat.mtimeMs,
+				size: stat.size,
+				parsed,
+			});
+
+			return parsed;
+		} catch (err) {
+			if (err instanceof Error && err.message.startsWith("Invalid ")) {
+				throw err;
 			}
+			return [];
 		}
-
-		return parsed;
 	}
 
 	private _ensureStoreDir(): void {

@@ -25,6 +25,11 @@ Coms/
 *.log
 .DS_Store
 
+# Xcode user and build state
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
 # generated TypeScript sidecars
 *.d.ts
 *.d.ts.map

@@ -1,150 +1,170 @@
 <p align="center">
-  <img src="docs/assets/cover.jpg" alt="Twin Sparrow" width="100%" />
+  <img src="docs/assets/pasted-image.png" alt="Twin Sparrow" width="80%" />
 </p>
 
 # Twin Sparrow
 
-An AI coding agent CLI and its surrounding runtime — a TypeScript monorepo for building, running, and extending long-lived coding agents across terminal, web, and mobile surfaces.
+**Twin Sparrow** is a sovereign AI coding agent runtime and multi-surface execution framework written in TypeScript. It provides a modular, inspectable architecture that spans high-performance terminal environments, web surfaces, and mobile gateway boundaries.
 
-Twin Sparrow is opinionated about three things: **agents are processes, not chats**; **context is a first-class artifact, not a prompt**; and **the runtime should be inspectable end-to-end**. Everything below flows from that.
+Twin Sparrow treats **agents as long-lived processes rather than disposable chats**, **context as indexed infrastructure rather than prompt stuffing**, and **the terminal interface as an ergonomic instrument with sub-frame responsiveness**.
 
 ---
 
-## What's in the box
+## Architectural Pillars
 
-| Package | Purpose |
-| --- | --- |
-| [`@twin-sparrow/ai`](packages/ai) | Provider layer. Anthropic, Bedrock, custom providers, OAuth, streaming primitives. |
-| [`@twin-sparrow/agent`](packages/agent) | Core agent runtime: turn loop, tool invocation, memory, hooks. |
-| [`@twin-sparrow/coding-agent`](packages/coding-agent) | The shipped coding agent — tools, extensions, config resolver (`.twin-sparrow`). |
-| [`@twin-sparrow/tui`](packages/tui) | Terminal UI: streaming render, markdown, input, transcript. |
-| [`@twin-sparrow/web-ui`](packages/web-ui) | Web transcript + control surface. Shadcn registry lives here. |
-| [`@twin-sparrow/ana-gateway`](packages/ana-gateway) | Mobile gateway boundary — command, context, synthesis, task, approval, and event flows for the Ana iOS client. |
-| [`@twin-sparrow/mom`](packages/mom) | Session and memory orchestrator ("mother of memory"). |
-| [`@twin-sparrow/pods`](packages/pods) | Isolated execution pods for sandboxed tool runs. |
-| [`apps/ana-ios`](apps/ana-ios) | Native iOS client (Ana) talking to `ana-gateway`. |
-| [`apps/iskolab-prototype`](apps/iskolab-prototype) | Research prototype surface. |
+### 1. Pi-Harness Inspired Terminal UI (`@twin-sparrow/tui`)
+The terminal interface is modeled on **Pi-Harness design principles**—focusing on deterministic layout composition, low-latency stream rendering, and fine-grained state inspection:
+- **Low-Jank Event Loop:** Decoupled input capture, differential buffer re-rendering, and ANSI sequence optimization ensure zero interface freeze during high-throughput tool execution.
+- **Slice & Thought Apertures:** Collapsible thinking traces, live tool operation rails, and slice inspectors provide complete visibility into model reasoning without cluttering the active scrollback.
+- **Interactive Command & Attachment Pipeline:** Native support for multi-image clipboard attachments, interactive slash commands, modal selections, and custom theme overrides.
 
-The `@twin-sparrow/coding-agent` package publishes the `twin-sparrow` binary.
+### 2. Tri-Layer Decoupled Execution
+Twin Sparrow enforces a strict boundary between transport, domain policy, and state persistence:
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      Client Surfaces & Gateways                         │
+│   Terminal TUI (Pi-Harness) │ Web Control UI │ Ana iOS Gateway          │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │
+┌────────────────────────────────────▼────────────────────────────────────┐
+│                    @twin-sparrow/coding-agent                           │
+│  • Preflight Context Pipeline (transformContext)                        │
+│  • Memory & Premise Injector (TaskMemory, CognitiveCore)                │
+│  • Companion Continuity (Solaris / Atoman routing)                      │
+│  • Companion-Preserving Auto-Compaction & Proof Obligations             │
+│  • Tool Ecosystem & Reviewable Artifact Ledger                          │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │
+┌────────────────────────────────────▼────────────────────────────────────┐
+│                      @twin-sparrow/agent                                │
+│  • State Machine Loop (runAgentLoop)                                    │
+│  • Asynchronous Queue Pipelines (steeringQueue, followUpQueue)          │
+│  • Tool Call Dispatch & Abort Controller Boundaries                     │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │
+┌────────────────────────────────────▼────────────────────────────────────┐
+│                       @twin-sparrow/ai                                  │
+│  • Provider Abstraction (Anthropic, Bedrock, OpenAI, Gemini, Codex)     │
+│  • Realtime Streaming Protocols & Thinking Token Budget Allocators      │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+### 3. State Ledger & Ghost State (`@twin-sparrow/conversation-kernel`)
+- **Immutable State Witnesses:** State transitions are recorded to an append-only event ledger with cryptographic ghost-state verification.
+- **Surface-Agnostic Replay:** Conversation branches, checkpoints, and summaries reconstruct faithfully across terminal, web, and voice gateway targets.
+
+---
+
+## Workspace Package Topology
+
+| Package | Path | Purpose |
+| --- | --- | --- |
+| **`@twin-sparrow/tui`** | `packages/tui` | **Pi-Harness inspired** terminal UI framework: component trees, autocomplete, slice inspection, and markdown layout. |
+| **`@twin-sparrow/coding-agent`** | `packages/coding-agent` | Concrete agent implementation: CLI binary (`twin-sparrow`), extensions, runtime hardening, and cognitive state engines. |
+| **`@twin-sparrow/agent`** | `packages/agent` | Pure execution engine: stateful agent loop, context transforms, tool dispatch, and dual-queue steering. |
+| **`@twin-sparrow/ai`** | `packages/ai` | Multi-provider LLM transport layer: streaming parsers, model registries, OAuth helpers, and reasoning budget management. |
+| **`@twin-sparrow/conversation-kernel`** | `packages/conversation-kernel` | Core conversational ledger: immutable events, ghost state witnesses, branch summarization, and presence protocols. |
+| **`@twin-sparrow/ana-gateway`** | `packages/ana-gateway` | Gateway protocol boundary bridging the Ana iOS client with agent sessions. |
+| **`@twin-sparrow/voice-host-gateway`** | `packages/voice-host-gateway` | Authenticated WebSocket and transport server for real-time low-latency voice hosts. |
+| **`@twin-sparrow/web-ui`** | `packages/web-ui` | Web-based inspector and control surface with embedded component registry. |
+| **`@twin-sparrow/mom`** | `packages/mom` | Memory orchestrator managing long-term knowledge extraction and session indexing. |
+| **`@twin-sparrow/pods`** | `packages/pods` | Sandboxed execution primitives for isolated tool runs. |
+| **`apps/ana-ios`** | `apps/ana-ios` | Native SwiftUI companion client targeting iOS and iPadOS. |
+
+---
+
+## Mid-Conversation Context & Hardening Pipeline
+
+Twin Sparrow features an optimized preflight pipeline that shapes, bounds, and injects structured context capsules immediately before every model invocation:
+
+```
+Context Event ──▶ [Reasoning Priors] ──▶ [Persona Contract] ──▶ [Hierarchy Header] ──▶ [Task Memory] ──▶ [Cognitive Snapshot] ──▶ [Companion Packet] ──▶ LLM Stream
+```
+
+### Preflight Guarantees & Runtime Budgeting
+* **Strict Latency Budget (`maxPreflightMs: 100`):** Context preparation is constrained by runtime budget policies. In-memory stat/mtime caching and append-propagation in `CompanionStore` ensure per-turn context assembly executes in **< 10ms** (averaging ~4–6ms).
+* **Token Budget Bounding:** Persona headers (≤165 tokens), hierarchy headers (≤160 tokens), task memory (≤500 tokens), and companion overlays (≤350 tokens) are dynamically clipped and budgeted before wire transmission.
+* **Cognitive State Snapshots:** Real-time extraction of grounded beliefs, active constraints, blocking uncertainties, and prioritized action candidates.
+* **Companion Continuity:** The dyadic companion model (**Solaris** for conceptual/inward reasoning and **Atoman** for pragmatic execution) maintains conversational orientation across turns and auto-compaction boundaries.
 
 ---
 
 ## Requirements
 
-- Node.js **≥ 20**
-- npm workspaces (bundled with Node 20)
-- macOS or Linux. Windows via WSL2.
-- An Anthropic API key, Bedrock credentials, or a compatible custom provider.
+* **Node.js:** `≥ 20.0.0`
+* **Package Manager:** `npm` workspaces (bundled with Node 20+)
+* **Platform:** macOS (arm64 / x64), Linux, or Windows via WSL2
+* **API Credentials:** Anthropic, OpenAI, Azure OpenAI, Google Vertex/Gemini, Bedrock, or local providers (Ollama, Mistral)
 
 ---
 
-## Quick start
+## Quick Start
+
+### 1. Installation
+
+Clone the repository and install workspace dependencies:
 
 ```bash
-git clone <this repo>
-cd Twin-Sparrow
+git clone https://github.com/Lesz-Xi/twin-sparrow.git
+cd twin-sparrow
 npm install
 npm run build
 ```
 
-Run the coding agent locally:
+### 2. Linking the CLI
+
+To expose the `twin-sparrow` executable on your local `PATH`:
 
 ```bash
 cd packages/coding-agent
-npm link                 # exposes the `twin-sparrow` binary on your PATH
-twin-sparrow             # start the TUI in the current directory
+npm link
 ```
 
-Or run everything in dev mode with hot rebuild:
+Launch the interactive Pi-Harness TUI in any project directory:
+
+```bash
+twin-sparrow
+```
+
+### 3. Development Mode
+
+Run watch compilation across all packages concurrently:
 
 ```bash
 npm run dev
 ```
 
-This spawns `ai`, `agent`, `coding-agent`, `mom`, `web-ui`, and `tui` under `concurrently` with color-coded logs.
-
 ---
 
-## Configuration
+## Verification & Testing
 
-Config lives under `.twin-sparrow/` in the working directory (project scope) and `~/.twin-sparrow/` (user scope). Project settings win.
-
-Common surfaces:
-
-- **Providers** — API key, model, base URL. See `packages/ai/README.md` for provider adapters.
-- **Tools** — enable, disable, or scope built-in tools; register custom ones via the extension API.
-- **Hooks** — pre/post-turn callbacks. Exported from `@twin-sparrow/coding-agent/hooks`.
-- **Memory** — `mom` persists sessions, transcripts, and long-term notes under `.twin-sparrow/agent/memory/`.
-
-Extension examples (installable providers, tool packs) live under `packages/coding-agent/examples/extensions/`.
-
----
-
-## Development
-
-Scripts (from the repo root):
+Twin Sparrow maintains strict verification and zero-regression standards across all workspaces.
 
 ```bash
-npm run build      # build all workspaces
-npm run dev        # watch mode across all packages
-npm run check      # biome + tsgo typecheck + browser smoke + web-ui check
-npm run test       # run tests across workspaces
+# Build all workspaces
+npm run build
+
+# Run unit and integration test suites (600+ tests across workspaces)
+npm test
+
+# Run the 20-turn preflight latency benchmark
+npx tsx packages/coding-agent/scripts/benchmark-preflight-session.ts
 ```
-
-Additional targets:
-
-- `npm run registry:serve` — serve the local shadcn registry used by `web-ui`.
-- `npm run profile:tui` / `npm run profile:rpc` — profile the coding agent under load.
-- `npm run check:browser-smoke` — headless smoke test for browser-facing packages.
-
-Tooling: **Biome** for lint/format, **tsgo** (TypeScript native preview) for typechecking, **Vitest** for unit tests, **Husky** for commit hooks.
 
 ---
 
-## Architecture
+## Configuration Surface
 
-```
-                                ┌───────────────────────┐
-       terminal  ─── tui ───┐   │                       │
-                            ├──▶│  coding-agent runtime │
-       web       ─── web-ui ┤   │  (turn loop, tools,   │
-                            │   │   hooks, memory)      │
-       iOS (Ana) ─ana-gateway┘  │                       │
-                                └──────────┬────────────┘
-                                           │
-                                    @twin-sparrow/agent
-                                           │
-                                    @twin-sparrow/ai
-                                           │
-                          Anthropic │ Bedrock │ custom providers
-```
+Configuration is resolved hierarchically across project scope (`./.twin-sparrow/`) and user scope (`~/.twin-sparrow/`):
 
-- **`ai`** is a pure I/O layer — request shape, streaming, auth. No agent semantics.
-- **`agent`** owns the turn loop, tool call orchestration, and hook dispatch. Providers, tools, and memory are all injected.
-- **`coding-agent`** is the concrete agent product: a curated toolset, the `.twin-sparrow` config resolver, and the `twin-sparrow` binary.
-- **`mom`** and **`pods`** are runtime services — persistent memory and sandboxed execution — that the agent talks to over well-defined interfaces.
-- **`ana-gateway`** is a boundary. iOS never touches the agent directly; it exchanges typed messages (command, context, synthesis, task, approval, event) with the gateway.
-
-The token-efficient runtime design is documented in [`Twin-Sparrow-Claude-Token-Efficient-Architecture.md`](Twin-Sparrow-Claude-Token-Efficient-Architecture.md).
-
----
-
-## Release
-
-```bash
-npm run release:patch   # or :minor / :major
-```
-
-`release.mjs` bumps every workspace version, syncs cross-package deps, reinstalls, runs `prepublishOnly` (clean + build + check), and publishes with `--access public`. Dry-run with `npm run publish:dry`.
-
----
-
-## Status
-
-Pre-1.0. Public APIs across `@twin-sparrow/*` may shift between minor versions until the surface stabilizes. Package versions in this monorepo are kept in lockstep by `scripts/sync-versions.js`.
+* **`settings.json`:** Model selections, thinking budget policies, retry caps, and keybindings.
+* **`AGENTS.md` / `SOUL.md`:** Agent behavioral laws, companion orientation, and operational guardrails.
+* **`memory/`:** Durable SQLite / JSONL episodic memories, cognitive promotions, and journal entries.
+* **`skills/`:** Dynamic reasoning protocols and domain capabilities with structured enforcement gates.
 
 ---
 
 ## License
 
-See individual package `LICENSE` files. Repository is private during pre-1.0 development.
+See individual package `LICENSE` files. Repository is private during active development.

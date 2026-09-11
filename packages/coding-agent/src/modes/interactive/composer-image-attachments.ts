@@ -44,6 +44,42 @@ export function appendSubmittedComposerImageSuffix(
 		: text;
 }
 
+export function pendingComposerAttachmentDir(
+	agentDir: string,
+	sessionId: string,
+): string {
+	return path.join(agentDir, "attachments", sessionId, "pending");
+}
+
+export async function persistPendingComposerImage(
+	image: ImageContent,
+	options: {
+		agentDir: string;
+		sessionId: string;
+		chipIndex: number;
+	},
+): Promise<PersistedComposerImageAttachment> {
+	const pendingDir = pendingComposerAttachmentDir(
+		options.agentDir,
+		options.sessionId,
+	);
+	await fs.mkdir(pendingDir, { recursive: true });
+	const extension = extensionForMimeType(image.mimeType);
+	const readablePath = path.join(
+		pendingDir,
+		`image-${options.chipIndex}.${extension}`,
+	);
+	const bytes = Buffer.from(image.data, "base64");
+	await fs.writeFile(readablePath, bytes);
+	return {
+		chipLabel: `[Image #${options.chipIndex}]`,
+		displayName: `clipboard-image-${options.chipIndex}.${extension}`,
+		readablePath,
+		size: bytes.length,
+		mimeType: image.mimeType,
+	};
+}
+
 export async function persistSubmittedComposerImages(
 	images: readonly ImageContent[],
 	options: {

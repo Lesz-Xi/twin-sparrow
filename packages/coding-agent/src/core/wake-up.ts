@@ -1,5 +1,4 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { createDefaultCognitiveCore } from "./cognitive/default-cognitive-core.js";
 import type { CompanionOrientation } from "./companion/companion-context-packet.js";
@@ -31,8 +30,7 @@ import {
 	type WakeUpBudgetPolicy,
 } from "./tools/runtime-budget-policy.js";
 import { createWorkingState, type WorkingState } from "./working-state.js";
-
-const DEFAULT_TWIN_SPARROW_HOME = path.join(os.homedir(), ".twin-sparrow");
+import { getAgentDir } from "../config.js";
 
 export interface WakeUpOptions {
 	cwd?: string;
@@ -330,11 +328,8 @@ function clipWakeUpValue(value: string, maxChars = 240): string {
 function collectWakeUpContext(options: WakeUpOptions): WakeUpContext {
 	const cwd = path.resolve(options.cwd ?? process.cwd());
 	const workspaceName = path.basename(cwd);
-	const twinSparrowHome = path.dirname(
-		options.agentDir ?? path.join(DEFAULT_TWIN_SPARROW_HOME, "agent"),
-	);
-	const agentDir =
-		options.agentDir ?? path.join(os.homedir(), ".twin-sparrow", "agent");
+	const agentDir = options.agentDir ?? getAgentDir();
+	const twinSparrowHome = path.dirname(agentDir);
 	const canonicalSoulPath = path.join(agentDir, "SOUL.md");
 	const chiefSoulPath = path.join(agentDir, "SOUL", "Chief", "SOUL.md");
 	const chiefContinuityPath = path.join(

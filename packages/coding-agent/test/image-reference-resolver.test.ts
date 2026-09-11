@@ -109,6 +109,97 @@ describe("interactive image reference resolver", () => {
 		}
 	});
 
+	test("resolves chips from Aurelian attachment roots without a session subfolder", async () => {
+		const tempRoot = mkdtempSync(join(tmpdir(), "twin-image-reference-"));
+		previousAgentDir = process.env[AGENT_DIR_ENV];
+		process.env[AGENT_DIR_ENV] = join(tempRoot, "agent");
+
+		try {
+			const aurelianDir = join(tempRoot, "project", ".aurelian", "attachments");
+			mkdirSync(aurelianDir, { recursive: true });
+			const imagePath = join(aurelianDir, "image-2.png");
+			writeFileSync(imagePath, Buffer.from(PNG_1X1_BASE64, "base64"));
+
+			const resolution = await resolveInteractiveImageReferences(
+				"see [Image #1] and [Image #2] and [Image #3]",
+				{
+					autoResizeImages: false,
+					cwd: join(tempRoot, "project"),
+					sessionId: "session-aurelian",
+					syntheticReferenceMaxAgeMs: Number.POSITIVE_INFINITY,
+				},
+			);
+
+			expect(resolution.unresolved).toEqual(["[Image #1]", "[Image #3]"]);
+			expect(resolution.resolved).toHaveLength(1);
+			expect(resolution.resolved[0]?.displayName).toBe("[Image #2]");
+			expect(resolution.resolved[0]?.readablePath).toBe(imagePath);
+		} finally {
+			rmSync(tempRoot, { force: true, recursive: true });
+		}
+	});
+
+	test("resolves chips from the session pending attachment dir", async () => {
+		const tempRoot = mkdtempSync(join(tmpdir(), "twin-image-reference-"));
+		previousAgentDir = process.env[AGENT_DIR_ENV];
+		process.env[AGENT_DIR_ENV] = join(tempRoot, "agent");
+
+		try {
+			const pendingDir = join(
+				process.env[AGENT_DIR_ENV] ?? "",
+				"attachments",
+				"session-1",
+				"pending",
+			);
+			mkdirSync(pendingDir, { recursive: true });
+			const imagePath = join(pendingDir, "image-3.png");
+			writeFileSync(imagePath, Buffer.from(PNG_1X1_BASE64, "base64"));
+
+			const resolution = await resolveInteractiveImageReferences(
+				"inspect [Image #1] [Image #2] [Image #3]",
+				{
+					autoResizeImages: false,
+					cwd: tempRoot,
+					sessionId: "session-1",
+				},
+			);
+
+			expect(resolution.unresolved).toEqual(["[Image #1]", "[Image #2]"]);
+			expect(resolution.resolved).toHaveLength(1);
+			expect(resolution.resolved[0]?.displayName).toBe("[Image #3]");
+			expect(resolution.resolved[0]?.readablePath).toBe(imagePath);
+		} finally {
+			rmSync(tempRoot, { force: true, recursive: true });
+		}
+	});
+
+	test("still resolves pasted filesystem image paths that are not chips", async () => {
+		const tempRoot = mkdtempSync(join(tmpdir(), "twin-image-reference-"));
+		previousAgentDir = process.env[AGENT_DIR_ENV];
+		process.env[AGENT_DIR_ENV] = join(tempRoot, "agent");
+
+		try {
+			const imagePath = join(tempRoot, "screenshot.png");
+			writeFileSync(imagePath, Buffer.from(PNG_1X1_BASE64, "base64"));
+
+			const resolution = await resolveInteractiveImageReferences(
+				`inspect ${imagePath}`,
+				{
+					autoResizeImages: false,
+					cwd: tempRoot,
+					sessionId: "session-1",
+				},
+			);
+
+			expect(resolution.unresolved).toEqual([]);
+			expect(resolution.resolved).toHaveLength(1);
+			expect(resolution.images).toHaveLength(1);
+			expect(resolution.resolved[0]?.readablePath).toBe(imagePath);
+		} finally {
+			rmSync(tempRoot, { force: true, recursive: true });
+		}
+	});
+
 	test("does not resolve stale historical image chips as current uploads", async () => {
 		const tempRoot = mkdtempSync(join(tmpdir(), "twin-image-reference-"));
 		previousAgentDir = process.env[AGENT_DIR_ENV];

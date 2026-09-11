@@ -9,7 +9,12 @@ import type {
 	ChatCompletionToolMessageParam,
 } from "openai/resources/chat/completions.js";
 import { getEnvApiKey } from "../env-api-keys.js";
-import { calculateCost, supportsXhigh } from "../models.js";
+import {
+	calculateCost,
+	clampOpenAIReasoningEffort,
+	rejectsNoneReasoning,
+	supportsXhigh,
+} from "../models.js";
 import type {
 	AssistantMessage,
 	Context,
@@ -511,16 +516,22 @@ function buildParams(
 		} else {
 			openRouterParams.reasoning = { effort: "none" };
 		}
-	} else if (
-		options?.reasoningEffort &&
-		model.reasoning &&
-		compat.supportsReasoningEffort
-	) {
+	} else if (model.reasoning && compat.supportsReasoningEffort) {
 		// OpenAI-style reasoning_effort
-		(params as any).reasoning_effort = mapReasoningEffort(
-			options.reasoningEffort,
-			compat.reasoningEffortMap,
-		);
+		if (options?.reasoningEffort) {
+			(params as any).reasoning_effort = clampOpenAIReasoningEffort(
+				model.id,
+				mapReasoningEffort(
+					options.reasoningEffort,
+					compat.reasoningEffortMap,
+				),
+			);
+		} else if (compat.mandatoryReasoning || rejectsNoneReasoning(model)) {
+			(params as any).reasoning_effort = clampOpenAIReasoningEffort(
+				model.id,
+				mapReasoningEffort("low", compat.reasoningEffortMap),
+			);
+		}
 	}
 
 	// OpenRouter provider routing preferences

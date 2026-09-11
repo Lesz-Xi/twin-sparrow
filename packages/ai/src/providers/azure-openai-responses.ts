@@ -1,7 +1,11 @@
 import { AzureOpenAI } from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import { getEnvApiKey } from "../env-api-keys.js";
-import { supportsXhigh } from "../models.js";
+import {
+	clampOpenAIReasoningEffort,
+	rejectsNoneReasoning,
+	supportsXhigh,
+} from "../models.js";
 import type {
 	Api,
 	AssistantMessage,
@@ -276,9 +280,15 @@ function buildParams(
 	if (model.reasoning) {
 		if (options?.reasoningEffort || options?.reasoningSummary) {
 			params.reasoning = {
-				effort: options?.reasoningEffort || "medium",
+				effort: clampOpenAIReasoningEffort(
+					model.id,
+					options?.reasoningEffort || "medium",
+				),
 				summary: options?.reasoningSummary || "auto",
 			};
+			params.include = ["reasoning.encrypted_content"];
+		} else if (rejectsNoneReasoning(model)) {
+			params.reasoning = { effort: "low", summary: "auto" };
 			params.include = ["reasoning.encrypted_content"];
 		} else {
 			params.reasoning = { effort: "none" };

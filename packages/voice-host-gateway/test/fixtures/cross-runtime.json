@@ -1,0 +1,43 @@
+{
+	"purpose": "TEST ONLY — deterministic cross-runtime M3.8 fixture; never use as a production credential",
+	"privateKeyRaw": "BD79rKC73lSIQa9wtMrgmfcGcpNy0NxZbYZfTSZ68mY",
+	"privateKeyPkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgBD79rKC73lSIQa9wtMrgmfcGcpNy0NxZbYZfTSZ68mahRANCAAR5QL7QbvAiApSS_62c5tEBtGMUNsliM8vf1VErnuQJQru3I6We94MQG_DUrlZpBOsokh9UZErw7yS7zD-ORcyk",
+	"publicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEeUC-0G7wIgKUkv-tnObRAbRjFDbJYjPL39VRK57kCUK7tyOlnveDEBvw1K5WaQTrKJIfVGRK8O8ku8w_jkXMpA",
+	"gatewayCertificateSha256": "ERERERERERERERERERERERERERERERERERERERERERE",
+	"enrollmentSecret": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM",
+	"clientNonce": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI",
+	"serverNonce": "REREREREREREREREREREREREREREREREREREREREREQ",
+	"enrollment": {
+		"gatewayId": "gateway:fixture",
+		"gatewayCertificateSha256": "ERERERERERERERERERERERERERERERERERERERERERE",
+		"enrollmentId": "enrollment:fixture",
+		"clientNonce": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI",
+		"hostLabel": "Chief iPhone",
+		"hostKind": "mobile",
+		"requestedCapabilities": [
+			"audio-output",
+			"interruptions",
+			"session-replay",
+			"text-output"
+		],
+		"hostPublicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEeUC-0G7wIgKUkv-tnObRAbRjFDbJYjPL39VRK57kCUK7tyOlnveDEBvw1K5WaQTrKJIfVGRK8O8ku8w_jkXMpA",
+		"expiresAt": "2026-09-01T00:02:00.000Z"
+	},
+	"enrollmentTranscriptUtf8": "TVH-ENROLL-1\nZ2F0ZXdheTpmaXh0dXJl\nRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRQ\nZW5yb2xsbWVudDpmaXh0dXJl\nSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSQ\nQ2hpZWYgaVBob25l\nbW9iaWxl\nYXVkaW8tb3V0cHV0LGludGVycnVwdGlvbnMsc2Vzc2lvbi1yZXBsYXksdGV4dC1vdXRwdXQ\nTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFZVVDLTBHN3dJZ0tVa3YtdG5PYlJBYlJqRkRiSllqUEwzOVZSSzU3a0NVSzd0eU9sbnZlREVCdncxSzVXYVFUcktKSWZWR1JLOE84a3U4d19qa1hNcEE\nMjAyNi0wOS0wMVQwMDowMjowMC4wMDBa\n",
+	"enrollmentTranscriptBase64Url": "VFZILUVOUk9MTC0xCloyRjBaWGRoZVRwbWFYaDBkWEpsClJWSkZVa1ZTUlZKRlVrVlNSVkpGVWtWU1JWSkZVa1ZTUlZKRlVrVlNSVkpGVWtWU1JWSkZVa1ZTUlEKWlc1eWIyeHNiV1Z1ZERwbWFYaDBkWEpsClNXbEphVWxwU1dsSmFVbHBTV2xKYVVscFNXbEphVWxwU1dsSmFVbHBTV2xKYVVscFNXbEphVWxwU1EKUTJocFpXWWdhVkJvYjI1bApiVzlpYVd4bApZWFZrYVc4dGIzVjBjSFYwTEdsdWRHVnljblZ3ZEdsdmJuTXNjMlZ6YzJsdmJpMXlaWEJzWVhrc2RHVjRkQzF2ZFhSd2RYUQpUVVpyZDBWM1dVaExiMXBKZW1vd1EwRlJXVWxMYjFwSmVtb3dSRUZSWTBSUlowRkZaVlZETFRCSE4zZEpaMHRWYTNZdGRHNVBZbEpCWWxKcVJrUmlTbGxxVUV3ek9WWlNTelUzYTBOVlN6ZDBlVTlzYm5abFJFVkNkbmN4U3pWWFlWRlVja3RLU1daV1IxSkxPRTg0YTNVNGQxOXFhMWhOY0VFCk1qQXlOaTB3T1Mwd01WUXdNRG93TWpvd01DNHdNREJhCg",
+	"enrollmentProofHmacSha256": "wEJUewAsXXxDgObrc_OBAqyEe7z6C54-ymGYflesepc",
+	"authentication": {
+		"gatewayId": "gateway:fixture",
+		"gatewayCertificateSha256": "ERERERERERERERERERERERERERERERERERERERERERE",
+		"hostId": "host:fixture",
+		"challengeId": "challenge:fixture",
+		"clientNonce": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI",
+		"serverNonce": "REREREREREREREREREREREREREREREREREREREREREQ",
+		"issuedAt": "2026-09-01T00:03:00.000Z",
+		"expiresAt": "2026-09-01T00:03:10.000Z"
+	},
+	"authenticationTranscriptUtf8": "TVH-AUTH-1\nZ2F0ZXdheTpmaXh0dXJl\nRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRQ\naG9zdDpmaXh0dXJl\nY2hhbGxlbmdlOmZpeHR1cmU\nSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSWlJaUlpSQ\nUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUkVSRVJFUQ\nMjAyNi0wOS0wMVQwMDowMzowMC4wMDBa\nMjAyNi0wOS0wMVQwMDowMzoxMC4wMDBa\n",
+	"authenticationTranscriptBase64Url": "VFZILUFVVEgtMQpaMkYwWlhkaGVUcG1hWGgwZFhKbApSVkpGVWtWU1JWSkZVa1ZTUlZKRlVrVlNSVkpGVWtWU1JWSkZVa1ZTUlZKRlVrVlNSVkpGVWtWU1JRCmFHOXpkRHBtYVhoMGRYSmwKWTJoaGJHeGxibWRsT21acGVIUjFjbVUKU1dsSmFVbHBTV2xKYVVscFNXbEphVWxwU1dsSmFVbHBTV2xKYVVscFNXbEphVWxwU1dsSmFVbHBTUQpVa1ZTUlZKRlVrVlNSVkpGVWtWU1JWSkZVa1ZTUlZKRlVrVlNSVkpGVWtWU1JWSkZVa1ZTUlZKRlVRCk1qQXlOaTB3T1Mwd01WUXdNRG93TXpvd01DNHdNREJhCk1qQXlOaTB3T1Mwd01WUXdNRG93TXpveE1DNHdNREJhCg",
+	"signatureDer": "MEQCIGF_Vs_tw6tY4UiAba9b7e0UYrRSDQfC3s27VH2zqjvFAiBBhlRAOVoCO87epIOTungPWkzDdQuFdDkiBZbJsX5Syg",
+	"swiftSignatureDer": "MEYCIQDvZ18Dqg-jWidbbr4_YIdey5JjoIHjmVvs4yTALrgugwIhAI3DKLT9eYGrlsvUf4aSw8NjaEmdqCuU5hC8D5_nn9OC"
+}

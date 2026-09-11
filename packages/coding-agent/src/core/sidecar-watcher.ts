@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, watch } from "fs";
-import { homedir } from "os";
 import { basename, dirname } from "path";
+import { getAgentDir } from "../config.js";
 
 /**
  * Raw payload written by the iTerm sidecar bridge.
@@ -35,7 +35,7 @@ export type SidecarContentType = "youtube" | "article" | "unknown";
 
 type SidecarChangeCallback = (context: SidecarContext | null) => void;
 
-const SIDECAR_DIR = `${homedir()}/.twin-sparrow/agent/sidecar`;
+const SIDECAR_DIR = `${getAgentDir()}/sidecar`;
 const SIDECAR_FILE = `${SIDECAR_DIR}/current.json`;
 const SIDECAR_POLL_INTERVAL_MS = 750;
 const YOUTUBE_URL_PATTERN =

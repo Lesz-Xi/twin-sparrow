@@ -10,6 +10,12 @@
 			"headers": {
 				"x-api-key": "${EXA_API_KEY}"
 			}
+		},
+		"vgpu": {
+			"type": "http",
+			"url": "https://vgpu.sh/api/mcp",
+			"timeoutMs": 30000,
+			"protocol": "modern"
 		}
 	}
 }
