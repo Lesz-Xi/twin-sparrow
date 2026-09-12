@@ -167,7 +167,6 @@ import {
 	type SavedCheckpointCompanion,
 	saveCheckpoint,
 } from "../../core/memory/index.js";
-import { createCompactionSummaryMessage } from "../../core/messages.js";
 import {
 	findExactModelReferenceMatch,
 	resolveModelScope,
@@ -7760,15 +7759,10 @@ export class InteractiveMode {
 						this.showStatus("Auto-compaction cancelled");
 					}
 				} else if (event.result) {
-					this.chatContainer.clear();
+					// The session manager is the source of truth for compaction entries.
+					// Rebuilding from it already renders the saved compaction summary, so
+					// appending another transient summary card here duplicates the boundary.
 					this.rebuildChatFromMessages();
-					this.addMessageToChat(
-						createCompactionSummaryMessage(
-							event.result.summary,
-							event.result.tokensBefore,
-							new Date().toISOString(),
-						),
-					);
 					this.footer.invalidate();
 				} else if (event.errorMessage) {
 					if (event.reason === "manual") {

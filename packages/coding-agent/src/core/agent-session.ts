@@ -68,6 +68,7 @@ import {
 } from "./commands/command-family-metadata.js";
 import type { TwinCommandMode } from "./commands/twin-command.js";
 import {
+	assertValidCompactionResult,
 	type CompactionResult,
 	calculateContextTokens,
 	collectEntriesForBranchSummary,
@@ -3655,6 +3656,14 @@ export class AgentSession {
 				throw new Error("Compaction cancelled");
 			}
 
+			const compactionResult: CompactionResult = {
+				summary,
+				firstKeptEntryId,
+				tokensBefore,
+				details,
+			};
+			assertValidCompactionResult(compactionResult, pathEntries, settings);
+
 			this.sessionManager.appendCompaction(
 				summary,
 				firstKeptEntryId,
@@ -3687,12 +3696,6 @@ export class AgentSession {
 				summary,
 				"compaction",
 			);
-			const compactionResult = {
-				summary,
-				firstKeptEntryId,
-				tokensBefore,
-				details,
-			};
 			this._emit({
 				type: "compaction_end",
 				reason: "manual",
@@ -4061,6 +4064,14 @@ export class AgentSession {
 				return;
 			}
 
+			const result: CompactionResult = {
+				summary,
+				firstKeptEntryId,
+				tokensBefore,
+				details,
+			};
+			assertValidCompactionResult(result, pathEntries, settings);
+
 			this.sessionManager.appendCompaction(
 				summary,
 				firstKeptEntryId,
@@ -4092,13 +4103,6 @@ export class AgentSession {
 				summary,
 				"compaction",
 			);
-			const result: CompactionResult = {
-				summary,
-				firstKeptEntryId,
-				tokensBefore,
-				details,
-			};
-
 			if (willRetry) {
 				const messages = this.agent.state.messages;
 				const lastMsg = messages[messages.length - 1];

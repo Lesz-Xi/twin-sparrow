@@ -6,7 +6,7 @@
  */
 
 import type { AgentMessage } from "@twin-sparrow/agent";
-import type { AssistantMessage, Model, Usage } from "@twin-sparrow/ai";
+import type { Api, AssistantMessage, Model, Usage } from "@twin-sparrow/ai";
 import { completeSimple } from "@twin-sparrow/ai";
 import { getContextPressureLevel } from "../context-pressure.js";
 import {
@@ -132,6 +132,44 @@ export interface CompactionResult<T = unknown> {
 	tokensBefore: number;
 	/** Extension-specific data (e.g., ArtifactIndex, version markers for structured compaction) */
 	details?: T;
+}
+
+export function validateCompactionResult(
+	result: CompactionResult,
+	branchEntries: readonly SessionEntry[],
+	settings: CompactionSettings,
+): string[] {
+	const errors: string[] = [];
+	const summary = result.summary.trim();
+	if (!summary) {
+		errors.push("summary is required");
+	}
+
+	const maxSummaryChars = Math.max(1_000, settings.reserveTokens * 8);
+	if (result.summary.length > maxSummaryChars) {
+		errors.push(`summary exceeds ${maxSummaryChars} chars`);
+	}
+
+	if (!branchEntries.some((entry) => entry.id === result.firstKeptEntryId)) {
+		errors.push("firstKeptEntryId does not exist in the current branch");
+	}
+
+	if (!Number.isFinite(result.tokensBefore) || result.tokensBefore < 0) {
+		errors.push("tokensBefore must be a finite non-negative number");
+	}
+
+	return errors;
+}
+
+export function assertValidCompactionResult(
+	result: CompactionResult,
+	branchEntries: readonly SessionEntry[],
+	settings: CompactionSettings,
+): void {
+	const errors = validateCompactionResult(result, branchEntries, settings);
+	if (errors.length > 0) {
+		throw new Error(`Invalid compaction result: ${errors.join(", ")}`);
+	}
 }
 
 // ============================================================================
@@ -598,7 +636,7 @@ Keep each section concise. Preserve exact file paths, function names, and error 
  */
 export async function generateSummary(
 	currentMessages: AgentMessage[],
-	model: Model<any>,
+	model: Model<Api>,
 	reserveTokens: number,
 	apiKey: string,
 	headers?: Record<string, string>,
@@ -816,7 +854,7 @@ Be concise. Focus on what's needed to understand the kept suffix.`;
  */
 export async function compact(
 	preparation: CompactionPreparation,
-	model: Model<any>,
+	model: Model<Api>,
 	apiKey: string,
 	headers?: Record<string, string>,
 	customInstructions?: string,
@@ -903,7 +941,7 @@ export async function compact(
  */
 async function generateTurnPrefixSummary(
 	messages: AgentMessage[],
-	model: Model<any>,
+	model: Model<Api>,
 	reserveTokens: number,
 	apiKey: string,
 	headers?: Record<string, string>,
