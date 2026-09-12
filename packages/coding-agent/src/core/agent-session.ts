@@ -75,6 +75,7 @@ import {
 	compact,
 	estimateContextTokens,
 	generateBranchSummary,
+	normalizeCompactionResult,
 	prepareCompaction,
 	shouldCompact,
 } from "./compaction/index.js";
@@ -3656,12 +3657,16 @@ export class AgentSession {
 				throw new Error("Compaction cancelled");
 			}
 
-			const compactionResult: CompactionResult = {
-				summary,
-				firstKeptEntryId,
-				tokensBefore,
-				details,
-			};
+			const compactionResult = normalizeCompactionResult(
+				{
+					summary,
+					firstKeptEntryId,
+					tokensBefore,
+					details,
+				},
+				settings,
+			);
+			summary = compactionResult.summary;
 			assertValidCompactionResult(compactionResult, pathEntries, settings);
 
 			this.sessionManager.appendCompaction(
@@ -4064,12 +4069,16 @@ export class AgentSession {
 				return;
 			}
 
-			const result: CompactionResult = {
-				summary,
-				firstKeptEntryId,
-				tokensBefore,
-				details,
-			};
+			const result = normalizeCompactionResult(
+				{
+					summary,
+					firstKeptEntryId,
+					tokensBefore,
+					details,
+				},
+				settings,
+			);
+			summary = result.summary;
 			assertValidCompactionResult(result, pathEntries, settings);
 
 			this.sessionManager.appendCompaction(

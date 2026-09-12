@@ -134,6 +134,72 @@ export interface CompactionResult<T = unknown> {
 	details?: T;
 }
 
+const MIN_COMPACTION_SUMMARY_CHARS = 1_000;
+const SUMMARY_CHARS_PER_RESERVED_TOKEN = 8;
+export const COMPACTION_SUMMARY_OMISSION_MARKER =
+	"\n\n[Compaction summary middle omitted to fit the configured context budget.]\n\n";
+
+export function getCompactionSummaryCharLimit(
+	settings: Pick<CompactionSettings, "reserveTokens">,
+): number {
+	const reserveTokens = Number.isFinite(settings.reserveTokens)
+		? Math.max(0, Math.floor(settings.reserveTokens))
+		: 0;
+	return Math.max(
+		MIN_COMPACTION_SUMMARY_CHARS,
+		reserveTokens * SUMMARY_CHARS_PER_RESERVED_TOKEN,
+	);
+}
+
+function avoidSplitSurrogateAtEnd(text: string): string {
+	if (text.length === 0) return text;
+	const lastCodeUnit = text.charCodeAt(text.length - 1);
+	return lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff
+		? text.slice(0, -1)
+		: text;
+}
+
+function avoidSplitSurrogateAtStart(text: string): string {
+	if (text.length === 0) return text;
+	const firstCodeUnit = text.charCodeAt(0);
+	return firstCodeUnit >= 0xdc00 && firstCodeUnit <= 0xdfff
+		? text.slice(1)
+		: text;
+}
+
+/**
+ * Bound generated or extension-provided summary text without losing both ends.
+ * The head carries companion/goal context; the tail usually carries next steps,
+ * critical context, proof obligations, and file-operation capsules.
+ */
+export function fitCompactionSummary(
+	summary: string,
+	settings: Pick<CompactionSettings, "reserveTokens">,
+): string {
+	const maxChars = getCompactionSummaryCharLimit(settings);
+	if (summary.length <= maxChars) return summary;
+
+	const availableChars = Math.max(
+		0,
+		maxChars - COMPACTION_SUMMARY_OMISSION_MARKER.length,
+	);
+	const headChars = Math.ceil(availableChars * 0.6);
+	const tailChars = availableChars - headChars;
+	const head = avoidSplitSurrogateAtEnd(summary.slice(0, headChars));
+	const tail = avoidSplitSurrogateAtStart(
+		summary.slice(summary.length - tailChars),
+	);
+	return `${head}${COMPACTION_SUMMARY_OMISSION_MARKER}${tail}`;
+}
+
+export function normalizeCompactionResult<T>(
+	result: CompactionResult<T>,
+	settings: Pick<CompactionSettings, "reserveTokens">,
+): CompactionResult<T> {
+	const summary = fitCompactionSummary(result.summary, settings);
+	return summary === result.summary ? result : { ...result, summary };
+}
+
 export function validateCompactionResult(
 	result: CompactionResult,
 	branchEntries: readonly SessionEntry[],
@@ -145,7 +211,7 @@ export function validateCompactionResult(
 		errors.push("summary is required");
 	}
 
-	const maxSummaryChars = Math.max(1_000, settings.reserveTokens * 8);
+	const maxSummaryChars = getCompactionSummaryCharLimit(settings);
 	if (result.summary.length > maxSummaryChars) {
 		errors.push(`summary exceeds ${maxSummaryChars} chars`);
 	}
@@ -593,13 +659,14 @@ Keep each section concise. Preserve exact file paths, function names, and error 
 const UPDATE_SUMMARIZATION_PROMPT = `The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.
 
 Update the existing structured summary with new information. RULES:
-- PRESERVE all existing information from the previous summary
+- PRESERVE current goals, constraints, unresolved work, decisions, and continuation-critical context
 - ADD new progress, decisions, and context from the new messages
+- CONSOLIDATE repeated or obsolete completed work; do not grow the summary by replaying every prior detail
 - UPDATE the Progress section: move items from "In Progress" to "Done" when completed
 - UPDATE "Next Steps" based on what was accomplished
-- PRESERVE exact file paths, function names, and error messages
+- PRESERVE exact file paths, function names, and error messages when they remain continuation-critical
 - PRESERVE any 'Selection:' blocks with 'checkpoint:' entries verbatim — these are structured continuity anchors.
-- If something is no longer relevant, you may remove it
+- If something is no longer relevant, remove it
 
 Use this EXACT format:
 
@@ -653,6 +720,7 @@ export async function generateSummary(
 		? UPDATE_SUMMARIZATION_PROMPT
 		: SUMMARIZATION_PROMPT;
 	basePrompt = `${basePrompt}\n\nCompanion framing: ${companionFrame.promptInstruction}`;
+	basePrompt = `${basePrompt}\n\nHard output budget: keep the complete summary under ${getCompactionSummaryCharLimit({ reserveTokens })} characters. Consolidate older completed work and repeated context instead of allowing the checkpoint to grow monotonically.`;
 	if (customInstructions) {
 		basePrompt = `${basePrompt}\n\nAdditional focus: ${customInstructions}`;
 	}
@@ -928,12 +996,15 @@ export async function compact(
 		);
 	}
 
-	return {
-		summary,
-		firstKeptEntryId,
-		tokensBefore,
-		details: { readFiles, modifiedFiles } as CompactionDetails,
-	};
+	return normalizeCompactionResult(
+		{
+			summary,
+			firstKeptEntryId,
+			tokensBefore,
+			details: { readFiles, modifiedFiles } as CompactionDetails,
+		},
+		settings,
+	);
 }
 
 /**

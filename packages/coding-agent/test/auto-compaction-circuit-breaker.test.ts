@@ -1,12 +1,25 @@
 import { Type } from "@sinclair/typebox";
 import type { AgentTool } from "@twin-sparrow/agent";
-import { fauxAssistantMessage, fauxToolCall } from "@twin-sparrow/ai";
+import {
+	fauxAssistantMessage,
+	fauxToolCall,
+	type UserMessage,
+} from "@twin-sparrow/ai";
 import { afterEach, describe, expect, it } from "vitest";
+import { COMPACTION_SUMMARY_OMISSION_MARKER } from "../src/core/compaction/index.js";
 import {
 	createHarness,
 	getMessageText,
 	type Harness,
 } from "./suite/harness.js";
+
+function userMessage(text: string, timestamp = Date.now()): UserMessage {
+	return {
+		role: "user",
+		content: [{ type: "text", text }],
+		timestamp,
+	};
+}
 
 function createLargeResultTool(): AgentTool {
 	return {
@@ -99,6 +112,108 @@ describe("auto-compaction context-pressure circuit breaker", () => {
 		expect(ends[0]?.result).toBeDefined();
 		expect(continuationReservedAtCompactionEnd).toBe(true);
 		expect(harness.getPendingResponseCount()).toBe(0);
+	});
+
+	it("bounds an oversized generated summary and resumes automatically", async () => {
+		const harness = await createHarness({
+			models: [
+				{
+					id: "tiny-context",
+					contextWindow: 1_000,
+					maxTokens: 100,
+				},
+			],
+			settings: {
+				compaction: {
+					enabled: true,
+					reserveTokens: 50,
+					keepRecentTokens: 50,
+				},
+			},
+			tools: [createLargeResultTool()],
+		});
+		harnesses.push(harness);
+		harness.setResponses([
+			fauxAssistantMessage(fauxToolCall("large_result", {}), {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage(
+				`## Goal\n${"oversized-summary ".repeat(300)}\n## Critical Context\nKEEP-LATEST`,
+			),
+			fauxAssistantMessage("finished after bounded compaction"),
+		]);
+
+		await harness.session.prompt("start the long tool turn");
+		await waitUntil(() =>
+			harness.session.messages.some(
+				(message) =>
+					getMessageText(message) === "finished after bounded compaction",
+			),
+		);
+
+		const ends = harness.eventsOfType("compaction_end");
+		expect(ends).toHaveLength(1);
+		expect(ends[0]).toMatchObject({
+			type: "compaction_end",
+			reason: "threshold",
+			aborted: false,
+			willRetry: true,
+		});
+		expect(ends[0]?.errorMessage).toBeUndefined();
+		expect(ends[0]?.result?.summary.length).toBeLessThanOrEqual(1_000);
+		expect(ends[0]?.result?.summary).toContain(
+			COMPACTION_SUMMARY_OMISSION_MARKER.trim(),
+		);
+		expect(ends[0]?.result?.summary).toMatch(/KEEP-LATEST$/);
+		expect(harness.getPendingResponseCount()).toBe(0);
+	});
+
+	it("bounds an oversized manual extension summary before persistence", async () => {
+		const oversizedSummary = `## Goal\n${"extension-history ".repeat(300)}\n## Critical Context\nKEEP-MANUAL-TAIL`;
+		const harness = await createHarness({
+			settings: {
+				compaction: {
+					enabled: true,
+					reserveTokens: 50,
+					keepRecentTokens: 50,
+				},
+			},
+			extensionFactories: [
+				(pi) => {
+					pi.on("session_before_compact", (event) => ({
+						compaction: {
+							summary: oversizedSummary,
+							firstKeptEntryId: event.preparation.firstKeptEntryId,
+							tokensBefore: event.preparation.tokensBefore,
+						},
+					}));
+				},
+			],
+		});
+		harnesses.push(harness);
+		harness.sessionManager.appendMessage(
+			userMessage(`older ${"x".repeat(4_000)}`, 1),
+		);
+		harness.sessionManager.appendMessage(
+			userMessage(`middle ${"y".repeat(4_000)}`, 2),
+		);
+		harness.sessionManager.appendMessage(userMessage("recent", 3));
+
+		const result = await harness.session.compact();
+
+		expect(result.summary.length).toBeLessThanOrEqual(1_000);
+		expect(result.summary).toContain(
+			COMPACTION_SUMMARY_OMISSION_MARKER.trim(),
+		);
+		expect(result.summary).toMatch(/KEEP-MANUAL-TAIL$/);
+		const persisted = harness.sessionManager
+			.getEntries()
+			.filter((entry) => entry.type === "compaction")
+			.at(-1);
+		expect(persisted?.type).toBe("compaction");
+		if (persisted?.type === "compaction") {
+			expect(persisted.summary).toBe(result.summary);
+		}
 	});
 
 	it("resumes the interrupted run once when summarization fails", async () => {

@@ -2,6 +2,10 @@ import type { AssistantMessage, UserMessage } from "@twin-sparrow/ai";
 import { describe, expect, it } from "vitest";
 import {
 	assertValidCompactionResult,
+	COMPACTION_SUMMARY_OMISSION_MARKER,
+	fitCompactionSummary,
+	getCompactionSummaryCharLimit,
+	normalizeCompactionResult,
 	validateCompactionResult,
 } from "../src/core/compaction/index.js";
 import { serializeConversation } from "../src/core/compaction/utils.js";
@@ -139,5 +143,36 @@ describe("compaction session context", () => {
 				settings,
 			),
 		).not.toThrow();
+	});
+
+	it("bounds oversized summaries while preserving continuity at both ends", () => {
+		const settings = {
+			enabled: true,
+			reserveTokens: 50,
+			keepRecentTokens: 100,
+		};
+		const maxChars = getCompactionSummaryCharLimit(settings);
+		const oversized = `## Goal\n${"old-context ".repeat(200)}\n## Critical Context\nKEEP-THIS-TAIL`;
+
+		const fitted = fitCompactionSummary(oversized, settings);
+		expect(maxChars).toBe(1_000);
+		expect(fitted.length).toBeLessThanOrEqual(maxChars);
+		expect(fitted).toMatch(/^## Goal/);
+		expect(fitted).toContain(COMPACTION_SUMMARY_OMISSION_MARKER.trim());
+		expect(fitted).toMatch(/KEEP-THIS-TAIL$/);
+
+		const normalized = normalizeCompactionResult(
+			{
+				summary: oversized,
+				firstKeptEntryId: "kept-entry",
+				tokensBefore: 42,
+				details: { source: "test" },
+			},
+			settings,
+		);
+		expect(normalized.summary).toBe(fitted);
+		expect(normalized.firstKeptEntryId).toBe("kept-entry");
+		expect(normalized.tokensBefore).toBe(42);
+		expect(normalized.details).toEqual({ source: "test" });
 	});
 });
