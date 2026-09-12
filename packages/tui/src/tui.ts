@@ -561,6 +561,7 @@ export class TUI extends Container {
 		| {
 				width: number;
 				height: number;
+				contentWidth: number;
 				lines: string[];
 				scrollbarReserved: boolean;
 		  }
@@ -675,11 +676,8 @@ export class TUI extends Container {
 		const termWidth =
 			this.cachedViewportContent?.width ??
 			(this.previousWidth > 0 ? this.previousWidth : this.terminal.columns);
-		// When the scrollbar gutter is reserved, content was rendered at width-N.
 		const contentWidthFromCache =
-			this.cachedViewportContent?.scrollbarReserved === true
-				? Math.max(1, termWidth - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
-				: Math.max(1, termWidth);
+			this.cachedViewportContent?.contentWidth ?? Math.max(1, termWidth);
 
 		let lines: readonly string[] | undefined;
 		let contentWidth = contentWidthFromCache;
@@ -1178,9 +1176,7 @@ export class TUI extends Container {
 	get contentRenderWidth(): number {
 		const cached = this.cachedViewportContent;
 		if (cached) {
-			return cached.scrollbarReserved
-				? Math.max(1, cached.width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
-				: cached.width;
+			return cached.contentWidth;
 		}
 		return this.terminal.columns;
 	}
@@ -1201,16 +1197,29 @@ export class TUI extends Container {
 		if (!cached || cached.lines.length === 0) {
 			return false;
 		}
-		if (previousLine === nextLine) {
-			return true;
-		}
 		if (isImageLine(previousLine) || isImageLine(nextLine)) {
 			return false;
+		}
+		// A live patch clears the whole physical row. When the standalone viewport
+		// scrollbar is visible, that would erase the gutter cell until the next full
+		// viewport paint. Let the regular renderer own scrolled frames.
+		if (cached.scrollbarReserved && !this.getViewportMetrics().atBottom) {
+			return false;
+		}
+
+		const patchWidth = cached.contentWidth;
+		const normalizedPreviousLine = this.normalizeLivePatchLine(
+			previousLine,
+			patchWidth,
+		);
+		const normalizedNextLine = this.normalizeLivePatchLine(nextLine, patchWidth);
+		if (normalizedPreviousLine === normalizedNextLine) {
+			return true;
 		}
 
 		let idx = -1;
 		for (let i = cached.lines.length - 1; i >= 0; i--) {
-			if (cached.lines[i] === previousLine) {
+			if (cached.lines[i] === normalizedPreviousLine) {
 				idx = i;
 				break;
 			}
@@ -1219,12 +1228,15 @@ export class TUI extends Container {
 			return false;
 		}
 
-		cached.lines[idx] = nextLine;
-		if (this.previousLines[idx] === previousLine) {
-			this.previousLines[idx] = nextLine;
+		cached.lines[idx] = normalizedNextLine;
+		if (this.previousLines[idx] === normalizedPreviousLine) {
+			this.previousLines[idx] = normalizedNextLine;
 		}
-		if (this.hitTestFrame && this.hitTestFrame.lines[idx] === previousLine) {
-			this.hitTestFrame.lines[idx] = nextLine;
+		if (
+			this.hitTestFrame &&
+			this.hitTestFrame.lines[idx] === normalizedPreviousLine
+		) {
+			this.hitTestFrame.lines[idx] = normalizedNextLine;
 		}
 
 		const height = this.terminal.rows;
@@ -1237,7 +1249,7 @@ export class TUI extends Container {
 		}
 
 		this.terminal.write(
-			`\x1b[?2026h\x1b7\x1b[${screenRow + 1};1H\x1b[2K${nextLine}\x1b8\x1b[?2026l`,
+			`\x1b[?2026h\x1b7\x1b[${screenRow + 1};1H\x1b[2K${normalizedNextLine}\x1b8\x1b[?2026l`,
 		);
 		return true;
 	}
@@ -1686,6 +1698,14 @@ export class TUI extends Container {
 		return lines;
 	}
 
+	private normalizeLivePatchLine(line: string, width: number): string {
+		const bounded =
+			visibleWidth(line) > width ? sliceByColumn(line, 0, width, true) : line;
+		return bounded.endsWith(TUI.SEGMENT_RESET)
+			? bounded
+			: bounded + TUI.SEGMENT_RESET;
+	}
+
 	/** Splice overlay content into a base line at a specific column. Single-pass optimized. */
 	private compositeLineAt(
 		baseLine: string,
@@ -1861,10 +1881,11 @@ export class TUI extends Container {
 	private resolveViewportContent(
 		width: number,
 		height: number,
-	): { lines: string[]; scrollbarReserved: boolean } {
+	): { lines: string[]; contentWidth: number; scrollbarReserved: boolean } {
 		if (isAurelianEmbeddedViewportSession()) {
 			return {
 				lines: this.renderContentLines(width, height),
+				contentWidth: Math.max(1, width),
 				scrollbarReserved: false,
 			};
 		}
@@ -1872,6 +1893,7 @@ export class TUI extends Container {
 		if (width <= TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS) {
 			return {
 				lines: this.renderContentLines(width, height),
+				contentWidth: Math.max(1, width),
 				scrollbarReserved: false,
 			};
 		}
@@ -1888,6 +1910,7 @@ export class TUI extends Container {
 		);
 		return {
 			lines: reservedWidthLines,
+			contentWidth: reservedContentWidth,
 			scrollbarReserved: reservedWidthLines.length > height,
 		};
 	}
@@ -1959,12 +1982,7 @@ export class TUI extends Container {
 		// Both paths above may leave previousLines / writeFullRender's internal
 		// hit-test frame holding a viewport SLICE. Mouse hit-testing needs the
 		// full logical frame — refresh it from the cache (which is full content).
-		this.rememberHitTestFrame(
-			cached.lines,
-			cached.scrollbarReserved
-				? Math.max(1, width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
-				: Math.max(1, width),
-		);
+		this.rememberHitTestFrame(cached.lines, cached.contentWidth);
 
 		if (this.contentRenderPending) {
 			this.scheduleDeferredContentRender();
@@ -2300,10 +2318,7 @@ export class TUI extends Container {
 		this.previousWidth = width;
 		this.previousHeight = height;
 		// Hit-test uses logical content (pre-scrollbar). Width is the content render width.
-		const hitWidth =
-			this.cachedViewportContent?.scrollbarReserved === true
-				? Math.max(1, width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
-				: Math.max(1, width);
+		const hitWidth = this.cachedViewportContent?.contentWidth ?? Math.max(1, width);
 		// Prefer un-sliced full frame for line indices when write sliced a viewport.
 		// outputLines here is already the logical full frame passed into writeFullRender
 		// after image strip — same line count as content.
@@ -2386,6 +2401,7 @@ export class TUI extends Container {
 		this.cachedViewportContent = {
 			width,
 			height,
+			contentWidth: viewportContent.contentWidth,
 			// Keep inline image payloads in the viewport cache by default. Aurelian can clear
 			// host-side image planes during sidecar resize/scroll redraws; if the cache only
 			// retains blank geometry, returning to the startup banner cannot repaint the real
@@ -2412,10 +2428,7 @@ export class TUI extends Container {
 		// don't lose history during a mid-stream redraw. In Aurelian embedded mode,
 		// app-screen scrollback stores stale full-screen frames, so writeFullRender
 		// clears that terminal-side history on clear redraws.
-		const contentHitWidth =
-			viewportContent.scrollbarReserved === true
-				? Math.max(1, width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
-				: Math.max(1, width);
+		const contentHitWidth = viewportContent.contentWidth;
 		const fullRender = (clear: boolean, inPlace = false): void => {
 			this.writeFullRender(
 				renderedLines,
@@ -2851,10 +2864,7 @@ export class TUI extends Container {
 			this.previousWidth = width;
 			this.previousHeight = height;
 			this.previousViewportTop = prevViewportTop;
-			const hitWidth =
-				viewportContent.scrollbarReserved === true
-					? Math.max(1, width - TUI.VIEWPORT_SCROLLBAR_RESERVED_COLS)
-					: Math.max(1, width);
+			const hitWidth = viewportContent.contentWidth;
 			this.rememberHitTestFrame(newLines, hitWidth);
 			return;
 		}

@@ -1,4 +1,10 @@
-import { Container, type Terminal, Text, TUI } from "@twin-sparrow/tui";
+import {
+	Container,
+	type Terminal,
+	Text,
+	TUI,
+	visibleWidth,
+} from "@twin-sparrow/tui";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.js";
@@ -487,5 +493,60 @@ describe("Working-tick live line patch", () => {
 					stripAnsiForHitTest(line).includes("T row 39 patched"),
 				),
 		).toBe(true);
+	});
+
+	it("accepts raw component-rendered lines by matching the reset-normalized render cache", async () => {
+		const term = new FakeTerminal(80, 10);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const row = new Text("stable row", 0, 0);
+		ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+
+		const contentWidth = ui.contentRenderWidth;
+		const previous = row.render(contentWidth)[0];
+		expect(previous).toBeDefined();
+		row.setText("\x1b[33mstable row patched");
+		const next = row.render(contentWidth)[0];
+		expect(next).toBeDefined();
+		expect(ui.patchLiveLine(previous!, next!)).toBe(true);
+		const out = term.takeOutput();
+		expect(out).not.toContain(ED2);
+		expect(out).not.toContain(ED3);
+		expect(out).toContain("stable row patched");
+		expect(out).toContain("\x1b[0m\x1b]8;;\x07");
+		expect(
+			ui
+				.getPaintedContentFrame()
+				?.lines.some((line) =>
+					stripAnsiForHitTest(line).includes("stable row patched"),
+				),
+		).toBe(true);
+	});
+
+	it("clips raw live patches before writing to the terminal", async () => {
+		const term = new FakeTerminal(20, 10);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const row = new Text("short", 0, 0);
+		ui.addChild(row);
+
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+
+		const previous = row.render(ui.contentRenderWidth)[0];
+		expect(previous).toBeDefined();
+		expect(
+			ui.patchLiveLine(previous!, `\x1b[33m${"x".repeat(80)}`),
+		).toBe(true);
+		const patchedLine = ui
+			.getPaintedContentFrame()
+			?.lines.find((line) => stripAnsiForHitTest(line).includes("x"));
+		expect(patchedLine).toBeDefined();
+		expect(visibleWidth(patchedLine!)).toBeLessThanOrEqual(20);
 	});
 });
