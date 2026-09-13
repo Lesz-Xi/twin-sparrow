@@ -300,7 +300,6 @@ import {
 	stripAnsiForHitTest,
 } from "./components/sgr-mouse.js";
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.js";
-import { SovereignMascotComponent } from "./components/sovereign-mascot.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
 import {
 	collapseAllExpandableToolsExcept,
@@ -627,12 +626,6 @@ function isAurelianEmbeddedTerminal(): boolean {
 	return process.env.AURELIAN_EMBEDDED_TERMINAL === "1";
 }
 
-function shouldPersistStartupMascotImageInEmbeddedTerminal(): boolean {
-	// The embedded mascot is now text-cell raster art by default, not a host image plane.
-	// It is safe to keep it mounted; demotion was only needed for unstable inline PNGs.
-	return true;
-}
-
 function shouldForceHideThinkingInEmbeddedTerminal(): boolean {
 	return (
 		isAurelianEmbeddedTerminal() &&
@@ -653,10 +646,6 @@ function getEffectiveBuiltInSlashCommands() {
 			shouldShowSlashCommandInAutocomplete(command.name) &&
 			(command.name !== "context-sidebar" || isBuiltInContextSidebarEnabled()),
 	);
-}
-
-function isAurelianNativeStartupImageHost(): boolean {
-	return process.env.AURELIAN_NATIVE_STARTUP_IMAGE === "1";
 }
 
 function getEffectiveEditorPaddingX(settingsManager: {
@@ -838,52 +827,23 @@ class WakeUpWorkingMarkerComponent extends Container {
 	}
 }
 
-class StartupBannerComponent implements Component {
+export class StartupBannerComponent implements Component {
 	private static readonly MAX_CONTENT_WIDTH = 132;
 	private static readonly AURELIAN_MAX_CONTENT_WIDTH = 118;
 	private static readonly AURELIAN_HORIZONTAL_OFFSET = 0;
-	private static readonly MASCOT_COLUMN_WIDTH = 28;
-	private static readonly MASCOT_IMAGE_WIDTH = 20;
-	private mascot: SovereignMascotComponent;
-	private allowMascotImage: boolean;
 
 	constructor(
 		private readonly cwd: string,
 		private readonly model: string,
-		options: { allowMascotImage?: boolean } = {},
-	) {
-		this.allowMascotImage = options.allowMascotImage ?? true;
-		this.mascot = new SovereignMascotComponent({
-			allowImage: this.allowMascotImage,
-		});
-	}
-
-	setAllowMascotImage(allowMascotImage: boolean): void {
-		if (this.allowMascotImage === allowMascotImage) {
-			return;
-		}
-		this.allowMascotImage = allowMascotImage;
-		this.mascot = new SovereignMascotComponent({
-			allowImage: this.allowMascotImage,
-		});
-	}
+	) {}
 
 	invalidate(): void {
-		this.mascot.invalidate();
-	}
-
-	/** True host resize only — re-arm managed mascot image plane for new cell geometry. */
-	prepareForTerminalResize(): void {
-		this.mascot.prepareForTerminalResize();
+		// Stateless text card; theme functions are evaluated on every render.
 	}
 
 	private formatPath(p: string): string {
 		const home = os.homedir();
 		return p.startsWith(home) ? `~${p.slice(home.length)}` : p;
-	}
-
-	private leftPad(text: string, width: number): string {
-		return `${text}${" ".repeat(Math.max(0, width - visibleWidth(text)))}`;
 	}
 
 	private centerLine(
@@ -954,57 +914,6 @@ class StartupBannerComponent implements Component {
 		];
 	}
 
-	private isTerminalImageLine(line: string): boolean {
-		return line.includes("\x1b]1337;File=") || line.includes("\x1b_G");
-	}
-
-	private centerMascotLine(line: string, contentWidth: number): string {
-		if (this.isTerminalImageLine(line)) {
-			const itermStart = line.indexOf("\x1b]1337;File=");
-			const kittyStart = line.indexOf("\x1b_G");
-			const sequenceStart = itermStart >= 0 ? itermStart : kittyStart;
-			const imageSequence = line.slice(sequenceStart).trimEnd();
-			const leftPadding = Math.max(
-				0,
-				Math.floor(
-					(contentWidth - StartupBannerComponent.MASCOT_IMAGE_WIDTH) / 2,
-				),
-			);
-			return `${" ".repeat(leftPadding)}${imageSequence}`;
-		}
-
-		const mascotLine = truncateToWidth(
-			line.trim(),
-			StartupBannerComponent.MASCOT_COLUMN_WIDTH,
-			"…",
-			true,
-		);
-		const leftPadding = Math.max(
-			0,
-			Math.floor((contentWidth - visibleWidth(mascotLine)) / 2),
-		);
-		return this.leftPad(
-			`${" ".repeat(leftPadding)}${mascotLine}`,
-			contentWidth,
-		);
-	}
-
-	private centerMascotBlock(
-		mascotLines: string[],
-		contentWidth: number,
-	): string[] {
-		const centeredLines = mascotLines.map((line) =>
-			this.centerMascotLine(line, contentWidth),
-		);
-		if (
-			centeredLines.some((line) => this.isTerminalImageLine(line)) &&
-			centeredLines.length === 1
-		) {
-			return [centeredLines[0]!, ...Array.from({ length: 4 }, () => "")];
-		}
-		return centeredLines;
-	}
-
 	private topPaddingLines(): number {
 		// In Aurelian, the native app chrome already provides visual breathing room.
 		// Keep the embedded startup card near the first visible terminal rows so transient
@@ -1056,23 +965,11 @@ class StartupBannerComponent implements Component {
 			? StartupBannerComponent.AURELIAN_MAX_CONTENT_WIDTH
 			: StartupBannerComponent.MAX_CONTENT_WIDTH;
 		const contentWidth = Math.min(availableContentWidth, maxContentWidth);
-		// Mascot banner removed per Chief — the startup card keeps only the
-		// functional GET STARTED / SESSION panels, no sparrow ASCII/PNG.
-		const mascotLines: string[] = [];
 		const cardLines = this.buildTipsSnapshotCard(contentWidth);
-		const displayLines =
-			mascotLines.length > 0
-				? [
-						"",
-						...this.centerMascotBlock(mascotLines, contentWidth),
-						"",
-						...cardLines,
-					]
-				: cardLines;
 
 		return [
 			...Array.from({ length: this.topPaddingLines() }, () => ""),
-			...displayLines.map((line) => this.centerLine(line, width, contentWidth)),
+			...cardLines.map((line) => this.centerLine(line, width, contentWidth)),
 			...Array.from({ length: this.bottomPaddingLines() }, () => ""),
 		];
 	}
@@ -1091,24 +988,6 @@ function assistantMessageToPlainText(message: AssistantMessage): string {
 		.map((content) => content.text)
 		.join("\n")
 		.trim();
-}
-
-function emitAurelianNativeStartupImage(): void {
-	if (
-		!isAurelianEmbeddedTerminal() ||
-		!isAurelianEventBridgeEnabled() ||
-		!isAurelianNativeStartupImageHost()
-	)
-		return;
-	traceTwinScroll("nativeStartupImage.emit");
-	// OSC 1337 Custom control sequence — consumed natively by Aurelian's PTYSession
-	// (screenDidReceiveCustomEscapeSequenceWithParameters:payload:). id=aurelian selects
-	// the Twin-Sparrow handler; everything after the first ':' is the JSON payload.
-	const payload = JSON.stringify({
-		type: "nativeStartupImage",
-		action: "show",
-	});
-	process.stdout.write(`\u001b]1337;Custom=id=aurelian:${payload}\u0007`);
 }
 
 function emitAurelianExplanatoryOutput(
@@ -2218,9 +2097,6 @@ export class InteractiveMode {
 	private startupBannerRendered = false;
 	private startupBannerComponent: StartupBannerComponent | undefined =
 		undefined;
-	private startupMascotDemotionTimer:
-		| ReturnType<typeof setTimeout>
-		| undefined = undefined;
 
 	// Skill commands: command name -> skill file path
 	private skillCommands = new Map<string, string>();
@@ -2730,7 +2606,6 @@ export class InteractiveMode {
 		if (!hasExistingMessages) {
 			this.renderMinimalStartupBanner();
 			this.ui.requestRender();
-			this.scheduleStartupMascotImageDemotionForEmbeddedTerminal();
 		}
 
 		// Background: fd/rg for path autocomplete + session list for history pickers.
@@ -2952,49 +2827,7 @@ export class InteractiveMode {
 		this.maybeFlushDeferredViewportUpdatesAtBottom();
 	}
 
-	private demoteStartupMascotImageForEmbeddedTerminal(): void {
-		if (
-			!isAurelianEmbeddedTerminal() ||
-			shouldPersistStartupMascotImageInEmbeddedTerminal()
-		) {
-			return;
-		}
-		if (this.startupMascotDemotionTimer) {
-			clearTimeout(this.startupMascotDemotionTimer);
-			this.startupMascotDemotionTimer = undefined;
-		}
-		this.startupBannerComponent?.setAllowMascotImage(false);
-		// A normal differential render can replace the text row while leaving Aurelian/xterm's
-		// image-layer bookkeeping alive. Force a clean viewport-preserving redraw when removing
-		// the startup image so the active app screen becomes text-only after the startup moment.
-		if (this.ui.requestFullRedrawPreservingViewport) {
-			this.ui.requestFullRedrawPreservingViewport();
-		} else {
-			this.ui.requestRender(true);
-		}
-	}
-
-	private scheduleStartupMascotImageDemotionForEmbeddedTerminal(): void {
-		if (
-			!isAurelianEmbeddedTerminal() ||
-			shouldPersistStartupMascotImageInEmbeddedTerminal()
-		) {
-			return;
-		}
-		if (this.startupMascotDemotionTimer) {
-			return;
-		}
-		this.startupMascotDemotionTimer = setTimeout(() => {
-			this.startupMascotDemotionTimer = undefined;
-			this.demoteStartupMascotImageForEmbeddedTerminal();
-		}, 1400);
-	}
-
 	private clearStartupBanner(): void {
-		if (this.startupMascotDemotionTimer) {
-			clearTimeout(this.startupMascotDemotionTimer);
-			this.startupMascotDemotionTimer = undefined;
-		}
 		if (this.startupBannerComponent) {
 			this.chatContainer.removeChild(this.startupBannerComponent);
 		}
@@ -3002,12 +2835,8 @@ export class InteractiveMode {
 		this.startupBannerComponent = undefined;
 	}
 
-	private renderMinimalStartupBanner(
-		options: { allowMascotImage?: boolean } = {},
-	): void {
-		const allowMascotImage = options.allowMascotImage ?? true;
+	private renderMinimalStartupBanner(): void {
 		if (this.startupBannerRendered && this.startupBannerComponent) {
-			this.startupBannerComponent.setAllowMascotImage(allowMascotImage);
 			if (!this.chatContainer.children.includes(this.startupBannerComponent)) {
 				this.chatContainer.addChild(this.startupBannerComponent);
 			}
@@ -3016,8 +2845,6 @@ export class InteractiveMode {
 		if (this.startupBannerRendered && !this.startupBannerComponent) {
 			this.startupBannerRendered = false;
 		}
-
-		emitAurelianNativeStartupImage();
 
 		if (
 			!shouldForceStartupBanner() &&
@@ -3032,7 +2859,6 @@ export class InteractiveMode {
 		this.startupBannerComponent = new StartupBannerComponent(
 			this.sessionManager.getCwd(),
 			this.session.state.model?.id ?? "Unknown",
-			{ allowMascotImage },
 		);
 		this.chatContainer.addChild(this.startupBannerComponent);
 	}
@@ -6760,11 +6586,6 @@ export class InteractiveMode {
 		this.defaultEditor.onSubmit = async (text: string) => {
 			text = text.trim();
 			if (!text) return;
-
-			// In Aurelian, inline image tiles remain heavier than text even after the payload is no
-			// longer resent. Keep the PNG as startup chrome, then downgrade to the lightweight
-			// typography mascot once the user starts working so transcript scrolling stays responsive.
-			this.demoteStartupMascotImageForEmbeddedTerminal?.();
 
 			if (text.startsWith("/") && !containsImageLikeReference(text)) {
 				this.clearComposerImages();
@@ -12753,12 +12574,11 @@ export class InteractiveMode {
 			this.loadingAnimation = undefined;
 		}
 
-		// The startup banner/mascot live in the chat container for layout, but semantically they are TUI chrome.
-		// Reset the idempotency guard after an explicit screen clear so the persistent identity surface returns.
+		// The startup card lives in the chat container for layout but is semantically TUI chrome.
+		// Reset the idempotency guard after an explicit clear so the functional card returns.
 		this.startupBannerRendered = false;
 		this.startupBannerComponent = undefined;
-		this.renderMinimalStartupBanner({ allowMascotImage: true });
-		this.scheduleStartupMascotImageDemotionForEmbeddedTerminal();
+		this.renderMinimalStartupBanner();
 
 		this.ui.requestRender();
 	}
@@ -12920,10 +12740,6 @@ export class InteractiveMode {
 		this.clearOperationRail(false);
 		this.clearDeferredViewportUpdates();
 		this.goalController?.destroy();
-		if (this.startupMascotDemotionTimer) {
-			clearTimeout(this.startupMascotDemotionTimer);
-			this.startupMascotDemotionTimer = undefined;
-		}
 		if (this.loadingAnimation) {
 			this.loadingAnimation.stop();
 			this.loadingAnimation = undefined;
