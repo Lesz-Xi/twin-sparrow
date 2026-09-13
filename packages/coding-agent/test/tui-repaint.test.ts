@@ -321,6 +321,93 @@ describe("reader-owned viewport and semantic state ruler", () => {
 		expect(ui.getViewportMetrics().atBottom).toBe(true);
 	});
 
+	it("keeps the current slot fixed and defers live geometry changes while hovered", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const first = new Text("first checkpoint", 0, 0);
+		const second = new Text("second checkpoint", 0, 0);
+		ui.addChild(first);
+		ui.addChild(second);
+		for (const row of makeRows(20, "live growth")) ui.addChild(row);
+		let markers = [
+			{
+				id: "current",
+				component: first,
+				label: "Current",
+				current: true,
+			},
+		];
+		ui.setViewportRidge({
+			minWidth: 72,
+			markers: () => markers,
+			styles: {
+				tick: String,
+				marker: String,
+				active: String,
+				current: String,
+				unseen: String,
+				error: String,
+				previewBorder: String,
+				previewText: String,
+				returnControl: String,
+			},
+		});
+		ui.requestRender();
+		await flush();
+
+		const geometry = ui as unknown as {
+			paintedViewportRidge?: {
+				rowIds: ReadonlyMap<number, string>;
+			};
+		};
+		const paintedRows = (): ReadonlyMap<number, string> =>
+			geometry.paintedViewportRidge?.rowIds ?? new Map();
+		const rowFor = (id: string): number | undefined =>
+			[...paintedRows()].find(([, markerId]) => markerId === id)?.[0];
+		const initialCurrentRow = rowFor("current");
+
+		markers = [
+			{ id: "first", component: first, label: "First" },
+			{
+				id: "current",
+				component: second,
+				label: "Current",
+				current: true,
+			},
+		];
+		ui.refreshViewportRidge();
+		await flush();
+		expect(rowFor("current")).toBe(initialCurrentRow);
+
+		const firstRow = rowFor("first");
+		if (firstRow === undefined) throw new Error("First marker was not painted");
+		sendTuiInput(ui, `\u001b[<35;99;${firstRow}M`);
+		await flush();
+		const hoveredRows = [...paintedRows()];
+
+		markers = [
+			{ id: "first", component: first, label: "First" },
+			{ id: "second", component: second, label: "Second" },
+			{
+				id: "current",
+				component: second,
+				label: "Current",
+				current: true,
+			},
+		];
+		ui.refreshViewportRidge();
+		await flush();
+		expect([...paintedRows()]).toEqual(hoveredRows);
+
+		// Leaving the owned gutter releases the interaction snapshot and admits
+		// checkpoints that arrived while the pointer was inspecting the cluster.
+		sendTuiInput(ui, `\u001b[<35;50;${firstRow}M`);
+		await flush();
+		expect(geometry.paintedViewportRidge?.rowIds.size).toBe(3);
+		expect(rowFor("current")).toBe(initialCurrentRow);
+	});
+
 	it.each([
 		["standalone", "0", "0"],
 		["Aurelian embedded", "1", "1"],

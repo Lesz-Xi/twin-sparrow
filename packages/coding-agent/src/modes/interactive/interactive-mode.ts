@@ -7252,6 +7252,11 @@ export class InteractiveMode {
 						this.planApertureStreaming = false;
 						this.chatContainer.addChild(this.streamingComponent);
 						this.streamingComponent.updateContent(this.streamingMessage);
+						// “Current” follows the live response immediately rather than
+						// previewing the last completed/user checkpoint until message_end.
+						this.transcriptStateRidge.setCurrentComponent(
+							this.streamingComponent,
+						);
 						// Soft: force-clear re-emits the mascot image plane on Aurelian
 						// (Working blink). Streaming append is bottom growth — soft-diff.
 						requestSoftUiRender(this.ui);

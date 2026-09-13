@@ -29,6 +29,7 @@ export class TranscriptStateRidge {
 	private currentLabel = "Current";
 	private currentDescription = "Latest transcript output";
 	private currentTone: ViewportRidgeMarkerTone = "default";
+	private currentComponent: Component | undefined;
 	private attached = false;
 
 	constructor(private readonly ui: TUI) {}
@@ -38,6 +39,7 @@ export class TranscriptStateRidge {
 		this.attached = true;
 		this.ui.setViewportRidge({
 			minWidth: 72,
+			maxMarkers: MAX_RECENT_STATES + 1,
 			markers: () => this.markers(),
 			styles: {
 				tick: (text) => theme.fg("dim", text),
@@ -62,6 +64,7 @@ export class TranscriptStateRidge {
 
 	clear(): void {
 		this.entries = [];
+		this.currentComponent = undefined;
 		this.refresh();
 	}
 
@@ -82,6 +85,13 @@ export class TranscriptStateRidge {
 		if (this.entries.length > MAX_RETAINED_STATES) {
 			this.entries.splice(0, this.entries.length - MAX_RETAINED_STATES);
 		}
+		this.currentComponent = entry.component;
+		this.refresh();
+	}
+
+	setCurrentComponent(component: Component | undefined): void {
+		if (this.currentComponent === component) return;
+		this.currentComponent = component;
 		this.refresh();
 	}
 
@@ -104,7 +114,7 @@ export class TranscriptStateRidge {
 			...recent,
 			{
 				id: "transcript-state-current",
-				component: recent.at(-1)?.component,
+				component: this.currentComponent,
 				label: this.currentLabel,
 				description: this.currentDescription,
 				current: true,

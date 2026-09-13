@@ -131,6 +131,8 @@ export interface ViewportRidgeModel {
 	readonly styles: ViewportRidgeStyles;
 	readonly onSelect?: (marker: ViewportRidgeMarker) => void;
 	readonly minWidth?: number;
+	/** Stable slot budget; sparse clusters fill upward from the fixed current slot. */
+	readonly maxMarkers?: number;
 }
 
 const VIEWPORT_SCROLL_IDLE_MS = 120;
@@ -2209,9 +2211,26 @@ export class TUI extends Container {
 		);
 	}
 
+	private viewportRidgeMarkerLimit(): number {
+		return Math.max(1, Math.floor(this.viewportRidgeModel?.maxMarkers ?? 5));
+	}
+
 	private viewportRidgeMarkers(): readonly ViewportRidgeMarker[] {
+		// While a marker is hovered, its painted snapshot owns interaction geometry.
+		// Live output may append checkpoints, but it must not move the target or swap
+		// the preview underneath a stationary pointer. Admit updates when hover exits.
+		if (
+			this.viewportRidgeHoverId &&
+			this.paintedViewportRidge?.markers.some(
+				(marker) => marker.id === this.viewportRidgeHoverId,
+			)
+		) {
+			return this.paintedViewportRidge.markers;
+		}
 		const markers = this.viewportRidgeModel?.markers() ?? [];
-		return markers.slice(Math.max(0, markers.length - 7));
+		return markers.slice(
+			Math.max(0, markers.length - this.viewportRidgeMarkerLimit()),
+		);
 	}
 
 	private renderViewportScrollbar(
@@ -2405,35 +2424,37 @@ export class TUI extends Container {
 		width: number,
 	): string[] {
 		const model = this.viewportRidgeModel;
-		const markers = this.viewportRidgeMarkers().slice(
-			-Math.max(1, metrics.height - 4),
+		let result = [...lines];
+		const trackHeight = Math.max(1, Math.min(metrics.height, result.length));
+		const currentSlot = Math.floor((trackHeight - 1) / 2);
+		const markerCapacity = Math.max(
+			1,
+			Math.min(this.viewportRidgeMarkerLimit(), currentSlot + 1),
 		);
+		const markers = this.viewportRidgeMarkers().slice(-markerCapacity);
 		if (!model || markers.length === 0 || width < 1) {
 			this.paintedViewportRidge = undefined;
 			return this.renderViewportReturnControl(lines, metrics, width);
 		}
 
-		let result = [...lines];
-		const trackHeight = Math.max(1, Math.min(metrics.height, result.length));
 		const visibleOffset = Math.max(0, result.length - metrics.height);
-		const clusterTop = Math.max(
-			0,
-			Math.floor((trackHeight - markers.length) / 2),
-		);
+		// Current stays at the vertical center used by a one-marker session.
+		// Earlier checkpoints fill upward without moving that live target.
+		const markerTop = currentSlot - markers.length + 1;
 		const startCol = width - TUI.VIEWPORT_RIDGE_RESERVED_COLS;
 		const rowIds = new Map<number, string>();
 		const markerRows = new Map<string, number>();
 
 		for (let index = 0; index < markers.length; index += 1) {
 			const marker = markers[index]!;
-			const row = clusterTop + index;
+			const row = markerTop + index;
 			rowIds.set(row + 1, marker.id);
 			markerRows.set(marker.id, row);
 		}
 
 		const activeId = this.viewportRidgeHoverId ?? this.viewportRidgeSelectedId;
 		const activeRow = activeId ? markerRows.get(activeId) : undefined;
-		for (let row = clusterTop; row < clusterTop + markers.length; row += 1) {
+		for (let row = markerTop; row < markerTop + markers.length; row += 1) {
 			const markerId = rowIds.get(row + 1);
 			const marker = markerId
 				? markers.find((candidate) => candidate.id === markerId)
