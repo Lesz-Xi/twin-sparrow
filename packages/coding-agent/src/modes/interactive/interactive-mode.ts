@@ -626,6 +626,19 @@ function isAurelianEmbeddedTerminal(): boolean {
 	return process.env.AURELIAN_EMBEDDED_TERMINAL === "1";
 }
 
+/**
+ * A direct Aurelian Agent tab is supervised by a non-interactive shell that
+ * waits for Twin-Sparrow to exit before replacing itself with the fallback
+ * interactive shell. Suspending Twin-Sparrow there strands the supervisor in
+ * wait(2), leaving no prompt owner. Inside tmux, the pane provides the missing
+ * job-control boundary, so ordinary suspend semantics remain valid.
+ */
+export function shouldCloseInsteadOfSuspend(
+	env: NodeJS.ProcessEnv = process.env,
+): boolean {
+	return env.AURELIAN_EMBEDDED_TERMINAL === "1" && !env.TMUX;
+}
+
 function shouldForceHideThinkingInEmbeddedTerminal(): boolean {
 	return (
 		isAurelianEmbeddedTerminal() &&
@@ -8226,6 +8239,15 @@ export class InteractiveMode {
 	}
 
 	private handleCtrlZ(): void {
+		if (shouldCloseInsteadOfSuspend()) {
+			// Aurelian's direct Agent launcher cannot hand a stopped foreground job
+			// back to an interactive shell. Graceful shutdown drains CSI-u releases,
+			// restores terminal modes, prints the durable resume recipe, and lets the
+			// launcher advance to its fallback shell.
+			void this.shutdown();
+			return;
+		}
+
 		this.installOsSigtstpBackstop();
 
 		// Keep the event loop alive while suspended. Without this, stopping the TUI
@@ -12186,7 +12208,12 @@ export class InteractiveMode {
 					{ key: interrupt, action: "Cancel autocomplete / abort streaming" },
 					{ key: clear, action: "Clear editor (first) / exit (second)" },
 					{ key: exit, action: "Exit (when editor is empty)" },
-					{ key: suspend, action: "Suspend to background" },
+					{
+						key: suspend,
+						action: shouldCloseInsteadOfSuspend()
+							? "Close session (resume saved)"
+							: "Suspend to background",
+					},
 					{ key: cycleThinkingLevel, action: "Cycle thinking level" },
 					{
 						key: `${cycleModelForward} / ${cycleModelBackward}`,
