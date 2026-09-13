@@ -106,6 +106,63 @@ function sendTuiInput(ui: TUI, data: string): void {
 	(ui as unknown as { handleInput(input: string): void }).handleInput(data);
 }
 
+describe("continuous downward scrolling", () => {
+	it("does not clear unchanged tall content for repeated wheel-down at bottom", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		for (const row of makeRows(50, "tail")) ui.addChild(row);
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+		for (let index = 0; index < 12; index += 1) {
+			sendTuiInput(ui, "\x1b[<65;40;6M");
+			await flush();
+		}
+		const output = term.takeOutput();
+		expect(output).not.toContain(ED2);
+		expect(output).not.toContain(ED3);
+		expect(ui.getViewportFollowState()).toBe("following");
+	});
+
+	it("does not clear on redundant host render requests at the live edge", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		for (const row of makeRows(50, "host")) ui.addChild(row);
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+		for (let index = 0; index < 8; index += 1) {
+			ui.scrollViewport(3);
+			ui.requestRender();
+			await flush();
+		}
+		expect(term.takeOutput()).not.toContain(ED2);
+	});
+
+	it("returns to following through an in-place viewport paint without clearing", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		for (const row of makeRows(50, "return")) ui.addChild(row);
+		ui.requestRender();
+		await flush();
+		ui.scrollViewport(-9);
+		await flush();
+		term.takeOutput();
+		for (let index = 0; index < 4; index += 1) {
+			ui.scrollViewport(3);
+			await flush();
+		}
+		const output = term.takeOutput();
+		expect(output).not.toContain(ED2);
+		expect(output).not.toContain(ED3);
+		expect(ui.getViewportFollowState()).toBe("following");
+		expect(ui.getPaintedContentFrame()?.lines.length).toBe(50);
+	});
+});
+
 describe("reader-owned viewport and semantic state ruler", () => {
 	it("preserves the exact reading anchor and returns through the bottom control", async () => {
 		const term = new FakeTerminal(100, 12);

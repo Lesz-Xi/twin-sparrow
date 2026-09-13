@@ -1644,8 +1644,10 @@ export class TUI extends Container {
 					focused.scrollBy(mouseWheel.vertical);
 					handled = true;
 				} else {
+					// The viewport schedules its own cached paint only when its top
+					// changes. Re-requesting content here defeats that path and turns
+					// wheel-down at the live edge into redundant full-frame work.
 					this.queueViewportScroll(mouseWheel.vertical);
-					handled = true;
 				}
 			}
 			// Horizontal-only wheel with no consumer: ignore (don't scroll transcript sideways)
@@ -2650,7 +2652,20 @@ export class TUI extends Container {
 				manualViewportActive,
 				metrics: this.getViewportMetrics(),
 			});
-			this.writeFullRender(renderedLines, width, height, null, true);
+			// Rejoining follow-tail must not blank the screen. The existing
+			// in-place writer bounds output to the visible window and preserves
+			// cursor bookkeeping; moved image planes still take its clear fallback.
+			this.writeFullRender(
+				renderedLines,
+				width,
+				height,
+				null,
+				true,
+				!forceStandaloneViewportFrame &&
+					this.previousWidth === width &&
+					this.previousHeight === height &&
+					this.previousLines.length > 0,
+			);
 		}
 
 		// Both paths above may leave previousLines / writeFullRender's internal
@@ -3356,7 +3371,9 @@ export class TUI extends Container {
 				firstChangedTall >= 0 && firstChangedTall >= prevViewportTop;
 			const allowSoftDifferential =
 				imageRowsStable &&
-				(changesOnlyInBottomWindow || changesInVisibleWindow);
+				(firstChangedTall === -1 ||
+					changesOnlyInBottomWindow ||
+					changesInVisibleWindow);
 
 			if (!allowSoftDifferential) {
 				logRedraw(

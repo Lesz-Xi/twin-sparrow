@@ -12,6 +12,7 @@ import chalk from "chalk";
 import { highlight, supportsLanguage } from "cli-highlight";
 import { getCustomThemesDir, getThemesDir } from "../../../config.js";
 import type { SourceInfo } from "../../../core/source-info.js";
+import { detectSystemAppearance } from "./system-appearance.js";
 
 // ============================================================================
 // Types & Schema
@@ -536,6 +537,11 @@ function normalizeAurelianThemeName(
 function resolveRuntimeThemeName(
 	themeName: string | undefined,
 ): string | undefined {
+	// A named user choice must mean the same thing at startup and in Settings.
+	// Host variables are inherited hints, not permission to replace that choice.
+	const selected = normalizeThemeName(themeName);
+	if (selected === "system") return getDefaultTheme();
+	if (selected) return selected;
 	const explicitEmbeddedTheme = normalizeAurelianThemeName(
 		process.env.AURELIAN_TUI_THEME,
 	);
@@ -550,7 +556,7 @@ function resolveRuntimeThemeName(
 		return mainViewTheme;
 	}
 
-	return normalizeThemeName(themeName);
+	return undefined;
 }
 
 function getBuiltinThemes(): Record<string, ThemeJson> {
@@ -778,23 +784,8 @@ export function getThemeByName(name: string): Theme | undefined {
 	}
 }
 
-function _detectTerminalBackground(): "dark" | "light" {
-	const colorfgbg = process.env.COLORFGBG || "";
-	if (colorfgbg) {
-		const parts = colorfgbg.split(";");
-		if (parts.length >= 2) {
-			const bg = parseInt(parts[1], 10);
-			if (!Number.isNaN(bg)) {
-				const result = bg < 8 ? "dark" : "light";
-				return result;
-			}
-		}
-	}
-	return "dark";
-}
-
 function getDefaultTheme(): string {
-	return "dark";
+	return detectSystemAppearance();
 }
 
 // ============================================================================
@@ -857,7 +848,10 @@ export function setTheme(
 	name: string,
 	enableWatcher: boolean = false,
 ): { success: boolean; error?: string } {
-	const normalizedName = normalizeThemeName(name) ?? getDefaultTheme();
+	const normalizedName =
+		name === "system"
+			? getDefaultTheme()
+			: (normalizeThemeName(name) ?? getDefaultTheme());
 	currentThemeName = normalizedName;
 	try {
 		setGlobalTheme(loadTheme(normalizedName));

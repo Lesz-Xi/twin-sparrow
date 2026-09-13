@@ -2368,6 +2368,9 @@ export class InteractiveMode {
 	) {
 		this.runtimeHost = runtimeHost;
 		this.version = VERSION;
+		// Resolve registered/saved colors before constructing any themed surfaces.
+		setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
+		initTheme(this.settingsManager.getTheme(), true);
 		this.ui = new TUI(
 			new ProcessTerminal(),
 			this.settingsManager.getShowHardwareCursor(),
@@ -2435,9 +2438,6 @@ export class InteractiveMode {
 		setTranscriptFocusMode(this.settingsManager.getFocusMode());
 		this.syncHideThinkingRuntimeState();
 
-		// Register themes from resource loader and initialize
-		setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
-		initTheme(this.settingsManager.getTheme(), true);
 		this.restoreAdmissionCommandArtifacts();
 		this.restoreAdmissionDelegationRuns();
 		this.restoreAdmissionCreativeLoops();
@@ -9799,8 +9799,8 @@ export class InteractiveMode {
 					transport: this.settingsManager.getTransport(),
 					thinkingLevel: this.session.thinkingLevel,
 					availableThinkingLevels: this.session.getAvailableThinkingLevels(),
-					currentTheme: this.settingsManager.getTheme() || "dark",
-					availableThemes: getAvailableThemes(),
+					currentTheme: this.settingsManager.getTheme() || theme.name || "system",
+					availableThemes: ["system", ...getAvailableThemes()],
 					hideThinkingBlock: this.getSavedHideThinkingBlockPreference(),
 					hideThinkingForcedHidden: shouldForceHideThinkingInEmbeddedTerminal(),
 					collapseChangelog: this.settingsManager.getCollapseChangelog(),
@@ -9858,14 +9858,14 @@ export class InteractiveMode {
 					},
 					onThemeChange: (themeName) => {
 						const result = setTheme(themeName, true);
-						this.settingsManager.setTheme(themeName);
+						if (result.success) this.settingsManager.setTheme(themeName);
 						// setTheme already fires onThemeChange → force paint; keep invalidate
 						// for component caches. Force again after selector teardown below.
 						this.ui.invalidate();
 						this.ui.requestRender(true);
 						if (!result.success) {
 							this.showError(
-								`Failed to load theme "${themeName}": ${result.error}\nFell back to dark theme.`,
+								`Failed to load theme "${themeName}": ${result.error}\nFell back to the detected default theme.`,
 							);
 						}
 					},
@@ -10648,7 +10648,7 @@ export class InteractiveMode {
 				: { success: true };
 			if (!themeResult.success) {
 				this.showError(
-					`Failed to load theme "${themeName}": ${themeResult.error}\nFell back to dark theme.`,
+					`Failed to load theme "${themeName}": ${themeResult.error}\nFell back to the detected default theme.`,
 				);
 			}
 			const editorPaddingX = getEffectiveEditorPaddingX(this.settingsManager);
@@ -10742,7 +10742,7 @@ export class InteractiveMode {
 				const themeResult = setTheme(themeName, true);
 				if (!themeResult.success) {
 					this.showError(
-						`Failed to load theme "${themeName}": ${themeResult.error}\nFell back to dark theme.`,
+						`Failed to load theme "${themeName}": ${themeResult.error}\nFell back to the detected default theme.`,
 					);
 				}
 			}
