@@ -8881,12 +8881,6 @@ export class InteractiveMode {
 			const consume = { consume: true as const };
 			const live = this.isLiveWorkingSurface();
 
-			// While Working, pin the viewport immediately so growth / loader ticks
-			// stop turning the ledger into a moving target under the pointer.
-			if (live && typeof this.ui.freezeViewport === "function") {
-				this.ui.freezeViewport();
-			}
-
 			const painted =
 				typeof this.ui.getPaintedContentFrame === "function"
 					? this.ui.getPaintedContentFrame()
@@ -8895,7 +8889,6 @@ export class InteractiveMode {
 			const contentWidth =
 				painted?.contentWidth ?? Math.max(1, this.ui.terminal.columns);
 			const lines = painted?.lines ?? [];
-			// After freeze, metrics.top is the pinned top (stable under growth).
 			const viewportTop = metrics.top;
 			const contentLine = viewportTop + (click.row - 1);
 
@@ -8982,16 +8975,20 @@ export class InteractiveMode {
 			}
 			this.lastToolRowClickAt = now;
 			this.lastToolRowClickId = toolId;
+
+			// Resolve and apply before claiming reader ownership. A live composer/body
+			// click that performs no transcript action must remain at the follow-tail.
+			const actionApplied = this.applyToolRowExpandHit(hit);
+			if (!actionApplied) return consume;
+			if (live && typeof this.ui.freezeViewport === "function") {
+				this.ui.freezeViewport();
+			}
 			if (live && this.pendingToolClickGesture && click.press) {
 				this.pendingToolClickGesture = {
 					...this.pendingToolClickGesture,
 					handled: true,
 				};
 			}
-
-			// Accordion height changes mid-ledger always need a coherent full paint so
-			// hit-test frames and rows 2–N stay aligned (soft mid-diff was the regression).
-			this.applyToolRowExpandHit(hit);
 			return consume;
 		});
 	}
@@ -9024,12 +9021,15 @@ export class InteractiveMode {
 		localRow?: number;
 		paintedLine?: string;
 		card?: { toggleToolExpanded(tool: unknown): boolean | undefined };
-	}): void {
+	}): boolean {
 		if ((hit.localRow ?? 0) > 0 && hit.tool.handleBodyAction) {
-			if (hit.tool.handleBodyAction(hit.localRow ?? 0, hit.paintedLine ?? "")) {
-				this.ui.requestRender({ repaint: true, preserveViewport: true });
+			if (
+				!hit.tool.handleBodyAction(hit.localRow ?? 0, hit.paintedLine ?? "")
+			) {
+				return false;
 			}
-			return;
+			this.ui.requestRender({ repaint: true, preserveViewport: true });
+			return true;
 		}
 		const currentlyOpen =
 			typeof hit.tool.isExpanded === "function" ? hit.tool.isExpanded() : false;
@@ -9058,6 +9058,7 @@ export class InteractiveMode {
 		// rows without the ED 2 screen-blank of a force clear, so the surface no longer
 		// flickers on each expand while Working. preserveViewport keeps the frozen top.
 		this.ui.requestRender({ repaint: true, preserveViewport: true });
+		return true;
 	}
 
 	/**
