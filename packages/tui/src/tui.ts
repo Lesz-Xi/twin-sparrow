@@ -110,6 +110,8 @@ export interface ViewportRidgeMarker {
 	readonly component?: Component;
 	readonly label: string;
 	readonly description?: string;
+	/** Structural beginning of the represented transcript epoch. */
+	readonly root?: boolean;
 	readonly current?: boolean;
 	readonly tone?: ViewportRidgeMarkerTone;
 }
@@ -131,7 +133,7 @@ export interface ViewportRidgeModel {
 	readonly styles: ViewportRidgeStyles;
 	readonly onSelect?: (marker: ViewportRidgeMarker) => void;
 	readonly minWidth?: number;
-	/** Stable slot budget; sparse clusters fill upward from the fixed current slot. */
+	/** Optional semantic cap applied before physical viewport capacity. */
 	readonly maxMarkers?: number;
 }
 
@@ -1488,7 +1490,9 @@ export class TUI extends Container {
 		const marker = painted?.markers.find((candidate) => candidate.id === id);
 		if (!marker) return;
 		this.viewportRidgeSelectedId = id;
-		if (marker.current) {
+		if (marker.root) {
+			this.scrollViewportToLine(0, 0);
+		} else if (marker.current) {
 			this.scrollViewportToBottom();
 		} else if (marker.component) {
 			const contentWidth =
@@ -2211,8 +2215,19 @@ export class TUI extends Container {
 		);
 	}
 
-	private viewportRidgeMarkerLimit(): number {
-		return Math.max(1, Math.floor(this.viewportRidgeModel?.maxMarkers ?? 5));
+	private limitViewportRidgeMarkers(
+		markers: readonly ViewportRidgeMarker[],
+		capacity: number,
+	): readonly ViewportRidgeMarker[] {
+		const boundedCapacity = Math.max(1, Math.floor(capacity));
+		if (markers.length <= boundedCapacity) return markers;
+		const root = markers.find((marker) => marker.root);
+		if (!root) return markers.slice(-boundedCapacity);
+		if (boundedCapacity === 1) return [root];
+		const tail = markers
+			.filter((marker) => marker.id !== root.id)
+			.slice(-(boundedCapacity - 1));
+		return [root, ...tail];
 	}
 
 	private viewportRidgeMarkers(): readonly ViewportRidgeMarker[] {
@@ -2228,9 +2243,10 @@ export class TUI extends Container {
 			return this.paintedViewportRidge.markers;
 		}
 		const markers = this.viewportRidgeModel?.markers() ?? [];
-		return markers.slice(
-			Math.max(0, markers.length - this.viewportRidgeMarkerLimit()),
-		);
+		const configuredLimit = this.viewportRidgeModel?.maxMarkers;
+		return configuredLimit === undefined
+			? markers
+			: this.limitViewportRidgeMarkers(markers, configuredLimit);
 	}
 
 	private renderViewportScrollbar(
@@ -2426,21 +2442,28 @@ export class TUI extends Container {
 		const model = this.viewportRidgeModel;
 		let result = [...lines];
 		const trackHeight = Math.max(1, Math.min(metrics.height, result.length));
-		const currentSlot = Math.floor((trackHeight - 1) / 2);
-		const markerCapacity = Math.max(
-			1,
-			Math.min(this.viewportRidgeMarkerLimit(), currentSlot + 1),
+		const edgeInset = trackHeight >= 7 ? 2 : 0;
+		const firstSlot = edgeInset;
+		const lastSlot = Math.max(firstSlot, trackHeight - edgeInset - 1);
+		const markerCapacity = lastSlot - firstSlot + 1;
+		const markers = this.limitViewportRidgeMarkers(
+			this.viewportRidgeMarkers(),
+			markerCapacity,
 		);
-		const markers = this.viewportRidgeMarkers().slice(-markerCapacity);
 		if (!model || markers.length === 0 || width < 1) {
 			this.paintedViewportRidge = undefined;
 			return this.renderViewportReturnControl(lines, metrics, width);
 		}
 
 		const visibleOffset = Math.max(0, result.length - metrics.height);
-		// Current stays at the vertical center used by a one-marker session.
-		// Earlier checkpoints fill upward without moving that live target.
-		const markerTop = currentSlot - markers.length + 1;
+		const centerSlot = Math.floor((trackHeight - 1) / 2);
+		const upwardCapacity = centerSlot - firstSlot + 1;
+		// Early checkpoints grow upward without moving the latest target. Once that
+		// half is full, later prompts continue downward until physical capacity.
+		const markerTop =
+			markers.length <= upwardCapacity
+				? centerSlot - markers.length + 1
+				: firstSlot;
 		const startCol = width - TUI.VIEWPORT_RIDGE_RESERVED_COLS;
 		const rowIds = new Map<number, string>();
 		const markerRows = new Map<string, number>();

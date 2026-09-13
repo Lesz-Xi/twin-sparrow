@@ -321,21 +321,22 @@ describe("reader-owned viewport and semantic state ruler", () => {
 		expect(ui.getViewportMetrics().atBottom).toBe(true);
 	});
 
-	it("keeps the current slot fixed and defers live geometry changes while hovered", async () => {
+	it("grows beyond five checkpoints without moving a hovered target", async () => {
 		const term = new FakeTerminal(100, 12);
 		const ui = new TUI(term, false);
 		activeUi = ui;
-		const first = new Text("first checkpoint", 0, 0);
-		const second = new Text("second checkpoint", 0, 0);
-		ui.addChild(first);
+		for (const row of makeRows(10, "before root")) ui.addChild(row);
+		const root = new Text("context root", 0, 0);
+		const second = new Text("second prompt", 0, 0);
+		ui.addChild(root);
 		ui.addChild(second);
 		for (const row of makeRows(20, "live growth")) ui.addChild(row);
 		let markers = [
 			{
-				id: "current",
-				component: first,
-				label: "Current",
-				current: true,
+				id: "root",
+				component: root,
+				label: "Context root",
+				root: true,
 			},
 		];
 		ui.setViewportRidge({
@@ -365,47 +366,48 @@ describe("reader-owned viewport and semantic state ruler", () => {
 			geometry.paintedViewportRidge?.rowIds ?? new Map();
 		const rowFor = (id: string): number | undefined =>
 			[...paintedRows()].find(([, markerId]) => markerId === id)?.[0];
-		const initialCurrentRow = rowFor("current");
+		const initialLatestRow = rowFor("root");
 
 		markers = [
-			{ id: "first", component: first, label: "First" },
-			{
-				id: "current",
-				component: second,
-				label: "Current",
-				current: true,
-			},
+			{ id: "root", component: root, label: "Context root", root: true },
+			{ id: "prompt-2", component: second, label: "Second prompt" },
 		];
 		ui.refreshViewportRidge();
 		await flush();
-		expect(rowFor("current")).toBe(initialCurrentRow);
+		expect(rowFor("prompt-2")).toBe(initialLatestRow);
 
-		const firstRow = rowFor("first");
-		if (firstRow === undefined) throw new Error("First marker was not painted");
-		sendTuiInput(ui, `\u001b[<35;99;${firstRow}M`);
+		const rootRow = rowFor("root");
+		if (rootRow === undefined) throw new Error("Root marker was not painted");
+		sendTuiInput(ui, `\u001b[<35;99;${rootRow}M`);
 		await flush();
 		const hoveredRows = [...paintedRows()];
 
 		markers = [
-			{ id: "first", component: first, label: "First" },
-			{ id: "second", component: second, label: "Second" },
-			{
-				id: "current",
+			{ id: "root", component: root, label: "Context root", root: true },
+			...Array.from({ length: 7 }, (_, index) => ({
+				id: `prompt-${index + 2}`,
 				component: second,
-				label: "Current",
-				current: true,
-			},
+				label: `Prompt ${index + 2}`,
+			})),
 		];
 		ui.refreshViewportRidge();
 		await flush();
 		expect([...paintedRows()]).toEqual(hoveredRows);
 
 		// Leaving the owned gutter releases the interaction snapshot and admits
-		// checkpoints that arrived while the pointer was inspecting the cluster.
-		sendTuiInput(ui, `\u001b[<35;50;${firstRow}M`);
+		// all checkpoints that fit, rather than enforcing an arbitrary five-tick cap.
+		sendTuiInput(ui, `\u001b[<35;50;${rootRow}M`);
 		await flush();
-		expect(geometry.paintedViewportRidge?.rowIds.size).toBe(3);
-		expect(rowFor("current")).toBe(initialCurrentRow);
+		expect(geometry.paintedViewportRidge?.rowIds.size).toBe(8);
+		expect(rowFor("root")).toBe(3);
+		expect(rowFor("prompt-8")).toBe(10);
+
+		// The root is structural: it returns to the exact transcript top even when
+		// its preview component begins lower in the rendered component tree.
+		sendTuiInput(ui, `\u001b[<0;99;${rowFor("root")}M`);
+		await flush();
+		expect(ui.getViewportFollowState()).toBe("reading");
+		expect(ui.getViewportMetrics().top).toBe(0);
 	});
 
 	it.each([

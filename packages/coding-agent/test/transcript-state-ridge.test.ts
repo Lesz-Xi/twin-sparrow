@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TranscriptStateRidge } from "../src/modes/interactive/components/transcript-state-ridge.js";
 
 describe("TranscriptStateRidge", () => {
-	it("hides empty startup and follows the live component independently of checkpoints", () => {
+	it("represents one context root followed only by Chief prompt boundaries", () => {
 		let model: ViewportRidgeModel | undefined;
 		const refreshViewportRidge = vi.fn();
 		const ui = {
@@ -13,41 +13,72 @@ describe("TranscriptStateRidge", () => {
 			refreshViewportRidge,
 		} as unknown as TUI;
 		const ridge = new TranscriptStateRidge(ui);
-		const prompt = new Text("Chief prompt", 0, 0);
-		const streaming = new Text("Live response", 0, 0);
-		const operation = new Text("Current operation", 0, 0);
+		const firstPrompt = new Text("Begin", 0, 0);
+		const proceedPrompt = new Text("Proceed, Chief", 0, 0);
+		const compaction = new Text("Context compacted", 0, 0);
 
 		ridge.attach();
-		expect(model?.maxMarkers).toBe(5);
+		expect(model?.maxMarkers).toBeUndefined();
+		expect(model?.markers()).toEqual([]);
+
+		// Without compaction, the first Chief prompt is the structural root.
+		ridge.recordPrompt({ component: firstPrompt, label: "Begin" });
+		ridge.recordPrompt({ component: proceedPrompt, label: "Proceed, Chief" });
 		expect(model?.markers()).toEqual([
 			expect.objectContaining({
-				id: "transcript-state-current",
-				component: undefined,
-				current: true,
+				component: firstPrompt,
+				label: "Begin",
+				root: true,
+			}),
+			expect.objectContaining({
+				component: proceedPrompt,
+				label: "Proceed, Chief",
+			}),
+		]);
+		expect(model?.markers()[1]?.root).toBeUndefined();
+
+		// Compaction begins a new represented epoch; later prompts follow it.
+		ridge.recordRoot({ component: compaction, label: "Context compacted" });
+		ridge.recordPrompt({ component: proceedPrompt, label: "Proceed, Chief" });
+		expect(model?.markers()).toEqual([
+			expect.objectContaining({
+				component: compaction,
+				label: "Context compacted",
+				root: true,
+			}),
+			expect.objectContaining({
+				component: proceedPrompt,
+				label: "Proceed, Chief",
 			}),
 		]);
 
-		ridge.record({
-			component: prompt,
-			label: "Chief prompt",
-			description: "Chief · turn boundary",
-		});
-		ridge.setCurrentComponent(streaming);
-		ridge.setCurrent("Working", "Live work state");
-		expect(model?.markers().at(-1)).toEqual(
-			expect.objectContaining({
-				component: streaming,
-				label: "Working",
-				current: true,
-			}),
-		);
-
-		// A newer semantic surface becomes the current navigation anchor.
-		ridge.record({ component: operation, label: "Read file" });
-		expect(model?.markers().at(-1)?.component).toBe(operation);
-
 		ridge.clear();
-		expect(model?.markers().at(-1)?.component).toBeUndefined();
+		expect(model?.markers()).toEqual([]);
 		expect(refreshViewportRidge).toHaveBeenCalled();
+	});
+
+	it("grows beyond five prompt checkpoints without semantic truncation", () => {
+		let model: ViewportRidgeModel | undefined;
+		const ui = {
+			setViewportRidge: (next: ViewportRidgeModel | undefined) => {
+				model = next;
+			},
+			refreshViewportRidge: vi.fn(),
+		} as unknown as TUI;
+		const ridge = new TranscriptStateRidge(ui);
+		ridge.attach();
+
+		for (let index = 0; index < 9; index += 1) {
+			ridge.recordPrompt({
+				component: new Text(`Prompt ${index + 1}`, 0, 0),
+				label: `Prompt ${index + 1}`,
+			});
+		}
+
+		expect(model?.markers()).toHaveLength(9);
+		expect(model?.markers().map((marker) => marker.label)).toEqual(
+			Array.from({ length: 9 }, (_, index) => `Prompt ${index + 1}`),
+		);
+		expect(model?.markers()[0]?.root).toBe(true);
 	});
 });

@@ -1945,15 +1945,6 @@ function compactTranscriptStateLabel(
 	return `${(boundary > Math.floor(maxChars * 0.55) ? slice.slice(0, boundary) : slice).trim()}…`;
 }
 
-function assistantTranscriptStateLabel(message: AssistantMessage): string {
-	const text = message.content
-		.flatMap((content) =>
-			content.type === "text" && content.text.trim() ? [content.text] : [],
-		)
-		.join(" ");
-	return compactTranscriptStateLabel(text, "Companion response");
-}
-
 function assistantMessageHasVisibleContent(
 	message: AssistantMessage | undefined,
 	_options: { renderToolCallThinking?: boolean } = {},
@@ -2690,25 +2681,6 @@ export class InteractiveMode {
 
 	private updateBuiltInHeader(partial?: SessionCardRuntimePatch): void {
 		this.headerState.applyPatch(partial);
-		if (partial?.latestStateText !== undefined || partial?.lifecycle) {
-			const description =
-				partial?.lifecycle === "failed"
-					? "Current work needs attention"
-					: partial?.lifecycle === "done"
-						? "Latest completed state"
-						: partial?.lifecycle === "waiting"
-							? "Waiting for the next condition"
-							: "Live work state";
-			this.transcriptStateRidge.setCurrent(
-				partial.latestStateText ?? "",
-				description,
-				partial.lifecycle
-					? partial.lifecycle === "failed"
-						? "error"
-						: "default"
-					: undefined,
-			);
-		}
 
 		if (this.isInitialized) {
 			this.ui.requestRender();
@@ -3784,11 +3756,6 @@ export class InteractiveMode {
 			// Stream mode: inline collapsible rows (never RAIL dock).
 			traceCard.setToolOutputViewMode("compact");
 			this.chatContainer.addChild(traceCard);
-			this.transcriptStateRidge.record({
-				component: traceCard,
-				label: "Operation group",
-				description: "Captured tool activity",
-			});
 			this.turnHadToolTraceCard = true;
 		}
 		if (shouldExtendPreviousTurnTrace) {
@@ -3834,21 +3801,6 @@ export class InteractiveMode {
 
 		const traceCard = this.ensureToolTraceCardForCurrentTrace();
 		traceCard.addTool(component);
-		const operation = component.getOperationDockItem?.();
-		this.transcriptStateRidge.record({
-			component: traceCard,
-			label: compactTranscriptStateLabel(
-				operation?.summary ?? component.constructor.name,
-				"Operation group",
-			),
-			description: operation?.target
-				? compactTranscriptStateLabel(
-						operation.target,
-						"Captured tool activity",
-						64,
-					)
-				: "Captured tool activity",
-		});
 		this.activeToolTraceTail = component;
 		this.activeToolTraceCard = traceCard;
 		this.previousTurnToolTraceTail = undefined;
@@ -7252,11 +7204,6 @@ export class InteractiveMode {
 						this.planApertureStreaming = false;
 						this.chatContainer.addChild(this.streamingComponent);
 						this.streamingComponent.updateContent(this.streamingMessage);
-						// “Current” follows the live response immediately rather than
-						// previewing the last completed/user checkpoint until message_end.
-						this.transcriptStateRidge.setCurrentComponent(
-							this.streamingComponent,
-						);
 						// Soft: force-clear re-emits the mascot image plane on Aurelian
 						// (Working blink). Streaming append is bottom growth — soft-diff.
 						requestSoftUiRender(this.ui);
@@ -7360,20 +7307,6 @@ export class InteractiveMode {
 						);
 					}
 					this.reconcilePendingAdmissionCommandArtifacts(this.streamingMessage);
-					if (
-						this.chatContainer.children.includes(this.streamingComponent) &&
-						assistantMessageHasVisibleContent(this.streamingMessage)
-					) {
-						this.transcriptStateRidge.record({
-							component: this.streamingComponent,
-							label: assistantTranscriptStateLabel(this.streamingMessage),
-							description: "Companion · response",
-							tone:
-								this.streamingMessage.stopReason === "error"
-									? "error"
-									: "default",
-						});
-					}
 
 					// Plan posture / /plan skill: isolate plan body into Plan Aperture (not main transcript)
 					let capturedPlan = false;
@@ -7860,7 +7793,7 @@ export class InteractiveMode {
 			{ images },
 		);
 		this.chatContainer.addChild(component);
-		this.transcriptStateRidge.record({
+		this.transcriptStateRidge.recordPrompt({
 			component,
 			label: compactTranscriptStateLabel(text, "Chief attachment"),
 			description: "Chief · turn boundary",
@@ -7935,7 +7868,7 @@ export class InteractiveMode {
 				);
 				component.setExpanded(this.toolOutputViewMode === "detail");
 				this.chatContainer.addChild(component);
-				this.transcriptStateRidge.record({
+				this.transcriptStateRidge.recordRoot({
 					component,
 					label: "Context compacted",
 					description: "Durable transcript boundary",
@@ -7950,11 +7883,6 @@ export class InteractiveMode {
 				);
 				component.setExpanded(this.toolOutputViewMode === "detail");
 				this.chatContainer.addChild(component);
-				this.transcriptStateRidge.record({
-					component,
-					label: "Branch restored",
-					description: "Conversation branch boundary",
-				});
 				break;
 			}
 			case "user": {
@@ -8007,14 +7935,6 @@ export class InteractiveMode {
 					!this.hideThinkingBlock,
 				);
 				this.chatContainer.addChild(assistantComponent);
-				if (assistantMessageHasVisibleContent(message)) {
-					this.transcriptStateRidge.record({
-						component: assistantComponent,
-						label: assistantTranscriptStateLabel(message),
-						description: "Companion · response",
-						tone: message.stopReason === "error" ? "error" : "default",
-					});
-				}
 				break;
 			}
 			case "toolResult": {
