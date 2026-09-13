@@ -153,6 +153,12 @@ export {
 	type SizeValue,
 	TUI,
 	toLogicalHardwareCursorRow,
+	type ViewportFollowState,
+	type ViewportMetrics,
+	type ViewportRidgeMarker,
+	type ViewportRidgeMarkerTone,
+	type ViewportRidgeModel,
+	type ViewportRidgeStyles,
 } from "./tui.js";
 // Utilities
 export {

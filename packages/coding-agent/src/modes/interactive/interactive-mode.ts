@@ -314,6 +314,7 @@ import {
 	type ToolOutputViewMode,
 	ToolTraceCardComponent,
 } from "./components/tool-trace-card.js";
+import { TranscriptStateRidge } from "./components/transcript-state-ridge.js";
 import { TreeSelectorComponent } from "./components/tree-selector.js";
 import {
 	getUserMessageImageBlocks,
@@ -2046,6 +2047,34 @@ export interface InteractiveModeOptions {
 
 type DeferredToolResult = Parameters<ToolExecutionComponent["updateResult"]>[0];
 
+function compactTranscriptStateLabel(
+	value: string,
+	fallback: string,
+	maxChars = 54,
+): string {
+	const cleaned = value
+		.replace(/```[\s\S]*?```/g, " code ")
+		.replace(/\[([^\]]+)\]\([^\)]+\)/g, "$1")
+		.replace(/[*_`#>]/g, "")
+		.replace(/^[-•›\d.)\s]+/, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	if (!cleaned) return fallback;
+	if (cleaned.length <= maxChars) return cleaned;
+	const slice = cleaned.slice(0, maxChars - 1);
+	const boundary = slice.lastIndexOf(" ");
+	return `${(boundary > Math.floor(maxChars * 0.55) ? slice.slice(0, boundary) : slice).trim()}…`;
+}
+
+function assistantTranscriptStateLabel(message: AssistantMessage): string {
+	const text = message.content
+		.flatMap((content) =>
+			content.type === "text" && content.text.trim() ? [content.text] : [],
+		)
+		.join(" ");
+	return compactTranscriptStateLabel(text, "Companion response");
+}
+
 function assistantMessageHasVisibleContent(
 	message: AssistantMessage | undefined,
 	_options: { renderToolCallThinking?: boolean } = {},
@@ -2163,6 +2192,8 @@ export class InteractiveMode {
 
 	// Tool output view state
 	private toolOutputViewMode: ToolOutputViewMode = "compact";
+	/** Reader-owned semantic navigation; detailed tools remain in the Ctrl+O index. */
+	private transcriptStateRidge: TranscriptStateRidge;
 	/** Operations trail (ctrl+o): automatic live line or explicitly pinned ledger. */
 	private operationRail: OperationRailComponent | undefined = undefined;
 	/** Explicit open state; when true the trail stays mounted after work settles. */
@@ -2342,6 +2373,7 @@ export class InteractiveMode {
 			this.settingsManager.getShowHardwareCursor(),
 		);
 		this.ui.setClearOnShrink(this.settingsManager.getClearOnShrink());
+		this.transcriptStateRidge = new TranscriptStateRidge(this.ui);
 		this.chatContainer = new Container();
 		this.pendingMessagesContainer = new Container();
 		this.statusContainer = new Container();
@@ -2719,6 +2751,10 @@ export class InteractiveMode {
 		// Re-runs setupAutocomplete with extension commands after bind.
 		await this.bindCurrentSessionExtensions();
 
+		// Attach after startup I/O so resumed sessions retain their deferred first
+		// paint. The authoritative transcript render below supplies the markers.
+		this.transcriptStateRidge.attach();
+
 		// Single authoritative transcript paint after extensions/resources.
 		this.renderInitialMessages({ skipRender: hasExistingMessages });
 		if (hasExistingMessages) {
@@ -2779,6 +2815,25 @@ export class InteractiveMode {
 
 	private updateBuiltInHeader(partial?: SessionCardRuntimePatch): void {
 		this.headerState.applyPatch(partial);
+		if (partial?.latestStateText !== undefined || partial?.lifecycle) {
+			const description =
+				partial?.lifecycle === "failed"
+					? "Current work needs attention"
+					: partial?.lifecycle === "done"
+						? "Latest completed state"
+						: partial?.lifecycle === "waiting"
+							? "Waiting for the next condition"
+							: "Live work state";
+			this.transcriptStateRidge.setCurrent(
+				partial.latestStateText ?? "",
+				description,
+				partial.lifecycle
+					? partial.lifecycle === "failed"
+						? "error"
+						: "default"
+					: undefined,
+			);
+		}
 
 		if (this.isInitialized) {
 			this.ui.requestRender();
@@ -2786,9 +2841,11 @@ export class InteractiveMode {
 	}
 
 	private shouldBufferViewportLiveUpdates(): boolean {
-		return this.ui.getViewportMetrics
-			? !this.ui.getViewportMetrics().atBottom
-			: false;
+		return this.ui.isViewportFrozen
+			? this.ui.isViewportFrozen()
+			: this.ui.getViewportMetrics
+				? !this.ui.getViewportMetrics().atBottom
+				: false;
 	}
 
 	private scheduleDeferredViewportFlush(): void {
@@ -2802,6 +2859,9 @@ export class InteractiveMode {
 				this.scheduleDeferredViewportFlush();
 				return;
 			}
+			// Idle is not consent to resume follow-tail. Keep the newest deltas
+			// buffered until Chief explicitly returns to the live edge.
+			if (this.shouldBufferViewportLiveUpdates()) return;
 			this.flushDeferredViewportUpdates();
 		}, InteractiveMode.VIEWPORT_LIVE_UPDATE_IDLE_MS);
 	}
@@ -2855,6 +2915,7 @@ export class InteractiveMode {
 			this.scheduleDeferredViewportFlush();
 			return;
 		}
+		if (this.shouldBufferViewportLiveUpdates()) return;
 
 		let applied = false;
 		this.clearDeferredViewportFlushTimer();
@@ -3846,6 +3907,7 @@ export class InteractiveMode {
 	}
 
 	private renderCurrentSessionState(): void {
+		this.transcriptStateRidge.clear();
 		this.chatContainer.clear();
 		this.pendingMessagesContainer.clear();
 		this.compactionQueuedMessages = [];
@@ -3896,6 +3958,11 @@ export class InteractiveMode {
 			// Stream mode: inline collapsible rows (never RAIL dock).
 			traceCard.setToolOutputViewMode("compact");
 			this.chatContainer.addChild(traceCard);
+			this.transcriptStateRidge.record({
+				component: traceCard,
+				label: "Operation group",
+				description: "Captured tool activity",
+			});
 			this.turnHadToolTraceCard = true;
 		}
 		if (shouldExtendPreviousTurnTrace) {
@@ -3941,6 +4008,21 @@ export class InteractiveMode {
 
 		const traceCard = this.ensureToolTraceCardForCurrentTrace();
 		traceCard.addTool(component);
+		const operation = component.getOperationDockItem?.();
+		this.transcriptStateRidge.record({
+			component: traceCard,
+			label: compactTranscriptStateLabel(
+				operation?.summary ?? component.constructor.name,
+				"Operation group",
+			),
+			description: operation?.target
+				? compactTranscriptStateLabel(
+						operation.target,
+						"Captured tool activity",
+						64,
+					)
+				: "Captured tool activity",
+		});
 		this.activeToolTraceTail = component;
 		this.activeToolTraceCard = traceCard;
 		this.previousTurnToolTraceTail = undefined;
@@ -7382,6 +7464,9 @@ export class InteractiveMode {
 				if (this.streamingComponent && event.message.role === "assistant") {
 					if (this.shouldBufferViewportLiveUpdates()) {
 						this.streamingMessage = event.message;
+						if (!this.deferredStreamingMessage) {
+							this.ui.noteViewportOutputPending?.();
+						}
 						this.deferredStreamingMessage = event.message;
 						this.scheduleDeferredViewportFlush();
 					} else {
@@ -7394,8 +7479,16 @@ export class InteractiveMode {
 			case "message_end":
 				if (event.message.role === "user") break;
 				if (this.streamingComponent && event.message.role === "assistant") {
+					const hadDeferredStreamingMessage =
+						this.deferredStreamingMessage !== undefined;
 					this.deferredStreamingMessage = undefined;
 					this.streamingMessage = event.message;
+					if (
+						this.shouldBufferViewportLiveUpdates() &&
+						!hadDeferredStreamingMessage
+					) {
+						this.ui.noteViewportOutputPending?.();
+					}
 					let errorMessage: string | undefined;
 					if (this.streamingMessage.stopReason === "aborted") {
 						const retryAttempt = this.session.retryAttempt;
@@ -7441,6 +7534,20 @@ export class InteractiveMode {
 						);
 					}
 					this.reconcilePendingAdmissionCommandArtifacts(this.streamingMessage);
+					if (
+						this.chatContainer.children.includes(this.streamingComponent) &&
+						assistantMessageHasVisibleContent(this.streamingMessage)
+					) {
+						this.transcriptStateRidge.record({
+							component: this.streamingComponent,
+							label: assistantTranscriptStateLabel(this.streamingMessage),
+							description: "Companion · response",
+							tone:
+								this.streamingMessage.stopReason === "error"
+									? "error"
+									: "default",
+						});
+					}
 
 					// Plan posture / /plan skill: isolate plan body into Plan Aperture (not main transcript)
 					let capturedPlan = false;
@@ -7601,6 +7708,9 @@ export class InteractiveMode {
 				if (component) {
 					const deferredResult = { ...event.partialResult, isError: false };
 					if (this.shouldBufferViewportLiveUpdates()) {
+						if (!this.deferredToolResults.has(event.toolCallId)) {
+							this.ui.noteViewportOutputPending?.();
+						}
 						this.deferredToolResults.set(event.toolCallId, {
 							result: deferredResult,
 							isPartial: true,
@@ -7617,7 +7727,16 @@ export class InteractiveMode {
 			case "tool_execution_end": {
 				const component = this.pendingTools.get(event.toolCallId);
 				if (component) {
+					const hadDeferredToolResult = this.deferredToolResults.has(
+						event.toolCallId,
+					);
 					this.deferredToolResults.delete(event.toolCallId);
+					if (
+						this.shouldBufferViewportLiveUpdates() &&
+						!hadDeferredToolResult
+					) {
+						this.ui.noteViewportOutputPending?.();
+					}
 					component.updateResult({ ...event.result, isError: event.isError });
 					this.pendingTools.delete(event.toolCallId);
 					this.updateBuiltInHeader({
@@ -7909,11 +8028,17 @@ export class InteractiveMode {
 		if (leadingRows > 0) {
 			this.chatContainer.addChild(new Spacer(leadingRows));
 		}
-		this.chatContainer.addChild(
-			new UserMessageComponent(text, this.getMarkdownThemeWithSettings(), {
-				images,
-			}),
+		const component = new UserMessageComponent(
+			text,
+			this.getMarkdownThemeWithSettings(),
+			{ images },
 		);
+		this.chatContainer.addChild(component);
+		this.transcriptStateRidge.record({
+			component,
+			label: compactTranscriptStateLabel(text, "Chief attachment"),
+			description: "Chief · turn boundary",
+		});
 	}
 
 	private addMessageToChat(
@@ -7984,6 +8109,11 @@ export class InteractiveMode {
 				);
 				component.setExpanded(this.toolOutputViewMode === "detail");
 				this.chatContainer.addChild(component);
+				this.transcriptStateRidge.record({
+					component,
+					label: "Context compacted",
+					description: "Durable transcript boundary",
+				});
 				break;
 			}
 			case "branchSummary": {
@@ -7994,6 +8124,11 @@ export class InteractiveMode {
 				);
 				component.setExpanded(this.toolOutputViewMode === "detail");
 				this.chatContainer.addChild(component);
+				this.transcriptStateRidge.record({
+					component,
+					label: "Branch restored",
+					description: "Conversation branch boundary",
+				});
 				break;
 			}
 			case "user": {
@@ -8046,6 +8181,14 @@ export class InteractiveMode {
 					!this.hideThinkingBlock,
 				);
 				this.chatContainer.addChild(assistantComponent);
+				if (assistantMessageHasVisibleContent(message)) {
+					this.transcriptStateRidge.record({
+						component: assistantComponent,
+						label: assistantTranscriptStateLabel(message),
+						description: "Companion · response",
+						tone: message.stopReason === "error" ? "error" : "default",
+					});
+				}
 				break;
 			}
 			case "toolResult": {
@@ -8150,6 +8293,7 @@ export class InteractiveMode {
 	renderInitialMessages(options: { skipRender?: boolean } = {}): void {
 		// Rebuild from session source of truth. Always clear first so double-calls
 		// (init, tree nav, extension session switches) cannot mount the same history twice.
+		this.transcriptStateRidge.clear();
 		this.clearStartupBanner();
 		this.chatContainer.clear();
 		this.pendingMessagesContainer.clear();
@@ -8193,6 +8337,7 @@ export class InteractiveMode {
 	}
 
 	private rebuildChatFromMessages(): void {
+		this.transcriptStateRidge.clear();
 		this.chatContainer.clear();
 		const context = this.sessionManager.buildSessionContext();
 		if (context.messages.length === 0) {

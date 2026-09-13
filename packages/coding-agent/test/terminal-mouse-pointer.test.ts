@@ -1,5 +1,5 @@
+import { ProcessTerminal } from "@twin-sparrow/tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ProcessTerminal } from "../../tui/src/terminal.js";
 
 let terminal: ProcessTerminal | undefined;
 let writes: string[] = [];
@@ -83,5 +83,26 @@ describe("terminal mouse pointer ownership", () => {
 		writes = [];
 		start();
 		expect(shapes()).toEqual(CLASSIC_ARROW);
+	});
+
+	it("enables motion only for an explicit interactive surface", () => {
+		vi.stubEnv("PI_TUI_MOUSE_SCROLL", "1");
+		start();
+		expect(writes.join("")).not.toContain("\x1b[?1003h");
+		writes = [];
+		terminal?.setMouseMotionReporting(true);
+		expect(writes.join("")).toContain("\x1b[?1003h");
+	});
+
+	it("reasserts and disables motion together with mouse reporting", () => {
+		vi.stubEnv("PI_TUI_MOUSE_SCROLL", "1");
+		start();
+		terminal?.setMouseMotionReporting(true);
+		writes = [];
+		terminal?.reassertMouseReporting();
+		expect(writes.join("")).toContain("\x1b[?1000h\x1b[?1003h\x1b[?1006h");
+		writes = [];
+		terminal?.stop();
+		expect(writes.join("")).toContain("\x1b[?1003l\x1b[?1006l\x1b[?1000l");
 	});
 });

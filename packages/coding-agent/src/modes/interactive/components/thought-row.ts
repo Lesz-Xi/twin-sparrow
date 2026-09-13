@@ -9,6 +9,16 @@ import type { OperationDockItem } from "./tool-execution.js";
 
 /** Expanded thought body stays a peek, never a monologue dump. */
 const MAX_BODY_ROWS = 12;
+const COORDINATED_OPERATION_FORMS: Readonly<Record<string, string>> = {
+	check: "checking",
+	inspect: "inspecting",
+	preserve: "preserving",
+	read: "reading",
+	review: "reviewing",
+	trace: "tracing",
+	verify: "verifying",
+	write: "writing",
+};
 
 let thoughtRowCounter = 0;
 
@@ -17,9 +27,8 @@ let thoughtRowCounter = 0;
  * implementing the ExpandableToolRow contract, so the section card previews its
  * full thinking text on click (same interaction grammar as ❯ tool rows).
  *
- * Takes the ALREADY-FORMATTED header (thought-aperture output, ANSI included)
- * so the collapsed visual is byte-identical to the old plain-Text rendering.
- * Expanded: rail-prefixed thinking body + monochrome selection fill.
+ * Takes the already-formatted descriptive aperture header (ANSI included).
+ * Expanded: rail-prefixed, labeled reasoning peek without a panel fill.
  */
 export class ThoughtRowComponent implements Component {
 	private readonly id: string;
@@ -114,21 +123,12 @@ export class ThoughtRowComponent implements Component {
 			}
 		}
 
-		if (!this.expanded) {
-			// Never emit a line wider than the terminal: formatThoughtAperture
-			// builds the chip line width-blind (it has no width param), so a
-			// multi-branch chip can overrun. truncateToWidth is the engine
-			// render guard's own prescribed remedy — apply it here, where width
-			// is finally known.
-			return lines.map((line) => truncateToWidth(line, width));
-		}
-		// Monochrome selection: whole card reads as one selected plane (tone,
-		// not elevation) while open.
-		return lines.map((line) => {
-			const clipped = truncateToWidth(line, width);
-			const padded = `${clipped}${" ".repeat(Math.max(0, width - visibleWidth(clipped)))}`;
-			return theme.bg("selectedBg", padded);
-		});
+		// Never emit a line wider than the terminal: formatThoughtAperture
+		// builds the chip line width-blind (it has no width param), so a
+		// multi-branch chip can overrun. The same guard owns expanded detail.
+		// A quiet rail supplies grouping; a full-width fill would turn optional
+		// reasoning into a dominant card and compete with the answer itself.
+		return lines.map((line) => truncateToWidth(line, width));
 	}
 
 	/** Strip the model's list syntax so the peek reads as reasoning, not markdown. */
@@ -164,6 +164,37 @@ export class ThoughtRowComponent implements Component {
 		);
 	}
 
+	private describeSourceLine(line: string, index: number): string {
+		const normalized = line
+			.replace(
+				/^(?:I|we)\s+(?:need|want|should|must|will|can)\s+(?:to\s+)?/i,
+				"",
+			)
+			.replace(/^(?:need|should|must|will)\s+(?:to\s+)?/i, "")
+			.replace(
+				/\band\s+(check|inspect|preserve|read|review|trace|verify|write)\b/gi,
+				(_match, verb: string) =>
+					`and ${COORDINATED_OPERATION_FORMS[verb.toLowerCase()] ?? verb}`,
+			)
+			.trim();
+		const sentenceStart = (value: string): string =>
+			value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : value;
+		const objective = normalized.match(/^(?:objective|goal)\s*[:—-]?\s*(.+)/i);
+		if (objective?.[1]) return `Objective   ${sentenceStart(objective[1])}`;
+		const inspecting = normalized.match(
+			/^(?:inspect(?:ing)?|read(?:ing)?|review(?:ing)?|check(?:ing)?|trace(?:ing)?|search(?:ing)?|compar(?:e|ing))\s+(.+)/i,
+		);
+		if (inspecting?.[1]) return `Inspecting  ${inspecting[1]}`;
+		const next = normalized.match(
+			/^(?:next|then|plan(?:ning)?|implement(?:ing)?|writ(?:e|ing)|run(?:ning)?|test(?:ing)?|verif(?:y|ying)|fix(?:ing)?|add(?:ing)?|updat(?:e|ing))\s+(.+)/i,
+		);
+		if (next?.[1]) return `Next        ${sentenceStart(next[1])}`;
+		if (/^(?:because|to ensure|so that|constraint|risk)\b/i.test(normalized)) {
+			return `Why         ${sentenceStart(normalized)}`;
+		}
+		return `${index === 0 ? "Context" : "Detail"}      ${normalized}`;
+	}
+
 	private wrapBody(maxWidth: number): string[] {
 		const cleaned = this.rawBody
 			.split("\n")
@@ -180,8 +211,8 @@ export class ThoughtRowComponent implements Component {
 		}
 		const sourceLines = cleaned.slice(start);
 		const wrapped: string[] = [];
-		for (const source of sourceLines) {
-			let remaining = source;
+		for (const [index, source] of sourceLines.entries()) {
+			let remaining = this.describeSourceLine(source, index);
 			while (remaining.length > 0) {
 				if (wrapped.length >= MAX_BODY_ROWS) {
 					wrapped.push("…");

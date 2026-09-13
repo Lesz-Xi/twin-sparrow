@@ -16,6 +16,7 @@ import {
 	extractSegments,
 	sliceByColumn,
 	sliceWithWidth,
+	truncateToWidth,
 	visibleWidth,
 } from "./utils.js";
 
@@ -91,6 +92,8 @@ export interface RenderRequestOptions {
 	repaint?: boolean;
 }
 
+export type ViewportFollowState = "following" | "reading";
+
 export interface ViewportMetrics {
 	contentLines: number;
 	height: number;
@@ -98,6 +101,36 @@ export interface ViewportMetrics {
 	bottomTop: number;
 	atBottom: boolean;
 	percent: number;
+}
+
+export type ViewportRidgeMarkerTone = "default" | "error";
+
+export interface ViewportRidgeMarker {
+	readonly id: string;
+	readonly component?: Component;
+	readonly label: string;
+	readonly description?: string;
+	readonly current?: boolean;
+	readonly tone?: ViewportRidgeMarkerTone;
+}
+
+export interface ViewportRidgeStyles {
+	readonly tick: (text: string) => string;
+	readonly marker: (text: string) => string;
+	readonly active: (text: string) => string;
+	readonly current: (text: string) => string;
+	readonly unseen: (text: string) => string;
+	readonly error: (text: string) => string;
+	readonly previewBorder: (text: string) => string;
+	readonly previewText: (text: string) => string;
+	readonly returnControl: (text: string) => string;
+}
+
+export interface ViewportRidgeModel {
+	readonly markers: () => readonly ViewportRidgeMarker[];
+	readonly styles: ViewportRidgeStyles;
+	readonly onSelect?: (marker: ViewportRidgeMarker) => void;
+	readonly minWidth?: number;
 }
 
 const VIEWPORT_SCROLL_IDLE_MS = 120;
@@ -209,6 +242,32 @@ const SGR_MOUSE_EVENT_RE = /^\x1b\[<\d+;\d+;\d+[Mm]$/;
  * `<65;34;28M` — arrives as its own chunk. It is mouse input, not typed text.
  */
 const SGR_MOUSE_DEBRIS_RE = /^\[?<\d+;\d+;\d+[Mm]?$/;
+
+type SgrPointerEvent = {
+	readonly col: number;
+	readonly row: number;
+	readonly kind: "press" | "release" | "move";
+};
+
+function parseSgrPointerEvent(data: string): SgrPointerEvent | undefined {
+	if (!data.startsWith("\x1b[<")) return undefined;
+	const match = data.slice(3).match(/^(\d+);(\d+);(\d+)([Mm])$/);
+	if (!match) return undefined;
+	const buttonCode = Number.parseInt(match[1] ?? "", 10);
+	const col = Number.parseInt(match[2] ?? "", 10);
+	const row = Number.parseInt(match[3] ?? "", 10);
+	if (![buttonCode, col, row].every(Number.isFinite)) return undefined;
+	// Wheel events share SGR framing but belong to transcript scrolling, not
+	// marker activation. Likewise, only the primary button may select a state.
+	if ((buttonCode & 64) !== 0) return undefined;
+	const motion = (buttonCode & 32) !== 0;
+	if (!motion && match[4] === "M" && (buttonCode & 3) !== 0) return undefined;
+	return {
+		col,
+		row,
+		kind: motion ? "move" : match[4] === "M" ? "press" : "release",
+	};
+}
 
 /** Indexes of lines that carry Kitty/iTerm2 inline image payloads. */
 function imageLineIndexes(lines: readonly string[]): number[] {
@@ -551,6 +610,31 @@ export class TUI extends Container {
 	private maxLinesRendered = 0; // Track terminal's working area (max lines ever rendered)
 	private previousViewportTop = 0; // Track previous viewport top for resize-aware cursor moves
 	private manualViewportTop: number | undefined;
+	private viewportFollowState: ViewportFollowState = "following";
+	private pendingViewportUpdateCount = 0;
+	private viewportRidgeModel: ViewportRidgeModel | undefined;
+	private viewportRidgeMotionReporting = false;
+	private viewportRidgeHoverId: string | undefined;
+	private viewportRidgeSelectedId: string | undefined;
+	private viewportRidgeKeyboardFocused = false;
+	private viewportRidgePressHandled = false;
+	private paintedViewportRidge:
+		| {
+				readonly startCol: number;
+				readonly endCol: number;
+				readonly rowIds: ReadonlyMap<number, string>;
+				readonly markers: readonly ViewportRidgeMarker[];
+		  }
+		| undefined;
+	private paintedViewportReturnControl:
+		| {
+				readonly startCol: number;
+				readonly endCol: number;
+				readonly startRow: number;
+				readonly endRow: number;
+		  }
+		| undefined;
+	private viewportReturnControlHovered = false;
 	private viewportNeedsFullRedraw = false;
 	private viewportOnlyRenderRequested = false;
 	private contentRenderPending = false;
@@ -633,6 +717,46 @@ export class TUI extends Container {
 		return this.manualViewportTop;
 	}
 
+	getViewportFollowState(): ViewportFollowState {
+		return this.viewportFollowState;
+	}
+
+	getPendingViewportUpdateCount(): number {
+		return this.pendingViewportUpdateCount;
+	}
+
+	setViewportRidge(model: ViewportRidgeModel | undefined): void {
+		const geometryChanged = Boolean(this.viewportRidgeModel) !== Boolean(model);
+		this.viewportRidgeModel = model;
+		this.updateViewportRidgeMotionReporting(
+			Boolean(model) && this.hasViewportRidge(this.terminal.columns),
+		);
+		if (!model) {
+			this.viewportRidgeHoverId = undefined;
+			this.viewportRidgeSelectedId = undefined;
+			this.viewportRidgeKeyboardFocused = false;
+			this.paintedViewportRidge = undefined;
+			this.paintedViewportReturnControl = undefined;
+			this.viewportReturnControlHovered = false;
+		}
+		if (geometryChanged) {
+			this.requestRender({ force: true, preserveViewport: true });
+		} else {
+			this.requestRender({ viewportOnly: true });
+		}
+	}
+
+	refreshViewportRidge(): void {
+		if (!this.viewportRidgeModel) return;
+		this.requestRender({ viewportOnly: true });
+	}
+
+	noteViewportOutputPending(): void {
+		if (this.viewportFollowState !== "reading") return;
+		this.pendingViewportUpdateCount += 1;
+		this.refreshViewportRidge();
+	}
+
 	isViewportScrollActive(): boolean {
 		return Date.now() < this.viewportScrollActiveUntil;
 	}
@@ -645,7 +769,7 @@ export class TUI extends Container {
 			0,
 			Math.min(this.manualViewportTop ?? bottomTop, bottomTop),
 		);
-		const atBottom = this.manualViewportTop === undefined || top >= bottomTop;
+		const atBottom = this.viewportFollowState === "following";
 		const percent = bottomTop === 0 ? 1 : top / bottomTop;
 		return { contentLines, height, top, bottomTop, atBottom, percent };
 	}
@@ -731,9 +855,18 @@ export class TUI extends Container {
 		);
 		const nextTop =
 			lines < 0 && rawNextTop <= VIEWPORT_TOP_SNAP_LINES ? 0 : rawNextTop;
+		const nextFollowState: ViewportFollowState =
+			lines > 0 && nextTop >= metrics.bottomTop
+				? "following"
+				: lines < 0 && metrics.contentLines > metrics.height
+					? "reading"
+					: this.viewportFollowState;
 		const nextManualViewportTop =
-			nextTop >= metrics.bottomTop ? undefined : nextTop;
-		if (this.manualViewportTop === nextManualViewportTop) {
+			nextFollowState === "following" ? undefined : nextTop;
+		if (
+			this.manualViewportTop === nextManualViewportTop &&
+			this.viewportFollowState === nextFollowState
+		) {
 			traceTwinScroll("viewportScroll.noop", {
 				lines,
 				currentTop,
@@ -743,11 +876,22 @@ export class TUI extends Container {
 			return;
 		}
 		const previousManualViewportTop = this.manualViewportTop;
+		const previousFollowState = this.viewportFollowState;
 		this.manualViewportTop = nextManualViewportTop;
+		this.viewportFollowState = nextFollowState;
+		if (nextFollowState === "following") {
+			this.pendingViewportUpdateCount = 0;
+			this.viewportRidgeKeyboardFocused = false;
+			this.viewportRidgeHoverId = undefined;
+			this.viewportRidgeSelectedId = undefined;
+			this.viewportReturnControlHovered = false;
+		}
 		traceTwinScroll("viewportScroll.applied", {
 			lines,
 			previousManualViewportTop,
 			nextManualViewportTop,
+			previousFollowState,
+			nextFollowState,
 			currentTop,
 			rawNextTop,
 			nextTop,
@@ -798,10 +942,36 @@ export class TUI extends Container {
 	}
 
 	scrollViewportToBottom(): void {
-		if (this.manualViewportTop === undefined) return;
+		if (
+			this.viewportFollowState === "following" &&
+			this.manualViewportTop === undefined &&
+			this.pendingViewportUpdateCount === 0
+		) {
+			return;
+		}
+		this.viewportFollowState = "following";
 		this.manualViewportTop = undefined;
+		this.pendingViewportUpdateCount = 0;
+		this.viewportRidgeKeyboardFocused = false;
+		this.viewportRidgeHoverId = undefined;
+		this.viewportRidgeSelectedId = undefined;
+		this.viewportReturnControlHovered = false;
 		this.viewportNeedsFullRedraw = true;
 		this.requestRender();
+	}
+
+	scrollViewportToLine(line: number, contextRows = 2): void {
+		const metrics = this.getViewportMetrics();
+		if (metrics.contentLines <= metrics.height) return;
+		const targetTop = Math.max(
+			0,
+			Math.min(metrics.bottomTop, Math.floor(line) - Math.max(0, contextRows)),
+		);
+		this.viewportFollowState = "reading";
+		this.manualViewportTop = targetTop;
+		this.markViewportScrollActive();
+		this.viewportNeedsFullRedraw = true;
+		this.requestRender({ viewportOnly: true });
 	}
 
 	/**
@@ -815,14 +985,16 @@ export class TUI extends Container {
 			// Short frame: entire content is visible; nothing to pin yet.
 			return;
 		}
-		// Pin exact visible top — including when we were following the bottom
-		// (top === bottomTop). After growth, bottomTop rises and we stay put.
+		// Pin exact visible top — including when we were following the bottom.
+		// The explicit state prevents a render at the current bottom from silently
+		// clearing the pin before new output arrives.
+		this.viewportFollowState = "reading";
 		this.manualViewportTop = metrics.top;
 	}
 
-	/** True when the viewport is not auto-following the live bottom. */
+	/** True when the reader, rather than live output, owns the viewport. */
 	isViewportFrozen(): boolean {
-		return this.manualViewportTop !== undefined;
+		return this.viewportFollowState === "reading";
 	}
 
 	setFocus(component: Component | null): void {
@@ -984,6 +1156,12 @@ export class TUI extends Container {
 			(data) => this.handleInput(data),
 			() => this.handleTerminalResize(),
 		);
+		// Terminal start resets private modes; reassert only when the state ruler is
+		// actually visible rather than emitting motion traffic on narrow layouts.
+		this.viewportRidgeMotionReporting = false;
+		this.updateViewportRidgeMotionReporting(
+			this.hasViewportRidge(this.terminal.columns),
+		);
 		this.terminal.hideCursor();
 		this.queryCellSize();
 		if (!options?.deferFirstRender) {
@@ -1097,6 +1275,7 @@ export class TUI extends Container {
 		}
 
 		this.terminal.showCursor();
+		this.updateViewportRidgeMotionReporting(false);
 		this.terminal.stop();
 	}
 
@@ -1140,6 +1319,8 @@ export class TUI extends Container {
 			this.previousViewportTop = 0;
 			if (!preserveViewport) {
 				this.manualViewportTop = undefined;
+				this.viewportFollowState = "following";
+				this.pendingViewportUpdateCount = 0;
 				this.lastContentLineCount = 0;
 			}
 			this.viewportNeedsFullRedraw = false;
@@ -1200,10 +1381,14 @@ export class TUI extends Container {
 		if (isImageLine(previousLine) || isImageLine(nextLine)) {
 			return false;
 		}
-		// A live patch clears the whole physical row. When the standalone viewport
-		// scrollbar is visible, that would erase the gutter cell until the next full
-		// viewport paint. Let the regular renderer own scrolled frames.
-		if (cached.scrollbarReserved && !this.getViewportMetrics().atBottom) {
+		// A live patch clears the whole physical row. Viewport chrome (the classic
+		// scrollbar or semantic state ruler) owns reserved cells, so let the regular
+		// renderer preserve them whenever they are currently painted.
+		if (
+			cached.scrollbarReserved &&
+			(this.hasViewportRidge(cached.width) ||
+				!this.getViewportMetrics().atBottom)
+		) {
 			return false;
 		}
 
@@ -1212,7 +1397,10 @@ export class TUI extends Container {
 			previousLine,
 			patchWidth,
 		);
-		const normalizedNextLine = this.normalizeLivePatchLine(nextLine, patchWidth);
+		const normalizedNextLine = this.normalizeLivePatchLine(
+			nextLine,
+			patchWidth,
+		);
 		if (normalizedPreviousLine === normalizedNextLine) {
 			return true;
 		}
@@ -1254,10 +1442,163 @@ export class TUI extends Container {
 		return true;
 	}
 
+	private findComponentLineRange(
+		target: Component,
+		width: number,
+	): { start: number; end: number } | undefined {
+		let found: { start: number; end: number } | undefined;
+		const visit = (container: Container, start: number): number => {
+			let cursor = start;
+			for (const child of container.children) {
+				const childLines = child.render(width);
+				const end = cursor + childLines.length;
+				if (child === target) {
+					found = { start: cursor, end };
+					return end;
+				}
+				if (child instanceof Container) {
+					visit(child, cursor);
+					if (found) return end;
+				}
+				cursor = end;
+			}
+			return cursor;
+		};
+		visit(this, 0);
+		return found;
+	}
+
+	private nearestViewportRidgeMarkerId(row: number): string | undefined {
+		const painted = this.paintedViewportRidge;
+		if (!painted || painted.rowIds.size === 0) return undefined;
+		let nearest: { id: string; distance: number } | undefined;
+		for (const [paintedRow, id] of painted.rowIds) {
+			const distance = Math.abs(paintedRow - row);
+			if (!nearest || distance < nearest.distance) {
+				nearest = { id, distance };
+			}
+		}
+		return nearest?.id;
+	}
+
+	private activateViewportRidgeMarker(id: string): void {
+		const painted = this.paintedViewportRidge;
+		const marker = painted?.markers.find((candidate) => candidate.id === id);
+		if (!marker) return;
+		this.viewportRidgeSelectedId = id;
+		if (marker.current) {
+			this.scrollViewportToBottom();
+		} else if (marker.component) {
+			const contentWidth =
+				this.cachedViewportContent?.contentWidth ?? this.contentRenderWidth;
+			const range = this.findComponentLineRange(marker.component, contentWidth);
+			if (range) this.scrollViewportToLine(range.start);
+		}
+		this.viewportRidgeModel?.onSelect?.(marker);
+	}
+
+	private handleViewportRidgeInput(data: string): boolean {
+		const painted = this.paintedViewportRidge;
+		const returnControl = this.paintedViewportReturnControl;
+		const pointer = parseSgrPointerEvent(data);
+		const pointerCol = pointer ? pointer.col - 1 : -1;
+		const pointerInRuler = Boolean(
+			pointer &&
+				painted &&
+				pointerCol >= painted.startCol &&
+				pointerCol < painted.endCol &&
+				painted.rowIds.has(pointer.row),
+		);
+		const pointerInReturnControl = Boolean(
+			pointer &&
+				returnControl &&
+				pointerCol >= returnControl.startCol &&
+				pointerCol < returnControl.endCol &&
+				pointer.row >= returnControl.startRow &&
+				pointer.row <= returnControl.endRow,
+		);
+
+		if (pointer?.kind === "move") {
+			const nextReturnHover = pointerInReturnControl;
+			const nextRulerHover = pointerInRuler
+				? this.nearestViewportRidgeMarkerId(pointer.row)
+				: undefined;
+			if (
+				nextReturnHover !== this.viewportReturnControlHovered ||
+				nextRulerHover !== this.viewportRidgeHoverId
+			) {
+				this.viewportReturnControlHovered = nextReturnHover;
+				this.viewportRidgeHoverId = nextRulerHover;
+				this.refreshViewportRidge();
+			}
+			return true;
+		}
+
+		if (pointer?.kind === "press" && pointerInReturnControl) {
+			this.viewportRidgePressHandled = true;
+			this.scrollViewportToBottom();
+			return true;
+		}
+		if (pointer && painted && pointerInRuler) {
+			const id = this.nearestViewportRidgeMarkerId(pointer.row);
+			if (pointer.kind === "press") {
+				this.viewportRidgePressHandled = true;
+				this.viewportRidgeKeyboardFocused = true;
+				if (id) this.activateViewportRidgeMarker(id);
+			} else if (this.viewportRidgePressHandled) {
+				this.viewportRidgePressHandled = false;
+			}
+			return true;
+		}
+		if (pointer?.kind === "release" && this.viewportRidgePressHandled) {
+			this.viewportRidgePressHandled = false;
+			return true;
+		}
+
+		if (!this.viewportRidgeKeyboardFocused || !painted) return false;
+		if (matchesKey(data, "escape")) {
+			this.viewportRidgeKeyboardFocused = false;
+			this.viewportRidgeSelectedId = undefined;
+			this.viewportRidgeHoverId = undefined;
+			this.refreshViewportRidge();
+			return true;
+		}
+		if (matchesKey(data, "up") || matchesKey(data, "down")) {
+			const markers = painted.markers;
+			const current = Math.max(
+				0,
+				markers.findIndex(
+					(marker) => marker.id === this.viewportRidgeSelectedId,
+				),
+			);
+			const delta = matchesKey(data, "up") ? -1 : 1;
+			const next = Math.max(0, Math.min(markers.length - 1, current + delta));
+			this.viewportRidgeSelectedId = markers[next]?.id;
+			this.viewportRidgeHoverId = undefined;
+			this.refreshViewportRidge();
+			return true;
+		}
+		if (matchesKey(data, "enter")) {
+			if (this.viewportRidgeSelectedId) {
+				this.activateViewportRidgeMarker(this.viewportRidgeSelectedId);
+			}
+			return true;
+		}
+		// Ordinary input belongs to the editor; ruler focus is deliberately cheap.
+		this.viewportRidgeKeyboardFocused = false;
+		return false;
+	}
+
 	private handleInput(data: string): void {
 		// Mouse debris from a sequence split across an event-loop stall — swallow
 		// before listeners or the editor can mistake it for typed text.
 		if (SGR_MOUSE_DEBRIS_RE.test(data)) {
+			return;
+		}
+		// The state ruler and return control own their hit zones and pointer motion.
+		// Handle them before transcript listeners, whose catch-all left-click guard
+		// would otherwise consume navigation as a normal body click.
+		if (this.handleViewportRidgeInput(data)) {
 			return;
 		}
 		if (this.inputListeners.size > 0) {
@@ -1311,6 +1652,17 @@ export class TUI extends Container {
 			if (handled) {
 				this.requestRender();
 			}
+			return;
+		}
+
+		// End is an explicit return to current while the transcript is reader-held.
+		// Exclusive overlays retain their own document-navigation semantics.
+		if (
+			this.viewportFollowState === "reading" &&
+			!this.hasVisibleExclusiveOverlay() &&
+			matchesKey(data, "end")
+		) {
+			this.scrollViewportToBottom();
 			return;
 		}
 
@@ -1805,7 +2157,8 @@ export class TUI extends Container {
 			0,
 			Math.min(this.manualViewportTop ?? bottomTop, bottomTop),
 		);
-		this.manualViewportTop = top >= bottomTop ? undefined : top;
+		this.manualViewportTop =
+			this.viewportFollowState === "reading" ? top : undefined;
 		const slice = lines.slice(top, top + height);
 		while (slice.length < height) {
 			slice.push("");
@@ -1817,6 +2170,10 @@ export class TUI extends Container {
 	private static readonly VIEWPORT_SCROLLBAR_TRACK_COLS = 1;
 	private static readonly VIEWPORT_SCROLLBAR_RESERVED_COLS =
 		TUI.VIEWPORT_SCROLLBAR_GAP_COLS + TUI.VIEWPORT_SCROLLBAR_TRACK_COLS;
+	private static readonly VIEWPORT_RIDGE_RESERVED_COLS = 4;
+	private static readonly VIEWPORT_RIDGE_DEFAULT_MIN_WIDTH = 72;
+	private static readonly VIEWPORT_RIDGE_PREVIEW_MAX_WIDTH = 42;
+	private static readonly VIEWPORT_RIDGE_PREVIEW_MAX_BODY_ROWS = 5;
 	private static readonly VIEWPORT_SCROLLBAR_TRACK =
 		"\x1b[0m\x1b[48;2;58;57;53m \x1b[0m";
 	private static readonly VIEWPORT_SCROLLBAR_THUMB =
@@ -1830,6 +2187,29 @@ export class TUI extends Container {
 		if (width <= 0 || isImageLine(line)) return line;
 		const prefix = sliceWithWidth(line, 0, Math.max(0, width - 1), true);
 		return `${prefix.text}${" ".repeat(Math.max(0, width - 1 - prefix.width))}\x1b[0m${cell}`;
+	}
+
+	private updateViewportRidgeMotionReporting(enabled: boolean): void {
+		if (enabled === this.viewportRidgeMotionReporting) return;
+		this.viewportRidgeMotionReporting = enabled;
+		this.terminal.setMouseMotionReporting?.(enabled);
+	}
+
+	private hasViewportRidge(width: number): boolean {
+		const model = this.viewportRidgeModel;
+		if (!model || this.hasVisibleExclusiveOverlay()) return false;
+		const minWidth = Math.max(
+			TUI.VIEWPORT_RIDGE_RESERVED_COLS + 1,
+			model.minWidth ?? TUI.VIEWPORT_RIDGE_DEFAULT_MIN_WIDTH,
+		);
+		return (
+			width >= minWidth && model.markers().some((marker) => marker.component)
+		);
+	}
+
+	private viewportRidgeMarkers(): readonly ViewportRidgeMarker[] {
+		const markers = this.viewportRidgeModel?.markers() ?? [];
+		return markers.slice(Math.max(0, markers.length - 7));
 	}
 
 	private renderViewportScrollbar(
@@ -1860,14 +2240,274 @@ export class TUI extends Container {
 			0,
 			Math.min(maxThumbTop, Math.round(metrics.percent * maxThumbTop)),
 		);
+		const visibleOffset = Math.max(0, lines.length - metrics.height);
 		return lines.map((line, index) => {
-			if (index >= trackHeight) return line;
+			const screenRow = index - visibleOffset;
+			if (screenRow < 0 || screenRow >= trackHeight) return line;
 			const cell =
-				index >= thumbTop && index < thumbTop + thumbHeight
+				screenRow >= thumbTop && screenRow < thumbTop + thumbHeight
 					? TUI.VIEWPORT_SCROLLBAR_THUMB
 					: TUI.VIEWPORT_SCROLLBAR_TRACK;
 			return this.overlayRightEdgeCell(line, width, cell);
 		});
+	}
+
+	private viewportPreviewBody(
+		marker: ViewportRidgeMarker,
+		innerWidth: number,
+	): string[] {
+		const rendered = marker.component?.render(innerWidth) ?? [
+			this.viewportRidgeModel?.styles.previewText(marker.label) ?? marker.label,
+			...(marker.description
+				? [
+						this.viewportRidgeModel?.styles.previewText(marker.description) ??
+							marker.description,
+					]
+				: []),
+		];
+		const bounded = rendered.map((line) =>
+			isImageLine(line)
+				? (this.viewportRidgeModel?.styles.previewText("[image]") ?? "[image]")
+				: truncateToWidth(line, innerWidth, "…", true),
+		);
+		while (bounded.length > 1 && visibleWidth(bounded[0] ?? "") === 0) {
+			bounded.shift();
+		}
+		while (
+			bounded.length > 1 &&
+			visibleWidth(bounded[bounded.length - 1] ?? "") === 0
+		) {
+			bounded.pop();
+		}
+		if (!bounded.some((line) => visibleWidth(line) > 0)) {
+			return [
+				this.viewportRidgeModel?.styles.previewText(marker.label) ??
+					marker.label,
+			];
+		}
+		return bounded.slice(0, TUI.VIEWPORT_RIDGE_PREVIEW_MAX_BODY_ROWS);
+	}
+
+	private renderViewportRidgePreview(
+		lines: string[],
+		marker: ViewportRidgeMarker,
+		markerRow: number,
+		visibleOffset: number,
+		trackHeight: number,
+		width: number,
+	): string[] {
+		const model = this.viewportRidgeModel;
+		if (!model || trackHeight < 3) return lines;
+		const previewWidth = Math.min(
+			TUI.VIEWPORT_RIDGE_PREVIEW_MAX_WIDTH,
+			width - TUI.VIEWPORT_RIDGE_RESERVED_COLS - 4,
+		);
+		const previewCol =
+			width - TUI.VIEWPORT_RIDGE_RESERVED_COLS - 2 - previewWidth;
+		if (previewWidth < 20) return lines;
+		const innerWidth = previewWidth - 4;
+		const body = this.viewportPreviewBody(marker, innerWidth).slice(
+			0,
+			Math.max(1, trackHeight - 2),
+		);
+		const cardHeight = body.length + 2;
+		const top = Math.max(
+			0,
+			Math.min(
+				trackHeight - cardHeight,
+				markerRow - Math.floor(cardHeight / 2),
+			),
+		);
+		const border = model.styles.previewBorder;
+		const card = [
+			border(`╭${"─".repeat(previewWidth - 2)}╮`),
+			...body.map((line) => {
+				const clipped = sliceWithWidth(line, 0, innerWidth, true);
+				return `${border("│")} ${clipped.text}${" ".repeat(
+					Math.max(0, innerWidth - clipped.width),
+				)} ${border("│")}`;
+			}),
+			border(`╰${"─".repeat(previewWidth - 2)}╯`),
+		];
+		const result = [...lines];
+		const previewGap = 2;
+		for (let row = 0; row < card.length; row += 1) {
+			const index = visibleOffset + top + row;
+			const separated = this.compositeLineAt(
+				result[index] ?? "",
+				" ".repeat(previewGap),
+				previewCol + previewWidth,
+				previewGap,
+				width,
+			);
+			result[index] = this.compositeLineAt(
+				separated,
+				card[row] ?? "",
+				previewCol,
+				previewWidth,
+				width,
+			);
+		}
+		return result;
+	}
+
+	private renderViewportReturnControl(
+		lines: string[],
+		metrics: ViewportMetrics,
+		width: number,
+	): string[] {
+		this.paintedViewportReturnControl = undefined;
+		if (
+			this.viewportFollowState !== "reading" ||
+			!this.viewportRidgeModel ||
+			this.hasVisibleExclusiveOverlay() ||
+			lines.length === 0
+		) {
+			return lines;
+		}
+		const result = [...lines];
+		const visibleOffset = Math.max(0, result.length - metrics.height);
+		// Invisible padding preserves the click target without enclosing the icon.
+		const control =
+			width >= 5 && metrics.height >= 3 ? ["     ", "  ↓  ", "     "] : ["↓"];
+		const controlWidth = visibleWidth(control[0] ?? "↓");
+		const startCol = Math.max(0, Math.floor((width - controlWidth) / 2));
+		const startScreenRow = Math.max(0, metrics.height - control.length);
+		const style = this.viewportReturnControlHovered
+			? this.viewportRidgeModel.styles.active
+			: this.pendingViewportUpdateCount > 0
+				? this.viewportRidgeModel.styles.unseen
+				: this.viewportRidgeModel.styles.returnControl;
+		for (let row = 0; row < control.length; row += 1) {
+			const index = visibleOffset + startScreenRow + row;
+			result[index] = this.compositeLineAt(
+				result[index] ?? "",
+				style(control[row] ?? ""),
+				startCol,
+				controlWidth,
+				width,
+			);
+		}
+		this.paintedViewportReturnControl = {
+			startCol,
+			endCol: startCol + controlWidth,
+			startRow: startScreenRow + 1,
+			endRow: startScreenRow + control.length,
+		};
+		return result;
+	}
+
+	private renderViewportRidge(
+		lines: string[],
+		metrics: ViewportMetrics,
+		width: number,
+	): string[] {
+		const model = this.viewportRidgeModel;
+		const markers = this.viewportRidgeMarkers().slice(
+			-Math.max(1, metrics.height - 4),
+		);
+		if (!model || markers.length === 0 || width < 1) {
+			this.paintedViewportRidge = undefined;
+			return this.renderViewportReturnControl(lines, metrics, width);
+		}
+
+		let result = [...lines];
+		const trackHeight = Math.max(1, Math.min(metrics.height, result.length));
+		const visibleOffset = Math.max(0, result.length - metrics.height);
+		const clusterTop = Math.max(
+			0,
+			Math.floor((trackHeight - markers.length) / 2),
+		);
+		const startCol = width - TUI.VIEWPORT_RIDGE_RESERVED_COLS;
+		const rowIds = new Map<number, string>();
+		const markerRows = new Map<string, number>();
+
+		for (let index = 0; index < markers.length; index += 1) {
+			const marker = markers[index]!;
+			const row = clusterTop + index;
+			rowIds.set(row + 1, marker.id);
+			markerRows.set(marker.id, row);
+		}
+
+		const activeId = this.viewportRidgeHoverId ?? this.viewportRidgeSelectedId;
+		const activeRow = activeId ? markerRows.get(activeId) : undefined;
+		for (let row = clusterTop; row < clusterTop + markers.length; row += 1) {
+			const markerId = rowIds.get(row + 1);
+			const marker = markerId
+				? markers.find((candidate) => candidate.id === markerId)
+				: undefined;
+			const distance =
+				activeRow === undefined
+					? Number.POSITIVE_INFINITY
+					: Math.abs(row - activeRow);
+			const tickLength = distance === 0 ? 3 : distance === 1 ? 2 : 1;
+			const selected = activeId !== undefined && marker?.id === activeId;
+			const unseen =
+				marker?.current &&
+				this.viewportFollowState === "reading" &&
+				this.pendingViewportUpdateCount > 0;
+			const style = selected
+				? model.styles.active
+				: marker?.tone === "error"
+					? model.styles.error
+					: unseen
+						? model.styles.unseen
+						: marker?.current
+							? model.styles.current
+							: marker
+								? model.styles.marker
+								: model.styles.tick;
+			const glyph = style(
+				`${" ".repeat(3 - tickLength)}${"─".repeat(tickLength)} `,
+			);
+			const lineIndex = visibleOffset + row;
+			result[lineIndex] = this.compositeLineAt(
+				result[lineIndex] ?? "",
+				glyph,
+				startCol,
+				TUI.VIEWPORT_RIDGE_RESERVED_COLS,
+				width,
+			);
+		}
+
+		this.paintedViewportRidge = {
+			startCol,
+			endCol: width,
+			rowIds,
+			markers,
+		};
+		const hovered = markers.find(
+			(marker) => marker.id === this.viewportRidgeHoverId,
+		);
+		const hoveredRow = hovered ? markerRows.get(hovered.id) : undefined;
+		if (hovered && hoveredRow !== undefined) {
+			result = this.renderViewportRidgePreview(
+				result,
+				hovered,
+				hoveredRow,
+				visibleOffset,
+				trackHeight,
+				width,
+			);
+		}
+		return this.renderViewportReturnControl(result, metrics, width);
+	}
+
+	private renderViewportChrome(
+		lines: string[],
+		metrics: ViewportMetrics,
+		width: number,
+		reserved: boolean,
+	): string[] {
+		if (this.hasViewportRidge(width)) {
+			return this.renderViewportRidge(lines, metrics, width);
+		}
+		this.paintedViewportRidge = undefined;
+		if (this.viewportRidgeModel && !this.hasVisibleExclusiveOverlay()) {
+			return this.renderViewportReturnControl(lines, metrics, width);
+		}
+		this.paintedViewportReturnControl = undefined;
+		return this.renderViewportScrollbar(lines, metrics, width, reserved);
 	}
 
 	private renderContentLines(width: number, height: number): string[] {
@@ -1882,6 +2522,30 @@ export class TUI extends Container {
 		width: number,
 		height: number,
 	): { lines: string[]; contentWidth: number; scrollbarReserved: boolean } {
+		const hasRidge = this.hasViewportRidge(width);
+		this.updateViewportRidgeMotionReporting(hasRidge);
+		if (hasRidge) {
+			const contentWidth = Math.max(
+				1,
+				width - TUI.VIEWPORT_RIDGE_RESERVED_COLS,
+			);
+			return {
+				lines: this.renderContentLines(contentWidth, height),
+				contentWidth,
+				scrollbarReserved: true,
+			};
+		}
+
+		// Below the ruler threshold, preserve the full transcript width and show
+		// only the centered return-to-live control while the reader owns the view.
+		if (this.viewportRidgeModel && !this.hasVisibleExclusiveOverlay()) {
+			return {
+				lines: this.renderContentLines(width, height),
+				contentWidth: Math.max(1, width),
+				scrollbarReserved: false,
+			};
+		}
+
 		if (isAurelianEmbeddedViewportSession()) {
 			return {
 				lines: this.renderContentLines(width, height),
@@ -1917,7 +2581,17 @@ export class TUI extends Container {
 
 	private renderCachedViewportContent(width: number, height: number): boolean {
 		const cached = this.cachedViewportContent;
-		if (!cached || cached.width !== width || cached.height !== height) {
+		const rulerWidth = this.hasViewportRidge(width)
+			? Math.max(1, width - TUI.VIEWPORT_RIDGE_RESERVED_COLS)
+			: Math.max(1, width);
+		if (
+			!cached ||
+			cached.width !== width ||
+			cached.height !== height ||
+			(this.viewportRidgeModel &&
+				!this.hasVisibleExclusiveOverlay() &&
+				cached.contentWidth !== rulerWidth)
+		) {
 			traceTwinScroll("renderCachedViewportContent.miss", {
 				width,
 				height,
@@ -1932,11 +2606,11 @@ export class TUI extends Container {
 		this.viewportNeedsFullRedraw = false;
 		this.lastContentLineCount = cached.lines.length;
 
-		const manualViewportActive = this.manualViewportTop !== undefined;
+		const manualViewportActive = this.viewportFollowState === "reading";
 		let renderedLines = manualViewportActive
 			? this.sliceManualViewport(cached.lines, height)
 			: cached.lines;
-		renderedLines = this.renderViewportScrollbar(
+		renderedLines = this.renderViewportChrome(
 			renderedLines,
 			this.getViewportMetrics(),
 			width,
@@ -2318,7 +2992,8 @@ export class TUI extends Container {
 		this.previousWidth = width;
 		this.previousHeight = height;
 		// Hit-test uses logical content (pre-scrollbar). Width is the content render width.
-		const hitWidth = this.cachedViewportContent?.contentWidth ?? Math.max(1, width);
+		const hitWidth =
+			this.cachedViewportContent?.contentWidth ?? Math.max(1, width);
 		// Prefer un-sliced full frame for line indices when write sliced a viewport.
 		// outputLines here is already the logical full frame passed into writeFullRender
 		// after image strip — same line count as content.
@@ -2410,12 +3085,12 @@ export class TUI extends Container {
 			lines: stripImagePayloadsForViewportCache(newLines),
 			scrollbarReserved: viewportContent.scrollbarReserved,
 		};
-		const manualViewportActive = this.manualViewportTop !== undefined;
+		const manualViewportActive = this.viewportFollowState === "reading";
 		let renderedLines = manualViewportActive
 			? this.sliceManualViewport(newLines, height)
 			: newLines;
 		const viewportMetrics = this.getViewportMetrics();
-		renderedLines = this.renderViewportScrollbar(
+		renderedLines = this.renderViewportChrome(
 			renderedLines,
 			viewportMetrics,
 			width,

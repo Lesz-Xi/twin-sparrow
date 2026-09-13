@@ -5,7 +5,7 @@ import {
 	TUI,
 	visibleWidth,
 } from "@twin-sparrow/tui";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.js";
 import { resolveToolRowClick } from "../src/modes/interactive/components/tool-row-hit-test.js";
@@ -21,6 +21,7 @@ const ED3 = "\x1b[3J";
 
 class FakeTerminal implements Terminal {
 	writes: string[] = [];
+	mouseMotionStates: boolean[] = [];
 	constructor(
 		public cols = 100,
 		public rowCount = 12,
@@ -47,6 +48,9 @@ class FakeTerminal implements Terminal {
 	clearFromCursor(): void {}
 	clearScreen(): void {}
 	setTitle(): void {}
+	setMouseMotionReporting(enabled: boolean): void {
+		this.mouseMotionStates.push(enabled);
+	}
 	/** All output since the last mark. */
 	takeOutput(): string {
 		const out = this.writes.join("");
@@ -95,6 +99,289 @@ let activeUi: TUI | undefined;
 afterEach(() => {
 	activeUi?.stop();
 	activeUi = undefined;
+	vi.unstubAllEnvs();
+});
+
+function sendTuiInput(ui: TUI, data: string): void {
+	(ui as unknown as { handleInput(input: string): void }).handleInput(data);
+}
+
+describe("reader-owned viewport and semantic state ruler", () => {
+	it("preserves the exact reading anchor and returns through the bottom control", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		for (const row of makeRows(40, "history")) ui.addChild(row);
+		ui.setViewportRidge({
+			minWidth: 72,
+			markers: () => [
+				{
+					id: "current",
+					component: ui.children[0],
+					label: "Current",
+					current: true,
+				},
+			],
+			styles: {
+				tick: (text) => text,
+				marker: (text) => text,
+				active: (text) => text,
+				current: (text) => text,
+				unseen: (text) => text,
+				error: (text) => text,
+				previewBorder: (text) => text,
+				previewText: (text) => text,
+				returnControl: (text) => text,
+			},
+		});
+		ui.requestRender();
+		await flush();
+
+		ui.scrollViewport(-5);
+		await flush();
+		const heldTop = ui.getViewportMetrics().top;
+		expect(ui.getViewportFollowState()).toBe("reading");
+
+		for (let index = 0; index < 5; index += 1) {
+			ui.addChild(new Text(`live output ${index}`, 0, 0));
+			ui.noteViewportOutputPending();
+			ui.requestRender({ repaint: true, preserveViewport: true });
+			await flush();
+			expect(ui.getViewportMetrics().top).toBe(heldTop);
+		}
+		expect(ui.getPendingViewportUpdateCount()).toBe(5);
+		const returnOutput = stripAnsiForHitTest(term.takeOutput());
+		expect(returnOutput).toContain("  ↓  ");
+		expect(returnOutput).not.toContain("╭───╮");
+		expect(returnOutput).not.toContain("│ ↓ │");
+		expect(returnOutput).not.toContain("╰───╯");
+
+		// The fixed bottom-center control is a direct return to the live edge.
+		sendTuiInput(ui, "\u001b[<0;50;11M");
+		await flush();
+		expect(ui.getViewportFollowState()).toBe("following");
+		expect(ui.getViewportMetrics().atBottom).toBe(true);
+		expect(ui.getPendingViewportUpdateCount()).toBe(0);
+
+		// End remains the keyboard-equivalent path.
+		ui.scrollViewport(-3);
+		await flush();
+		sendTuiInput(ui, "\u001b[F");
+		await flush();
+		expect(ui.getViewportFollowState()).toBe("following");
+	});
+
+	it("navigates stable marker components and keeps hover traffic out of focus", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const input: string[] = [];
+		ui.setFocus({
+			render: () => [],
+			invalidate: () => {},
+			handleInput: (data: string) => input.push(data),
+		});
+		for (const row of makeRows(18, "before")) ui.addChild(row);
+		const checkpoint = new Text(
+			[
+				"Which one here should I upload?",
+				"",
+				"Upload main.tex.",
+				"",
+				"Do not upload:",
+				" • main 2.tex unless it is specifically needed",
+			].join("\n"),
+			0,
+			0,
+		);
+		ui.addChild(checkpoint);
+		for (const row of makeRows(28, "after")) ui.addChild(row);
+		ui.setViewportRidge({
+			minWidth: 72,
+			markers: () => [
+				{
+					id: "checkpoint",
+					component: checkpoint,
+					label: "Earlier checkpoint",
+					description: "Stable semantic anchor",
+				},
+				{ id: "current", label: "Current", current: true },
+			],
+			styles: {
+				tick: (text) => text,
+				marker: (text) => text,
+				active: (text) => text,
+				current: (text) => text,
+				unseen: (text) => text,
+				error: (text) => text,
+				previewBorder: (text) => text,
+				previewText: (text) => text,
+				returnControl: (text) => text,
+			},
+		});
+		ui.requestRender();
+		await flush();
+		for (const row of makeRows(8, "later growth")) ui.addChild(row);
+		ui.requestRender({ repaint: true, preserveViewport: true });
+		await flush();
+
+		// Wheel traffic in the ruler gutter still scrolls the transcript; a
+		// secondary-button press cannot accidentally activate a semantic state.
+		sendTuiInput(ui, "\u001b[<2;99;5M");
+		await flush();
+		expect(ui.getViewportFollowState()).toBe("following");
+		sendTuiInput(ui, "\u001b[<64;99;5M");
+		await flush();
+		expect(ui.getViewportFollowState()).toBe("reading");
+		sendTuiInput(ui, "\u001b[F");
+		await flush();
+
+		// Probe only the owned right cluster. Hover shows the component's actual
+		// transcript body, and motion must never reach the focused editor.
+		for (let row = 1; row <= term.rows; row += 1) {
+			sendTuiInput(ui, `\u001b[<35;99;${row}M`);
+			await flush();
+		}
+		expect(input).toEqual([]);
+		const previewOutput = term.takeOutput();
+		expect(previewOutput).toContain("Which one here should I upload?");
+		expect(previewOutput).toContain("Upload main.tex.");
+
+		for (let row = 1; row <= term.rows; row += 1) {
+			sendTuiInput(ui, `\u001b[<0;99;${row}M`);
+			await flush();
+			if (ui.getViewportFollowState() === "reading") break;
+		}
+		expect(ui.getViewportFollowState()).toBe("reading");
+		expect(ui.getViewportMetrics().top).toBe(16);
+
+		// A clicked marker gives the ruler keyboard focus. Down selects current;
+		// Enter returns to the live edge and releases buffered output ownership.
+		sendTuiInput(ui, "\u001b[B");
+		sendTuiInput(ui, "\r");
+		await flush();
+		expect(ui.getViewportFollowState()).toBe("following");
+		expect(ui.getViewportMetrics().atBottom).toBe(true);
+	});
+
+	it.each([
+		["standalone", "0", "0"],
+		["Aurelian embedded", "1", "1"],
+	])(
+		"keeps the right cluster in the %s viewport path",
+		async (_name, embedded, bridge) => {
+			vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", embedded);
+			vi.stubEnv("AURELIAN_EVENT_BRIDGE", bridge);
+			const term = new FakeTerminal(100, 12);
+			const ui = new TUI(term, false);
+			activeUi = ui;
+			for (const row of makeRows(30, "path")) ui.addChild(row);
+			ui.setViewportRidge({
+				minWidth: 72,
+				markers: () => [
+					{
+						id: "current",
+						component: ui.children[0],
+						label: "Current",
+						current: true,
+					},
+				],
+				styles: {
+					tick: (text) => text,
+					marker: (text) => text,
+					active: (text) => text,
+					current: (text) => text,
+					unseen: (text) => text,
+					error: (text) => text,
+					previewBorder: (text) => text,
+					previewText: (text) => text,
+					returnControl: (text) => text,
+				},
+			});
+			ui.requestRender();
+			await flush();
+			expect(ui.getPaintedContentFrame()?.contentWidth).toBe(96);
+			expect(term.mouseMotionStates).toContain(true);
+			const output = stripAnsiForHitTest(term.takeOutput());
+			expect(output).toContain("─ ");
+			expect(output).not.toContain("   │");
+			const geometry = ui as unknown as {
+				paintedViewportRidge?: {
+					startCol: number;
+					rowIds: ReadonlyMap<number, string>;
+				};
+			};
+			expect(geometry.paintedViewportRidge?.startCol).toBe(96);
+			expect([...geometry.paintedViewportRidge!.rowIds.keys()]).toEqual([6]);
+			// Blank edge above the cluster must not become a navigation target.
+			sendTuiInput(ui, "\u001b[<0;99;1M");
+			expect(ui.getViewportFollowState()).toBe("following");
+			term.rowCount = 40;
+			ui.requestRender({ repaint: true, preserveViewport: true });
+			await flush();
+			expect(geometry.paintedViewportRidge?.rowIds.size).toBe(1);
+			// Removing transcript anchors hides startup chrome and releases width.
+			ui.setViewportRidge({
+				markers: () => [{ id: "current", label: "Ready", current: true }],
+				styles: {
+					tick: String,
+					marker: String,
+					active: String,
+					current: String,
+					unseen: String,
+					error: String,
+					previewBorder: String,
+					previewText: String,
+					returnControl: String,
+				},
+			});
+			ui.requestRender();
+			await flush();
+			expect(geometry.paintedViewportRidge).toBeUndefined();
+			expect(ui.getPaintedContentFrame()?.contentWidth).toBe(100);
+		},
+	);
+
+	it("hides the ruler but keeps the return control below its useful width", async () => {
+		const term = new FakeTerminal(60, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		for (const row of makeRows(30, "narrow")) ui.addChild(row);
+		ui.setViewportRidge({
+			minWidth: 72,
+			markers: () => [
+				{
+					id: "current",
+					component: ui.children[0],
+					label: "Current",
+					current: true,
+				},
+			],
+			styles: {
+				tick: (text) => text,
+				marker: (text) => text,
+				active: (text) => text,
+				current: (text) => text,
+				unseen: (text) => text,
+				error: (text) => text,
+				previewBorder: (text) => text,
+				previewText: (text) => text,
+				returnControl: (text) => text,
+			},
+		});
+		ui.requestRender();
+		await flush();
+		ui.scrollViewport(-3);
+		ui.noteViewportOutputPending();
+		await flush();
+		expect(term.mouseMotionStates).not.toContain(true);
+		expect(ui.getPaintedContentFrame()?.contentWidth).toBe(60);
+		const returnOutput = stripAnsiForHitTest(term.takeOutput());
+		expect(returnOutput).toContain("  ↓  ");
+		expect(returnOutput).not.toContain("╭───╮");
+		expect(returnOutput).not.toContain("│ ↓ │");
+		expect(returnOutput).not.toContain("╰───╯");
+	});
 });
 
 describe("in-place repaint (no ED 2 screen blank)", () => {
@@ -540,9 +827,7 @@ describe("Working-tick live line patch", () => {
 
 		const previous = row.render(ui.contentRenderWidth)[0];
 		expect(previous).toBeDefined();
-		expect(
-			ui.patchLiveLine(previous!, `\x1b[33m${"x".repeat(80)}`),
-		).toBe(true);
+		expect(ui.patchLiveLine(previous!, `\x1b[33m${"x".repeat(80)}`)).toBe(true);
 		const patchedLine = ui
 			.getPaintedContentFrame()
 			?.lines.find((line) => stripAnsiForHitTest(line).includes("x"));

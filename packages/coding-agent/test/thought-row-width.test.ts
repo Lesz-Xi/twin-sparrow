@@ -1,5 +1,6 @@
 import { visibleWidth } from "@twin-sparrow/tui";
 import { beforeAll, describe, expect, it } from "vitest";
+import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
 import { formatThoughtAperture } from "../src/modes/interactive/components/thought-aperture.js";
 import { ThoughtRowComponent } from "../src/modes/interactive/components/thought-row.js";
 import { initTheme } from "../src/modes/interactive/theme/theme.js";
@@ -36,6 +37,24 @@ describe("ThoughtRowComponent width invariant", () => {
 		expect(
 			formatThoughtAperture(VERBOSE_THINKING).split("\n").length,
 		).toBeGreaterThanOrEqual(2);
+	});
+
+	it("expanded detail uses descriptive labels without a full-width fill", () => {
+		const detail = [
+			"Keeping the reading position stable",
+			"- Objective: keep Chief's reading position stable",
+			"- Inspect tui.ts and interactive-mode.ts",
+			"- Next separate reading from follow-tail",
+		].join("\n");
+		const row = new ThoughtRowComponent();
+		row.setContent(formatThoughtAperture(detail), detail);
+		row.setExpanded(true);
+		const rendered = row.render(80).join("\n");
+		const plain = stripAnsiForHitTest(rendered);
+		expect(plain).toContain("Objective");
+		expect(plain).toContain("Inspecting");
+		expect(plain).toContain("Next");
+		expect(rendered).not.toContain("\u001b[48;2;");
 	});
 
 	for (const width of [60, 80, 104]) {

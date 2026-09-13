@@ -58,6 +58,9 @@ export interface Terminal {
 	 * reporting off after a stall/echo; the TUI only enabled it once at start.
 	 */
 	reassertMouseReporting?(): void;
+
+	/** Enable pointer-motion reports for an active hover instrument. */
+	setMouseMotionReporting?(enabled: boolean): void;
 }
 
 export {
@@ -77,6 +80,7 @@ export class ProcessTerminal implements Terminal {
 	private stdinBuffer?: StdinBuffer;
 	private stdinDataHandler?: (data: string) => void;
 	private mouseScrollReportingActive = false;
+	private mouseMotionReportingActive = false;
 	private altScreenActive = false;
 	private altScreenExitHandler?: () => void;
 	private writeLogPath = (() => {
@@ -330,8 +334,9 @@ export class ProcessTerminal implements Terminal {
 		this.setMousePointerShape("");
 
 		if (this.mouseScrollReportingActive) {
-			process.stdout.write("\x1b[?1006l\x1b[?1000l");
+			process.stdout.write("\x1b[?1003l\x1b[?1006l\x1b[?1000l");
 			this.mouseScrollReportingActive = false;
+			this.mouseMotionReportingActive = false;
 		}
 
 		// Disable Kitty keyboard protocol if not already done by drainInput()
@@ -391,8 +396,17 @@ export class ProcessTerminal implements Terminal {
 		this.writeMouseReportingEnable();
 	}
 
+	setMouseMotionReporting(enabled: boolean): void {
+		if (this.mouseMotionReportingActive === enabled) return;
+		this.mouseMotionReportingActive = enabled;
+		if (!this.mouseScrollReportingActive) return;
+		this.write(enabled ? "\x1b[?1003h" : "\x1b[?1003l");
+	}
+
 	private writeMouseReportingEnable(): void {
-		this.write("\x1b[?1000h\x1b[?1006h");
+		this.write(
+			`\x1b[?1000h${this.mouseMotionReportingActive ? "\x1b[?1003h" : ""}\x1b[?1006h`,
+		);
 	}
 
 	write(data: string): void {

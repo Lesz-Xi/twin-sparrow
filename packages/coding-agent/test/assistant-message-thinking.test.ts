@@ -51,11 +51,20 @@ describe("formatThoughtAperture", () => {
 				"- Drop stale Aurelian anchors",
 			].join("\n"),
 		);
-		expect(aperture).toContain("Map monorepo architecture");
+		expect(aperture).toContain("Mapping monorepo architecture");
 		// Chip mode: branches on one line joined by ·
 		expect(aperture).toMatch(/·/);
 		const lines = aperture.split("\n");
 		expect(lines.length).toBeLessThanOrEqual(2);
+	});
+
+	test("focuses a compound imperative on its active operation", () => {
+		const aperture = formatThoughtAperture(
+			"Inspect viewport ownership and preserve the reader anchor",
+		);
+		const title = aperture.split("\n")[0] ?? "";
+		expect(title).toContain("Inspecting viewport ownership");
+		expect(title).not.toContain("and preserve");
 	});
 
 	test("compresses hedge-heavy monologue into short concepts", () => {
@@ -68,6 +77,7 @@ describe("formatThoughtAperture", () => {
 		);
 		expect(aperture.toLowerCase()).not.toContain("we think");
 		expect(aperture.toLowerCase()).not.toContain("possibility of");
+		expect(aperture).toContain("architecture review skills");
 		expect(aperture).toContain("⬡");
 	});
 

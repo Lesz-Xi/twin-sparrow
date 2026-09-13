@@ -6,11 +6,10 @@ import { theme } from "../theme/theme.js";
  */
 export const THOUGHT_APERTURE_GLYPH = "⬡";
 
-// Two concise branches is more calm-density than three, and keeps the chip
-// line ("   · " + branches.join(" · ")) within ~84 cols worst case so it ends
-// cleanly on typical terminals instead of being hard-cut mid-phrase. Narrower
-// terminals still rely on ThoughtRowComponent's truncateToWidth guard.
-const MAX_BRANCHES = 2;
+// Three concise scope cues are enough to describe a live operation without
+// turning the aperture back into a diary. ThoughtRowComponent owns the final
+// width guard, so narrower terminals still end cleanly.
+const MAX_BRANCHES = 3;
 const MAX_TITLE_CHARS = 56;
 const MAX_BRANCH_CHARS = 38;
 
@@ -19,6 +18,29 @@ function stripThoughtBullet(line: string): string {
 		.replace(/^[-›*]\s+/, "")
 		.replace(/^\d+[.)]\s+/, "")
 		.trim();
+}
+
+function preferActiveOperationPhrase(value: string): string {
+	const operations: ReadonlyArray<readonly [RegExp, string]> = [
+		[/^Inspect\b/i, "Inspecting"],
+		[/^Review\b/i, "Reviewing"],
+		[/^Check\b/i, "Checking"],
+		[/^Verify\b/i, "Verifying"],
+		[/^Test\b/i, "Testing"],
+		[/^Trace\b/i, "Tracing"],
+		[/^Map\b/i, "Mapping"],
+		[/^Plan\b/i, "Planning"],
+		[/^Implement\b/i, "Implementing"],
+		[/^Improve\b/i, "Improving"],
+		[/^Fix\b/i, "Fixing"],
+		[/^Read\b/i, "Reading"],
+		[/^Write\b/i, "Writing"],
+		[/^Use\b/i, "Using"],
+	];
+	for (const [pattern, replacement] of operations) {
+		if (pattern.test(value)) return value.replace(pattern, replacement);
+	}
+	return value;
 }
 
 /**
@@ -89,6 +111,10 @@ export function compressThoughtPhrase(
 		return "";
 	}
 
+	// Prefer an observable operation over an imperative fragment: the aperture
+	// describes what the system is doing, rather than issuing itself commands.
+	text = preferActiveOperationPhrase(text);
+
 	// Prefer first clause when the line is a long compound sentence
 	const clause = text.split(/[,;:]/)[0]?.trim() || text;
 	text = clause.length >= 12 && clause.length < text.length ? clause : text;
@@ -105,6 +131,13 @@ export function compressThoughtPhrase(
 
 	// Sentence case for short titles/branches
 	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function focusTitlePhrase(phrase: string): string {
+	const firstOperation = phrase.split(/\s+(?:and|while|so)\s+/i)[0]?.trim();
+	return firstOperation && firstOperation.length >= 12
+		? firstOperation
+		: phrase;
 }
 
 function dedupePhrases(phrases: string[]): string[] {
@@ -188,7 +221,8 @@ export function formatThoughtAperture(summary: string): string {
 
 	let title: string | undefined;
 	if (!firstLineIsBullet) {
-		const t = compressThoughtPhrase(firstLine, MAX_TITLE_CHARS);
+		const compressed = compressThoughtPhrase(firstLine, MAX_TITLE_CHARS);
+		const t = focusTitlePhrase(compressed);
 		if (t && t.toLowerCase() !== "reasoning") {
 			title = t;
 		}
