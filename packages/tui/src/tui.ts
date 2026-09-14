@@ -140,6 +140,8 @@ export interface ViewportRidgeModel {
 const VIEWPORT_SCROLL_IDLE_MS = 120;
 const VIEWPORT_TOP_SNAP_LINES = 0;
 const DEFAULT_MOUSE_WHEEL_SCROLL_LINES = 3;
+// A medium-weight stem remains quiet but does not disappear at high-DPI text sizes.
+const VIEWPORT_RETURN_GLYPH = "\x1b[1m↓\x1b[22m";
 
 /**
  * Convert a physical cursor row after a full paint into the logical row used by
@@ -904,7 +906,15 @@ export class TUI extends Container {
 		});
 		this.markViewportScrollActive();
 		this.viewportNeedsFullRedraw = true;
-		this.requestRender({ viewportOnly: true });
+		if (nextFollowState === "following" && this.contentRenderPending) {
+			// Reaching the end is explicit consent to release the held transcript
+			// snapshot. Supersede any queued viewport-only paint so the first frame
+			// back at live includes every coalesced prompt/tool/compaction mutation.
+			this.viewportOnlyRenderRequested = false;
+			this.requestRender();
+		} else {
+			this.requestRender({ viewportOnly: true });
+		}
 	}
 
 	private markViewportScrollActive(): void {
@@ -915,18 +925,31 @@ export class TUI extends Container {
 		this.viewportScrollIdleTimer = setTimeout(() => {
 			this.viewportScrollIdleTimer = undefined;
 			this.viewportScrollActiveUntil = 0;
-			if (this.contentRenderPending && !this.stopped) {
+			if (
+				this.contentRenderPending &&
+				this.viewportFollowState === "following" &&
+				!this.stopped
+			) {
 				this.requestRender();
 			}
 		}, VIEWPORT_SCROLL_IDLE_MS);
 	}
 
 	private scheduleDeferredContentRender(): void {
-		if (this.deferredContentRenderTimer || this.stopped) return;
+		if (
+			this.deferredContentRenderTimer ||
+			this.viewportFollowState === "reading" ||
+			this.stopped
+		)
+			return;
 		const delay = Math.max(0, this.viewportScrollActiveUntil - Date.now());
 		this.deferredContentRenderTimer = setTimeout(() => {
 			this.deferredContentRenderTimer = undefined;
-			if (this.contentRenderPending && !this.stopped) {
+			if (
+				this.contentRenderPending &&
+				this.viewportFollowState === "following" &&
+				!this.stopped
+			) {
 				this.requestRender();
 			}
 		}, delay);
@@ -961,6 +984,9 @@ export class TUI extends Container {
 		this.viewportRidgeSelectedId = undefined;
 		this.viewportReturnControlHovered = false;
 		this.viewportNeedsFullRedraw = true;
+		// A cached reader paint may already be queued. Explicit return-to-live must
+		// supersede it and render the coalesced current component tree immediately.
+		this.viewportOnlyRenderRequested = false;
 		this.requestRender();
 	}
 
@@ -1292,6 +1318,13 @@ export class TUI extends Container {
 			typeof options !== "boolean" && options.viewportOnly === true && !force;
 		const repaint =
 			typeof options !== "boolean" && options.repaint === true && !force;
+		const readerHoldsContentSnapshot =
+			this.viewportFollowState === "reading" &&
+			!force &&
+			!repaint &&
+			!this.pendingInPlaceRepaint &&
+			!viewportOnly &&
+			this.cachedViewportContent !== undefined;
 		if (repaint) {
 			// Coherent in-place repaint of the visible frame — no state wipe (the real
 			// previous frame is needed for vacated-row clearing and image-row safety).
@@ -1304,6 +1337,7 @@ export class TUI extends Container {
 			force,
 			preserveViewport,
 			viewportOnly,
+			readerHoldsContentSnapshot,
 			alreadyRequested: this.renderRequested,
 			contentRenderPending: this.contentRenderPending,
 			viewportOnlyRenderRequested: this.viewportOnlyRenderRequested,
@@ -1330,10 +1364,14 @@ export class TUI extends Container {
 			this.viewportNeedsFullRedraw = false;
 			this.cachedViewportContent = undefined;
 		}
-		if (viewportOnly) {
-			this.viewportOnlyRenderRequested = true;
-		} else {
+		if (!viewportOnly) {
 			this.contentRenderPending = true;
+		}
+		if (viewportOnly || readerHoldsContentSnapshot) {
+			// Reader ownership freezes the last painted logical transcript, not just
+			// its numeric top row. Model/component mutations keep accumulating behind
+			// this cache until an explicit return-to-live releases them.
+			this.viewportOnlyRenderRequested = true;
 		}
 		if (this.renderRequested) return;
 		this.renderRequested = true;
@@ -2406,8 +2444,10 @@ export class TUI extends Container {
 		const visibleOffset = Math.max(0, result.length - metrics.height);
 		// Invisible padding preserves the click target without enclosing the icon.
 		const control =
-			width >= 5 && metrics.height >= 3 ? ["     ", "  ↓  ", "     "] : ["↓"];
-		const controlWidth = visibleWidth(control[0] ?? "↓");
+			width >= 5 && metrics.height >= 3
+				? ["     ", `  ${VIEWPORT_RETURN_GLYPH}  `, "     "]
+				: [VIEWPORT_RETURN_GLYPH];
+		const controlWidth = visibleWidth(control[0] ?? VIEWPORT_RETURN_GLYPH);
 		const startCol = Math.max(0, Math.floor((width - controlWidth) / 2));
 		const startScreenRow = Math.max(0, metrics.height - control.length);
 		const style = this.viewportReturnControlHovered
@@ -2717,7 +2757,7 @@ export class TUI extends Container {
 		// full logical frame — refresh it from the cache (which is full content).
 		this.rememberHitTestFrame(cached.lines, cached.contentWidth);
 
-		if (this.contentRenderPending) {
+		if (this.contentRenderPending && this.viewportFollowState === "following") {
 			this.scheduleDeferredContentRender();
 		}
 		return true;

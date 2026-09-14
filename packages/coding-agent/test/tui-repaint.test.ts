@@ -207,7 +207,9 @@ describe("reader-owned viewport and semantic state ruler", () => {
 			expect(ui.getViewportMetrics().top).toBe(heldTop);
 		}
 		expect(ui.getPendingViewportUpdateCount()).toBe(5);
-		const returnOutput = stripAnsiForHitTest(term.takeOutput());
+		const rawReturnOutput = term.takeOutput();
+		expect(rawReturnOutput).toContain("\x1b[1m↓\x1b[22m");
+		const returnOutput = stripAnsiForHitTest(rawReturnOutput);
 		expect(returnOutput).toContain("  ↓  ");
 		expect(returnOutput).not.toContain("╭───╮");
 		expect(returnOutput).not.toContain("│ ↓ │");
@@ -226,6 +228,97 @@ describe("reader-owned viewport and semantic state ruler", () => {
 		sendTuiInput(ui, "\u001b[F");
 		await flush();
 		expect(ui.getViewportFollowState()).toBe("following");
+	});
+
+	it("holds the painted transcript snapshot through live growth until explicit return", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(40, "source");
+		for (const row of rows) ui.addChild(row);
+		ui.requestRender();
+		await flush();
+
+		ui.scrollViewport(-9);
+		await flush();
+		const heldTop = ui.getViewportMetrics().top;
+		const heldLine = stripAnsiForHitTest(
+			ui.getPaintedContentFrame()?.lines[heldTop] ?? "",
+		);
+		expect(ui.getViewportFollowState()).toBe("reading");
+		expect(heldLine).toContain(`source row ${heldTop}`);
+		term.takeOutput();
+
+		const heldSourceRow = rows[heldTop];
+		if (!heldSourceRow) throw new Error("Held source row was not found");
+		heldSourceRow.setText("source row replaced by live edit");
+		ui.addChild(new Text("new Chief prompt at live edge", 0, 0));
+		ui.requestRender();
+		await flush();
+		await new Promise<void>((resolve) => setTimeout(resolve, 160));
+		await flush();
+
+		const heldFrame = ui.getPaintedContentFrame();
+		expect(ui.getViewportMetrics().top).toBe(heldTop);
+		expect(heldFrame?.lines).toHaveLength(40);
+		expect(stripAnsiForHitTest(heldFrame?.lines[heldTop] ?? "")).toBe(heldLine);
+		expect(heldFrame?.lines.join("\n")).not.toContain(
+			"new Chief prompt at live edge",
+		);
+		expect(term.takeOutput()).not.toContain("source row replaced by live edit");
+
+		ui.scrollViewportToBottom();
+		await flush();
+		const liveFrame = ui.getPaintedContentFrame();
+		expect(ui.getViewportFollowState()).toBe("following");
+		expect(liveFrame?.lines).toHaveLength(41);
+		expect(liveFrame?.lines.join("\n")).toContain(
+			"source row replaced by live edit",
+		);
+		expect(liveFrame?.lines.join("\n")).toContain(
+			"new Chief prompt at live edge",
+		);
+	});
+
+	it("keeps pre-compaction source readable until the reader returns live", async () => {
+		const term = new FakeTerminal(100, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		for (const row of makeRows(48, "pre-compaction source")) ui.addChild(row);
+		ui.requestRender();
+		await flush();
+
+		ui.scrollViewport(-1_000);
+		await flush();
+		expect(ui.getViewportFollowState()).toBe("reading");
+		expect(ui.getViewportMetrics().top).toBe(0);
+		const before = ui.getPaintedContentFrame();
+		expect(before?.lines.join("\n")).toContain("pre-compaction source row 0");
+		term.takeOutput();
+
+		ui.clear();
+		ui.addChild(new Text("[compaction]", 0, 0));
+		for (const row of makeRows(24, "post-compaction live")) ui.addChild(row);
+		ui.requestRender();
+		await flush();
+		await new Promise<void>((resolve) => setTimeout(resolve, 160));
+		await flush();
+
+		const held = ui.getPaintedContentFrame();
+		expect(ui.getViewportFollowState()).toBe("reading");
+		expect(ui.getViewportMetrics().top).toBe(0);
+		expect(held?.lines).toHaveLength(48);
+		expect(held?.lines.join("\n")).toContain("pre-compaction source row 0");
+		expect(held?.lines.join("\n")).not.toContain("[compaction]");
+		expect(term.takeOutput()).not.toContain("[compaction]");
+
+		ui.scrollViewportToBottom();
+		await flush();
+		const live = ui.getPaintedContentFrame();
+		expect(ui.getViewportFollowState()).toBe("following");
+		expect(live?.lines).toHaveLength(25);
+		expect(live?.lines.join("\n")).toContain("[compaction]");
+		expect(live?.lines.join("\n")).toContain("post-compaction live row 23");
 	});
 
 	it("navigates stable marker components and keeps hover traffic out of focus", async () => {
@@ -556,7 +649,7 @@ describe("in-place repaint (no ED 2 screen blank)", () => {
 		expect(out).toMatch(/\x1b\[\d+;1H\x1b\[2K/);
 	});
 
-	it("manual-scroll content renders repaint in place (no repeated \\x1b[2J while reading scrollback)", async () => {
+	it("defers ordinary content paints while reading but permits an explicit in-place repaint", async () => {
 		const term = new FakeTerminal(100, 12);
 		const ui = new TUI(term, false);
 		activeUi = ui;
@@ -570,9 +663,20 @@ describe("in-place repaint (no ED 2 screen blank)", () => {
 		expect(ui.isViewportFrozen()).toBe(true);
 		term.takeOutput();
 
-		// Streaming tick / loader-style content change while scrolled.
-		rows[59]!.setText("B row 59 stream growth");
+		// Ordinary streaming/loader growth stays behind the reader-held snapshot.
+		const liveTail = rows[59];
+		if (!liveTail) throw new Error("Live tail row was not found");
+		liveTail.setText("B row 59 stream growth");
 		ui.requestRender();
+		await flush();
+		expect(term.takeOutput()).not.toContain("B row 59 stream growth");
+
+		// A direct reading action such as expanding an accordion is allowed to
+		// repaint the current frame, but must remain in-place and avoid ED 2/3.
+		const expandedRow = rows[49];
+		if (!expandedRow) throw new Error("Expandable row was not found");
+		expandedRow.setText("B row 49 explicitly expanded");
+		ui.requestRender({ repaint: true, preserveViewport: true });
 		await flush();
 
 		const out = term.takeOutput();
