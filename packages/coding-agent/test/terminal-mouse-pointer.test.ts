@@ -8,6 +8,7 @@ const CLASSIC_ARROW = [
 	"\x1b]22;left_ptr\x07",
 	"\x1b]22;arrow\x07",
 ];
+const AURELIAN_NATIVE_CURSOR = ["\x1b]22;\x07"];
 
 beforeEach(() => {
 	writes = [];
@@ -56,11 +57,11 @@ function shapes(): string[] {
 
 describe("terminal mouse pointer ownership", () => {
 	it.each(["AURELIAN_EMBEDDED_TERMINAL", "AURELIAN_EVENT_BRIDGE"])(
-		"requests the classic arrow, not the custom hand, for %s",
+		"releases explicit pointer ownership so Aurelian can select IBarCursorXMR for %s",
 		(key) => {
 			vi.stubEnv(key, "1");
 			start();
-			expect(shapes()).toEqual(CLASSIC_ARROW);
+			expect(shapes()).toEqual(AURELIAN_NATIVE_CURSOR);
 		},
 	);
 
@@ -69,20 +70,20 @@ describe("terminal mouse pointer ownership", () => {
 		expect(shapes()).toEqual(CLASSIC_ARROW);
 	});
 
-	it("keeps the classic arrow with an explicit Aurelian host profile", () => {
+	it("uses native XMR cursor ownership with an explicit Aurelian host profile", () => {
 		vi.stubEnv("PI_TUI_HOST", "aurelian");
 		start();
-		expect(shapes()).toEqual(CLASSIC_ARROW);
+		expect(shapes()).toEqual(AURELIAN_NATIVE_CURSOR);
 	});
 
-	it("resets host ownership on stop and restores the classic arrow on restart", () => {
+	it("keeps native XMR cursor ownership across stop and restart", () => {
 		vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", "1");
 		start();
 		terminal?.stop();
 		expect(shapes().at(-1)).toBe("\x1b]22;\x07");
 		writes = [];
 		start();
-		expect(shapes()).toEqual(CLASSIC_ARROW);
+		expect(shapes()).toEqual(AURELIAN_NATIVE_CURSOR);
 	});
 
 	it("enables motion only for an explicit interactive surface", () => {

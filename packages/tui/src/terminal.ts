@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
 import {
+	resolveHostScrollProfile,
 	shouldEnableMouseScrollReporting,
 	shouldUseAlternateScreen,
 } from "./host-profile.js";
@@ -151,9 +152,13 @@ export class ProcessTerminal implements Terminal {
 			this.writeMouseReportingEnable();
 		}
 
-		// Request the classic arrow on every host, including 2041. Do not opt
-		// into the host's custom hand; stop() returns ownership to the host.
-		this.setMousePointerShape("default");
+		// Aurelian owns its native mouse-reporting I-beam artwork, Retina variant,
+		// and hotspot. Release any explicit pointer override there so PTYTextView
+		// selects IBarCursorXMR while TUI mouse reporting is active; other terminal
+		// hosts retain the established classic-arrow behavior.
+		this.setMousePointerShape(
+			resolveHostScrollProfile().id === "aurelian" ? "" : "default",
+		);
 
 		// Set up resize handler immediately
 		process.stdout.on("resize", this.resizeHandler);
@@ -466,7 +471,9 @@ export class ProcessTerminal implements Terminal {
 
 	/**
 	 * OSC 22 mouse pointer shape (CSS / X11 names).
-	 * The TUI requests the classic arrow (`default` plus legacy X11 aliases).
+	 * Aurelian receives an empty reset so its native mouse-reporting state can
+	 * select IBarCursorXMR; other hosts receive the classic arrow (`default` plus
+	 * X11 aliases).
 	 * Empty string resets to host default.
 	 * @see https://sw.kovidgoyal.net/kitty/pointer-shapes/
 	 */
