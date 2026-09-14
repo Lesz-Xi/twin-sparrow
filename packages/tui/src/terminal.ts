@@ -152,12 +152,14 @@ export class ProcessTerminal implements Terminal {
 			this.writeMouseReportingEnable();
 		}
 
-		// Aurelian owns its native mouse-reporting I-beam artwork, Retina variant,
-		// and hotspot. Release any explicit pointer override there so PTYTextView
-		// selects IBarCursorXMR while TUI mouse reporting is active; other terminal
-		// hosts retain the established classic-arrow behavior.
+		// Aurelian owns its native IBarCursorXMR artwork, Retina variant, and
+		// hotspot. Request the host-specific XMR cursor explicitly so PTYTextView
+		// cannot fall back to the ordinary IBarCursor when mouse-report eligibility
+		// changes; other terminal hosts retain the established classic arrow.
 		this.setMousePointerShape(
-			resolveHostScrollProfile().id === "aurelian" ? "" : "default",
+			resolveHostScrollProfile().id === "aurelian"
+				? "aurelian-xmr"
+				: "default",
 		);
 
 		// Set up resize handler immediately
@@ -471,8 +473,8 @@ export class ProcessTerminal implements Terminal {
 
 	/**
 	 * OSC 22 mouse pointer shape (CSS / X11 names).
-	 * Aurelian receives an empty reset so its native mouse-reporting state can
-	 * select IBarCursorXMR; other hosts receive the classic arrow (`default` plus
+	 * Aurelian receives the host-specific `aurelian-xmr` request for its bundled
+	 * IBarCursorXMR asset; other hosts receive the classic arrow (`default` plus
 	 * X11 aliases).
 	 * Empty string resets to host default.
 	 * @see https://sw.kovidgoyal.net/kitty/pointer-shapes/
