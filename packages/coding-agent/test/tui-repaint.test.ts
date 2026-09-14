@@ -106,6 +106,54 @@ function sendTuiInput(ui: TUI, data: string): void {
 	(ui as unknown as { handleInput(input: string): void }).handleInput(data);
 }
 
+describe("host wheel sensitivity", () => {
+	it.each([
+		{
+			name: "Aurelian",
+			embedded: "1",
+			host: "aurelian",
+			override: "",
+			expectedLines: 2,
+		},
+		{
+			name: "generic terminals",
+			embedded: "0",
+			host: "generic",
+			override: "",
+			expectedLines: 3,
+		},
+		{
+			name: "an explicit one-line override",
+			embedded: "1",
+			host: "aurelian",
+			override: "1",
+			expectedLines: 1,
+		},
+	])(
+		"scrolls $expectedLines lines per wheel event for $name",
+		async (testCase) => {
+			vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", testCase.embedded);
+			vi.stubEnv("AURELIAN_EVENT_BRIDGE", "0");
+			vi.stubEnv("PI_TUI_HOST", testCase.host);
+			vi.stubEnv("PI_TUI_MOUSE_SCROLL_LINES", testCase.override);
+			const term = new FakeTerminal(100, 12);
+			const ui = new TUI(term, false);
+			activeUi = ui;
+			for (const row of makeRows(50, "sensitivity")) ui.addChild(row);
+			ui.requestRender();
+			await flush();
+			const bottomTop = ui.getViewportMetrics().bottomTop;
+
+			sendTuiInput(ui, "\x1b[<64;40;6M");
+			await flush();
+
+			expect(ui.getViewportMetrics().top).toBe(
+				bottomTop - testCase.expectedLines,
+			);
+		},
+	);
+});
+
 describe("continuous downward scrolling", () => {
 	it("does not clear unchanged tall content for repeated wheel-down at bottom", async () => {
 		const term = new FakeTerminal(100, 12);

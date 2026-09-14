@@ -5,6 +5,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { resolveHostScrollProfile } from "./host-profile.js";
 import { isKeyRelease, matchesKey } from "./keys.js";
 import type { Terminal } from "./terminal.js";
 import {
@@ -140,6 +141,7 @@ export interface ViewportRidgeModel {
 const VIEWPORT_SCROLL_IDLE_MS = 120;
 const VIEWPORT_TOP_SNAP_LINES = 0;
 const DEFAULT_MOUSE_WHEEL_SCROLL_LINES = 3;
+const AURELIAN_MOUSE_WHEEL_SCROLL_LINES = 2;
 // A medium-weight stem remains quiet but does not disappear at high-DPI text sizes.
 const VIEWPORT_RETURN_GLYPH = "\x1b[1m↓\x1b[22m";
 
@@ -226,10 +228,12 @@ function getMouseWheelScrollLines(): number {
 		process.env.PI_TUI_MOUSE_SCROLL_LINES ?? "",
 		10,
 	);
-	if (!Number.isFinite(parsed) || parsed <= 0) {
-		return DEFAULT_MOUSE_WHEEL_SCROLL_LINES;
+	if (Number.isFinite(parsed) && parsed > 0) {
+		return Math.min(20, parsed);
 	}
-	return Math.min(20, parsed);
+	return resolveHostScrollProfile().id === "aurelian"
+		? AURELIAN_MOUSE_WHEEL_SCROLL_LINES
+		: DEFAULT_MOUSE_WHEEL_SCROLL_LINES;
 }
 
 /** Vertical and/or horizontal wheel deltas from an SGR mouse event. */
