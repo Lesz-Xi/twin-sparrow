@@ -78,15 +78,9 @@ describe("footer presentation boundaries", () => {
 				.join("\n");
 			for (const label of ["Solaris", "Atoman", "blocked"])
 				expect(rendered).not.toContain(label);
-			for (const value of [
-				"auto",
-				"curious",
-				"/tmp/workspace",
-				"main",
-				"39% ctx",
-				"test-model",
-				"high",
-			])
+			for (const value of ["curious", "/tmp/workspace", "main"])
+				expect(rendered).not.toContain(value);
+			for (const value of ["ready", "auto", "39% ctx", "test-model", "high"])
 				expect(rendered).toContain(value);
 			const message = {
 				...fauxAssistantMessage(
@@ -105,7 +99,7 @@ describe("footer presentation boundaries", () => {
 		},
 	);
 
-	it("starts directly with the workspace when no left-cluster signals remain", () => {
+	it("starts directly with readiness when no exceptional signals remain", () => {
 		const component = footer();
 		component.setContinuity(
 			emptyContinuitySnapshot({
@@ -115,9 +109,7 @@ describe("footer presentation boundaries", () => {
 			}),
 		);
 		expect(
-			stripAnsiForHitTest(component.render(180)[0] ?? "").startsWith(
-				"/tmp/workspace",
-			),
+			stripAnsiForHitTest(component.render(180)[0] ?? "").startsWith("ready"),
 		).toBe(true);
 	});
 

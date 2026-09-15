@@ -1,4 +1,5 @@
 import {
+	CURSOR_MARKER,
 	Editor,
 	type EditorOptions,
 	type EditorTheme,
@@ -9,18 +10,27 @@ import type {
 	AppKeybinding,
 	KeybindingsManager,
 } from "../../../core/keybindings.js";
+import type { ContextAperture } from "./context-aperture.js";
+import { stripAnsiForHitTest } from "./sgr-mouse.js";
 
 /**
  * Custom editor that handles app-level keybindings for coding-agent.
  */
 export class CustomEditor extends Editor {
 	private keybindings: KeybindingsManager;
+	private readonly promptTheme: EditorTheme;
+	private readonly quietCard: boolean;
+	public contextAperture?: ContextAperture;
+	private apertureFrame: readonly string[] = [];
+	private apertureRows = 0;
+	private apertureWidth = 0;
+	private apertureInset = 0;
 	public actionHandlers: Map<AppKeybinding, () => void> = new Map();
 
 	// Special handlers that can be dynamically replaced
 	public onEscape?: () => void;
 	public onCtrlD?: () => void;
-	public onPasteImage?: () => void;
+	public onPasteImage?: (data?: string) => void;
 	/** Handler for extension-registered shortcuts. Returns true if handled. */
 	public onExtensionShortcut?: (data: string) => boolean;
 	/**
@@ -35,16 +45,93 @@ export class CustomEditor extends Editor {
 		keybindings: KeybindingsManager,
 		options?: EditorOptions,
 	) {
-		// Keep the primary prompt compact and use the Codex-like input bar surface.
-		// The single-glyph chevron is optically centered against the terminal cursor,
-		// unlike the ASCII ">" which sits low in many terminal fonts.
-		super(tui, theme, {
-			promptPrefix: "› ",
-			renderStyle: "input-bar",
-			inputBarMinHeight: 1,
-			...options,
-		});
+		// Preserve the native editor; focus belongs to the marker, not a pulsing slab.
+		super(
+			tui,
+			{
+				...theme,
+				promptColor: (text) =>
+					this.focused
+						? (theme.promptColor?.(text) ?? text)
+						: theme.borderColor(text),
+			},
+			{
+				promptPrefix: "› ",
+				renderStyle: "input-bar",
+				inputBarMinHeight: 1,
+				...options,
+			},
+		);
 		this.keybindings = keybindings;
+		this.promptTheme = theme;
+		this.quietCard =
+			!options?.renderStyle || options.renderStyle === "input-bar";
+	}
+
+	render(width: number): string[] {
+		const inset = this.contextAperture && this.quietCard && width >= 4 ? 1 : 0;
+		const contentWidth = Math.max(1, width - inset * 2);
+		const focused = this.focused;
+		// The native path input owns the caret while admission is open.
+		if (this.contextAperture?.active) this.focused = false;
+		let lines: string[];
+		try {
+			lines = super.render(contentWidth);
+		} finally {
+			this.focused = focused;
+		}
+		if (!this.quietCard || width < 1) return lines;
+		// Uniform hairline. The prompt marker and native caret own focus feedback.
+		const boundary = this.promptTheme.borderColor("─".repeat(contentWidth));
+		const aperture =
+			this.contextAperture?.render(contentWidth, this.focused) ?? [];
+		const result = [boundary, ...aperture, ...lines].map((line, index) => {
+			if (!inset) return line;
+			const pad =
+				index === 0 ? " " : (this.promptTheme.surfaceColor?.(" ") ?? " ");
+			return `${pad}${line}${pad}`;
+		});
+		this.apertureRows = aperture.length;
+		this.apertureWidth = contentWidth;
+		this.apertureInset = inset;
+		this.apertureFrame = result;
+		return result;
+	}
+
+	/** Resolve the bottom-most exact painted composer, never a matching transcript label. */
+	handleContextClick(
+		frame: readonly string[],
+		row: number,
+		col: number,
+		press: boolean,
+	): boolean {
+		if (
+			!this.contextAperture ||
+			!this.apertureRows ||
+			!this.apertureFrame.length
+		)
+			return false;
+		const clean = (line: string) =>
+			stripAnsiForHitTest(line.replaceAll(CURSOR_MARKER, "")).trimEnd();
+		const expected = this.apertureFrame.map(clean);
+		for (let start = frame.length - expected.length; start >= 0; start--) {
+			if (
+				!expected.every(
+					(line, index) => clean(frame[start + index] ?? "") === line,
+				)
+			)
+				continue;
+			const local = row - start;
+			if (local < 1 || local > this.apertureRows) return false;
+			if (local === 1 && press) {
+				this.contextAperture.handleHeaderClick(
+					col - this.apertureInset,
+					this.apertureWidth,
+				);
+			}
+			return true;
+		}
+		return false;
 	}
 
 	/**
@@ -60,9 +147,27 @@ export class CustomEditor extends Editor {
 			return;
 		}
 
+		if (
+			this.contextAperture &&
+			this.keybindings.matches(data, "app.context.open")
+		) {
+			this.contextAperture.toggle();
+			return;
+		}
+		if (this.contextAperture?.handleInput(data)) return;
+		// Native Editor clears its draft before onSubmit. Refuse a blocked send
+		// here, before that irreversible UI transition, not only in the callback.
+		if (
+			this.contextAperture &&
+			!this.isShowingAutocomplete() &&
+			this.keybindings.matches(data, "tui.input.submit") &&
+			!this.contextAperture.canSubmit(this.getExpandedText())
+		)
+			return;
+
 		// Check for paste image keybinding
 		if (this.keybindings.matches(data, "app.clipboard.pasteImage")) {
-			this.onPasteImage?.();
+			this.onPasteImage?.(data);
 			return;
 		}
 
