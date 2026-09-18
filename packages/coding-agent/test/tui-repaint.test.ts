@@ -244,6 +244,14 @@ describe("reader-owned viewport and semantic state ruler", () => {
 
 		ui.scrollViewport(-5);
 		await flush();
+		expect(ui.getViewportFollowState()).toBe("reading");
+
+		// A small scroll still inside the live bottom screenful shows no ↓.
+		expect(term.takeOutput()).not.toContain("↓");
+
+		// Scrolling a full screenful up reveals the return control.
+		ui.scrollViewport(-15);
+		await flush();
 		const heldTop = ui.getViewportMetrics().top;
 		expect(ui.getViewportFollowState()).toBe("reading");
 
@@ -658,7 +666,7 @@ describe("reader-owned viewport and semantic state ruler", () => {
 		});
 		ui.requestRender();
 		await flush();
-		ui.scrollViewport(-3);
+		ui.scrollViewport(-15);
 		ui.noteViewportOutputPending();
 		await flush();
 		expect(term.mouseMotionStates).not.toContain(true);

@@ -2444,6 +2444,12 @@ export class TUI extends Container {
 		) {
 			return lines;
 		}
+		// The ↓ return control only appears once the live bottom screenful is
+		// fully out of view — a small scroll within the most recent section is
+		// still "at the edge" and must not nag, even while output streams in.
+		if (metrics.bottomTop - metrics.top < metrics.height) {
+			return lines;
+		}
 		const result = [...lines];
 		const visibleOffset = Math.max(0, result.length - metrics.height);
 		// Invisible padding preserves the click target without enclosing the icon.
