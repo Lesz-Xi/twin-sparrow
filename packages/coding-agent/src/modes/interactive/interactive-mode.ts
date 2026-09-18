@@ -2283,7 +2283,7 @@ export class InteractiveMode {
 				paddingX: editorPaddingX,
 				autocompleteMaxVisible,
 				inputBarMinHeight: 3,
-				placeholder: "Ask to make changes, @mention references, /think-different",
+				placeholder: "Think with your companion, @mention references, /think-different",
 			},
 		);
 		this.editor = this.defaultEditor;

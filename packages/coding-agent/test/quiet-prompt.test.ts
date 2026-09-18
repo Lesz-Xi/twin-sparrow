@@ -39,7 +39,7 @@ function fixture(percent: number | null = 39) {
 		tui,
 		getEditorTheme(),
 		new KeybindingsManager(),
-		{ placeholder: "Ask to make changes, @mention references, /think-different" },
+		{ placeholder: "Think with your companion, @mention references, /think-different" },
 	);
 	return { session, footer, editor };
 }
@@ -136,7 +136,7 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		const inputRow = frame.find((line) => line.includes("›"));
 		if (!inputRow) throw new Error("expected a prompt row in the card frame");
 		expect(inputRow).toContain(
-			theme.fg("muted", "Ask to make changes, @mention references, /think-different"),
+			theme.fg("muted", "Think with your companion, @mention references, /think-different"),
 		);
 		expect(stripAnsiForHitTest(inputRow).indexOf("›")).toBe(geometry.left + 1);
 		for (const line of frame) {
@@ -146,9 +146,9 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		}
 		editor.focused = true;
 		editor.setText("x");
-		expect(editor.render(80).join("")).not.toContain("Ask to make changes");
+		expect(editor.render(80).join("")).not.toContain("Think with your companion");
 		editor.setText("");
-		expect(editor.render(80).join("")).toContain("Ask to make changes");
+		expect(editor.render(80).join("")).toContain("Think with your companion");
 	});
 
 	it("falls back to the full-bleed hairline composer below the card width", () => {

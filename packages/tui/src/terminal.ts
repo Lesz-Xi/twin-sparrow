@@ -133,8 +133,9 @@ export class ProcessTerminal implements Terminal {
 				this.altScreenActive = false;
 				try {
 					// Restore cursor + primary screen so an abrupt exit never strands the
-					// user on a blank alternate buffer. Also reset mouse pointer shape.
-					process.stdout.write("\x1b]22;\x07\x1b[?25h\x1b[?1049l");
+					// user on a blank alternate buffer. Also reset mouse pointer shape
+					// and text cursor shape.
+					process.stdout.write("\x1b]22;\x07\x1b[0 q\x1b[?25h\x1b[?1049l");
 				} catch {
 					// Nothing we can do during teardown.
 				}
@@ -144,6 +145,12 @@ export class ProcessTerminal implements Terminal {
 
 		// Enable bracketed paste mode - terminal will wrap pastes in \x1b[200~ ... \x1b[201~
 		process.stdout.write("\x1b[?2004h");
+
+		// Steady text cursor via DECSCUSR. The host may choose the shape
+		// (Aurelian's Appearance menu exports AURELIAN_CURSOR_STYLE at launch);
+		// PI_TUI_CURSOR_STYLE wins when set. Default: underline. Restored to
+		// host default on stop() and abrupt exit.
+		process.stdout.write(ProcessTerminal.cursorShapeSequence());
 
 		if (shouldEnableMouseScrollReporting()) {
 			// Enable xterm button-event mouse reporting plus SGR encoding so wheel
@@ -337,6 +344,9 @@ export class ProcessTerminal implements Terminal {
 		// Disable bracketed paste mode
 		process.stdout.write("\x1b[?2004l");
 
+		// Restore the host's default text cursor shape
+		process.stdout.write("\x1b[0 q");
+
 		// Restore default mouse pointer shape
 		this.setMousePointerShape("");
 
@@ -414,6 +424,24 @@ export class ProcessTerminal implements Terminal {
 		this.write(
 			`\x1b[?1000h${this.mouseMotionReportingActive ? "\x1b[?1003h" : ""}\x1b[?1006h`,
 		);
+	}
+
+	/**
+	 * DECSCUSR sequence for the configured steady cursor shape.
+	 * bar → 6, block → 2, underline → 4 (default).
+	 */
+	private static cursorShapeSequence(env: NodeJS.ProcessEnv = process.env): string {
+		const style = (env.PI_TUI_CURSOR_STYLE ?? env.AURELIAN_CURSOR_STYLE ?? "")
+			.trim()
+			.toLowerCase();
+		switch (style) {
+			case "bar":
+				return "\x1b[6 q";
+			case "block":
+				return "\x1b[2 q";
+			default:
+				return "\x1b[4 q";
+		}
 	}
 
 	write(data: string): void {
