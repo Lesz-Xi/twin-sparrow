@@ -260,6 +260,8 @@ export interface EditorTheme {
 	slashCommandColor?: (str: string) => string;
 	/** Optional full-line surface styling for compact input bars. */
 	surfaceColor?: (str: string) => string;
+	/** Optional foreground styling for placeholder text shown when the buffer is empty. */
+	placeholderColor?: (str: string) => string;
 }
 
 export interface EditorOptions {
@@ -269,6 +271,8 @@ export interface EditorOptions {
 	renderStyle?: EditorRenderStyle;
 	/** Minimum rendered height for input-bar style, used to create Codex-like vertical breathing room. */
 	inputBarMinHeight?: number;
+	/** Placeholder text shown on the first line while the buffer is empty. */
+	placeholder?: string;
 }
 
 const SLASH_COMMAND_SELECT_LIST_LAYOUT: SelectListLayoutOptions = {
@@ -302,6 +306,14 @@ export class Editor implements Component, Focusable {
 	focused: boolean = false;
 
 	/**
+	 * When true, input-bar surface rows open with erase-to-EOL so the surface
+	 * background covers the full terminal width. Bordered containers (the
+	 * centered composer card) set this false: the erase would paint the
+	 * surface color across the flank beyond the border.
+	 */
+	public surfaceEraseToEol: boolean = true;
+
+	/**
 	 * Autocomplete must never request structural force-clear.
 	 * Aurelian (and Kitty/iTerm) treat CSI 3J/2J as a full grid dirty + image-plane
 	 * re-composite — open/close thrash while typing skill slashes re-emits the mascot.
@@ -317,6 +329,7 @@ export class Editor implements Component, Focusable {
 	private promptPrefix: string = "";
 	private renderStyle: EditorRenderStyle = "framed";
 	private inputBarMinHeight: number = 1;
+	private placeholder: string = "";
 
 	// Store last render width for cursor navigation
 	private lastWidth: number = 80;
@@ -388,6 +401,7 @@ export class Editor implements Component, Focusable {
 		this.inputBarMinHeight = Number.isFinite(inputBarMinHeight)
 			? Math.max(1, Math.floor(inputBarMinHeight))
 			: 1;
+		this.placeholder = options.placeholder ?? "";
 	}
 
 	/** Set of currently valid paste IDs, for marker-aware segmentation. */
@@ -601,7 +615,7 @@ export class Editor implements Component, Focusable {
 		const styleSurface = (line: string): string =>
 			this.theme.surfaceColor?.(line) ?? line;
 		const styleInputBarSurface = (line: string): string =>
-			styleSurface(`\x1b[K${line}`);
+			styleSurface(`${this.surfaceEraseToEol ? "\x1b[K" : ""}${line}`);
 		const stylePrompt = (prefix: string): string =>
 			prefix && this.theme.promptColor
 				? this.theme.promptColor(prefix)
@@ -609,12 +623,7 @@ export class Editor implements Component, Focusable {
 		const renderInputText = (line: LayoutLine): string => {
 			const cursorPos = line.hasCursor ? line.cursorPos : undefined;
 			const marker = emitCursorMarker ? CURSOR_MARKER : "";
-			return this.renderInputText(
-				line.text,
-				cursorPos,
-				marker,
-				true,
-			);
+			return this.renderInputText(line.text, cursorPos, marker, true);
 		};
 		const padToWidth = (text: string): string => {
 			const textWidth = visibleWidth(text);
@@ -717,8 +726,27 @@ export class Editor implements Component, Focusable {
 			const lineVisibleWidth = visibleWidth(layoutLine.text);
 			const cursorInPadding = false;
 
+			const showPlaceholder =
+				index === 0 &&
+				this.placeholder.length > 0 &&
+				this.getText().length === 0;
+			const placeholderText = showPlaceholder
+				? truncateToWidth(
+						(this.theme.placeholderColor ?? this.borderColor)(this.placeholder),
+						Math.max(0, contentWidth - lineVisibleWidth),
+					)
+				: "";
+			const placeholderWidth = showPlaceholder
+				? Math.min(
+						visibleWidth(this.placeholder),
+						Math.max(0, contentWidth - lineVisibleWidth),
+					)
+				: 0;
+
 			// Calculate padding based on actual visible width
-			const padding = " ".repeat(Math.max(0, contentWidth - lineVisibleWidth));
+			const padding = " ".repeat(
+				Math.max(0, contentWidth - lineVisibleWidth - placeholderWidth),
+			);
 			const lineRightPadding = cursorInPadding
 				? rightPadding.slice(1)
 				: rightPadding;
@@ -731,7 +759,7 @@ export class Editor implements Component, Focusable {
 					: " ".repeat(promptWidth);
 
 			// Render the line (no side borders, just horizontal lines above and below)
-			const renderedLine = `${leftPadding}${linePrefix}${displayText}${padding}${lineRightPadding}`;
+			const renderedLine = `${leftPadding}${linePrefix}${displayText}${placeholderText}${padding}${lineRightPadding}`;
 			result.push(
 				useInputBar ? styleInputBarSurface(renderedLine) : renderedLine,
 			);
@@ -789,16 +817,13 @@ export class Editor implements Component, Focusable {
 		const colorInputText = (value: string): string =>
 			this.theme.inputTextColor?.(value) ?? value;
 		const colorSlashCommand = this.theme.slashCommandColor;
-		if (
-			!allowSlashCommandColor ||
-			!colorSlashCommand ||
-			!text.includes("/")
-		) {
+		if (!allowSlashCommandColor || !colorSlashCommand || !text.includes("/")) {
 			return colorInputText(insertCursor(text));
 		}
 
 		// Find slash-command tokens at word boundaries: /name or /name:depth.
-		const commandRegex = /(^|\s)(\/[a-z0-9-]+(?::(?:quick|strict|max))?)(?=\s|$)/g;
+		const commandRegex =
+			/(^|\s)(\/[a-z0-9-]+(?::(?:quick|strict|max))?)(?=\s|$)/g;
 		interface TextSpan {
 			kind: "input" | "command";
 			text: string;

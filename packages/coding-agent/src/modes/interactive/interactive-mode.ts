@@ -2282,6 +2282,8 @@ export class InteractiveMode {
 			{
 				paddingX: editorPaddingX,
 				autocompleteMaxVisible,
+				inputBarMinHeight: 3,
+				placeholder: "Ask to make changes, @mention references, /think-different",
 			},
 		);
 		this.editor = this.defaultEditor;
@@ -2332,6 +2334,10 @@ export class InteractiveMode {
 			},
 		});
 		this.defaultEditor.contextAperture = this.contextAperture;
+		this.defaultEditor.cardHint = () => {
+			const keys = this.keybindings.getKeys("app.context.open").join("/");
+			return keys ? `${keys} reference` : "";
+		};
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
 		this.footer.setAutonomyPosture(this.settingsManager.getAutonomyPosture());
 		// Resumed sessions may already have a blocked/stale artifact — show the

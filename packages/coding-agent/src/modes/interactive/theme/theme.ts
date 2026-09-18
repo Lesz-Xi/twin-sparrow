@@ -1298,6 +1298,7 @@ export function getEditorTheme(): EditorTheme {
 		inputTextColor: (text: string) => theme.fg("text", text),
 		slashCommandColor: tangerine,
 		surfaceColor: (text: string) => theme.bg("editorSurfaceBg", text),
+		placeholderColor: (text: string) => theme.fg("muted", text),
 		selectList: getSelectListTheme(),
 	};
 }

@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentSession } from "../src/core/agent-session.js";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.js";
 import { KeybindingsManager } from "../src/core/keybindings.js";
+import {
+	type CardGeometry,
+	cardGeometry,
+} from "../src/modes/interactive/components/composer-card.js";
 import { emptyContinuitySnapshot } from "../src/modes/interactive/components/continuity-ribbon.js";
 import { CustomEditor } from "../src/modes/interactive/components/custom-editor.js";
 import { FooterComponent } from "../src/modes/interactive/components/footer.js";
@@ -35,8 +39,15 @@ function fixture(percent: number | null = 39) {
 		tui,
 		getEditorTheme(),
 		new KeybindingsManager(),
+		{ placeholder: "Ask to make changes, @mention references, /think-different" },
 	);
 	return { session, footer, editor };
+}
+
+function expectCardGeometry(width: number): CardGeometry {
+	const geometry = cardGeometry(width);
+	if (!geometry) throw new Error(`expected card geometry at width ${width}`);
+	return geometry;
 }
 
 const captures: Array<{ theme: string; state: string; lines: string[] }> = [];
@@ -47,7 +58,15 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		editor.focused = true;
 		editor.setText("Explain the mechanism.");
 		const focused = editor.render(80);
-		expect(stripAnsiForHitTest(focused[0])).toBe("─".repeat(80));
+		const geometry = expectCardGeometry(80);
+		// Hairline outline: foreground-only border, no surface fill, no hint set.
+		expect(focused[0]).toBe(
+			`${" ".repeat(geometry.left)}${theme.fg("borderMuted", `╭${"─".repeat(geometry.cardWidth - 2)}╮`)}`,
+		);
+		// Card rows must not erase-to-EOL: that would paint the surface across
+		// the right flank beyond the border. The full-bleed fallback keeps it.
+		expect(focused.join("")).not.toContain("\x1b[K");
+		expect(editor.render(60).join("")).toContain("\x1b[K");
 		expect(focused.join("")).toContain(CURSOR_MARKER);
 		expect(focused.join("")).toContain(theme.fg("accent", "› "));
 		captures.push({
@@ -77,11 +96,11 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		expect(editor.getText()).toBe("previous comman");
 	});
 
-	it("keeps the hairline uniform across focus and selectors", () => {
+	it("keeps the card border uniform across focus and selectors", () => {
 		initTheme(name, true);
 		const { editor } = fixture();
-		const quiet = theme.fg("borderMuted", "─".repeat(80));
-		expect(editor.render(80)[0]).toBe(quiet);
+		const quiet = editor.render(80)[0];
+		expect(quiet).toBe(editor.render(80)[0]);
 		editor.focused = true;
 		const active = quiet;
 		expect(editor.render(80)[0]).toBe(active);
@@ -94,10 +113,49 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		expect(editor.render(80)[0]).toBe(active);
 		editor.focused = false;
 		expect(editor.render(80)[0]).toBe(quiet);
-		for (const width of [1, 2, 3, 24, 80]) {
+		for (const width of [1, 2, 3, 24]) {
 			editor.focused = true;
 			expect(visibleWidth(editor.render(width)[0])).toBe(width);
 		}
+		const geometry = expectCardGeometry(80);
+		expect(visibleWidth(editor.render(80)[0])).toBe(
+			geometry.left + geometry.cardWidth,
+		);
+	});
+
+	it("centers a rounded card with a muted placeholder and a real shortcut hint", () => {
+		initTheme(name, true);
+		const { editor } = fixture();
+		editor.cardHint = () => "^R reference";
+		const geometry = expectCardGeometry(80);
+		const frame = editor.render(80);
+		const top = stripAnsiForHitTest(frame[0]);
+		expect(top.startsWith(`${" ".repeat(geometry.left)}╭`)).toBe(true);
+		expect(top.trimEnd().endsWith("╮")).toBe(true);
+		expect(top).toContain("^R reference");
+		const inputRow = frame.find((line) => line.includes("›"));
+		if (!inputRow) throw new Error("expected a prompt row in the card frame");
+		expect(inputRow).toContain(
+			theme.fg("muted", "Ask to make changes, @mention references, /think-different"),
+		);
+		expect(stripAnsiForHitTest(inputRow).indexOf("›")).toBe(geometry.left + 1);
+		for (const line of frame) {
+			expect(visibleWidth(line)).toBeLessThanOrEqual(
+				geometry.left + geometry.cardWidth,
+			);
+		}
+		editor.focused = true;
+		editor.setText("x");
+		expect(editor.render(80).join("")).not.toContain("Ask to make changes");
+		editor.setText("");
+		expect(editor.render(80).join("")).toContain("Ask to make changes");
+	});
+
+	it("falls back to the full-bleed hairline composer below the card width", () => {
+		initTheme(name, true);
+		const { editor } = fixture();
+		expect(cardGeometry(60)).toBeUndefined();
+		expect(stripAnsiForHitTest(editor.render(60)[0])).toBe("─".repeat(60));
 	});
 
 	it("keeps only operational state and right-aligned model configuration", () => {

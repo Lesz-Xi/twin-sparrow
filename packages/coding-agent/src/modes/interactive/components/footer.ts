@@ -9,6 +9,7 @@ import { getContextPressureLevel } from "../../../core/context-pressure.js";
 import type { FocusMode } from "../../../core/focus-mode-context.js";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.js";
 import { theme } from "../theme/theme.js";
+import { cardBottomBorder, cardGeometry, cardRail } from "./composer-card.js";
 import {
 	type ContinuitySnapshot,
 	emptyContinuitySnapshot,
@@ -47,6 +48,18 @@ export class FooterComponent implements Component {
 	dispose(): void {}
 
 	render(width: number): string[] {
+		const geometry = this.composerSurface ? cardGeometry(width) : undefined;
+		if (geometry) {
+			// Bottom half of the centered composer card: rails + rounded base.
+			const contentWidth = Math.max(1, geometry.cardWidth - 2);
+			const leftPad = " ".repeat(geometry.left);
+			return [
+				...this.renderSignals(contentWidth).map(
+					(line) => leftPad + cardRail(line, geometry.cardWidth),
+				),
+				leftPad + cardBottomBorder(geometry.cardWidth),
+			];
+		}
 		const inset = this.composerSurface && width >= 4 ? 1 : 0;
 		const contentWidth = Math.max(0, width - inset * 2);
 		const lines = this.renderSignals(contentWidth);

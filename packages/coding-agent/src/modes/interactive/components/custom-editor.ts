@@ -10,6 +10,7 @@ import type {
 	AppKeybinding,
 	KeybindingsManager,
 } from "../../../core/keybindings.js";
+import { cardGeometry, cardRail, cardTopBorder } from "./composer-card.js";
 import type { ContextAperture } from "./context-aperture.js";
 import { stripAnsiForHitTest } from "./sgr-mouse.js";
 
@@ -26,6 +27,8 @@ export class CustomEditor extends Editor {
 	private apertureWidth = 0;
 	private apertureInset = 0;
 	public actionHandlers: Map<AppKeybinding, () => void> = new Map();
+	/** Label embedded in the card's top border (e.g. the context shortcut). */
+	public cardHint?: () => string;
 
 	// Special handlers that can be dynamically replaced
 	public onEscape?: () => void;
@@ -69,8 +72,15 @@ export class CustomEditor extends Editor {
 	}
 
 	render(width: number): string[] {
-		const inset = this.contextAperture && this.quietCard && width >= 4 ? 1 : 0;
-		const contentWidth = Math.max(1, width - inset * 2);
+		const geometry =
+			this.quietCard && width >= 1 ? cardGeometry(width) : undefined;
+		const inset =
+			!geometry && this.contextAperture && this.quietCard && width >= 4 ? 1 : 0;
+		const contentWidth = geometry
+			? Math.max(1, geometry.cardWidth - 2)
+			: Math.max(1, width - inset * 2);
+		// Inside the card the rail pads the row; erase-to-EOL would paint the flank.
+		this.surfaceEraseToEol = !geometry;
 		const focused = this.focused;
 		// The native path input owns the caret while admission is open.
 		if (this.contextAperture?.active) this.focused = false;
@@ -81,19 +91,33 @@ export class CustomEditor extends Editor {
 			this.focused = focused;
 		}
 		if (!this.quietCard || width < 1) return lines;
-		// Uniform hairline. The prompt marker and native caret own focus feedback.
-		const boundary = this.promptTheme.borderColor("─".repeat(contentWidth));
 		const aperture =
 			this.contextAperture?.render(contentWidth, this.focused) ?? [];
-		const result = [boundary, ...aperture, ...lines].map((line, index) => {
-			if (!inset) return line;
-			const pad =
-				index === 0 ? " " : (this.promptTheme.surfaceColor?.(" ") ?? " ");
-			return `${pad}${line}${pad}`;
-		});
+		let result: string[];
+		let frameInset: number;
+		if (geometry) {
+			// Centered card: rounded border and rails; the flanks stay quiet.
+			const leftPad = " ".repeat(geometry.left);
+			result = [
+				cardTopBorder(geometry.cardWidth, this.cardHint?.() ?? ""),
+				...aperture.map((line) => cardRail(line, geometry.cardWidth)),
+				...lines.map((line) => cardRail(line, geometry.cardWidth)),
+			].map((line) => leftPad + line);
+			frameInset = geometry.left + 1;
+		} else {
+			// Uniform hairline. The prompt marker and native caret own focus feedback.
+			const boundary = this.promptTheme.borderColor("─".repeat(contentWidth));
+			result = [boundary, ...aperture, ...lines].map((line, index) => {
+				if (!inset) return line;
+				const pad =
+					index === 0 ? " " : (this.promptTheme.surfaceColor?.(" ") ?? " ");
+				return `${pad}${line}${pad}`;
+			});
+			frameInset = inset;
+		}
 		this.apertureRows = aperture.length;
 		this.apertureWidth = contentWidth;
-		this.apertureInset = inset;
+		this.apertureInset = frameInset;
 		this.apertureFrame = result;
 		return result;
 	}

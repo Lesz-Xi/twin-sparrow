@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSession } from "../src/core/agent-session.js";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.js";
 import { KeybindingsManager } from "../src/core/keybindings.js";
+import { cardGeometry } from "../src/modes/interactive/components/composer-card.js";
 import {
 	ContextAperture,
 	type ContextApertureOptions,
@@ -385,6 +386,28 @@ describe("Context Aperture interaction", () => {
 		expect(aperture.active).toBe(true);
 		expect(editor.handleContextClick(frame, 3, 3, false)).toBe(true);
 		expect(aperture.active).toBe(true);
+	});
+	it("routes mouse precisely through the centered card geometry", () => {
+		const { editor, aperture, send } = fixture();
+		editor.setText("Draft");
+		const painted = editor.render(80);
+		const geometry = cardGeometry(80);
+		if (!geometry) throw new Error("expected card geometry at width 80");
+		const frame = ["Transcript", ...painted];
+		// The rounded top border row is not an action row.
+		expect(editor.handleContextClick(frame, 1, geometry.left + 1, true)).toBe(
+			false,
+		);
+		// Header row, left action column: opens the aperture.
+		expect(editor.handleContextClick(frame, 2, geometry.left + 1, true)).toBe(
+			true,
+		);
+		expect(aperture.active).toBe(true);
+		aperture.close();
+		// Header row, right action column: sends the draft.
+		const sendCol = geometry.left + geometry.cardWidth - 2;
+		expect(editor.handleContextClick(frame, 2, sendCol, true)).toBe(true);
+		expect(send).toHaveBeenCalledOnce();
 	});
 	it("attaches once through the real immediate preparation path; preparation errors retain sources", async () => {
 		const { aperture } = fixture();

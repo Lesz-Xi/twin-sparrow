@@ -111,10 +111,38 @@ describe.each(["dark", "light"] as const)(
 						line.includes("+ Add reference"),
 					);
 					expect(header).toBeGreaterThanOrEqual(0);
-					expect(rows[header].indexOf("+")).toBe(1);
 					const prompt = rows.find((line) => line.includes("›"));
-					expect(prompt?.indexOf("›")).toBe(1);
-					expect(rows.at(-1)?.startsWith(" ready")).toBe(true);
+					// The TUI may reserve a scrollbar column, so derive the painted
+					// geometry from the frame instead of terminal columns.
+					const railCol = rows[header].indexOf("│");
+					if (railCol >= 0) {
+						// Centered card: content sits one column inside the left rail,
+						// and every row of the card shares the same rail column.
+						expect(railCol).toBeGreaterThan(1);
+						expect(rows[header].indexOf("+")).toBe(railCol + 1);
+						expect(prompt?.indexOf("›")).toBe(railCol + 1);
+						expect(rows[header - 1]?.indexOf("╭")).toBe(railCol);
+						expect(rows.at(-2)?.indexOf("│")).toBe(railCol);
+						expect(rows.at(-2)?.slice(railCol).startsWith("│ready")).toBe(true);
+						expect(rows.at(-1)?.indexOf("╰")).toBe(railCol);
+						expect(rows.at(-1)?.trimEnd().endsWith("╯")).toBe(true);
+						// Neither the right flank nor the border cells carry the
+						// surface background — the card is a hairline outline only.
+						const promptRow = rows.findIndex((line) => line.includes("›"));
+						const buffer = terminal.screen.buffer.active;
+						const flankCell = buffer
+							.getLine(buffer.viewportY + promptRow)
+							?.getCell(terminal.columns - 1);
+						expect(flankCell?.getBgColorMode() ?? 0).toBe(0);
+						const borderCell = buffer
+							.getLine(buffer.viewportY + header - 1)
+							?.getCell(railCol);
+						expect(borderCell?.getBgColorMode() ?? 0).toBe(0);
+					} else {
+						expect(rows[header].indexOf("+")).toBe(1);
+						expect(prompt?.indexOf("›")).toBe(1);
+						expect(rows.at(-1)?.startsWith(" ready")).toBe(true);
+					}
 					expect(editor.getText()).toBe(DRAFT);
 					ui.requestRender();
 					await terminal.flush();
