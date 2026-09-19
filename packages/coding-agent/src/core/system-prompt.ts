@@ -130,6 +130,9 @@ export function buildSystemPrompt(
 	// Always include these
 	addGuideline("Be concise in your responses");
 	addGuideline("Show file paths clearly when working with files");
+	addGuideline(
+		"Format responses as plain Markdown — never draw ASCII boxes, cards, or fixed-width art; use Markdown tables for tabular data, which the renderer styles and adapts to the terminal width",
+	);
 
 	const guidelines = guidelinesList.map((g) => `- ${g}`).join("\n");
 
