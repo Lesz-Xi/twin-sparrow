@@ -120,7 +120,9 @@ describe("delivery notes preserve authored Markdown", () => {
 	it("leaves ordinary Markdown outside delivery reports unchanged", () => {
 		const body = "### Reading notes\nA normal explanation.";
 		expect(formatDeliveryNoteForDisplay(body)).toBeUndefined();
-		expect(render(body).join("\n")).toContain("### Reading notes");
+		const rendered = render(body).join("\n");
+		expect(rendered).toContain("Reading notes");
+		expect(rendered).not.toContain("###");
 	});
 
 	it("does not classify headings inside code or lists as a delivery report", () => {
