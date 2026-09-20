@@ -140,8 +140,8 @@ export interface ViewportRidgeModel {
 
 const VIEWPORT_SCROLL_IDLE_MS = 120;
 const VIEWPORT_TOP_SNAP_LINES = 0;
-const DEFAULT_MOUSE_WHEEL_SCROLL_LINES = 3;
-const AURELIAN_MOUSE_WHEEL_SCROLL_LINES = 2;
+const DEFAULT_MOUSE_WHEEL_SCROLL_LINES = 4;
+const AURELIAN_MOUSE_WHEEL_SCROLL_LINES = 3;
 // A medium-weight stem remains quiet but does not disappear at high-DPI text sizes.
 const VIEWPORT_RETURN_GLYPH = "\x1b[1m↓\x1b[22m";
 

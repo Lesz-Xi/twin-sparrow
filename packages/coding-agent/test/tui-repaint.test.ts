@@ -113,14 +113,14 @@ describe("host wheel sensitivity", () => {
 			embedded: "1",
 			host: "aurelian",
 			override: "",
-			expectedLines: 2,
+			expectedLines: 3,
 		},
 		{
 			name: "generic terminals",
 			embedded: "0",
 			host: "generic",
 			override: "",
-			expectedLines: 3,
+			expectedLines: 4,
 		},
 		{
 			name: "an explicit one-line override",
