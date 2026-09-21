@@ -39,7 +39,7 @@ describe("ThoughtRowComponent width invariant", () => {
 		).toBeGreaterThanOrEqual(2);
 	});
 
-	it("expanded detail uses descriptive labels without a full-width fill", () => {
+	it("expanded detail shows cleaned reasoning sentences without a full-width fill", () => {
 		const detail = [
 			"Keeping the reading position stable",
 			"- Objective: keep Chief's reading position stable",
@@ -51,9 +51,11 @@ describe("ThoughtRowComponent width invariant", () => {
 		row.setExpanded(true);
 		const rendered = row.render(80).join("\n");
 		const plain = stripAnsiForHitTest(rendered);
-		expect(plain).toContain("Objective");
-		expect(plain).toContain("Inspecting");
-		expect(plain).toContain("Next");
+		expect(plain).toContain("keep Chief's reading position stable");
+		expect(plain).toContain("tui.ts and interactive-mode.ts");
+		// No synthetic form labels — the sentence carries the structure.
+		expect(plain).not.toContain("Context");
+		expect(plain).not.toContain("Detail");
 		expect(rendered).not.toContain("\u001b[48;2;");
 	});
 

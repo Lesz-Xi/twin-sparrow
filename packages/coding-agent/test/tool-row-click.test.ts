@@ -623,7 +623,7 @@ describe("⬡ thought row: expansion omits header-redundant lines", () => {
 		row.setExpanded(true);
 		const joined = row.render(80).map(stripAnsi).join("\n");
 		expect(joined).not.toMatch(/│\s+- /); // no markdown bullet after the rail
-		expect(joined).toContain("Inspecting  the render engine deeply");
+		expect(joined).toContain("Inspect the render engine deeply");
 	});
 
 	it("keeps a genuinely fuller first line (title truncated with …)", () => {

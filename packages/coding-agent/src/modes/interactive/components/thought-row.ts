@@ -28,7 +28,8 @@ let thoughtRowCounter = 0;
  * full thinking text on click (same interaction grammar as ❯ tool rows).
  *
  * Takes the already-formatted descriptive aperture header (ANSI included).
- * Expanded: rail-prefixed, labeled reasoning peek without a panel fill.
+ * Expanded: rail-prefixed reasoning peek without a panel fill — the companion's
+ * own sentences, not a form of synthetic labels.
  */
 export class ThoughtRowComponent implements Component {
 	private readonly id: string;
@@ -164,7 +165,12 @@ export class ThoughtRowComponent implements Component {
 		);
 	}
 
-	private describeSourceLine(line: string, index: number): string {
+	/**
+	 * Clean one reasoning line for the peek: strip first-person auxiliaries and
+	 * gerund-shift coordinated verbs, then sentence-case. No synthetic label
+	 * prefixes — the companion's own sentence carries the structure.
+	 */
+	private describeSourceLine(line: string): string {
 		const normalized = line
 			.replace(
 				/^(?:I|we)\s+(?:need|want|should|must|will|can)\s+(?:to\s+)?/i,
@@ -177,22 +183,9 @@ export class ThoughtRowComponent implements Component {
 					`and ${COORDINATED_OPERATION_FORMS[verb.toLowerCase()] ?? verb}`,
 			)
 			.trim();
-		const sentenceStart = (value: string): string =>
-			value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : value;
-		const objective = normalized.match(/^(?:objective|goal)\s*[:—-]?\s*(.+)/i);
-		if (objective?.[1]) return `Objective   ${sentenceStart(objective[1])}`;
-		const inspecting = normalized.match(
-			/^(?:inspect(?:ing)?|read(?:ing)?|review(?:ing)?|check(?:ing)?|trace(?:ing)?|search(?:ing)?|compar(?:e|ing))\s+(.+)/i,
-		);
-		if (inspecting?.[1]) return `Inspecting  ${inspecting[1]}`;
-		const next = normalized.match(
-			/^(?:next|then|plan(?:ning)?|implement(?:ing)?|writ(?:e|ing)|run(?:ning)?|test(?:ing)?|verif(?:y|ying)|fix(?:ing)?|add(?:ing)?|updat(?:e|ing))\s+(.+)/i,
-		);
-		if (next?.[1]) return `Next        ${sentenceStart(next[1])}`;
-		if (/^(?:because|to ensure|so that|constraint|risk)\b/i.test(normalized)) {
-			return `Why         ${sentenceStart(normalized)}`;
-		}
-		return `${index === 0 ? "Context" : "Detail"}      ${normalized}`;
+		return normalized
+			? `${normalized.charAt(0).toUpperCase()}${normalized.slice(1)}`
+			: normalized;
 	}
 
 	private wrapBody(maxWidth: number): string[] {
@@ -211,8 +204,8 @@ export class ThoughtRowComponent implements Component {
 		}
 		const sourceLines = cleaned.slice(start);
 		const wrapped: string[] = [];
-		for (const [index, source] of sourceLines.entries()) {
-			let remaining = this.describeSourceLine(source, index);
+		for (const source of sourceLines) {
+			let remaining = this.describeSourceLine(source);
 			while (remaining.length > 0) {
 				if (wrapped.length >= MAX_BODY_ROWS) {
 					wrapped.push("…");

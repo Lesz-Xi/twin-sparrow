@@ -324,7 +324,7 @@ describe("operations index focus and transcript navigation", () => {
 		let frame = f.ui.getPaintedContentFrame();
 		if (!frame) throw new Error("No frame");
 		const control = frame.lines.findIndex(
-			(line) => stripAnsiForHitTest(line).trim() === "└ Show more",
+			(line) => stripAnsiForHitTest(line).trim() === "[+] Show more",
 		);
 		f.ui.scrollViewport(control - frame.viewportTop - 5);
 		await settle();
