@@ -1427,16 +1427,6 @@ export class TUI extends Container {
 		if (isImageLine(previousLine) || isImageLine(nextLine)) {
 			return false;
 		}
-		// A live patch clears the whole physical row. Viewport chrome (the classic
-		// scrollbar or semantic state ruler) owns reserved cells, so let the regular
-		// renderer preserve them whenever they are currently painted.
-		if (
-			cached.scrollbarReserved &&
-			(this.hasViewportRidge(cached.width) ||
-				!this.getViewportMetrics().atBottom)
-		) {
-			return false;
-		}
 
 		const patchWidth = cached.contentWidth;
 		const normalizedPreviousLine = this.normalizeLivePatchLine(
@@ -1482,6 +1472,22 @@ export class TUI extends Container {
 			return true;
 		}
 
+		if (cached.scrollbarReserved) {
+			// Viewport chrome (semantic state ruler or classic scrollbar) owns the
+			// reserved gutter beyond contentWidth. Patch only the content span —
+			// padding to the content width overwrites the previous frame without a
+			// full-row clear — so loader ticks never disturb painted chrome and
+			// stay off the render queue even while the ruler is visible.
+			const padded =
+				normalizedNextLine +
+				" ".repeat(
+					Math.max(0, patchWidth - visibleWidth(normalizedNextLine)),
+				);
+			this.terminal.write(
+				`\x1b[?2026h\x1b7\x1b[${screenRow + 1};1H${padded}\x1b8\x1b[?2026l`,
+			);
+			return true;
+		}
 		this.terminal.write(
 			`\x1b[?2026h\x1b7\x1b[${screenRow + 1};1H\x1b[2K${normalizedNextLine}\x1b8\x1b[?2026l`,
 		);

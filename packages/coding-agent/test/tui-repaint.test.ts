@@ -1088,6 +1088,53 @@ describe("Working-tick live line patch", () => {
 		).toBe(true);
 	});
 
+	it("patches the Working line without clearing the painted state ruler", async () => {
+		const term = new FakeTerminal(80, 12);
+		const ui = new TUI(term, false);
+		activeUi = ui;
+		const rows = makeRows(40, "R");
+		for (const row of rows) ui.addChild(row);
+		ui.setViewportRidge({
+			minWidth: 72,
+			markers: () => [
+				{
+					id: "current",
+					component: ui.children[0],
+					label: "Current",
+					current: true,
+				},
+			],
+			styles: {
+				tick: (text) => text,
+				marker: (text) => text,
+				active: (text) => text,
+				current: (text) => text,
+				unseen: (text) => text,
+				error: (text) => text,
+				previewBorder: (text) => text,
+				previewText: (text) => text,
+				returnControl: (text) => text,
+			},
+		});
+		ui.requestRender();
+		await flush();
+		term.takeOutput();
+
+		const frame = ui.getPaintedContentFrame();
+		expect(frame).not.toBeNull();
+		const previous = frame!.lines.find((line) =>
+			stripAnsiForHitTest(line).includes("R row 39"),
+		);
+		expect(previous).toBeDefined();
+		const next = previous!.replace("R row 39", "R row 39 patched");
+		expect(ui.patchLiveLine(previous!, next)).toBe(true);
+
+		// Content-span patch: no full-row clear, so ruler cells stay painted.
+		const out = term.takeOutput();
+		expect(out).not.toContain("\x1b[2K");
+		expect(out).toContain("R row 39 patched");
+	});
+
 	it("accepts raw component-rendered lines by matching the reset-normalized render cache", async () => {
 		const term = new FakeTerminal(80, 10);
 		const ui = new TUI(term, false);
