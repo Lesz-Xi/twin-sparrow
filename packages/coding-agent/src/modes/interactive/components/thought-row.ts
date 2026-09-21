@@ -166,12 +166,15 @@ export class ThoughtRowComponent implements Component {
 	}
 
 	/**
-	 * Clean one reasoning line for the peek: strip first-person auxiliaries and
-	 * gerund-shift coordinated verbs, then sentence-case. No synthetic label
-	 * prefixes — the companion's own sentence carries the structure.
+	 * Clean one reasoning line for the peek: strip list emphasis markers,
+	 * first-person auxiliaries and gerund-shift coordinated verbs, then
+	 * sentence-case. No synthetic label prefixes — the companion's own
+	 * sentence carries the structure.
 	 */
 	private describeSourceLine(line: string): string {
 		const normalized = line
+			.replace(/\*\*(.+?)\*\*/g, "$1")
+			.replace(/`([^`]+)`/g, "$1")
 			.replace(
 				/^(?:I|we)\s+(?:need|want|should|must|will|can)\s+(?:to\s+)?/i,
 				"",

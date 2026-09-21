@@ -45,6 +45,7 @@ describe("ThoughtRowComponent width invariant", () => {
 			"- Objective: keep Chief's reading position stable",
 			"- Inspect tui.ts and interactive-mode.ts",
 			"- Next separate reading from follow-tail",
+			"- **Bold emphasis renders clean**",
 		].join("\n");
 		const row = new ThoughtRowComponent();
 		row.setContent(formatThoughtAperture(detail), detail);
@@ -53,6 +54,8 @@ describe("ThoughtRowComponent width invariant", () => {
 		const plain = stripAnsiForHitTest(rendered);
 		expect(plain).toContain("keep Chief's reading position stable");
 		expect(plain).toContain("tui.ts and interactive-mode.ts");
+		expect(plain).toContain("Bold emphasis renders clean");
+		expect(plain).not.toContain("**");
 		// No synthetic form labels — the sentence carries the structure.
 		expect(plain).not.toContain("Context");
 		expect(plain).not.toContain("Detail");
