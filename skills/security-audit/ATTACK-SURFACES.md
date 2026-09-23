@@ -1,0 +1,17 @@
+# Bounded attack-surface prompts
+
+Use these to seed coverage **only when the corresponding surface exists**. Each prompt is a question to answer against current source and environmental evidence, not a finding or permission to execute. Map attacker → accepted input → effective identity → final gate → affected resource → observable result. Split large targets by subsystem, principal and lifecycle; do not mark an entire class covered from one path.
+
+| Surface | Boundary questions | Cheap falsifier or missing fact |
+|---|---|---|
+| Identity and access | Can caller-selected tenant, resource or action override an authenticated identity? Do read, write, batch, stream and compatibility routes apply the same ownership check? | Trace actual principal construction and query scope; deployment identity provider or proxy behavior may be external. |
+| Injection and output | Does a decoded field reach shell, SQL, URL fetch, template, Markdown/HTML or file path after the last validation? Are duplicate keys, encoding, normalization and renderer semantics consistent? | Compare normalized object at gate with object at sink; browser or provider execution outside source stays unresolved. |
+| Delegated agents and models | Can retrieved text, tool results, memory, MCP metadata or model output grant tools, choose credentials, replace approved arguments or reach another principal's context? | Follow the deterministic dispatcher and final executor, not the prompt wording. Same-principal authorized work is not automatically a confused deputy. |
+| Protocols and messaging | Does transport identity bind envelope, tenant and payload? Do replay, reordered events, callback IDs, retries, acknowledgment and effect commit preserve the same decision? | Small isolated two-consumer fixtures; broker ACL and delivery guarantees may be missing. |
+| State and isolation | Are caches, embeddings, exports, backups, logs, dead letters, restored sessions and deletion jobs scoped by the same principal and revision? | Find both attacker-controlled write and later cross-boundary read; shared storage alone is not disclosure. |
+| Supply chain and local host | Can build scripts, plugins, extension manifests, dependencies, update artifacts or local IPC peers acquire authority not included in the audited seam? | Distinguish source review from a real signed release, OS sandbox, helper identity or dependency provenance. |
+| Resource exhaustion | Can bounded input multiply CPU, memory, disk, queues, processes, network requests or paid model calls across users? | Use source accounting or minimal sandbox fixtures; never load-test a shared service. |
+| Cryptography and secrets | Does trusted code bind algorithm, key use, audience, expiry, rotation and storage to the intended principal? Could error paths expose actual secret material? | Confirm key lifecycle and controlled fixture; do not probe live credentials or treat a hash as authentication. |
+| UI and approval | Is approval bound to normalized final arguments, requester, target, expiry and batch? Can a click, redraw, tool error or stale pane misrepresent what executed? | Compare displayed approval object with final executor object and actual acknowledgment; visual text is not an execution receipt. |
+
+A successful guard is counterevidence, not a nuisance to route around. A false positive killed by a real control stays `rejected`; an unobserved downstream effect stays `needs_validation`. For HOEGS or Twin-Sparrow agent runtimes, also use [HOEGS-PROFILE.md](HOEGS-PROFILE.md).
