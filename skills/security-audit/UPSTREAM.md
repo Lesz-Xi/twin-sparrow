@@ -1,0 +1,8 @@
+# Source provenance and adaptation boundary
+
+- Inspiration: Cloudflare, [`security-audit-skill`](https://github.com/cloudflare/security-audit-skill), inspected at commit `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8` on 2026-09-23.
+- License of upstream material: MIT, copyright © 2025–2026 Cloudflare, Inc. The upstream repository and license remain the authoritative source; this folder is an original Twin-Sparrow-native protocol, not a vendored or byte-compatible fork.
+- Preserved ideas: explicit focused/full activation, trust-boundary results before severity, scoped coverage ledger, adversarial candidate falsification, independent record verification, machine-readable verdicts, sandbox-only target execution, and uncertainty as `needs_validation`.
+- Deliberate departures: concise one-repo skill; no automatic parallel-agent requirement where the runtime has no independent delegation; no adoption of upstream JavaScript validators or 5,000-line domain corpus; no instruction to run a target audit simply because the skill is discovered; HOEGS-specific provenance/effect/evidence profile; a smaller locally authored report validator.
+- Trust boundary: upstream content was read as design evidence, not executed or installed through `npx skills`. Neither this skill nor its validator grants sandbox, complete mediation, independent reviewers, audit coverage, or permission to probe deployed targets. Those capabilities must be demonstrated per run.
+- Update policy: review new upstream commits manually. Never auto-sync them into active agent instructions. Reassess license, safety gates, output contract and local tests before an update.
