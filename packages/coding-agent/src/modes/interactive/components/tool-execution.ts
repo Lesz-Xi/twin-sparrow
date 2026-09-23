@@ -706,6 +706,7 @@ export class ToolExecutionComponent extends Container {
 				header: "",
 				expanded: false,
 				source: "",
+				onClose: () => this.setExpanded(false),
 			});
 			this.addChild(this.readingView);
 		} else if (this.hasRendererDefinition()) {
@@ -1032,6 +1033,7 @@ export class ToolExecutionComponent extends Container {
 			notice: notices.length
 				? cleanToolReadingText(notices.join("\n"))
 				: undefined,
+			onClose: () => this.setExpanded(false),
 		});
 	}
 

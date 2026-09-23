@@ -11,6 +11,7 @@ import { join } from "path";
 import { getAgentDir } from "../config.js";
 
 export interface AppKeybindings {
+	"app.context.open": true;
 	"app.interrupt": true;
 	"app.clear": true;
 	"app.exit": true;
@@ -56,6 +57,10 @@ declare module "@twin-sparrow/tui" {
 
 export const KEYBINDINGS = {
 	...TUI_KEYBINDINGS,
+	"app.context.open": {
+		defaultKeys: "f6",
+		description: "Open composer context admission",
+	},
 	"app.interrupt": { defaultKeys: "escape", description: "Cancel or abort" },
 	"app.clear": { defaultKeys: "ctrl+c", description: "Clear editor" },
 	"app.exit": {
@@ -131,7 +136,12 @@ export const KEYBINDINGS = {
 		description: "Return transcript to latest output",
 	},
 	"app.clipboard.pasteImage": {
-		defaultKeys: process.platform === "win32" ? "alt+v" : "ctrl+v",
+		defaultKeys:
+			process.platform === "win32"
+				? "alt+v"
+				: process.platform === "darwin"
+					? ["ctrl+v", "meta+v"]
+					: "ctrl+v",
 		description: "Paste image from clipboard",
 	},
 	"app.admission.artifact.approveNextSection": {

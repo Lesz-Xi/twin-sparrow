@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
 import {
+	resolveHostScrollProfile,
 	shouldEnableMouseScrollReporting,
 	shouldUseAlternateScreen,
 } from "./host-profile.js";
@@ -58,6 +59,9 @@ export interface Terminal {
 	 * reporting off after a stall/echo; the TUI only enabled it once at start.
 	 */
 	reassertMouseReporting?(): void;
+
+	/** Enable pointer-motion reports for an active hover instrument. */
+	setMouseMotionReporting?(enabled: boolean): void;
 }
 
 export {
@@ -77,6 +81,7 @@ export class ProcessTerminal implements Terminal {
 	private stdinBuffer?: StdinBuffer;
 	private stdinDataHandler?: (data: string) => void;
 	private mouseScrollReportingActive = false;
+	private mouseMotionReportingActive = false;
 	private altScreenActive = false;
 	private altScreenExitHandler?: () => void;
 	private writeLogPath = (() => {
@@ -128,8 +133,9 @@ export class ProcessTerminal implements Terminal {
 				this.altScreenActive = false;
 				try {
 					// Restore cursor + primary screen so an abrupt exit never strands the
-					// user on a blank alternate buffer. Also reset mouse pointer shape.
-					process.stdout.write("\x1b]22;\x07\x1b[?25h\x1b[?1049l");
+					// user on a blank alternate buffer. Also reset mouse pointer shape
+					// and text cursor shape.
+					process.stdout.write("\x1b]22;\x07\x1b[0 q\x1b[?25h\x1b[?1049l");
 				} catch {
 					// Nothing we can do during teardown.
 				}
@@ -140,6 +146,12 @@ export class ProcessTerminal implements Terminal {
 		// Enable bracketed paste mode - terminal will wrap pastes in \x1b[200~ ... \x1b[201~
 		process.stdout.write("\x1b[?2004h");
 
+		// Steady text cursor via DECSCUSR. The host may choose the shape
+		// (Aurelian's Appearance menu exports AURELIAN_CURSOR_STYLE at launch);
+		// PI_TUI_CURSOR_STYLE wins when set. Default: underline. Restored to
+		// host default on stop() and abrupt exit.
+		process.stdout.write(ProcessTerminal.cursorShapeSequence());
+
 		if (shouldEnableMouseScrollReporting()) {
 			// Enable xterm button-event mouse reporting plus SGR encoding so wheel
 			// events arrive as CSI < 64/65 ; col ; row M and can drive the TUI viewport.
@@ -147,9 +159,15 @@ export class ProcessTerminal implements Terminal {
 			this.writeMouseReportingEnable();
 		}
 
-		// Request the classic arrow on every host, including 2041. Do not opt
-		// into the host's custom hand; stop() returns ownership to the host.
-		this.setMousePointerShape("default");
+		// Aurelian owns its native IBarCursorXMR artwork, Retina variant, and
+		// hotspot. Request the host-specific XMR cursor explicitly so PTYTextView
+		// cannot fall back to the ordinary IBarCursor when mouse-report eligibility
+		// changes; other terminal hosts retain the established classic arrow.
+		this.setMousePointerShape(
+			resolveHostScrollProfile().id === "aurelian"
+				? "aurelian-xmr"
+				: "default",
+		);
 
 		// Set up resize handler immediately
 		process.stdout.on("resize", this.resizeHandler);
@@ -326,12 +344,16 @@ export class ProcessTerminal implements Terminal {
 		// Disable bracketed paste mode
 		process.stdout.write("\x1b[?2004l");
 
+		// Restore the host's default text cursor shape
+		process.stdout.write("\x1b[0 q");
+
 		// Restore default mouse pointer shape
 		this.setMousePointerShape("");
 
 		if (this.mouseScrollReportingActive) {
-			process.stdout.write("\x1b[?1006l\x1b[?1000l");
+			process.stdout.write("\x1b[?1003l\x1b[?1006l\x1b[?1000l");
 			this.mouseScrollReportingActive = false;
+			this.mouseMotionReportingActive = false;
 		}
 
 		// Disable Kitty keyboard protocol if not already done by drainInput()
@@ -391,8 +413,35 @@ export class ProcessTerminal implements Terminal {
 		this.writeMouseReportingEnable();
 	}
 
+	setMouseMotionReporting(enabled: boolean): void {
+		if (this.mouseMotionReportingActive === enabled) return;
+		this.mouseMotionReportingActive = enabled;
+		if (!this.mouseScrollReportingActive) return;
+		this.write(enabled ? "\x1b[?1003h" : "\x1b[?1003l");
+	}
+
 	private writeMouseReportingEnable(): void {
-		this.write("\x1b[?1000h\x1b[?1006h");
+		this.write(
+			`\x1b[?1000h${this.mouseMotionReportingActive ? "\x1b[?1003h" : ""}\x1b[?1006h`,
+		);
+	}
+
+	/**
+	 * DECSCUSR sequence for the configured steady cursor shape.
+	 * bar → 6, block → 2, underline → 4 (default).
+	 */
+	private static cursorShapeSequence(env: NodeJS.ProcessEnv = process.env): string {
+		const style = (env.PI_TUI_CURSOR_STYLE ?? env.AURELIAN_CURSOR_STYLE ?? "")
+			.trim()
+			.toLowerCase();
+		switch (style) {
+			case "bar":
+				return "\x1b[6 q";
+			case "block":
+				return "\x1b[2 q";
+			default:
+				return "\x1b[4 q";
+		}
 	}
 
 	write(data: string): void {
@@ -452,7 +501,9 @@ export class ProcessTerminal implements Terminal {
 
 	/**
 	 * OSC 22 mouse pointer shape (CSS / X11 names).
-	 * The TUI requests the classic arrow (`default` plus legacy X11 aliases).
+	 * Aurelian receives the host-specific `aurelian-xmr` request for its bundled
+	 * IBarCursorXMR asset; other hosts receive the classic arrow (`default` plus
+	 * X11 aliases).
 	 * Empty string resets to host default.
 	 * @see https://sw.kovidgoyal.net/kitty/pointer-shapes/
 	 */

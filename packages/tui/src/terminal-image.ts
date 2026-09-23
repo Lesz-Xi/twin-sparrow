@@ -46,10 +46,7 @@ export function detectCapabilities(): TerminalCapabilities {
 
 	if (process.env.AURELIAN_EMBEDDED_TERMINAL === "1") {
 		const forcedProtocol = process.env.AURELIAN_TERMINAL_IMAGES?.toLowerCase();
-		if (
-			process.env.TWIN_SPARROW_STARTUP_IMAGE !== "0" &&
-			(forcedProtocol === "kitty" || forcedProtocol === "iterm2")
-		) {
+		if (forcedProtocol === "kitty" || forcedProtocol === "iterm2") {
 			return { images: forcedProtocol, trueColor: true, hyperlinks: true };
 		}
 		return { images: null, trueColor: true, hyperlinks: true };

@@ -100,12 +100,12 @@ export function supportsXhigh<TApi extends Api>(model: Model<TApi>): boolean {
 
 /**
  * GPT-6 Astra rejects `reasoning.effort: "none"` (HTTP 400).
- * Official efforts are `low`, `medium`, `high`, `xhigh`, and `max`.
+ * GPT-6 Sol and Luna accept `none`, so this must remain model-specific.
  */
 export function rejectsNoneReasoning<TApi extends Api>(
 	model: Model<TApi>,
 ): boolean {
-	return isGpt6Family(model.id);
+	return openaiModelLeafId(model.id).startsWith("gpt-6-astra");
 }
 
 export type OpenAIReasoningEffort =
@@ -118,7 +118,8 @@ export type OpenAIReasoningEffort =
 
 /**
  * Clamp OpenAI reasoning effort to what the selected model accepts.
- * GPT-5.2+ reject `minimal` (map to `low`). GPT-6 Astra also rejects `none`.
+ * GPT-5.2+ reject `minimal` (map to `low`). GPT-6 Astra also rejects `none`;
+ * GPT-6 Sol and Luna accept it.
  */
 export function clampOpenAIReasoningEffort(
 	modelId: string,
@@ -136,7 +137,7 @@ export function clampOpenAIReasoningEffort(
 	) {
 		return "low";
 	}
-	if (id.startsWith("gpt-6") && effort === "none") return "low";
+	if (id.startsWith("gpt-6-astra") && effort === "none") return "low";
 	if (id === "gpt-5.1" && effort === "xhigh") return "high";
 	if (id === "gpt-5.1-codex-mini") {
 		return effort === "high" || effort === "xhigh" ? "high" : "medium";

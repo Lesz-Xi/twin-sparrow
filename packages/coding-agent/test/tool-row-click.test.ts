@@ -561,7 +561,7 @@ describe("clickable ⬡ thought rows", () => {
 		expect(tool.isExpanded()).toBe(false);
 	});
 
-	it("expanded thought row renders a rail body and selection fill", () => {
+	it("expanded thought row renders a quiet rail without a selection slab", () => {
 		const { card } = thoughtStack();
 		const thought = card.getToolsForHitTest()[0] as {
 			setExpanded(v: boolean): void;
@@ -571,8 +571,7 @@ describe("clickable ⬡ thought rows", () => {
 		const lines = thought.render(80);
 		const joined = lines.join("\n");
 		expect(joined).toContain("│");
-		// Selection fill applies a background sequence to every line.
-		expect(lines.every((line) => line.includes("\x1b[48;"))).toBe(true);
+		expect(lines.some((line) => line.includes("\x1b[48;"))).toBe(false);
 	});
 
 	it("cross-type global accordion covers thought rows", () => {
@@ -624,7 +623,7 @@ describe("⬡ thought row: expansion omits header-redundant lines", () => {
 		row.setExpanded(true);
 		const joined = row.render(80).map(stripAnsi).join("\n");
 		expect(joined).not.toMatch(/│\s+- /); // no markdown bullet after the rail
-		expect(joined).toContain("inspect the render engine deeply");
+		expect(joined).toContain("Inspect the render engine deeply");
 	});
 
 	it("keeps a genuinely fuller first line (title truncated with …)", () => {
@@ -632,7 +631,11 @@ describe("⬡ thought row: expansion omits header-redundant lines", () => {
 			"Prioritizing the architecture review skill because the distributed hazards need a careful pass";
 		const row = thought(long);
 		row.setExpanded(true);
-		const joined = row.render(90).map(stripAnsi).join("\n");
+		const joined = row
+			.render(90)
+			.map(stripAnsi)
+			.join("\n")
+			.replace(/[│\s]+/g, " ");
 		// Fuller reasoning survives (low title coverage → not dropped).
 		expect(joined).toContain("distributed hazards");
 	});

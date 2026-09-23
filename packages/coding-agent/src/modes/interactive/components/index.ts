@@ -17,6 +17,13 @@ export { BorderedLoader } from "./bordered-loader.js";
 export { BranchSummaryMessageComponent } from "./branch-summary-message.js";
 export { CompactionSummaryMessageComponent } from "./compaction-summary-message.js";
 export {
+	type CardGeometry,
+	cardBottomBorder,
+	cardGeometry,
+	cardRail,
+	cardTopBorder,
+} from "./composer-card.js";
+export {
 	type ContinuityLiveness,
 	type ContinuityPole,
 	type ContinuitySnapshot,
@@ -101,10 +108,6 @@ export {
 } from "./settings-selector.js";
 export { ShowImagesSelectorComponent } from "./show-images-selector.js";
 export { SkillInvocationMessageComponent } from "./skill-invocation-message.js";
-export {
-	SovereignHeaderComponent,
-	type SovereignHeaderOptions,
-} from "./sovereign-header.js";
 export { ThemeSelectorComponent } from "./theme-selector.js";
 export { ThinkingSelectorComponent } from "./thinking-selector.js";
 export {

@@ -234,6 +234,67 @@ describe("operations index focus and transcript navigation", () => {
 		expect(f.submit).not.toHaveBeenCalled();
 	});
 
+	it("keeps follow-tail when a live-working click does not target a tool", async () => {
+		const f = await createFixture();
+		f.mode.session.isStreaming = true;
+		f.ui.setViewportRidge({
+			markers: () => [
+				{
+					id: "current",
+					component: f.mode.chatContainer,
+					label: "Current",
+					current: true,
+				},
+			],
+			styles: {
+				tick: (text) => text,
+				marker: (text) => text,
+				active: (text) => text,
+				current: (text) => text,
+				unseen: (text) => text,
+				error: (text) => text,
+				previewBorder: (text) => text,
+				previewText: (text) => text,
+				returnControl: (text) => text,
+			},
+		});
+		await settle();
+		f.terminal.writes.length = 0;
+		expect(f.ui.getViewportFollowState()).toBe("following");
+
+		// Clicking the composer/footer while work is live is focus intent, not
+		// transcript-reading intent. Continued output must not summon the return control.
+		f.terminal.input(`\x1b[<0;10;${f.terminal.rows}M`);
+		f.ui.addChild(new Text("continued live output", 0, 0));
+		f.ui.requestRender({ repaint: true, preserveViewport: true });
+		await settle();
+		expect(f.ui.getViewportFollowState()).toBe("following");
+		expect(f.ui.isViewportFrozen()).toBe(false);
+		expect(f.terminal.writes.map(stripAnsiForHitTest).join("\n")).not.toContain(
+			"  ↓  ",
+		);
+	});
+
+	it("pins the viewport when a live-working click performs a tool action", async () => {
+		const f = await createFixture();
+		f.mode.session.isStreaming = true;
+		const frame = f.ui.getPaintedContentFrame();
+		if (!frame) throw new Error("No painted frame");
+		const contentLine = frame.lines.findIndex(
+			(line, index) =>
+				index >= frame.viewportTop &&
+				index < frame.viewportTop + frame.height &&
+				/[▸▾].*Bash/.test(stripAnsiForHitTest(line)),
+		);
+		expect(contentLine).toBeGreaterThanOrEqual(frame.viewportTop);
+		const screenRow = contentLine - frame.viewportTop + 1;
+
+		f.terminal.input(`\x1b[<0;10;${screenRow}M`);
+		await settle();
+		expect(f.ui.getViewportFollowState()).toBe("reading");
+		expect(f.first.isExpanded() || f.second.isExpanded()).toBe(true);
+	});
+
 	it("opens by a painted row click and consumes the release after the viewport moves", async () => {
 		const f = await createFixture();
 		f.terminal.input(f.toggle);
@@ -263,7 +324,7 @@ describe("operations index focus and transcript navigation", () => {
 		let frame = f.ui.getPaintedContentFrame();
 		if (!frame) throw new Error("No frame");
 		const control = frame.lines.findIndex(
-			(line) => stripAnsiForHitTest(line).trim() === "└ Show more",
+			(line) => stripAnsiForHitTest(line).trim() === "[+] Show more",
 		);
 		f.ui.scrollViewport(control - frame.viewportTop - 5);
 		await settle();

@@ -83,6 +83,9 @@ function rebuild(messages: Message[]): {
 		hiddenThinkingLabel: "",
 		transcriptOutlined: false,
 		toolOutputViewMode: "compact",
+		transcriptStateRidge: {
+			record: () => {},
+		},
 		suppressEmbeddedTerminalInternals: false,
 		streamingMessage: undefined,
 		settingsManager: {

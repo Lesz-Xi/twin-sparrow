@@ -43,6 +43,14 @@ function tool(
 function plain(row: ToolExecutionComponent, width = 90): string[] {
 	return row.render(width).map(stripAnsiForHitTest);
 }
+const CONTROL_ICONS: Record<string, string> = {
+	"Show more": "+",
+	"Full captured output (paged)": "≡",
+	"Next page": ">",
+	"Previous page": "<",
+	"Back to excerpt": "←",
+	Close: "-",
+};
 function activate(
 	row: ToolExecutionComponent,
 	label: string,
@@ -50,7 +58,9 @@ function activate(
 ): void {
 	const lines = row.render(width);
 	const index = lines.findIndex(
-		(line) => stripAnsiForHitTest(line).trim() === `└ ${label}`,
+		(line) =>
+			stripAnsiForHitTest(line).trim() ===
+			`[${CONTROL_ICONS[label]}] ${label}`,
 	);
 	expect(index, label).toBeGreaterThan(0);
 	expect(row.handleBodyAction(index, lines[index])).toBe(true);
@@ -104,7 +114,7 @@ describe("readable tool results", () => {
 		expect(plain(row).join("\n")).toContain("source-line-40");
 		activate(row, "Full captured output (paged)");
 		let text = plain(row).join("\n");
-		while (text.includes("└ Next page")) {
+		while (text.includes("[>] Next page")) {
 			activate(row, "Next page");
 			text = plain(row).join("\n");
 		}
@@ -130,7 +140,7 @@ describe("readable tool results", () => {
 		const width = 80;
 		const frame = root.render(width);
 		const index = frame.findIndex(
-			(line) => stripAnsiForHitTest(line).trim() === "└ Show more",
+			(line) => stripAnsiForHitTest(line).trim() === "[+] Show more",
 		);
 		const hit = findToolFromPaintedFrame(root, frame, index);
 		expect(hit?.tool).toBe(row);
@@ -227,7 +237,7 @@ describe("readable tool results", () => {
 		expect(row.render(48).length).toBeLessThan(250);
 		activate(row, "Full captured output (paged)");
 		let text = plain(row).join("\n");
-		while (text.includes("└ Next page")) {
+		while (text.includes("[>] Next page")) {
 			activate(row, "Next page");
 			text = plain(row).join("\n");
 		}
@@ -235,15 +245,24 @@ describe("readable tool results", () => {
 	});
 
 	it("keeps cached frames stable and controls safe from output impersonation", () => {
-		const row = tool("read", { path: "a.py" }, "└ Show more\n\x1b[2Jpayload");
+		const row = tool("read", { path: "a.py" }, "[+] Show more\n\x1b[2Jpayload");
 		row.setExpanded(true);
 		const lines = row.render(60);
 		expect(row.render(60)).toBe(lines);
 		const forged = lines.findIndex((line) =>
-			stripAnsiForHitTest(line).includes("│  └ Show more"),
+			stripAnsiForHitTest(line).includes("│  [+] Show more"),
 		);
 		expect(row.handleBodyAction(forged, lines[forged])).toBe(false);
 		expect(lines.join("\n")).not.toContain("\x1b[2J");
+	});
+
+	it("closes the preview from the footer control", () => {
+		const row = tool("read", { path: "a.py" }, "body line");
+		row.setExpanded(true);
+		expect(plain(row).join("\n")).toContain("▾ Read a.py");
+		activate(row, "Close");
+		expect(row.isExpanded()).toBe(false);
+		expect(plain(row)[0].trim()).toBe("▸ Read a.py");
 	});
 
 	it.each([32, 60, 120])(
@@ -268,7 +287,7 @@ describe("readable tool results", () => {
 			);
 			expect(findToolFromPaintedFrame(root, frame, header)?.tool).toBe(second);
 			const more = frame.findIndex(
-				(line) => stripAnsiForHitTest(line).trim() === "└ Show more",
+				(line) => stripAnsiForHitTest(line).trim() === "[+] Show more",
 			);
 			const hit = findToolFromPaintedFrame(root, frame, more);
 			expect(hit?.tool).toBe(second);

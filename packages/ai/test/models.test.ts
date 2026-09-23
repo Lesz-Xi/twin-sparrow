@@ -69,6 +69,66 @@ describe("model registry", () => {
 		expect(supportsXhigh(luna)).toBe(true);
 	});
 
+	it("registers GPT-6 Sol and Luna for ChatGPT subscription and the API", () => {
+		const codexSol = MODELS["openai-codex"]["gpt-6-sol"];
+		const codexLuna = MODELS["openai-codex"]["gpt-6-luna"];
+		const apiSol = MODELS.openai["gpt-6-sol"];
+		const apiLuna = MODELS.openai["gpt-6-luna"];
+
+		expect(codexSol).toMatchObject({
+			id: "gpt-6-sol",
+			name: "GPT-6 Sol",
+			api: "openai-codex-responses",
+			provider: "openai-codex",
+			baseUrl: "https://chatgpt.com/backend-api",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 0 },
+			contextWindow: 272000,
+			maxTokens: 128000,
+		});
+		expect(codexLuna).toMatchObject({
+			id: "gpt-6-luna",
+			name: "GPT-6 Luna",
+			api: "openai-codex-responses",
+			provider: "openai-codex",
+			baseUrl: "https://chatgpt.com/backend-api",
+			cost: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0 },
+			contextWindow: 272000,
+			maxTokens: 128000,
+		});
+		expect(apiSol).toMatchObject({
+			id: "gpt-6-sol",
+			name: "GPT-6 Sol",
+			api: "openai-responses",
+			provider: "openai",
+			baseUrl: "https://api.openai.com/v1",
+			cost: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+			contextWindow: 1050000,
+			maxTokens: 128000,
+		});
+		expect(apiLuna).toMatchObject({
+			id: "gpt-6-luna",
+			name: "GPT-6 Luna",
+			api: "openai-responses",
+			provider: "openai",
+			baseUrl: "https://api.openai.com/v1",
+			cost: {
+				input: 0.1,
+				output: 0.5,
+				cacheRead: 0.01,
+				cacheWrite: 0.125,
+			},
+			contextWindow: 1050000,
+			maxTokens: 128000,
+		});
+
+		expect(supportsXhigh(codexSol)).toBe(true);
+		expect(supportsXhigh(codexLuna)).toBe(true);
+		expect(rejectsNoneReasoning(codexSol)).toBe(false);
+		expect(rejectsNoneReasoning(apiLuna)).toBe(false);
+	});
+
 	it("registers GPT-6 Astra for ChatGPT subscription, API, Azure, and OpenRouter", () => {
 		const codex = MODELS["openai-codex"]["gpt-6-astra"];
 		const api = MODELS.openai["gpt-6-astra"];
@@ -140,12 +200,16 @@ describe("model registry", () => {
 		expect(rejectsNoneReasoning(sol)).toBe(false);
 	});
 
-	it("clamps GPT-6 Astra reasoning away from none and minimal", () => {
+	it("applies model-specific GPT-6 reasoning constraints", () => {
 		expect(clampOpenAIReasoningEffort("gpt-6-astra", "none")).toBe("low");
 		expect(clampOpenAIReasoningEffort("gpt-6-astra", "minimal")).toBe("low");
 		expect(clampOpenAIReasoningEffort("openai/gpt-6-astra", "xhigh")).toBe(
 			"xhigh",
 		);
+		expect(clampOpenAIReasoningEffort("gpt-6-sol", "none")).toBe("none");
+		expect(clampOpenAIReasoningEffort("gpt-6-sol", "minimal")).toBe("low");
+		expect(clampOpenAIReasoningEffort("gpt-6-luna", "none")).toBe("none");
+		expect(clampOpenAIReasoningEffort("gpt-6-luna", "minimal")).toBe("low");
 		expect(clampOpenAIReasoningEffort("gpt-5.6-sol", "none")).toBe("none");
 		expect(clampOpenAIReasoningEffort("gpt-5.6-sol", "minimal")).toBe("low");
 	});

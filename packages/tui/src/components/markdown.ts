@@ -766,9 +766,12 @@ export class Markdown implements Component {
 			return lines;
 		}
 
-		// Calculate border overhead: "│ " + (n-1) * " │ " + " │"
-		// = 2 + (n-1) * 3 + 2 = 3n + 1
-		const borderOverhead = 3 * numCols + 1;
+		// Hairline table: 2-space inset (same rhythm as code blocks), 2-space
+		// column gutters, no box. Overhead = indent + gutters.
+		const indent = this.theme.codeBlockIndent ?? "  ";
+		const indentWidth = visibleWidth(indent);
+		const gutter = "  ";
+		const borderOverhead = indentWidth + visibleWidth(gutter) * (numCols - 1);
 		const availableForCells = availableWidth - borderOverhead;
 		if (availableForCells < numCols) {
 			// Too narrow to render a stable table. Fall back to raw markdown.
@@ -892,11 +895,21 @@ export class Markdown implements Component {
 			}
 		}
 
-		// Render top border
-		const topBorderCells = columnWidths.map((w) => "─".repeat(w));
-		lines.push(`┌─${topBorderCells.join("─┬─")}─┐`);
+		const tableWidth =
+			columnWidths.reduce((a, b) => a + b, 0) +
+			visibleWidth(gutter) * (numCols - 1);
+		const joinCells = (rowParts: string[]): string =>
+			indent +
+			rowParts
+				.map((text, colIdx) =>
+					colIdx === numCols - 1
+						? text
+						: text +
+							" ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text))),
+				)
+				.join(gutter);
 
-		// Render header with wrapping
+		// Header row, then a single hairline rule — whitespace separates body rows.
 		const headerCellLines: string[][] = token.header.map((cell, i) => {
 			const text = this.renderInlineTokens(cell.tokens || [], styleContext);
 			return this.wrapCellText(text, columnWidths[i]);
@@ -904,24 +917,17 @@ export class Markdown implements Component {
 		const headerLineCount = Math.max(...headerCellLines.map((c) => c.length));
 
 		for (let lineIdx = 0; lineIdx < headerLineCount; lineIdx++) {
-			const rowParts = headerCellLines.map((cellLines, colIdx) => {
-				const text = cellLines[lineIdx] || "";
-				const padded =
-					text +
-					" ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text)));
-				return this.theme.bold(padded);
-			});
-			lines.push(`│ ${rowParts.join(" │ ")} │`);
+			lines.push(
+				joinCells(
+					headerCellLines.map((cellLines) =>
+						this.theme.bold(cellLines[lineIdx] || ""),
+					),
+				),
+			);
 		}
+		lines.push(indent + this.theme.hr("─".repeat(tableWidth)));
 
-		// Render separator
-		const separatorCells = columnWidths.map((w) => "─".repeat(w));
-		const separatorLine = `├─${separatorCells.join("─┼─")}─┤`;
-		lines.push(separatorLine);
-
-		// Render rows with wrapping
-		for (let rowIndex = 0; rowIndex < token.rows.length; rowIndex++) {
-			const row = token.rows[rowIndex];
+		for (const row of token.rows) {
 			const rowCellLines: string[][] = row.map((cell, i) => {
 				const text = this.renderInlineTokens(cell.tokens || [], styleContext);
 				return this.wrapCellText(text, columnWidths[i]);
@@ -929,24 +935,11 @@ export class Markdown implements Component {
 			const rowLineCount = Math.max(...rowCellLines.map((c) => c.length));
 
 			for (let lineIdx = 0; lineIdx < rowLineCount; lineIdx++) {
-				const rowParts = rowCellLines.map((cellLines, colIdx) => {
-					const text = cellLines[lineIdx] || "";
-					return (
-						text +
-						" ".repeat(Math.max(0, columnWidths[colIdx] - visibleWidth(text)))
-					);
-				});
-				lines.push(`│ ${rowParts.join(" │ ")} │`);
-			}
-
-			if (rowIndex < token.rows.length - 1) {
-				lines.push(separatorLine);
+				lines.push(
+					joinCells(rowCellLines.map((cellLines) => cellLines[lineIdx] || "")),
+				);
 			}
 		}
-
-		// Render bottom border
-		const bottomBorderCells = columnWidths.map((w) => "─".repeat(w));
-		lines.push(`└─${bottomBorderCells.join("─┴─")}─┘`);
 
 		if (nextTokenType && nextTokenType !== "space") {
 			lines.push(""); // Add spacing after table

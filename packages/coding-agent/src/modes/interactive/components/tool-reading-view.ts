@@ -13,7 +13,8 @@ export type ToolReadingAction =
 	| "full"
 	| "next"
 	| "previous"
-	| "excerpt";
+	| "excerpt"
+	| "close";
 export interface ToolReadingData {
 	readonly header: string;
 	readonly path?: string;
@@ -22,6 +23,8 @@ export interface ToolReadingData {
 	readonly markdown?: boolean;
 	readonly diff?: boolean;
 	readonly notice?: string;
+	/** Collapse the preview; rendered as the `[-] Close` control when present. */
+	readonly onClose?: () => void;
 }
 
 export function cleanToolReadingText(text: string): string {
@@ -117,6 +120,9 @@ export class ToolReadingView implements Component {
 			case "excerpt":
 				this.pageStarts = [];
 				this.excerptLines = 24;
+				break;
+			case "close":
+				this.data.onClose?.();
 				break;
 		}
 		this.invalidate();
@@ -216,9 +222,13 @@ export class ToolReadingView implements Component {
 			))
 				lines.push(`   ${rail}  ${line}`);
 		}
-		const addControl = (action: ToolReadingAction, label: string): void => {
-			// A distinct footer prefix means output that says “Show more” is not a control.
-			const control = `└ ${label}`;
+		const addControl = (
+			action: ToolReadingAction,
+			icon: string,
+			label: string,
+		): void => {
+			// A bracketed icon prefix means output that names a control is not a control.
+			const control = `[${icon}] ${label}`;
 			const wrapped = wrapTextWithAnsi(
 				theme.fg("accent", control),
 				Math.max(1, width - 3),
@@ -232,16 +242,21 @@ export class ToolReadingView implements Component {
 			}
 		};
 		if (full) {
-			if (this.pageStarts.length > 1) addControl("previous", "Previous page");
-			if (page.end < this.data.source.length) addControl("next", "Next page");
-			addControl("excerpt", "Back to excerpt");
+			if (this.pageStarts.length > 1)
+				addControl("previous", "<", "Previous page");
+			if (page.end < this.data.source.length)
+				addControl("next", ">", "Next page");
+			addControl("excerpt", "←", "Back to excerpt");
 		} else if (
 			page.end < this.data.source.length ||
 			(this.data.markdown && this.data.source.length > 0)
 		) {
 			if (page.end < this.data.source.length && this.excerptLines < 120)
-				addControl("more", "Show more");
-			addControl("full", "Full captured output (paged)");
+				addControl("more", "+", "Show more");
+			addControl("full", "≡", "Full captured output (paged)");
+		}
+		if (this.data.onClose) {
+			addControl("close", "-", "Close");
 		}
 		lines.push("");
 		this.cache = { width, lines };
