@@ -227,6 +227,132 @@ describe("MCP tool adapter", () => {
 		expect(text).not.toContain("�");
 	});
 
+	it("keeps Firecrawl search bounded and source-attributable without applying Exa guidance to Scrape", async () => {
+		const firecrawlServer: McpServerDefinition = {
+			name: "firecrawl",
+			type: "http",
+			url: "https://mcp.firecrawl.dev/v2/mcp",
+			timeoutMs: 1000,
+			tools: ["firecrawl_search", "firecrawl_scrape"],
+		};
+		const searchTool: Tool = {
+			name: "firecrawl_search",
+			description: "Search the web",
+			inputSchema: { type: "object", properties: {} },
+		};
+		const scrapeTool: Tool = {
+			name: "firecrawl_scrape",
+			description: "Scrape one URL",
+			inputSchema: { type: "object", properties: {} },
+		};
+		const client = new FakeMcpClient();
+		const { definitions } = createMcpToolDefinitions(
+			firecrawlServer,
+			[
+				searchTool,
+				scrapeTool,
+				{
+					name: "firecrawl_crawl",
+					inputSchema: { type: "object", properties: {} },
+				},
+			],
+			client,
+		);
+		expect(definitions).toHaveLength(2);
+		const [search, scrape] = definitions;
+		if (!search || !scrape) {
+			throw new Error("expected search and scrape definitions");
+		}
+		expect(search.name).toBe("mcp__firecrawl__firecrawl_search");
+		expect(scrape.name).toBe("mcp__firecrawl__firecrawl_scrape");
+		expect(search.promptGuidelines?.join(" ")).toContain("Firecrawl Search");
+		expect(search.promptGuidelines?.join(" ")).not.toContain("Use Exa");
+		expect(scrape.promptGuidelines?.join(" ")).not.toContain(
+			"Firecrawl Search",
+		);
+		expect(scrape.promptGuidelines?.join(" ")).not.toContain("Use Exa");
+
+		client.result = {
+			content: [{ type: "text", text: "unbounded page content ".repeat(500) }],
+			structuredContent: {
+				data: {
+					web: [
+						{
+							title: "Source page",
+							url: "https://example.com/source",
+							markdown: "x".repeat(10_000),
+						},
+					],
+				},
+			},
+		};
+		const searchResult = await search.execute(
+			"search-1",
+			{ query: "source", limit: 3 },
+			undefined,
+			undefined,
+			undefined as never,
+		);
+		const searchText = searchResult.content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("");
+		expect(Buffer.byteLength(searchText, "utf-8")).toBeLessThanOrEqual(2_000);
+		expect(searchText).toContain("https://example.com/source");
+		expect(searchText).toContain("[MCP result truncated");
+		expect(searchResult.details.structuredContent).toMatchObject({
+			omitted: true,
+		});
+
+		client.result = {
+			content: [{ type: "text", text: "z".repeat(30_000) }],
+		};
+		const scrapeResult = await scrape.execute(
+			"scrape-1",
+			{ url: "https://example.com/source" },
+			undefined,
+			undefined,
+			undefined as never,
+		);
+		expect(scrapeResult.content[0]).toMatchObject({
+			type: "text",
+			text: "z".repeat(30_000),
+		});
+		expect(client.calls.map((call) => call.toolName)).toEqual([
+			"firecrawl_search",
+			"firecrawl_scrape",
+		]);
+	});
+
+	it("reports a configured tool absent from server discovery without exposing other tools", () => {
+		const restricted: McpServerDefinition = {
+			name: "firecrawl",
+			type: "http",
+			url: "https://mcp.firecrawl.dev/v2/mcp",
+			timeoutMs: 1000,
+			tools: ["firecrawl_search", "firecrawl_scrape"],
+		};
+		const { definitions, diagnostics } = createMcpToolDefinitions(
+			restricted,
+			[
+				{
+					name: "firecrawl_search",
+					inputSchema: { type: "object", properties: {} },
+				},
+				{
+					name: "firecrawl_agent",
+					inputSchema: { type: "object", properties: {} },
+				},
+			],
+			new FakeMcpClient(),
+		);
+		expect(definitions.map((tool) => tool.name)).toEqual([
+			"mcp__firecrawl__firecrawl_search",
+		]);
+		expect(diagnostics).toEqual([
+			'MCP server "firecrawl" did not advertise configured tool "firecrawl_scrape"',
+		]);
+	});
+
 	it("applies the generic size cap to non-research-search MCP servers too", async () => {
 		const client = new FakeMcpClient();
 		client.result = {
@@ -300,6 +426,13 @@ describe("MCP tool adapter", () => {
 		expect(looksLikeResearchSearch("web_search_advanced_exa")).toBe(true);
 		expect(looksLikeResearchSearch("mcp__exa__web_search_advanced_exa")).toBe(
 			true,
+		);
+		expect(looksLikeResearchSearch("firecrawl", "firecrawl_search")).toBe(true);
+		expect(looksLikeResearchSearch("mcp__firecrawl__firecrawl_search")).toBe(
+			true,
+		);
+		expect(looksLikeResearchSearch("firecrawl", "firecrawl_scrape")).toBe(
+			false,
 		);
 		expect(looksLikeResearchSearch("bash")).toBe(false);
 	});

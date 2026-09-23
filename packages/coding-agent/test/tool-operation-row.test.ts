@@ -237,6 +237,69 @@ describe("readable operation row grammar", () => {
 		expect(joined).not.toContain("no preview yet");
 	});
 
+	it("renders Firecrawl Search as inspect with bounded source evidence", () => {
+		const tool = new ToolExecutionComponent(
+			"mcp__firecrawl__firecrawl_search",
+			"call-firecrawl",
+			{ query: "causal architecture", limit: 3, sources: ["web"] },
+			{},
+			undefined,
+			fakeUi(),
+			"/tmp",
+		);
+		tool.setExpanded(true);
+		tool.setArgsComplete();
+		tool.updateResult({
+			content: [
+				{
+					type: "text",
+					text: JSON.stringify({
+						data: {
+							web: [
+								{
+									title: "Causal source",
+									url: "https://example.com/causal",
+									description: "A source page",
+								},
+							],
+						},
+					}),
+				},
+			],
+			isError: false,
+		});
+		const item = tool.getOperationDockItem();
+		expect(item?.section).toBe("inspect");
+		expect(item?.summary).toBe("causal architecture");
+		expect(item?.lensPayload?.kind).toBe("researchSearch");
+		expect(item?.lensPayload?.lines.join("\n")).toContain("Causal source");
+		expect(item?.lensPayload?.lines.join("\n")).toContain("example.com");
+		expect(item?.lensPayload?.lines.join("\n")).toContain("3 results");
+		expect(item?.lensPayload?.lines.join("\n")).toContain("web");
+		expect(tool.render(100).join("\n")).not.toContain("no preview yet");
+	});
+
+	it("keeps a Firecrawl Scrape URL visible as an inspect operation", () => {
+		const tool = new ToolExecutionComponent(
+			"mcp__firecrawl__firecrawl_scrape",
+			"call-firecrawl-scrape",
+			{ url: "https://example.com/source" },
+			{},
+			undefined,
+			fakeUi(),
+			"/tmp",
+		);
+		tool.setArgsComplete();
+		tool.updateResult({
+			content: [{ type: "text", text: "# Source page\nActual content" }],
+			isError: false,
+		});
+		const item = tool.getOperationDockItem();
+		expect(item?.section).toBe("inspect");
+		expect(item?.summary).toBe("https://example.com/source");
+		expect(tool.render(100).join("\n")).toContain("example.com/source");
+	});
+
 	it("renders the research peek for Grok-style web-advanced-exa aliases", () => {
 		const tool = new ToolExecutionComponent(
 			"web-advanced-exa",
