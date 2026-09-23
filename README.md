@@ -161,7 +161,7 @@ Configuration is resolved hierarchically across project scope (`./.twin-sparrow/
 * **`settings.json`:** Model selections, thinking budget policies, retry caps, and keybindings.
 * **`AGENTS.md` / `SOUL.md`:** Agent behavioral laws, companion orientation, and operational guardrails.
 * **`memory/`:** Durable SQLite / JSONL episodic memories, cognitive promotions, and journal entries.
-* **`skills/`:** Dynamic reasoning protocols and domain capabilities with structured enforcement gates.
+* **`skills/`:** Dynamic reasoning protocols and domain capabilities with structured enforcement gates. The [security-audit protocol](skills/security-audit/SKILL.md) is available as `/skill:security-audit` (including from the HOEGS workspace through the user-scope skill link); it defaults to source-grounded guidance and requires explicit scope, sandbox controls, and independent review for a complete audit claim.
 
 ---
 
