@@ -7,11 +7,13 @@ import type {
 import type { ImageContent, TextContent } from "@twin-sparrow/ai";
 import type { ToolDefinition } from "../extensions/types.js";
 import {
+	isFirecrawlSearchTool,
 	LARGE_TOOL_RESULT_YIELD_BYTES,
 	looksLikeResearchSearch,
 	yieldToEventLoop,
 } from "../tools/research-search.js";
 import {
+	formatFirecrawlSearchGuidelines,
 	formatMcpBudgetGuidelines,
 	resolveMcpBudgetPolicy,
 } from "../tools/runtime-budget-policy.js";
@@ -222,7 +224,14 @@ function collectSlimResearchPreview(
 			lines.push(locator ? `- ${label} (${locator})` : `- ${label}`);
 			return;
 		}
-		for (const key of ["results", "items", "data", "searchResults"]) {
+		for (const key of [
+			"results",
+			"items",
+			"data",
+			"web",
+			"news",
+			"searchResults",
+		]) {
 			if (key in record) {
 				visit(record[key]);
 			}
@@ -283,6 +292,7 @@ function normalizeMcpContent(
 	result: CallToolResult,
 	maxBytes: number,
 	structuredText?: string,
+	prioritizeStructuredPreview = false,
 ): Array<TextContent | ImageContent> {
 	const textParts: string[] = [];
 	const images: ImageContent[] = [];
@@ -299,7 +309,11 @@ function normalizeMcpContent(
 		textParts.push(mcpContentToText(content));
 	}
 	if (structuredText) {
-		textParts.push(structuredText);
+		if (prioritizeStructuredPreview) {
+			textParts.unshift(structuredText);
+		} else {
+			textParts.push(structuredText);
+		}
 	}
 
 	const normalized: Array<TextContent | ImageContent> = [];
@@ -351,8 +365,19 @@ export function createMcpToolDefinitions(
 	const definitions: ToolDefinition<TSchema, McpToolDetails>[] = [];
 	const usedNames = new Set<string>();
 	const budgetPolicy = resolveMcpBudgetPolicy();
+	const advertisedNames = new Set(remoteTools.map((tool) => tool.name));
+	for (const allowedName of server.tools ?? []) {
+		if (!advertisedNames.has(allowedName)) {
+			diagnostics.push(
+				`MCP server "${server.name}" did not advertise configured tool "${allowedName}"`,
+			);
+		}
+	}
 
 	for (const remoteTool of remoteTools) {
+		if (server.tools && !server.tools.includes(remoteTool.name)) {
+			continue;
+		}
 		const toolName = createMcpToolName(server.name, remoteTool.name);
 		if (usedNames.has(toolName)) {
 			diagnostics.push(
@@ -362,13 +387,16 @@ export function createMcpToolDefinitions(
 		}
 		usedNames.add(toolName);
 
+		const isFirecrawlSearch = isFirecrawlSearchTool(remoteTool.name);
 		const isResearchSearch = looksLikeResearchSearch(
 			server.name,
 			remoteTool.name,
 		);
-		const maxBytes = isResearchSearch
-			? budgetPolicy.exaTextMaxChars
-			: DEFAULT_MAX_BYTES;
+		const maxBytes = isFirecrawlSearch
+			? budgetPolicy.firecrawlSearchTextMaxBytes
+			: isResearchSearch
+				? budgetPolicy.exaTextMaxChars
+				: DEFAULT_MAX_BYTES;
 
 		definitions.push({
 			name: toolName,
@@ -380,7 +408,11 @@ export function createMcpToolDefinitions(
 			promptGuidelines: [
 				`Use ${toolName} only when the task needs the remote MCP server "${server.name}".`,
 				`If ${toolName} reports an authentication failure, tell the user to sign in and run /mcp reload.`,
-				...(isResearchSearch ? formatMcpBudgetGuidelines(budgetPolicy) : []),
+				...(isFirecrawlSearch
+					? formatFirecrawlSearchGuidelines(budgetPolicy)
+					: isResearchSearch
+						? formatMcpBudgetGuidelines(budgetPolicy)
+						: []),
 			],
 			parameters: normalizeMcpInputSchema(remoteTool.inputSchema),
 			execute: async (
@@ -439,6 +471,7 @@ export function createMcpToolDefinitions(
 						result,
 						maxBytes,
 						structured?.text,
+						isFirecrawlSearch && structured?.omitted === true,
 					);
 					if (result.isError === true) {
 						throw new Error(

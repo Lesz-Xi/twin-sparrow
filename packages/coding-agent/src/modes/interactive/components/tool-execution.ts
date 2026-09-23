@@ -313,6 +313,10 @@ function isResearchSearchTool(toolName: string): boolean {
 	return looksLikeResearchSearch(toolName);
 }
 
+function isFirecrawlScrapeTool(toolName: string): boolean {
+	return toolName === "mcp__firecrawl__firecrawl_scrape";
+}
+
 function getResearchSearchQuery(args: unknown): string | undefined {
 	return (
 		getStringArg(args, "query") ??
@@ -379,6 +383,8 @@ function collectResearchSources(
 		"results",
 		"items",
 		"data",
+		"web",
+		"news",
 		"searchResults",
 		"organicResults",
 	]) {
@@ -442,7 +448,11 @@ function formatResearchSearchFilters(args: unknown): readonly string[] {
 	const excludeDomains = getStringArrayArg(args, "excludeDomains");
 	const startPublishedDate = getStringArg(args, "startPublishedDate");
 	const endPublishedDate = getStringArg(args, "endPublishedDate");
-	const numResults = getRecord(args)?.numResults;
+	const numResults = getRecord(args)?.numResults ?? getRecord(args)?.limit;
+	const sources = getStringArrayArg(args, "sources");
+	if (sources.length > 0) {
+		filters.push(formatLensValue("sources", sources.slice(0, 3).join(", ")));
+	}
 	if (includeDomains.length > 0) {
 		filters.push(
 			formatLensValue("include", includeDomains.slice(0, 3).join(", ")),
@@ -875,7 +885,8 @@ export class ToolExecutionComponent extends Container {
 			this.toolName === "find" ||
 			this.toolName === "grep" ||
 			this.toolName === "ls" ||
-			isResearchSearchTool(this.toolName)
+			isResearchSearchTool(this.toolName) ||
+			isFirecrawlScrapeTool(this.toolName)
 		) {
 			return "inspect";
 		}
@@ -1187,6 +1198,9 @@ export class ToolExecutionComponent extends Container {
 	private computeOperationDockSummary(): string {
 		if (isResearchSearchTool(this.toolName)) {
 			return getResearchSearchQuery(this.args) ?? "web research";
+		}
+		if (isFirecrawlScrapeTool(this.toolName)) {
+			return getStringArg(this.args, "url") ?? "web page";
 		}
 		const path = this.getToolArgPath();
 		if (path) {
