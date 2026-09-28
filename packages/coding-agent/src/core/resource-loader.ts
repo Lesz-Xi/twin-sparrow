@@ -28,6 +28,7 @@ import type {
 } from "./extensions/types.js";
 import mcpExtension from "./mcp/mcp-extension.js";
 import { DefaultPackageManager, type PathMetadata } from "./package-manager.js";
+import pinterestExtension from "./pinterest/pinterest-extension.js";
 import type { PromptTemplate } from "./prompt-templates.js";
 import { loadPromptTemplates } from "./prompt-templates.js";
 import { SettingsManager } from "./settings-manager.js";
@@ -294,6 +295,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 
 		this.extensionFactories.push(crucibleExtension);
 		this.extensionFactories.push(mcpExtension);
+		this.extensionFactories.push(pinterestExtension);
 		this.extensionFactories.push(drawExtension);
 		this.extensionFactories.push(computerUseExtension);
 
