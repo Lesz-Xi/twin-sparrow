@@ -6,7 +6,10 @@ import {
 	wrapTextWithAnsi,
 } from "@twin-sparrow/tui";
 import stripAnsi from "strip-ansi";
-import { getMarkdownTheme, theme } from "../theme/theme.js";
+import { getCurrentTheme, getMarkdownTheme, theme } from "../theme/theme.js";
+import { renderToolCodePage, type ToolCodeRange } from "./tool-code-render.js";
+
+export { cleanToolReadingText } from "./tool-code-render.js";
 
 export type ToolReadingAction =
 	| "more"
@@ -22,19 +25,11 @@ export interface ToolReadingData {
 	readonly source: string;
 	readonly markdown?: boolean;
 	readonly diff?: boolean;
+	/** Presentation-only range in source; full capture paging deliberately stays raw. */
+	readonly code?: ToolCodeRange;
 	readonly notice?: string;
 	/** Collapse the preview; rendered as the `[-] Close` control when present. */
 	readonly onClose?: () => void;
-}
-
-export function cleanToolReadingText(text: string): string {
-	// Tool content is data, not terminal instructions. Keep source newlines/tabs.
-	return (
-		stripAnsi(text)
-			.replace(/\r\n?/g, "\n")
-			// biome-ignore lint/suspicious/noControlCharactersInRegex: strip terminal control bytes
-			.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "")
-	);
 }
 
 /** Bound parsing/wrapping per interaction, including giant single-line results. */
@@ -68,7 +63,7 @@ export class ToolReadingView implements Component {
 		number,
 		{ action: ToolReadingAction; label: string }
 	>();
-	private cache?: { width: number; lines: string[] };
+	private cache?: { width: number; lines: string[]; theme: typeof theme };
 
 	constructor(data: ToolReadingData) {
 		this.data = data;
@@ -130,7 +125,8 @@ export class ToolReadingView implements Component {
 	}
 
 	render(width: number): string[] {
-		if (this.cache?.width === width) return this.cache.lines;
+		if (this.cache?.width === width && this.cache.theme === getCurrentTheme())
+			return this.cache.lines;
 		this.actions.clear();
 		const available = Math.max(1, width - 2);
 		const glyph = theme.fg("dim", this.data.expanded ? "▾" : "▸");
@@ -146,7 +142,7 @@ export class ToolReadingView implements Component {
 		const lines = [` ${header}`];
 		if (!this.data.expanded) {
 			lines.push("");
-			this.cache = { width, lines };
+			this.cache = { width, lines, theme: getCurrentTheme() };
 			return lines;
 		}
 		if (this.data.path) {
@@ -197,6 +193,12 @@ export class ToolReadingView implements Component {
 				{
 					color: (s) => theme.fg("toolOutput", s),
 				},
+			).render(bodyWidth);
+		} else if (this.data.code && !full) {
+			body = new Text(
+				renderToolCodePage(this.data.source, this.data.code, start, page.end),
+				0,
+				0,
 			).render(bodyWidth);
 		} else {
 			const styled = source
@@ -259,7 +261,7 @@ export class ToolReadingView implements Component {
 			addControl("close", "-", "Close");
 		}
 		lines.push("");
-		this.cache = { width, lines };
+		this.cache = { width, lines, theme: getCurrentTheme() };
 		return lines;
 	}
 }

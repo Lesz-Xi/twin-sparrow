@@ -797,11 +797,19 @@ const THEME_KEY = Symbol.for("@twin-sparrow/coding-agent:theme");
 
 // Export theme as a getter that reads from globalThis
 // This ensures all module instances (tsx, jiti) see the same theme
+/** Concrete theme identity for caches; the exported cross-loader proxy is stable. */
+export function getCurrentTheme(): Theme {
+	const current = (globalThis as Record<symbol, Theme>)[THEME_KEY];
+	if (!current)
+		throw new Error("Theme not initialized. Call initTheme() first.");
+	return current;
+}
+
 export const theme: Theme = new Proxy({} as Theme, {
 	get(_target, prop) {
-		const t = (globalThis as Record<symbol, Theme>)[THEME_KEY];
-		if (!t) throw new Error("Theme not initialized. Call initTheme() first.");
-		return (t as unknown as Record<string | symbol, unknown>)[prop];
+		return (getCurrentTheme() as unknown as Record<string | symbol, unknown>)[
+			prop
+		];
 	},
 });
 
@@ -1133,12 +1141,15 @@ function getCliHighlightTheme(t: Theme): CliHighlightTheme {
 
 const TEXT_ATTRIBUTE_RESET_KEEP_BACKGROUND = "\x1b[22;23;24;27;29;39m";
 
-function applyCodeFallbackForeground(line: string): string {
+function applyCodeFallbackForeground(
+	line: string,
+	initialForeground?: string,
+): string {
 	const fallback = theme.getFgAnsi("syntaxVariable");
 	const restoredFallback = line
 		.replace(/\x1b\[39m/g, `\x1b[39m${fallback}`)
 		.replace(/\x1b\[0m/g, `${TEXT_ATTRIBUTE_RESET_KEEP_BACKGROUND}${fallback}`);
-	return `${fallback}${restoredFallback}\x1b[39m`;
+	return `${initialForeground ?? fallback}${restoredFallback}\x1b[39m`;
 }
 
 /**
@@ -1152,17 +1163,32 @@ export function highlightCode(code: string, lang?: string): string[] {
 	// auto-detection is unreliable and can misidentify prose as AppleScript,
 	// LiveCodeServer, etc., coloring random English words as keywords.
 	if (!validLang) {
-		return code.split("\n").map(applyCodeFallbackForeground);
+		return code.split("\n").map((line) => applyCodeFallbackForeground(line));
 	}
 	const opts = {
 		language: validLang,
 		ignoreIllegals: true,
-		theme: getCliHighlightTheme(theme),
+		theme: getCliHighlightTheme(getCurrentTheme()),
 	};
 	try {
-		return highlight(code, opts).split("\n").map(applyCodeFallbackForeground);
+		const fallback = theme.getFgAnsi("syntaxVariable");
+		let foreground = fallback;
+		return highlight(code, opts)
+			.split("\n")
+			.map((line) => {
+				const painted = applyCodeFallbackForeground(line, foreground);
+				// cli-highlight can emit one color span across several source lines.
+				// Each returned line must independently resume that foreground.
+				for (const match of line.matchAll(
+					// biome-ignore lint/suspicious/noControlCharactersInRegex: inspect highlighter-generated SGR only
+					/\x1b\[(?:0|39|38;(?:2;\d+;\d+;\d+|5;\d+))m/g,
+				)) {
+					foreground = match[0].startsWith("\x1b[38;") ? match[0] : fallback;
+				}
+				return painted;
+			});
 	} catch {
-		return code.split("\n").map(applyCodeFallbackForeground);
+		return code.split("\n").map((line) => applyCodeFallbackForeground(line));
 	}
 }
 

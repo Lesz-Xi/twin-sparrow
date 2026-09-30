@@ -17,8 +17,9 @@ import { allToolDefinitions } from "../../../core/tools/index.js";
 import { getTextOutput as getRenderedTextOutput } from "../../../core/tools/render-utils.js";
 import { looksLikeResearchSearch } from "../../../core/tools/research-search.js";
 import { convertToPng } from "../../../utils/image-convert.js";
-import { theme } from "../theme/theme.js";
+import { getLanguageFromPath, theme } from "../theme/theme.js";
 import { MESSAGE_RHYTHM } from "./message-rhythm.js";
+import type { ToolCodeRange } from "./tool-code-render.js";
 import { cleanToolReadingText, ToolReadingView } from "./tool-reading-view.js";
 
 export interface ToolExecutionOptions {
@@ -961,6 +962,25 @@ export class ToolExecutionComponent extends Container {
 					: "(waiting for output)");
 		let markdown = false;
 		let diff = false;
+		let code: ToolCodeRange | undefined;
+		const withCode = (
+			prefix: string,
+			body: string,
+			suffix: string,
+			language: string | undefined,
+			kind: ToolCodeRange["kind"] = "code",
+		): void => {
+			const before = cleanToolReadingText(prefix);
+			const content = cleanToolReadingText(body);
+			source = before + content + cleanToolReadingText(suffix);
+			code = {
+				start: before.length,
+				end: before.length + content.length,
+				language,
+				kind,
+			};
+		};
+		const language = getLanguageFromPath(this.getToolArgPath() ?? "");
 		if (this.toolName === "bash") {
 			const command = getBashCommandArg(this.args) ?? "";
 			const exit =
@@ -968,13 +988,29 @@ export class ToolExecutionComponent extends Container {
 				Number.isInteger(details.exitCode)
 					? details.exitCode
 					: output.match(/(?:^|\n)Command exited with code (-?\d+)\s*$/)?.[1];
-			source = `Command\n$ ${command}\n\nOutput${exit !== undefined ? ` · Exit code ${exit}` : ""}\n${output || (status === "done" ? "(no output)" : "(waiting for output)")}`;
+			withCode(
+				"Command\n",
+				`$ ${command}`,
+				`\n\nOutput${exit !== undefined ? ` · Exit code ${exit}` : ""}\n${output || (status === "done" ? "(no output)" : "(waiting for output)")}`,
+				"bash",
+			);
 		} else if (this.toolName === "write") {
 			const content = getStringArg(this.args, "content") ?? "";
-			source = `Tool response\n${output || "(pending)"}\n\nSubmitted content\n${content}`;
+			withCode(
+				`Tool response\n${output || "(pending)"}\n\nSubmitted content\n`,
+				content,
+				"",
+				language,
+			);
 		} else if (this.toolName === "edit" && status !== "error") {
 			if (typeof details?.diff === "string") {
-				source = `${output}\n\n${status === "done" ? "Applied diff" : "Returned diff (execution incomplete)"}\n${details.diff}`;
+				withCode(
+					`${output}\n\n${status === "done" ? "Applied diff" : "Returned diff (execution incomplete)"}\n`,
+					details.diff,
+					"",
+					language,
+					"diff",
+				);
 				diff = true;
 			} else {
 				const pairs = getEditPairs(this.args);
@@ -985,7 +1021,7 @@ export class ToolExecutionComponent extends Container {
 					: oldText !== undefined && newText !== undefined
 						? [{ oldText, newText }]
 						: [];
-				source = `${output || "(pending)"}\n\nSubmitted replacements (no contextual diff returned)\n${edits
+				const replacements = edits
 					.map(
 						(edit) =>
 							edit.oldText
@@ -998,7 +1034,14 @@ export class ToolExecutionComponent extends Container {
 								.map((line) => `+ ${line}`)
 								.join("\n"),
 					)
-					.join("\n\n")}`;
+					.join("\n\n");
+				withCode(
+					`${output || "(pending)"}\n\nSubmitted replacements (no contextual diff returned)\n`,
+					replacements,
+					"",
+					language,
+					"replacements",
+				);
 				diff = true;
 			}
 		} else if (this.toolName === "read") {
@@ -1006,6 +1049,29 @@ export class ToolExecutionComponent extends Container {
 				output.length > 0 &&
 				status !== "error" &&
 				/\.(md|markdown)$/i.test(this.getToolArgPath() ?? "");
+			if (
+				output.length > 0 &&
+				status !== "error" &&
+				!markdown &&
+				language &&
+				getRecord(details?.truncation)?.firstLineExceedsLimit !== true
+			) {
+				// The native Read tool appends an actionable footer, not file code.
+				// Bound suffix recognition independently of arbitrary captured line size.
+				const footerStart = output.lastIndexOf("\n\n[");
+				const tail = footerStart >= 0 ? output.slice(footerStart) : "";
+				const hasFooter =
+					tail.length <= 300 &&
+					/^\n\n\[(?:Showing lines [^\]\n]+|\d+ more lines in file\.[^\]\n]*)Use offset=\d+ to continue\.\]$/.test(
+						tail,
+					);
+				withCode(
+					"",
+					hasFooter ? output.slice(0, footerStart) : output,
+					hasFooter ? tail : "",
+					language,
+				);
+			}
 		}
 		const truncation = getRecord(details?.truncation);
 		const notices: string[] = [];
@@ -1030,6 +1096,7 @@ export class ToolExecutionComponent extends Container {
 			source: cleanToolReadingText(source),
 			markdown,
 			diff,
+			code,
 			notice: notices.length
 				? cleanToolReadingText(notices.join("\n"))
 				: undefined,
