@@ -5,7 +5,7 @@ import { theme } from "../theme/theme.js";
  * Centered composer card geometry and border builders.
  *
  * The card is one tonal surface floating over the transcript: hairline rounded
- * corners and rails in borderMuted with no fill of their own, quiet terminal
+ * corners and rails in composerBorder with no fill of their own, quiet terminal
  * flanks, surface only inside the rails. CustomEditor paints the top half,
  * FooterComponent the bottom half — both must resolve geometry and rails
  * through these helpers so the halves never drift.
@@ -32,7 +32,7 @@ export function cardGeometry(width: number): CardGeometry | undefined {
 function styleCard(text: string): string {
 	// Hairline outline only: no surface fill on border cells, or the card
 	// reads as a thick tinted frame instead of a thin outline.
-	return theme.fg("borderMuted", text);
+	return theme.fg("composerBorder", text);
 }
 
 /** `╭──── hint ────╮` — the hint sits in the top-right quarter, muted. */

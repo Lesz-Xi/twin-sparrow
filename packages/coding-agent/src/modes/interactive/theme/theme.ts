@@ -35,6 +35,7 @@ const ThemeJsonSchema = Type.Object({
 		border: ColorValueSchema,
 		borderAccent: ColorValueSchema,
 		borderMuted: ColorValueSchema,
+		composerBorder: Type.Optional(ColorValueSchema),
 		success: ColorValueSchema,
 		error: ColorValueSchema,
 		warning: ColorValueSchema,
@@ -121,6 +122,7 @@ export type ThemeColor =
 	| "border"
 	| "borderAccent"
 	| "borderMuted"
+	| "composerBorder"
 	| "success"
 	| "error"
 	| "warning"
@@ -382,7 +384,9 @@ export class Theme {
 	private mode: ColorMode;
 
 	constructor(
-		fgColors: Record<ThemeColor, string | number>,
+		fgColors: Record<Exclude<ThemeColor, "composerBorder">, string | number> & {
+			composerBorder?: string | number;
+		},
 		bgColors: Record<ThemeBg, string | number>,
 		mode: ColorMode,
 		options: {
@@ -400,7 +404,11 @@ export class Theme {
 			ThemeColor,
 			string | number,
 		][]) {
-			this.fgColors.set(key, fgAnsi(value, mode));
+			if (value !== undefined) this.fgColors.set(key, fgAnsi(value, mode));
+		}
+		// Directly constructed extension themes retain the old foreground contract.
+		if (!this.fgColors.has("composerBorder")) {
+			this.fgColors.set("composerBorder", fgAnsi(fgColors.borderMuted, mode));
 		}
 		this.bgColors = new Map();
 		for (const [key, value] of Object.entries(bgColors) as [
@@ -719,6 +727,10 @@ function loadThemeJson(name: string): ThemeJson {
 	return parseThemeJsonContent(name, content);
 }
 
+// An input boundary needs more contrast than a decorative separator. This
+// neutral remains below muted text and clears 3:1 against both dark input fills.
+const EMBEDDED_DARK_COMPOSER_BORDER = "#7c7b73";
+
 function createTheme(
 	themeJson: ThemeJson,
 	mode?: ColorMode,
@@ -755,6 +767,15 @@ function createTheme(
 	// the closest existing role so custom user themes keep loading.
 	fgColors.iconAccent ??= fgColors.accent;
 	fgColors.railLine ??= fgColors.borderMuted;
+	// Object identity limits the adjustment to our builtin palettes: a custom
+	// theme named "dark" or "tungsten" must not inherit an unauthored override.
+	const embeddedDarkBuiltin =
+		process.env.AURELIAN_EMBEDDED_TERMINAL === "1" &&
+		(themeJson === BUILTIN_THEMES?.dark ||
+			themeJson === BUILTIN_THEMES?.tungsten);
+	fgColors.composerBorder ??= embeddedDarkBuiltin
+		? EMBEDDED_DARK_COMPOSER_BORDER
+		: fgColors.borderMuted;
 	return new Theme(fgColors, bgColors, colorMode, {
 		name: themeJson.name,
 		sourcePath,
@@ -1294,7 +1315,7 @@ export function getSelectListTheme(): SelectListTheme {
 
 export function getEditorTheme(): EditorTheme {
 	return {
-		borderColor: (text: string) => theme.fg("borderMuted", text),
+		borderColor: (text: string) => theme.fg("composerBorder", text),
 		promptColor: (text: string) => theme.fg("accent", text),
 		inputTextColor: (text: string) => theme.fg("text", text),
 		slashCommandColor: tangerine,

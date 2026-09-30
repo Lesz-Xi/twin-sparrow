@@ -61,7 +61,7 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		const geometry = expectCardGeometry(80);
 		// Hairline outline: foreground-only border, no surface fill, no hint set.
 		expect(focused[0]).toBe(
-			`${" ".repeat(geometry.left)}${theme.fg("borderMuted", `╭${"─".repeat(geometry.cardWidth - 2)}╮`)}`,
+			`${" ".repeat(geometry.left)}${theme.fg("composerBorder", `╭${"─".repeat(geometry.cardWidth - 2)}╮`)}`,
 		);
 		// Card rows must not erase-to-EOL: that would paint the surface across
 		// the right flank beyond the border. The full-bleed fallback keeps it.
