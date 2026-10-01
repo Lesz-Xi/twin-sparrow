@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import stripAnsi from "strip-ansi";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	highlightCode,
@@ -24,8 +25,17 @@ function ratio(first: string, second: string): number {
 }
 afterEach(() => vi.unstubAllEnvs());
 
-describe("Gruvbox-inspired code palettes", () => {
-	it.each(["dark", "tungsten", "aurelian-dark", "light", "mercury", "silver"])(
+const builtins = [
+	"dark",
+	"tungsten",
+	"aurelian-dark",
+	"light",
+	"mercury",
+	"silver",
+] as const;
+
+describe("monochrome code palettes", () => {
+	it.each(builtins)(
 		"keeps all %s syntax roles legible on nominal reading surfaces",
 		(name) => {
 			const json: Palette = JSON.parse(
@@ -52,7 +62,12 @@ describe("Gruvbox-inspired code palettes", () => {
 			expect(syntax).toHaveLength(9);
 			for (const [role, value] of syntax) {
 				expect(typeof value).toBe("string");
-				const foreground = String(value);
+				// Light's old toolOutput gray is only 4.45:1 on its card surface.
+				// Reuse its darker neutral code-block ink without changing UI tokens.
+				expect(value).toBe(
+					name === "light" ? json.colors.mdCodeBlock : json.colors.toolOutput,
+				);
+				const foreground = json.vars[String(value)] ?? String(value);
 				expect(foreground).toMatch(/^#[0-9a-f]{6}$/i);
 				for (const background of surfaces)
 					expect(
@@ -63,7 +78,40 @@ describe("Gruvbox-inspired code palettes", () => {
 		},
 	);
 
-	it("preserves multiline comment colors in 256-color terminals", () => {
+	it.each(
+		builtins.flatMap((name) =>
+			(["truecolor", "256color"] as const).map((mode) => ({ name, mode })),
+		),
+	)(
+		"renders $name code neutrally while retaining diff colors in $mode",
+		({ name, mode }) => {
+			const path = new URL(
+				`../src/modes/interactive/theme/${name}.json`,
+				import.meta.url,
+			);
+			const active = loadThemeFromPath(path.pathname, mode);
+			setThemeInstance(active);
+			const output = active.getFgAnsi(
+				name === "light" ? "mdCodeBlock" : "toolOutput",
+			);
+			const source =
+				'/* comment\nconst hidden = 1;\n*/\nconst active: string = "value";';
+			const rendered = highlightCode(source, "typescript");
+			expect(rendered.map(stripAnsi).join("\n")).toBe(source);
+			// biome-ignore lint/suspicious/noControlCharactersInRegex: inspect generated highlighter SGR
+			const foregroundPattern = /\x1b\[38;(?:2;\d+;\d+;\d+|5;\d+)m/g;
+			const foregrounds = rendered.join("\n").match(foregroundPattern);
+			expect(foregrounds?.length).toBeGreaterThan(0);
+			expect(new Set(foregrounds)).toEqual(new Set([output]));
+			for (const role of ["toolDiffAdded", "toolDiffRemoved"] as const)
+				expect(active.getFgAnsi(role)).not.toBe(output);
+			expect(active.getFgAnsi("toolDiffAdded")).not.toBe(
+				active.getFgAnsi("toolDiffRemoved"),
+			);
+		},
+	);
+
+	it("keeps neutral continuation rows styled in 256-color terminals", () => {
 		const path = new URL(
 			"../src/modes/interactive/theme/tungsten.json",
 			import.meta.url,
@@ -75,7 +123,7 @@ describe("Gruvbox-inspired code palettes", () => {
 		);
 		expect(lines[1]).toContain("38;5;");
 		expect(lines.join("\n")).not.toContain("38;2;");
-		// Independent ANSI rows must resume the comment, not the default foreground.
+		// Independent ANSI rows must resume neutral styling after a line break.
 		// biome-ignore lint/suspicious/noControlCharactersInRegex: inspect generated highlighter SGR
 		const initialComment = /\x1b\[38;5;\d+m(?=\/\*)/.exec(lines[0])?.[0];
 		expect(initialComment).toBeDefined();

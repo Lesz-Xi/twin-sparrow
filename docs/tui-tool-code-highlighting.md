@@ -1,6 +1,33 @@
-# Language-aware tool bodies: Gruvbox-inspired code colors
+# Language-aware tool bodies
 
-## Approved decision
+## Current palette: monochrome (2026-10-01)
+
+Chief requested restoration of the quiet monochrome code appearance. The Gruvbox-inspired token colors below are **historical**, not the current default.
+
+- All nine syntax roles now share one existing neutral foreground in `dark`, `tungsten`, `aurelian-dark`, `light`, `mercury`, and `silver`. Tungsten uses its original tool-output `mutedInk` (`#b8b3aa`). Light uses its existing code-block `softInk`, because its old tool-output gray measures only 4.45:1 against the nominal card surface.
+- Only the nine syntax values change. Headers, paths, surfaces, composer, diff addition/removal markers and status colors are unchanged. Amber and custom theme files remain untouched; explicit custom syntax palettes still work.
+- The language-aware Read/Write/Edit renderer, Bash command styling, Markdown code handling, multiline lexical state, sanitization, wrapping and raw paging remain intact. This restores the appearance, not the older renderer. Shared syntax roles also make Bash commands and Markdown code blocks monochrome.
+- The cut is multicolor token emphasis. The tradeoff is less color-based syntax distinction, while meaningful change/status colors and all reader operations remain available.
+- Regression tests use an explicit colored **custom test fixture** so neutral defaults cannot hide broken tokenization, receipt/log boundaries or multiline diff handling. Built-in palette tests separately check monochrome rendering in truecolor and 256-color modes.
+
+### Monochrome verification and activation
+
+- Full current-workspace coding-agent source suite: **89 files / 729 tests passed**. Strict coding-agent, TUI and modified-test/preview TypeScript checks pass; scoped palette/test lint and format checks and `git diff --check` pass.
+- Isolated publication suite: **80 files / 653 tests passed**, based on the already-published Gruvbox commit `f99d24dd181448e716dc6b2645fcbd041388c9dc`. Isolated coding-agent/TUI and modified-test/preview strict checks and scoped quality checks pass. Validation reuses installed dependencies and compiled dependency SDKs; the baseline's undeclared `js-tiktoken` is linked from the existing home installation for tests only. No clean-install verification or dependency fix is claimed, and none of these temporary links are committed.
+- Direct Node assertions using existing compiled `dist` reader modules pass for neutral Read/Write/Edit/Bash code, retained diff markers, all six palettes in truecolor/256-color, and exact before/after plain text and wrapping at **32, 60, 90 and 120 columns**. Each palette changes exactly the nine syntax values; every non-syntax field mechanically matches the pre-restoration snapshot. All syntax roles meet **4.5:1** against the selected nominal reading surfaces; native wallpaper and glyph rasterization are not certified.
+- [Monochrome before/after preview](previews/tool-code-monochrome-before-after.png): inspected raster of the actual compiled reader output on nominal Tungsten/Light surfaces, **not a live 2041 screenshot**. Isolated publication source rendering matches those compiled before/after ANSI frames exactly in both themes, so the preview represents this branch without unrelated local styling. The historical Gruvbox image below is retained as history. Syntax color changes; headers, rails, receipts and diff gutters retain their roles.
+- The installed `twin-sparrow` launcher resolves to this checkout's `dist/cli.js`; the `tws` wrapper also selects that CLI by default. Fresh Node inspection of compiled `getThemesDir()` resolves this checkout's **source** palette directory. Thus a fresh process picks up monochrome **without a build** in this installation. No build or running-session restart was performed.
+- Built-in JSON palettes are cached for the life of a process (`theme.ts`, `getBuiltinThemes()`). An already-running session retains its loaded palette; switching away and back does not reread those assets. Open a fresh session, or resume the existing conversation in a fresh process, to activate the change safely.
+- **Packaging boundary:** the `dist` JSON copies still contain the previously built Gruvbox values. A dist-only installation or release requires the normal authorized build/asset refresh; this task does not claim those copies are synchronized.
+- Self-review only; no independent reviewer or live native-session acceptance is claimed. Existing mailbox messages and the original Git index were checked unchanged. No running-session restart, native-host change or composer change was performed.
+
+### Scoped publication
+
+Chief authorized commit and push after approving the local restoration. Publication target: `fix/monochrome-tool-code`, one follow-up commit above the already-published `feat/gruvbox-tool-code-highlighting` tip `f99d24dd181448e716dc6b2645fcbd041388c9dc`. Exactly **10 task paths**: six built-in palettes, two regression files, this document and the monochrome preview. All production/test preimages match that published base byte-for-byte; unrelated original-workspace commits and dirty changes are excluded. No merge into main or running-session activation is part of publication.
+
+Temporary verification evidence is retained at `/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-monochrome-tynhdrbv/` (local source-suite/type-check logs, runtime assertions, captured pre-restoration palettes and preview inputs) and `/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-monochrome-publish-6r0m8949/` (isolated validation and publication logs).
+
+## Historical Gruvbox integration: approved decision
 
 Make source structure easier to scan inside Read/Write/Edit, while retaining the quiet existing tool interface. The object of design is the **code-bearing region of captured tool data**, not the tool label or whole terminal skin.
 

@@ -19,11 +19,44 @@ import {
 	theme,
 } from "../src/modes/interactive/theme/theme.js";
 
+let coloredThemeDirectory: string;
+let coloredThemePath: string;
 beforeEach(() => {
 	vi.stubEnv("COLORTERM", "truecolor");
 	initTheme("tungsten", true);
+	// Distinct custom colors make routing/lexical regressions observable even
+	// though the built-in palettes intentionally render all syntax neutrally.
+	const json: {
+		name: string;
+		colors: Record<string, string | number>;
+		readonly [key: string]: unknown;
+	} = JSON.parse(
+		readFileSync(
+			new URL("../src/modes/interactive/theme/tungsten.json", import.meta.url),
+			"utf8",
+		),
+	);
+	json.name = "tool-code-test-colors";
+	Object.assign(json.colors, {
+		syntaxComment: "#b0a18f",
+		syntaxKeyword: "#ff7866",
+		syntaxFunction: "#83a598",
+		syntaxVariable: "#ebdbb2",
+		syntaxString: "#b8bb26",
+		syntaxNumber: "#d3869b",
+		syntaxType: "#fabd2f",
+		syntaxOperator: "#d5c4a1",
+		syntaxPunctuation: "#d5c4a1",
+	});
+	coloredThemeDirectory = mkdtempSync(join(tmpdir(), "tool-code-test-colors-"));
+	coloredThemePath = join(coloredThemeDirectory, "colored.json");
+	writeFileSync(coloredThemePath, JSON.stringify(json));
+	setThemeInstance(loadThemeFromPath(coloredThemePath, "truecolor"));
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(coloredThemeDirectory, { recursive: true, force: true });
+});
 function row(
 	name: string,
 	args: Readonly<Record<string, unknown>>,
@@ -198,16 +231,20 @@ describe("language-aware tool bodies", () => {
 		);
 	});
 
-	it("maintains multiline lexical state and separates old/new diff streams", () => {
-		const frame = paint(
-			"-1 /* removed opener\n+1 const active = 1;\n+2 /* new comment\n+3 const hidden = 2;\n+4 */\n+5 const visible = 3;",
-			"diff",
-		).split("\n");
-		expect(frame[1]).toContain(theme.getFgAnsi("syntaxKeyword"));
-		expect(frame[3]).toContain(theme.getFgAnsi("syntaxComment"));
-		expect(frame[3]).not.toContain(theme.getFgAnsi("syntaxKeyword"));
-		expect(frame[5]).toContain(theme.getFgAnsi("syntaxKeyword"));
-	});
+	it.each(["truecolor", "256color"] as const)(
+		"maintains multiline lexical state and separates old/new diff streams in %s",
+		(mode) => {
+			setThemeInstance(loadThemeFromPath(coloredThemePath, mode));
+			const frame = paint(
+				"-1 /* removed opener\n+1 const active = 1;\n+2 /* new comment\n+3 const hidden = 2;\n+4 */\n+5 const visible = 3;",
+				"diff",
+			).split("\n");
+			expect(frame[1]).toContain(theme.getFgAnsi("syntaxKeyword"));
+			expect(frame[3]).toContain(theme.getFgAnsi("syntaxComment"));
+			expect(frame[3]).not.toContain(theme.getFgAnsi("syntaxKeyword"));
+			expect(frame[5]).toContain(theme.getFgAnsi("syntaxKeyword"));
+		},
+	);
 
 	it("resets syntax state at elided hunk gaps and leaves metadata plain", () => {
 		const frame = paint(
