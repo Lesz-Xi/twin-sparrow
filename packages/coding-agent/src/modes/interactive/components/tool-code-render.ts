@@ -26,7 +26,7 @@ interface DiffRow {
 	readonly newIndex?: number;
 }
 
-/** Color change markers separately; old/new streams retain multiline lexical state. */
+/** Change color owns complete +/- rows; context retains multiline lexical state. */
 function highlightDiffHunk(
 	text: string,
 	language: string | undefined,
@@ -68,10 +68,10 @@ function highlightDiffHunk(
 				row.change === "removed"
 					? oldPaint[row.oldIndex ?? 0]
 					: newPaint[row.newIndex ?? 0];
-			return (
-				theme.fg(role, row.prefix) +
-				(body ?? theme.fg("syntaxVariable", row.text))
-			);
+			return row.change === "context"
+				? theme.fg(role, row.prefix) +
+						(body ?? theme.fg("syntaxVariable", row.text))
+				: theme.fg(role, row.prefix + row.text);
 		})
 		.join("\n");
 }

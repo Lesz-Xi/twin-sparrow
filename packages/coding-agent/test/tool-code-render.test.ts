@@ -106,6 +106,34 @@ function paint(
 	);
 }
 
+// Empty prefix/suffix spans can emit neutral SGR without painting any text.
+// Check visible characters, not the mere presence of a color instruction.
+function visibleForegrounds(value: string): ReadonlySet<string | undefined> {
+	const colors = new Set<string | undefined>();
+	let foreground: string | undefined;
+	let cursor = 0;
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: inspect generated foreground styling
+	const sgr = /\x1b\[([\d;]*)m/g;
+	for (const match of value.matchAll(sgr)) {
+		if (value.slice(cursor, match.index).trim()) colors.add(foreground);
+		const codes = match[1].split(";").map(Number);
+		for (let index = 0; index < codes.length; index++) {
+			const code = codes[index];
+			if (code === 0 || code === 39) foreground = undefined;
+			else if (code === 38 && codes[index + 1] === 2) {
+				foreground = `\x1b[${codes.slice(index, index + 5).join(";")}m`;
+				index += 4;
+			} else if (code === 38 && codes[index + 1] === 5) {
+				foreground = `\x1b[${codes.slice(index, index + 3).join(";")}m`;
+				index += 2;
+			}
+		}
+		cursor = match.index + match[0].length;
+	}
+	if (value.slice(cursor).trim()) colors.add(foreground);
+	return colors;
+}
+
 describe("language-aware tool bodies", () => {
 	it.each([
 		["main.swift", 'private let label = "scheduler"', "syntaxKeyword"],
@@ -206,15 +234,18 @@ describe("language-aware tool bodies", () => {
 		expect(frame.map(stripAnsi).join("\n")).not.toContain("END-OF-CAPTURE");
 	});
 
-	it("retains change markers and line numbers independently of syntax colors", () => {
+	it("colors complete changed Edit lines instead of only their gutters", () => {
 		const component = row("edit", { path: "a.ts" }, "Replaced one block.", {
 			diff: " 40 // context\n-41 const old = 1;\n+41 const next = 2;\n 42 done();",
 		});
 		const added = line(component, "+41 const next");
-		expect(added).toContain(theme.fg("toolDiffAdded", "+41 "));
-		expect(added).toContain(theme.getFgAnsi("syntaxKeyword"));
+		expect(added).toContain(theme.fg("toolDiffAdded", "+41 const next = 2;"));
+		expect(added).not.toContain(theme.getFgAnsi("syntaxKeyword"));
 		expect(line(component, "-41 const old")).toContain(
-			theme.fg("toolDiffRemoved", "-41 "),
+			theme.fg("toolDiffRemoved", "-41 const old = 1;"),
+		);
+		expect(line(component, "Replaced one block.")).not.toContain(
+			theme.getFgAnsi("toolDiffAdded"),
 		);
 		expect(stripAnsi(added)).toContain("+41 const next = 2;");
 	});
@@ -225,35 +256,126 @@ describe("language-aware tool bodies", () => {
 			{ path: "a.ts", oldText: "41", newText: "42" },
 			"Replaced block.",
 		);
-		expect(line(component, "+ 42")).toContain(theme.getFgAnsi("syntaxNumber"));
+		expect(line(component, "+ 42")).toContain(
+			theme.fg("toolDiffAdded", "+ 42"),
+		);
+		expect(line(component, "- 41")).toContain(
+			theme.fg("toolDiffRemoved", "- 41"),
+		);
 		expect(component.render(120).map(stripAnsi).join("\n")).toContain(
 			"no contextual diff returned",
 		);
 	});
 
 	it.each(["truecolor", "256color"] as const)(
-		"maintains multiline lexical state and separates old/new diff streams in %s",
+		"retains new-revision context state without deleted-line contamination in %s",
 		(mode) => {
 			setThemeInstance(loadThemeFromPath(coloredThemePath, mode));
-			const frame = paint(
-				"-1 /* removed opener\n+1 const active = 1;\n+2 /* new comment\n+3 const hidden = 2;\n+4 */\n+5 const visible = 3;",
-				"diff",
-			).split("\n");
-			expect(frame[1]).toContain(theme.getFgAnsi("syntaxKeyword"));
-			expect(frame[3]).toContain(theme.getFgAnsi("syntaxComment"));
-			expect(frame[3]).not.toContain(theme.getFgAnsi("syntaxKeyword"));
-			expect(frame[5]).toContain(theme.getFgAnsi("syntaxKeyword"));
+			const source =
+				"-1 /* removed opener\n+1 const active = 1;\n 2 const context = 1;\n+3 /* new comment\n 4 const hidden = 2;\n+5 */\n 6 const visible = 3;";
+			const frame = paint(source, "diff").split("\n");
+			expect(stripAnsi(frame.join("\n"))).toBe(source);
+			expect(frame[0]).toContain(
+				theme.fg("toolDiffRemoved", "-1 /* removed opener"),
+			);
+			expect(visibleForegrounds(frame[0])).toEqual(
+				new Set([theme.getFgAnsi("toolDiffRemoved")]),
+			);
+			expect(frame[1]).toContain(
+				theme.fg("toolDiffAdded", "+1 const active = 1;"),
+			);
+			expect(visibleForegrounds(frame[1])).toEqual(
+				new Set([theme.getFgAnsi("toolDiffAdded")]),
+			);
+			expect(frame[2]).toContain(theme.getFgAnsi("syntaxKeyword"));
+			expect(frame[2]).not.toContain(theme.getFgAnsi("syntaxComment"));
+			expect(frame[4]).toContain(theme.getFgAnsi("syntaxComment"));
+			expect(frame[4]).not.toContain(theme.getFgAnsi("syntaxKeyword"));
+			expect(frame[6]).toContain(theme.getFgAnsi("syntaxKeyword"));
 		},
 	);
 
 	it("resets syntax state at elided hunk gaps and leaves metadata plain", () => {
 		const frame = paint(
-			"+1 /* opener\n   ...\n+40 const recovered = 1;\n+500 lines, -400 lines (diff omitted for large file)",
+			"+1 /* opener\n   ...\n 40 const recovered = 1;\n+500 lines, -400 lines (diff omitted for large file)",
 			"diff",
 		).split("\n");
 		expect(frame[2]).toContain(theme.getFgAnsi("syntaxKeyword"));
 		expect(frame[3]).not.toContain(theme.getFgAnsi("syntaxNumber"));
 	});
+
+	it.each(["truecolor", "256color"] as const)(
+		"gives change color precedence for numbered and replacement diffs in %s",
+		(mode) => {
+			setThemeInstance(loadThemeFromPath(coloredThemePath, mode));
+			for (const kind of ["diff", "replacements"] as const) {
+				const source =
+					kind === "diff"
+						? '-41 const café = "old";\n+41 const café = "λ";'
+						: "- 41\n+ 42";
+				const result = paint(source, kind);
+				const [removed, added] = source.split("\n");
+				expect(result).toContain(theme.fg("toolDiffRemoved", removed));
+				expect(result).toContain(theme.fg("toolDiffAdded", added));
+				const rows = result.split("\n");
+				expect(visibleForegrounds(rows[0])).toEqual(
+					new Set([theme.getFgAnsi("toolDiffRemoved")]),
+				);
+				expect(visibleForegrounds(rows[1])).toEqual(
+					new Set([theme.getFgAnsi("toolDiffAdded")]),
+				);
+				expect(stripAnsi(result)).toBe(source);
+			}
+			const unknown = paint("+1 const unknown = 1;", "diff", "not-a-language");
+			expect(unknown).toContain(
+				theme.fg("toolDiffAdded", "+1 const unknown = 1;"),
+			);
+			expect(visibleForegrounds(unknown)).toEqual(
+				new Set([theme.getFgAnsi("toolDiffAdded")]),
+			);
+		},
+	);
+
+	it.each([32, 60, 120])(
+		"retains full-line change colors on wrapped continuations at %s columns",
+		(width) => {
+			for (const mode of ["truecolor", "256color"] as const) {
+				setThemeInstance(loadThemeFromPath(coloredThemePath, mode));
+				for (const [marker, role] of [
+					["+", "toolDiffAdded"],
+					["-", "toolDiffRemoved"],
+				] as const) {
+					const source = `${marker}41 const payload = "${"WRAPPED_TOKEN ".repeat(24)}ENDING";`;
+					const view = new ToolReadingView({
+						header: "Edit wrapped.ts",
+						source,
+						expanded: true,
+						diff: true,
+						code: {
+							start: 0,
+							end: source.length,
+							language: "typescript",
+							kind: "diff",
+						},
+					});
+					const frame = view.render(width);
+					for (const value of frame)
+						expect(visibleWidth(value)).toBeLessThanOrEqual(width);
+					const bodies = frame.filter((value) =>
+						stripAnsi(value).includes("│  "),
+					);
+					expect(bodies.length).toBeGreaterThan(1);
+					for (const value of bodies) {
+						const body = value.slice(value.indexOf("│") + 1);
+						expect(visibleForegrounds(body)).toEqual(
+							new Set([theme.getFgAnsi(role)]),
+						);
+					}
+					expect(frame.map(stripAnsi).join("\n")).toContain("ENDING");
+				}
+			}
+		},
+	);
 
 	it("preserves payloads, indentation and excludes terminal control instructions", () => {
 		const source =
