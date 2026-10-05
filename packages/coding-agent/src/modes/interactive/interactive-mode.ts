@@ -322,6 +322,10 @@ import {
 	UserMessageComponent,
 } from "./components/user-message.js";
 import {
+	formatShapingGlyph,
+	formatWorkingWave,
+} from "./components/working-wave.js";
+import {
 	appendSubmittedComposerImageSuffix,
 	persistPendingComposerImage,
 	persistSubmittedComposerImages,
@@ -7265,8 +7269,8 @@ export class InteractiveMode {
 				// No extra blank here — assistant trailingRows already breaths before Working
 				this.loadingAnimation = new Loader(
 					this.ui,
-					(spinner) => theme.fg("accent", spinner),
-					(text) => theme.fg("muted", text),
+					formatShapingGlyph,
+					formatWorkingWave,
 					this.defaultWorkingMessage,
 					{
 						frames: THINKING_MORPH_FRAMES,

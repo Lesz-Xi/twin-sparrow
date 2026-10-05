@@ -1,39 +1,55 @@
 import { visibleWidth } from "../utils.js";
 
 /**
- * Thinking morph cadence (ms). Slightly slower than the default braille loader (80ms)
- * so the glyph has mass and seijaku rather than thrash.
+ * Keep the existing tick: Loader also derives the trailing-dot cadence from it.
+ * Changing only the left-hand frames must not retime the right-hand ellipsis.
  */
 export const THINKING_MORPH_INTERVAL_MS = 110;
 
 /**
- * Raw morph phases approximating the authored reference:
- * 1. Radial dashes — six-fold ring spin (active consideration)
- * 2. Hexagon — structure coheres
- * 3. Vertex dots — structure thins to points
+ * One-cell adaptation of Thinking Orbs' Shaping (circle → triangle → square):
+ * xi_pro_lab/xi-demos-gated.js, stateToMode.shaping and drawMorph.
  *
- * Prefer widely available geometric codepoints; avoid rare symbols that tofu.
+ * Six outline ticks hold each shape; four braille ticks suggest its dot transition.
+ * The 3.3s loop approximates the lab's compact 20px preset (speed 2.08).
+ * A terminal cell cannot reproduce the canvas's smoothly moving dot perimeter;
+ * outlines keep the three shapes legible without widening the Working row.
+ * This is indeterminate activity, not a claim about a model's reasoning phase.
  */
 const THINKING_MORPH_RAW: readonly string[] = [
-	// Phase 1: radial dash spin (six-fold)
-	"✶",
-	"✷",
-	"✸",
-	"✹",
-	"✺",
-	"✹",
-	"✸",
-	"✷",
-	// Phase 2: hexagon coalesce + brief hold
-	"⬡",
-	"⬢",
-	"⬡",
-	"⬡",
-	// Phase 3: dissolve to vertex dots / points
-	"◎",
-	"⊙",
-	"∘",
-	"·",
+	// Circle holds, then its points narrow toward the triangle.
+	"○",
+	"○",
+	"○",
+	"○",
+	"○",
+	"○",
+	"⠊",
+	"⠑",
+	"⠔",
+	"⠤",
+	// Triangle holds, then its points broaden toward the square.
+	"△",
+	"△",
+	"△",
+	"△",
+	"△",
+	"△",
+	"⠤",
+	"⠦",
+	"⠶",
+	"⠿",
+	// Square holds, then its points round back toward the circle.
+	"□",
+	"□",
+	"□",
+	"□",
+	"□",
+	"□",
+	"⠿",
+	"⠶",
+	"⠲",
+	"⠒",
 ];
 
 function padFrameToWidth(frame: string, width: number): string {

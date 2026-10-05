@@ -52,11 +52,22 @@ export class Loader extends Text {
 	private messagePrefix: string;
 	private messageSuffix: string;
 	private lastPaintedLine: string | undefined;
+	private lastFormattedWidth: number | undefined;
 
 	constructor(
 		ui: TUI,
-		private spinnerColorFn: (str: string) => string,
-		private messageColorFn: (str: string) => string,
+		// Shared tick and content width let formatters adapt without owning a timer.
+		// Existing unary formatters remain valid.
+		private spinnerColorFn: (
+			str: string,
+			elapsedMs: number,
+			width: number,
+		) => string,
+		private messageColorFn: (
+			str: string,
+			elapsedMs: number,
+			width: number,
+		) => string,
 		private message: string = "Loading...",
 		options?: LoaderOptions,
 	) {
@@ -86,6 +97,9 @@ export class Loader extends Text {
 	}
 
 	render(width: number): string[] {
+		// Re-evaluate width-sensitive styling immediately on resize, without
+		// advancing either animation or scheduling a recursive paint.
+		if (width !== this.lastFormattedWidth) this.formatDisplay(width);
 		return ["", ...super.render(width)];
 	}
 
@@ -129,15 +143,25 @@ export class Loader extends Text {
 		return `${this.messagePrefix}${dots}${this.messageSuffix}`;
 	}
 
-	private updateDisplay() {
+	private formatDisplay(width: number) {
 		const frame = this.frames[this.currentFrame] ?? this.frames[0] ?? "";
+		const elapsedMs = this.tickCount * this.intervalMs;
 		this.setText(
-			`${this.spinnerColorFn(frame)} ${this.messageColorFn(this.formatMessage())}`,
+			`${this.spinnerColorFn(frame, elapsedMs, width)} ${this.messageColorFn(this.formatMessage(), elapsedMs, width)}`,
 		);
+		this.lastFormattedWidth = width;
+	}
+
+	private updateDisplay() {
+		const renderWidth = this.ui?.contentRenderWidth;
+		const width =
+			typeof renderWidth === "number" && Number.isFinite(renderWidth)
+				? renderWidth
+				: 80;
+		this.formatDisplay(width);
 		if (!this.ui) {
 			return;
 		}
-		const width = this.ui.contentRenderWidth;
 		const painted = this.render(width);
 		const line = painted[painted.length - 1] ?? "";
 		if (

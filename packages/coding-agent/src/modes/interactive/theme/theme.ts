@@ -575,6 +575,7 @@ function getBuiltinThemes(): Record<string, ThemeJson> {
 		const mercuryPath = path.join(themesDir, "mercury.json");
 		const silverPath = path.join(themesDir, "silver.json");
 		const tungstenPath = path.join(themesDir, "tungsten.json");
+		const orangePath = path.join(themesDir, "orange.json");
 		const amberPath = path.join(themesDir, "amber.json");
 		const aurelianDarkPath = path.join(themesDir, "aurelian-dark.json");
 		BUILTIN_THEMES = {
@@ -583,6 +584,7 @@ function getBuiltinThemes(): Record<string, ThemeJson> {
 			mercury: JSON.parse(fs.readFileSync(mercuryPath, "utf-8")) as ThemeJson,
 			silver: JSON.parse(fs.readFileSync(silverPath, "utf-8")) as ThemeJson,
 			tungsten: JSON.parse(fs.readFileSync(tungstenPath, "utf-8")) as ThemeJson,
+			orange: JSON.parse(fs.readFileSync(orangePath, "utf-8")) as ThemeJson,
 			amber: JSON.parse(fs.readFileSync(amberPath, "utf-8")) as ThemeJson,
 			"aurelian-dark": JSON.parse(
 				fs.readFileSync(aurelianDarkPath, "utf-8"),

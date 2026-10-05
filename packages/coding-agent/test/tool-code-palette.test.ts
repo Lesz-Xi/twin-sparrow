@@ -28,6 +28,7 @@ afterEach(() => vi.unstubAllEnvs());
 const builtins = [
 	"dark",
 	"tungsten",
+	"orange",
 	"aurelian-dark",
 	"light",
 	"mercury",
@@ -35,6 +36,23 @@ const builtins = [
 ] as const;
 
 describe("monochrome code palettes", () => {
+	it("keeps Orange accents and composer boundaries legible on its dark surfaces", () => {
+		const palette: Palette = JSON.parse(
+			readFileSync(
+				new URL("../src/modes/interactive/theme/orange.json", import.meta.url),
+				"utf8",
+			),
+		);
+		for (const surface of ["page", "card", "cardSoft", "selected"]) {
+			expect(
+				ratio(palette.vars.accent, palette.vars[surface]),
+			).toBeGreaterThanOrEqual(4.5);
+		}
+		expect(
+			ratio(String(palette.colors.composerBorder), palette.vars.userInputBg),
+		).toBeGreaterThanOrEqual(3);
+	});
+
 	it.each(builtins)(
 		"keeps all %s syntax roles legible on nominal reading surfaces",
 		(name) => {
