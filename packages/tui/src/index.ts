@@ -43,6 +43,10 @@ export {
 export { Spacer } from "./components/spacer.js";
 export { Text } from "./components/text.js";
 export {
+	COMPACTION_GLYPH_FALLBACK_FRAMES,
+	COMPACTION_GLYPH_FRAMES,
+	COMPACTION_GLYPH_INTERVAL_MS,
+	THINKING_MORPH_FALLBACK_FRAMES,
 	THINKING_MORPH_FRAMES,
 	THINKING_MORPH_INTERVAL_MS,
 } from "./components/thinking-morph-frames.js";
