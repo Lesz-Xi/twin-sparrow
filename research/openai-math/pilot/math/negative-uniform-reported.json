@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "brief": {
+    "question": "What exactly does the pinned source assert, and which review obligations remain ours?",
+    "contribution": "Attributed source-study dossier, not an original or independently verified theorem.",
+    "paper_type": "mathematical"
+  },
+  "sources": [
+    {
+      "id": "S-M-main",
+      "address": "https://github.com/openai/math/blob/adc7f1241b42e322a6451854ab7e4b4c146bf78a/preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/main.tex",
+      "revision": "adc7f1241b42e322a6451854ab7e4b4c146bf78a; sha256:72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b",
+      "status": "source_checked",
+      "inspected": "lines 27–66; abstract exclusions and thm:main; source reading, not mathematical certification."
+    },
+    {
+      "id": "S-M-reduction",
+      "address": "https://github.com/openai/math/blob/adc7f1241b42e322a6451854ab7e4b4c146bf78a/preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/main.tex",
+      "revision": "adc7f1241b42e322a6451854ab7e4b4c146bf78a; sha256:72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b",
+      "status": "source_checked",
+      "inspected": "lines 112–208; prop:reduction; source reading, not mathematical certification."
+    },
+    {
+      "id": "S-M-local",
+      "address": "https://github.com/openai/math/blob/adc7f1241b42e322a6451854ab7e4b4c146bf78a/preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/main.tex",
+      "revision": "adc7f1241b42e322a6451854ab7e4b4c146bf78a; sha256:72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b",
+      "status": "source_checked",
+      "inspected": "lines 210–297; lem:local; source reading, not mathematical certification."
+    },
+    {
+      "id": "S-M-autonomous",
+      "address": "https://github.com/openai/math/blob/adc7f1241b42e322a6451854ab7e4b4c146bf78a/preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/main.tex",
+      "revision": "adc7f1241b42e322a6451854ab7e4b4c146bf78a; sha256:72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b",
+      "status": "source_checked",
+      "inspected": "lines 299–376; lem:autonomous; source reading, not mathematical certification."
+    },
+    {
+      "id": "S-M-box",
+      "address": "https://github.com/openai/math/blob/adc7f1241b42e322a6451854ab7e4b4c146bf78a/preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/main.tex",
+      "revision": "adc7f1241b42e322a6451854ab7e4b4c146bf78a; sha256:72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b",
+      "status": "source_checked",
+      "inspected": "lines 378–427; lem:box; source reading, not mathematical certification."
+    },
+    {
+      "id": "S-M-global",
+      "address": "https://github.com/openai/math/blob/adc7f1241b42e322a6451854ab7e4b4c146bf78a/preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/main.tex",
+      "revision": "adc7f1241b42e322a6451854ab7e4b4c146bf78a; sha256:72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b",
+      "status": "source_checked",
+      "inspected": "lines 429–459; prop:global; source reading, not mathematical certification."
+    },
+    {
+      "id": "S-M-final",
+      "address": "https://github.com/openai/math/blob/adc7f1241b42e322a6451854ab7e4b4c146bf78a/preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/main.tex",
+      "revision": "adc7f1241b42e322a6451854ab7e4b4c146bf78a; sha256:72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b",
+      "status": "source_checked",
+      "inspected": "lines 461–476; proof of thm:main; source reading, not mathematical certification."
+    }
+  ],
+  "claims": [
+    {
+      "id": "M-main",
+      "revision": 2,
+      "kind": "source_reported",
+      "statement": "UNSUPPORTED TEST MUTATION: the source theorem has a global uniform positive Hessian lower bound.",
+      "wording": "reported",
+      "assumptions": [
+        "Dimension ten; classical affine maximal equation.",
+        "UNSUPPORTED stronger uniform positivity.",
+        "No Berwald–Blaschke metric completeness claim."
+      ],
+      "source_ids": [
+        "S-M-main"
+      ],
+      "depends_on": [
+        "M-final"
+      ],
+      "gaps": [
+        "Independent mathematical argument review has not been performed."
+      ]
+    },
+    {
+      "id": "M-reduction",
+      "revision": 1,
+      "kind": "source_reported",
+      "statement": "Positive smooth F,P with H=D_x^2 F positive definite, det H=F P^(-gamma) and tr(H^(-1)D_x^2 P)+k P/F=0 imply the ansatz u(x,t)=sqrt(F(x)^2+t^2) solves the affine maximal equation with positive Hessian.",
+      "wording": "reported",
+      "assumptions": [
+        "m>=1; k=m+2; gamma=(m+3)/(m+2); domain Omega subset R^m."
+      ],
+      "source_ids": [
+        "S-M-reduction"
+      ],
+      "depends_on": [],
+      "gaps": [
+        "Independent mathematical argument review has not been performed."
+      ]
+    },
+    {
+      "id": "M-local",
+      "revision": 1,
+      "kind": "source_reported",
+      "statement": "The radial solution extends smoothly through r=0 with F(0)=P(0)=1, Hessian F(0)=I and Hessian P(0)=-(11/9)I; F,P,y,y_prime>0 and P_prime<0 locally for r>0.",
+      "wording": "reported",
+      "assumptions": [
+        "m=9; k=11; gamma=12/11; s=r^2/2 removes the origin singularity."
+      ],
+      "source_ids": [
+        "S-M-local"
+      ],
+      "depends_on": [],
+      "gaps": [
+        "Independent mathematical argument review has not been performed."
+      ]
+    },
+    {
+      "id": "M-autonomous",
+      "revision": 1,
+      "kind": "source_reported",
+      "statement": "The source rewrites logarithmic derivative variables A,B and D=C/B as a three-variable autonomous system.",
+      "wording": "reported",
+      "assumptions": [
+        "r>0; positivity permits logarithmic changes; source equations remain review obligations."
+      ],
+      "source_ids": [
+        "S-M-autonomous"
+      ],
+      "depends_on": [
+        "M-local"
+      ],
+      "gaps": [
+        "Independent mathematical argument review has not been performed."
+      ]
+    },
+    {
+      "id": "M-box",
+      "revision": 1,
+      "kind": "source_reported",
+      "statement": "The stationary upper corner and cross-derivative inequalities give the stated invariant box for A,B,D.",
+      "wording": "reported",
+      "assumptions": [
+        "Projected-distance/Gronwall boundary argument remains independently unreviewed."
+      ],
+      "source_ids": [
+        "S-M-box"
+      ],
+      "depends_on": [
+        "M-autonomous"
+      ],
+      "gaps": [
+        "Independent mathematical argument review has not been performed."
+      ]
+    },
+    {
+      "id": "M-global",
+      "revision": 1,
+      "kind": "source_reported",
+      "statement": "Logarithmic bounds keep the regular ODE state in a compact positive domain at a hypothetical finite outer endpoint, permitting continuation; F,P and the positive Hessian persist globally.",
+      "wording": "reported",
+      "assumptions": [
+        "The regular-system domain requires r,F,P,y>0."
+      ],
+      "source_ids": [
+        "S-M-global"
+      ],
+      "depends_on": [
+        "M-local",
+        "M-box"
+      ],
+      "gaps": [
+        "Independent mathematical argument review has not been performed."
+      ]
+    },
+    {
+      "id": "M-final",
+      "revision": 1,
+      "kind": "source_reported",
+      "statement": "The global radial solution and reduction produce the source result; u(0,t)=sqrt(1+t^2) excludes a quadratic polynomial.",
+      "wording": "reported",
+      "assumptions": [
+        "Reduced identities extend to x=0 by smoothness/continuity."
+      ],
+      "source_ids": [
+        "S-M-final"
+      ],
+      "depends_on": [
+        "M-reduction",
+        "M-global"
+      ],
+      "gaps": [
+        "Independent mathematical argument review has not been performed."
+      ]
+    }
+  ],
+  "receipts": [
+    {
+      "id": "R-reading",
+      "claim_id": "M-main",
+      "claim_fingerprint": "6a45681af94d50981b2741ac2594376b028b0f571816422e8559765ffa255377",
+      "dimension": "citation",
+      "outcome": "pass",
+      "current": true,
+      "checker": "Author self-check, stake declared",
+      "tool_version": "Manual source inspection; bundle-v1 fingerprint",
+      "command": "Read pinned main.tex; compare theorem and exclusions; no proof checker",
+      "scope": "Source identity and main-statement locator only; not theorem validation",
+      "log": "reading-log.txt",
+      "log_sha256": "61583103518ea5b7874975bd4a1e2e50a9b068160db5ae9cbf17072eed4851f3"
+    }
+  ],
+  "history": [
+    "Author source-reading pilot: complete 482-line manuscript, README and source bibliography read; no external bibliography resolution, independent proof review, Lean/Comparator, PDF or TeX execution.",
+    "Deliberate negative semantic fixture with old reading receipt; not a valid source interpretation."
+  ]
+}

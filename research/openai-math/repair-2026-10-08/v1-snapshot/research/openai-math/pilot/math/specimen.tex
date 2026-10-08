@@ -1,0 +1,29 @@
+% Source-study specimen, not an original theorem or a compiled manuscript.
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\usepackage[hidelinks]{hyperref}
+\title{A Source-Study Dossier for an Affine-Maximal Graph Claim}
+\author{Protocol specimen; author self-review}
+\date{October 8, 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+This specimen records a pinned source's mathematical claim and argument dependencies. It does not independently establish its correctness, novelty or formal correspondence.
+\end{abstract}
+\section{Reported result and exact exclusions (M-main)}
+OpenAI's manuscript reports a nonquadratic smooth function on $\mathbb R^{10}$ with pointwise positive-definite Hessian satisfying the classical affine maximal equation \cite{source}:
+\[
+ \sum_{i,j=1}^{10}U^{ij}\partial_{ij}(\det D^2u)^{-11/12}=0,
+ \qquad U=\det(D^2u)(D^2u)^{-1}.
+\]
+The source explicitly does not assert a global uniform positive Hessian lower bound or Berwald--Blaschke metric completeness. These limits are preserved in claim M-main in the accompanying bundle.
+\section{Source argument map}
+M-reduction records the ansatz reduction; M-local records smooth radial construction at the origin; M-autonomous and M-box record the transformed system and invariant-region argument. M-global records continuation, and M-final records assembly and the nonquadratic restriction $u(0,t)=\sqrt{1+t^2}$.
+These are source-reported steps, not completed checks by this dossier's author. Exact source locations and dependencies are in \texttt{bundle.json}.
+\section{Checks, gaps and next obligation}
+The manuscript, citation README and source bibliography were read. External bibliography resolution, independent mathematical argument review, formal build, Comparator execution, statement correspondence, novelty search and TeX compilation were not performed. The recorded citation/reading receipt establishes only its stated source-identity and locator scope.
+The next mathematical obligation is an independent review of the reduction and invariant-region/continuation chain, including calculations and assumptions. A consistent record cannot substitute for this review.
+\begin{thebibliography}{1}
+\bibitem{source} OpenAI. \emph{A Smooth Nonquadratic Entire Affine Maximal Graph in Dimension Ten}. October 5, 2026. Manuscript source at OpenAI Math commit \texttt{adc7f1241b42e322a6451854ab7e4b4c146bf78a}; \url{https://github.com/openai/math}. Exact file address is recorded in the result bundle. No venue or external identifier is asserted here.
+\end{thebibliography}
+\end{document}

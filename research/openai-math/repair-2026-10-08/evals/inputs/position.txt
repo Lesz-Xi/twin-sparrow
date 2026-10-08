@@ -1,0 +1,2 @@
+SYNTHETIC USER NOTES FOR EVALUATION, NOT OBSERVED RESEARCH.
+Thesis: research writing should preserve a claim-to-source map. Benefit is a hypothesis; no experiments or time measurements were run. Alternative: keep a simpler narrative notebook. Tradeoff: explicit records increase maintenance work. Do not substitute a general intelligence architecture thesis.

@@ -1,0 +1,373 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-10-07T06:16:35.213358+00:00",
+  "upstream_url": "https://github.com/openai/math",
+  "fork_url": "https://github.com/Lesz-Xi/openai-math",
+  "fork_parent_verified": "openai/math",
+  "commit": "adc7f1241b42e322a6451854ab7e4b4c146bf78a",
+  "license": "Apache-2.0",
+  "git_cache_path": "/Users/lesz/.twin-sparrow/agent/reference-repos/openai-math",
+  "materialization": "selective_text_snapshot_not_full_checkout",
+  "selection_reason": "Repository metadata plus three manuscript-source examples and two formalization/challenge entry-point pairs; no PDF or proof execution.",
+  "coverage": {
+    "catalog_manuscripts": 722,
+    "catalog_families": 372,
+    "preprints_directory_inventory_complete": true,
+    "preprints_tree_truncated": false,
+    "root_recursive_api_tree_truncated": true,
+    "materialized_manuscripts": 3,
+    "exported_files": 57,
+    "exported_bytes": 1529979
+  },
+  "verification": {
+    "export_bytes_match_pinned_git_blobs": true,
+    "latex_compile": "not_run",
+    "lean_build": "not_run",
+    "comparator": "not_run",
+    "mathematical_review": "not_run"
+  },
+  "files": [
+    {
+      "path": "CONTENTS.md",
+      "bytes": 640371,
+      "git_blob_sha": "8148d2c9077e611d5665a2ded93da68e5b608f0f",
+      "sha256": "c492802b53fb4c4161e45fc678bb67bd526add72ca2635493a367ff7fb860bf9"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 11357,
+      "git_blob_sha": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "path": "README.md",
+      "bytes": 4131,
+      "git_blob_sha": "8ac0cb7dbf1f38ad3b7480310d4e1d9482f0cfe8",
+      "sha256": "af984f110f6583ba57ec1af907dc989bfce86713161e9c8b0543b052a138ff64"
+    },
+    {
+      "path": "lean/ComparatorChallenges/BoundedTreewidthL1.json",
+      "bytes": 332,
+      "git_blob_sha": "34e22e18bac3028c36613dac41ed40edc8b70537",
+      "sha256": "ec313e68d93286dff543b0d46755de4b6ca3de772978bfe476a8cae08ca5256b"
+    },
+    {
+      "path": "lean/ComparatorChallenges/BoundedTreewidthL1.lean",
+      "bytes": 1651,
+      "git_blob_sha": "67e480b9219a4e49b455b3d34838f82b28296217",
+      "sha256": "630b947fa99b012e1575ad23cf658b0d6e8660d31a95600f5b5894bb0fe5d48f"
+    },
+    {
+      "path": "lean/ComparatorChallenges/MemoryPrecision.json",
+      "bytes": 320,
+      "git_blob_sha": "abbfdeb419e4312f8215ea961a34c689aacba5f4",
+      "sha256": "e54ef71fe8f4bc47ab2cbac30494e28505eb4c41ace0ddb6bd70698a486b64bc"
+    },
+    {
+      "path": "lean/ComparatorChallenges/MemoryPrecision.lean",
+      "bytes": 42432,
+      "git_blob_sha": "9cc787bf862637dcc784ce66cb1efd68f5a85ceb",
+      "sha256": "40651237473d67fdf4d48ac04f4a3294768cf75c867ee34334a96f9dfc293271"
+    },
+    {
+      "path": "lean/ComparatorChallenges/README.md",
+      "bytes": 287,
+      "git_blob_sha": "c1ac131559880e759c28caf79905ba4fe6194eb7",
+      "sha256": "051459a45da1bedd1c0a6585a5b5e5425c7c40a369f2922d7b519e2fd02333b0"
+    },
+    {
+      "path": "lean/LICENSE",
+      "bytes": 11357,
+      "git_blob_sha": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "path": "lean/OAI/Combinatorics/TreewidthL1/Main.lean",
+      "bytes": 8725,
+      "git_blob_sha": "bc8b92a4b0aa73a24be359b4ef8f85448f544b22",
+      "sha256": "3f5b9460f90f6dd51604e6cfa9c8a6fe9807ee013b6b4e80839471d7f1cd2fc2"
+    },
+    {
+      "path": "lean/OAI/Probability/MemoryPrecision/Main.lean",
+      "bytes": 5141,
+      "git_blob_sha": "37a55271d3acd46185eedc7ddef076013e2c520c",
+      "sha256": "944a9e73edfe7e2050a8eadd8580ea0bafbdbff261a618304b7be1bfa0598bca"
+    },
+    {
+      "path": "lean/README.md",
+      "bytes": 650,
+      "git_blob_sha": "f1ab618366051a4b3683b14ed2a0ac4bb7c620fb",
+      "sha256": "292ff9d539f494158dfbf68d989ba85a82782a4343b2fe43088f8fa62525bf1b"
+    },
+    {
+      "path": "lean/formalization.yaml",
+      "bytes": 73925,
+      "git_blob_sha": "e0584d4993df01ec08233ab344ebc1b1039bf7f7",
+      "sha256": "2dcbd0d6e6a22475f53d49bfdfcac9b6d2b470653c332a9f56522f5be166edb9"
+    },
+    {
+      "path": "lean/lake-manifest.json",
+      "bytes": 14622,
+      "git_blob_sha": "67d01d2717d0aaff59fb8814bb53581b961f42b4",
+      "sha256": "cf6105a25d9dca2f166b241d9191bd12c7e13305890dc9c4d0952351cccc0794"
+    },
+    {
+      "path": "lean/lakefile.lean",
+      "bytes": 15457,
+      "git_blob_sha": "66c3867331c7c607ffc0e60955cc86cccf046e12",
+      "sha256": "4cca977ebece444b6c999d99755c1ad3c93119bafc127ea761f7f703c7279e74"
+    },
+    {
+      "path": "lean/lean-toolchain",
+      "bytes": 25,
+      "git_blob_sha": "ba8ebf2dbaf6a668cd2a0e086186d6d569b69ff5",
+      "sha256": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b"
+    },
+    {
+      "path": "overview.tex",
+      "bytes": 322922,
+      "git_blob_sha": "fc40ebdcd0fb9db026a2e44bde66f2e469939fd4",
+      "sha256": "98533a7bc976f44970153f036320932655d07488382e858c25bb6c9e1e029789"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/README.md",
+      "bytes": 595,
+      "git_blob_sha": "cd0664961ac150850c8c9ce3dca64a6a52bcb022",
+      "sha256": "fc871ee09cee0b82571e2cbf5783788af0b47209cbe8d872cfe1357a99504d2c"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/bibliography.tex",
+      "bytes": 3825,
+      "git_blob_sha": "9126e43795cb247e24bf56c42b5293db06335824",
+      "sha256": "05d706210bc96aa72338b44e0ad6517ffa7285d6f0f56308eb0444b2093df18d"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/compression.tex",
+      "bytes": 11433,
+      "git_blob_sha": "109d46fc9c0179e4e64de093beac0ad421f3868c",
+      "sha256": "0cb09fb78cd6ff8da37e92ca1c61e8bec97e3176819b3c26759af5125a1b47b4"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/implementation.tex",
+      "bytes": 13870,
+      "git_blob_sha": "e38a6b23e55ef36eecaef47ccf86d6ed749e6a09",
+      "sha256": "430e40ff767cfa5b625d46d71cdc7f90d3c8b6d9637592a07f3d9dc4c6e5870a"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/introduction.tex",
+      "bytes": 11907,
+      "git_blob_sha": "b40bf9c43f7d8e6ee7596a54ef0d03e0bfc10e94",
+      "sha256": "36be7da587a332a23246d5ca9c19a4ed9f855886481fba44c10780a5710450aa"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/main.tex",
+      "bytes": 1873,
+      "git_blob_sha": "9d27094c0c27b32a24f5506638f1f6b2cd68854d",
+      "sha256": "f990bb3e545dab8d4dadf331bd1a819146eaf52cc9b6481923ff1062944d3662"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/preliminaries.tex",
+      "bytes": 9312,
+      "git_blob_sha": "885334d580ae4f632265556f401fa296057658db",
+      "sha256": "4f6f10c62224630b5582a5f187966d9b5c0273e8c3d965cf0d36934ac26e1a8f"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/representation.tex",
+      "bytes": 26902,
+      "git_blob_sha": "cfcd942a3e042c03d0f601731646e9da13a7bf04",
+      "sha256": "8142cb361ca4f8862288fd5437bcd54adcedaf6011cf455aeb983cd771b1f985"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/resources.tex",
+      "bytes": 12459,
+      "git_blob_sha": "d39cfd9e1d67373975b2d7e1967fa5ae5fd57d3d",
+      "sha256": "2b7555941f4d16098c84550f9e6069461027835f855f08d2f96db6b3c9a46b30"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/separators.tex",
+      "bytes": 18420,
+      "git_blob_sha": "cc311dd89785f7e5626893a958c7f630246be6a4",
+      "sha256": "825ff2fca37dd3cd4a807a6774ed5b71e8af455b3207bc6333122a9e313a2e14"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/streams.tex",
+      "bytes": 8122,
+      "git_blob_sha": "e5b10fd3aebfb3260182f34eb91f93faac1db0f1",
+      "sha256": "cf7336f668ca12413c5b1b754704fab814d8acb77072e40b4db1dac779059969"
+    },
+    {
+      "path": "preprints/A-Low-Space-Algorithm-for-Worst-Case-Subset-Sum-September-26-2026/build/survival.tex",
+      "bytes": 10071,
+      "git_blob_sha": "bfc6dd2e3916e09b78aa4a886080b8980eecf4bc",
+      "sha256": "862dbbf01824b3c42a259846f3c701c5876cb19ef1871659f54d822ede1e096a"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/README.md",
+      "bytes": 612,
+      "git_blob_sha": "5949b11909db2542e798ece8b902f83beb0f88f2",
+      "sha256": "9ee6e846bf36d8b93bec67cb58d02ba8b3521d81e8296569c38ed7a66c54e84a"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/01-introduction.tex",
+      "bytes": 14727,
+      "git_blob_sha": "9dc4fda0b1686259acec33d1e67c2e8a0897a913",
+      "sha256": "fb7423a7e0bb09830db501e04c7483625ab2c886a62f377790463d73dde40118"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/02-cut-laws.tex",
+      "bytes": 19598,
+      "git_blob_sha": "37305e19574ff62ea248fe2b255cb94d726bffba",
+      "sha256": "3aa42408ff84bfe6711dc44a1a6c958ed56a514bd81fa292cebe041fe7562cb2"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/03-particles.tex",
+      "bytes": 12039,
+      "git_blob_sha": "61b51acfdbd2aae46ab4fe50001f6871d70102f1",
+      "sha256": "2e59bdcf1eac85657e35a2baaf63987f30d7e18345c4f8689faf585ac8333d2d"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/04-perturbations.tex",
+      "bytes": 9565,
+      "git_blob_sha": "707d10eb7773f6928ee4e64c03d26c925d11c398",
+      "sha256": "b9fdd1848711b251cf03c8993aa6052083aaf23ea4d80a4cb57e53b31de95a2d"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/05-anchors.tex",
+      "bytes": 14814,
+      "git_blob_sha": "7cbbcee4d66ee69d8bec198a3bb1a7bfe661cde5",
+      "sha256": "a3f9a8661362fef63012255b1fd803f194848932548501f89d408949e7bab1d0"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/06-lower-comparison.tex",
+      "bytes": 19573,
+      "git_blob_sha": "4ddb8e8dd435e4bc016f8363c70e0d58124d7ca7",
+      "sha256": "5fcd596fbc50fa9a0714cdd1d718d64457d07573841d1fe297ebefc92c108d47"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/07-conclusion.tex",
+      "bytes": 1431,
+      "git_blob_sha": "6ed6a346a4cfa668336a5ab9ace3ca3112e40b55",
+      "sha256": "2a71eb99622fd39623856e363eda2b4ce43cd7e460750f2b3e4c16fb050aa7c2"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/bibliography.tex",
+      "bytes": 5591,
+      "git_blob_sha": "0bfa308372c660c8bf3aa320a66d2a79470b1213",
+      "sha256": "b91f72820da89a455ad5eda961be8ae902eb8f7f8e8a9b5291f348577c448585"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/figures/anchor-reservations.tex",
+      "bytes": 2414,
+      "git_blob_sha": "268716193881a7c2d038156633aba54dcc3ed727",
+      "sha256": "d9a384851d8477d9b09c1d8735c45da527f51f435e5573ab034d39013ce20ce3"
+    },
+    {
+      "path": "preprints/L1-Embeddings-of-Graphs-of-Bounded-Treewidth-September-23-2026/build/main.tex",
+      "bytes": 2304,
+      "git_blob_sha": "75473e6466752a0efa79882f0b2e6324b0f642b5",
+      "sha256": "e18d0da66330c8de66ddace4b1dad709a3f1897e4377c8b11cede7dfbc927a97"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/README.md",
+      "bytes": 605,
+      "git_blob_sha": "9187ac7f2c16ab6ec9dadaad8375822fd14a587d",
+      "sha256": "91e6c5617a782769dd0bf315a806c5ca831ad7c5846b73547751a6c68618ba3d"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/figures/block-scaling.tex",
+      "bytes": 1598,
+      "git_blob_sha": "0879da3eac9d9e2b2a908bf17ae7319daa006a9f",
+      "sha256": "4c986d857feee7b20db2b93fb188647752abd0d8e74717a6d38ba92368cb56ac"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/main.tex",
+      "bytes": 1048,
+      "git_blob_sha": "581b51a10ab5b3e03e89c2ed375874e97c941a30",
+      "sha256": "f7bd9a47d6ff7d6c0a9bb22bfa7c31403358faec9a70b9322527da83716694d5"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/preamble.tex",
+      "bytes": 1446,
+      "git_blob_sha": "03e05a7a771ae91acc71426ea09ecbd165cddb55",
+      "sha256": "4655a03685ff55dd2e480d716a0707fd47aab4e6d0cdbad190f9f6c94f1ddc32"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/references.bib",
+      "bytes": 6519,
+      "git_blob_sha": "1213603056416bfad9e33c04f18fc5d4af1c2ab3",
+      "sha256": "4dd0c66998c49868962d3c00b3947943f967f720027420aa5145c62254f0ebb6"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/alternative-selection.tex",
+      "bytes": 2906,
+      "git_blob_sha": "55377f88b0308ee23435fe4e416591caeaf50638",
+      "sha256": "e69c9fe4429dcb646c9acaef7f100f175e268a44d3ef05f499abee13a4c4b39e"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/blocks.tex",
+      "bytes": 3960,
+      "git_blob_sha": "8e72a816bcd57004a42213476736ebb716dd2e88",
+      "sha256": "7cb98f7b3de1b3314b04629993b141287ed4a11ccd7be1d385ff305ed9b35814"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/cube-application.tex",
+      "bytes": 17878,
+      "git_blob_sha": "f6db89447e7ec2cb6b059a41d083e9778ca6d558",
+      "sha256": "61d77c2ac84ee1956e352d853ca48fcba9e0b1b195222bb2c1b01688e2dca3f3"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/density-applications.tex",
+      "bytes": 10459,
+      "git_blob_sha": "fefd2174023e6ec96e50a2b66f2dbe82b030303c",
+      "sha256": "2bce7631a0388188cc6c8c8a2e0f0e4e29a3de12a102cebe27a9011b373429fa"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/density-variants.tex",
+      "bytes": 15131,
+      "git_blob_sha": "8b60b15dc8526cee94499d2b9924a3447b5bde1d",
+      "sha256": "8647accd9fd611f91d3521879400f0243b4a16b8908bc804a0b06b7103484c7e"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/ellipsoid-variants.tex",
+      "bytes": 21134,
+      "git_blob_sha": "e76e58837a01b0c1425e0d9dfd753ccded656e95",
+      "sha256": "5ab60bcf1a8e3a1f8398be63b2caf94fbfaf7d6b1c5f06bf24917ef5afb42547"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/endpoint.tex",
+      "bytes": 5912,
+      "git_blob_sha": "62452ddad6448661c2c1ba22d8616527ac38de48",
+      "sha256": "d0c9abe6bd2092ca8ae4ea1dfe075e571d3e2f7428df0215d971d36349c44ecf"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/full-data-tail.tex",
+      "bytes": 4674,
+      "git_blob_sha": "47f097eeb25fead0e0fd2740863b800efb314e93",
+      "sha256": "97adcefc7d7f617f849573e2eaeb448eb3cbbc9349c81c5a26be866be028f775"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/introduction.tex",
+      "bytes": 14856,
+      "git_blob_sha": "b1de3135e58287519b2a3df7a3d9eaa33796e291",
+      "sha256": "9c69b335be7fabf970dd4854a767cebdaec1d4447427c10047a95ad2f4daa26e"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/local-mass.tex",
+      "bytes": 3258,
+      "git_blob_sha": "f14dc78ef7400774003c8dfeb7e7a5fc3a8e17f8",
+      "sha256": "c2a009381f8f3cf0f0aedcfc09b867f1c4b32eb47ea980968f862eb10211883a"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/projection.tex",
+      "bytes": 16713,
+      "git_blob_sha": "20ee718208359a21975dfb6fd87519f93fba160c",
+      "sha256": "7a2dc8d8b14bd827df9a2333e4c1ef472034668c263c14869a588c4a1c2abfe5"
+    },
+    {
+      "path": "preprints/Memory-and-precision-in-noiseless-Gaussian-regression-September-27-2026/build/sections/streaming.tex",
+      "bytes": 16720,
+      "git_blob_sha": "ac3008efa4e13ba2ec32c5ff11427de61e097934",
+      "sha256": "dcc356668bcbb585e3b70214397f06ce57957105aaad3124bf38389970b7554e"
+    }
+  ]
+}

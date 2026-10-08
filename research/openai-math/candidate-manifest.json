@@ -1,0 +1,110 @@
+{
+  "scope": "Candidate source identities, not installation/proof certification",
+  "versions": {
+    "create-paper": "2.0.0",
+    "math-research": "1.0.0",
+    "result-bundle": 1
+  },
+  "files": [
+    {
+      "path": "skills/create-paper/SKILL.md",
+      "bytes": 9008,
+      "sha256": "7b794bb78b4af2c72d889c08fccd71618bcf96ae2e51fee90bd59fb3ddee94e9"
+    },
+    {
+      "path": "skills/create-paper/references/figures.md",
+      "bytes": 2111,
+      "sha256": "7e191abfaf3fd36ed5ea020bd6071adc8657b028afc5fe00332555a2af6289b4"
+    },
+    {
+      "path": "skills/create-paper/references/openai-math.md",
+      "bytes": 1354,
+      "sha256": "39752cb82865f39cca26c6cdf3f330255fef1f354f0dd6469335475801a8bc72"
+    },
+    {
+      "path": "skills/create-paper/references/openai_figure_prompt_doctrine.md",
+      "bytes": 1899,
+      "sha256": "f132ec198fe132ec38f87d7a8a9d779bb6c6d6b7de72714362cf2c1adc0f3705"
+    },
+    {
+      "path": "skills/create-paper/references/paper-profiles.md",
+      "bytes": 3500,
+      "sha256": "29d641d8aea80de835f6fbb188d422d910b0d198c6aef470a86ccdea69365fa3"
+    },
+    {
+      "path": "skills/create-paper/references/source-selection.md",
+      "bytes": 2217,
+      "sha256": "379fa8c219f201951c2f96f3be9699e215272b2af96809b4013a91adbf3d86dd"
+    },
+    {
+      "path": "skills/create-paper/requirements.txt",
+      "bytes": 7,
+      "sha256": "caba31443884e2439d234b44a45d5dedf7e84093317b88b7cffa4aa32a2ef708"
+    },
+    {
+      "path": "skills/create-paper/scripts/README.md",
+      "bytes": 1138,
+      "sha256": "a3649130b793f6d3e2e25b9b7b9964fd3f2029fa3160312bd9b3106e8710484d"
+    },
+    {
+      "path": "skills/create-paper/scripts/generate_openai_figure.py",
+      "bytes": 5933,
+      "sha256": "829c2cd8242fbf65eec4706dee6de1d9ac1f1369ba0a472761de182300aefd33"
+    },
+    {
+      "path": "skills/create-paper/templates/article.tex",
+      "bytes": 1169,
+      "sha256": "56303c554a20641a6eba78474d29f2d6cab150e438e40352f5cf5df39960b77a"
+    },
+    {
+      "path": "skills/math-research/SKILL.md",
+      "bytes": 7494,
+      "sha256": "c20285ed52a5288185ef1e330eb5512460ec33e741a81fb682acc63a3e299552"
+    },
+    {
+      "path": "skills/math-research/references/openai-math-corpus.md",
+      "bytes": 3550,
+      "sha256": "79dc2de2ddb2fa1dc7035538d7650e5637f5fe392ac36f453ab959f91dd919cb"
+    },
+    {
+      "path": "skills/math-research/references/proof-boundaries.md",
+      "bytes": 2758,
+      "sha256": "6128f7057c05ecc037b3369a3b0ffe3d12a559b25715b40e0fa8a663fa84f3f5"
+    },
+    {
+      "path": "skills/math-research/templates/result-dossier.md",
+      "bytes": 1201,
+      "sha256": "7bfc6a54469ba146f2478cdda66f05c97e921352fe2f1627bed7f2290121f0c8"
+    },
+    {
+      "path": "skills/_research/README.md",
+      "bytes": 1509,
+      "sha256": "a4ab6ff48d418f7e00b826bb2e92298dc4c1843f7421f7f66932ba9640820ad1"
+    },
+    {
+      "path": "skills/_research/evals.md",
+      "bytes": 3292,
+      "sha256": "c058b5b0bff9c856914322a4ac5007d000f7eed849458d3ca289b1e3d57091ee"
+    },
+    {
+      "path": "skills/_research/result-bundle.md",
+      "bytes": 6396,
+      "sha256": "0d9b3ea5381a73c13b3d9173896cc2ab13bf75e06d4e3edce57931c292b770d6"
+    },
+    {
+      "path": "skills/_research/tests/test_bundle.py",
+      "bytes": 14132,
+      "sha256": "65b5706d5704fa435543b03e35fddaae66e3026780eee6766d0094c9de84a498"
+    },
+    {
+      "path": "skills/_research/tests/test_packages.py",
+      "bytes": 5227,
+      "sha256": "ef10e633d184a89d7cd34fc2d6b3b7e0cb59996c95349201cea3e67c02e05bed"
+    },
+    {
+      "path": "skills/_research/validate_bundle.py",
+      "bytes": 14919,
+      "sha256": "09c7e13915ef7d37a5a9e28ff34811de3e0ea47164fe2ebdbdcda676a6009b49"
+    }
+  ]
+}

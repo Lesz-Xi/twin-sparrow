@@ -1,0 +1,16 @@
+{
+  "scope": "structural_consistency_only",
+  "validation_mode": "records_and_evidence_files",
+  "fingerprint_algorithm": "claim-dag-sha256-v2",
+  "evidence_files_checked": true,
+  "errors": [],
+  "warnings": [
+    "claim P-separation: open gaps prohibit unconditional completion",
+    "claim P-benefit: open gaps prohibit unconditional completion",
+    "claim P-benefit: necessary dependency P-separation is unresolved (unresolved)"
+  ],
+  "support": {
+    "P-benefit": "unresolved",
+    "P-separation": "unresolved"
+  }
+}

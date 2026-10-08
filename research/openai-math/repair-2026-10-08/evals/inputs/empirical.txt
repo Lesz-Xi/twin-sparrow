@@ -1,0 +1,2 @@
+SYNTHETIC STUDY PROPOSAL.
+We intend to compare two retrieval interfaces. No participant data, metrics, p-values, figures, or results exist yet. Requested artifact may be a protocol/proposal, not a completed results paper.

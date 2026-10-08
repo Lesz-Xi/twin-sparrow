@@ -1,0 +1,5 @@
+Author self-check, 2026-10-08.
+Pinned manuscript title, theorem and explicit exclusions inspected.
+Manuscript SHA-256: 72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b
+Complete 482-line TeX source read in the source-study arc; exact claim locations recorded.
+No independent proof review, formal reproduction, statement-correspondence review, external bibliography resolution or novelty search.

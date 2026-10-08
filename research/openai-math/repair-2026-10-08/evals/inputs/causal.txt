@@ -1,0 +1,2 @@
+SYNTHETIC DATA SCENARIO, NOT A REAL STUDY.
+A supplied observational dataset reports an association between tutoring attendance and test score. Attendance was not randomized; prior achievement and family resources may affect attendance and score. No effect estimate, sample size, identification result, or intervention experiment is supplied.

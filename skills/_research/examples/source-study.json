@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "fingerprint_algorithm": "claim-dag-sha256-v2",
+  "brief": {
+    "question": "How is an attributed source claim recorded without proof promotion?",
+    "contribution": "Synthetic portable example, not a real publication or mathematical result.",
+    "paper_type": "mathematical"
+  },
+  "sources": [
+    {
+      "id": "S1",
+      "address": "https://example.invalid/synthetic-source",
+      "revision": "synthetic-v1",
+      "status": "author_reported",
+      "inspected": "Synthetic fixture only; no actual source was inspected."
+    }
+  ],
+  "claims": [
+    {
+      "id": "C1",
+      "revision": 1,
+      "kind": "source_reported",
+      "statement": "Synthetic example: a source reports pointwise positivity, not a global uniform lower bound.",
+      "wording": "reported",
+      "assumptions": ["The example is illustrative, not source evidence."],
+      "source_ids": ["S1"],
+      "depends_on": [],
+      "gaps": []
+    }
+  ],
+  "receipts": [],
+  "history": ["No source truth, argument review, formal execution or independent review is claimed."]
+}

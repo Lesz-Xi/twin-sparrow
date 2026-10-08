@@ -1,0 +1,17 @@
+{
+  "original": {
+    "files": 57,
+    "failures": [],
+    "pin": "adc7f1241b42e322a6451854ab7e4b4c146bf78a",
+    "pin_tree_compared": true
+  },
+  "supplement": {
+    "files": 3,
+    "failures": [],
+    "pin": "adc7f1241b42e322a6451854ab7e4b4c146bf78a",
+    "pin_tree_compared": true
+  },
+  "total_source_files": 60,
+  "local_cache_head": "adc7f1241b42e322a6451854ab7e4b4c146bf78a",
+  "network_refresh": "not run; local pinned tree only"
+}

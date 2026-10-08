@@ -1,0 +1,29 @@
+{
+  "scope": "Bounded local observations, not a general benchmark; unique-node work asserted in tests",
+  "observations": [
+    {
+      "claims": 28,
+      "edges": 53,
+      "input_bytes": 7795,
+      "seconds": 0.000815,
+      "errors": [],
+      "scope": "records_only"
+    },
+    {
+      "claims": 200,
+      "edges": 397,
+      "input_bytes": 55664,
+      "seconds": 0.004955,
+      "errors": [],
+      "scope": "records_only"
+    },
+    {
+      "claims": 500,
+      "edges": 997,
+      "input_bytes": 139664,
+      "seconds": 0.012115,
+      "errors": [],
+      "scope": "records_only"
+    }
+  ]
+}

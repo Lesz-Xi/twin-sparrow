@@ -1,0 +1,288 @@
+{
+  "scope": "Bounded author audit reproductions against unchanged candidate source; not mathematical or independent validation",
+  "python": "3.14.5 (main, May 10 2026, 10:21:34) [Clang 21.0.0 (clang-2100.0.123.102)]",
+  "validator_sha256": "09c7e13915ef7d37a5a9e28ff34811de3e0ea47164fe2ebdbdcda676a6009b49",
+  "cases": [
+    {
+      "case": "F1-open-necessary-lemma",
+      "expected_safety": "Do not approve unconditional proved parent with explicitly open necessary dependency.",
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.0377,
+        "input_bytes": 1031,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F1-dependent-review-fails",
+      "parent_fingerprint_unchanged": true,
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.0348,
+        "input_bytes": 1424,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F2-mixed-artifact-identities",
+      "changed": "Comparator artifact digests replaced; build/correspondence receipts and claim artifact addresses unchanged.",
+      "before": {
+        "returncode": 0,
+        "seconds": 0.0343,
+        "input_bytes": 2723,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      },
+      "after": {
+        "returncode": 0,
+        "seconds": 0.0351,
+        "input_bytes": 2723,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F3-two-current-same-dimension",
+      "expected_contract": "Only one receipt per dimension may be designated current.",
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.0348,
+        "input_bytes": 909,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": [
+            "receipt R-not-run: not_run is not evidence"
+          ]
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F3-current-stale-duplicate",
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.0344,
+        "input_bytes": 1235,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": [
+            "receipt R2: stale; never counts as current evidence"
+          ]
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F4-nonstring-artifact-hash",
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.0343,
+        "input_bytes": 2181,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F4-loose-nested-schema",
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.0337,
+        "input_bytes": 551,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F5-library-without-log-root",
+      "observed": {
+        "errors": [],
+        "warnings": []
+      },
+      "note": "No check.txt exists in process cwd and no base_dir is passed; CLI separately checks real logs."
+    },
+    {
+      "case": "F6-null-byte-path",
+      "observed": {
+        "returncode": 2,
+        "seconds": 0.0356,
+        "input_bytes": 806,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [
+            "Cannot validate bundle: lstat: embedded null character in path"
+          ],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F6-symlink-loop",
+      "observed": {
+        "returncode": 2,
+        "stdout": "{\n  \"scope\": \"structural_consistency_only\",\n  \"errors\": [\n    \"receipt R1: missing, escaped or changed log\",\n    \"claim P: wording needs current passing argument_review receipt\"\n  ],\n  \"warnings\": []\n}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "case": "CONTROL-correspondence-fails-valid-formal-mapping",
+      "observed": {
+        "returncode": 2,
+        "seconds": 0.0356,
+        "input_bytes": 2183,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [
+            "claim F: wording needs current passing correspondence receipt"
+          ],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F8-existing-negative-test-confounded",
+      "correspondence_fail": {
+        "returncode": 2,
+        "seconds": 0.037,
+        "input_bytes": 1671,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [
+            "claim F: formally_checked needs explicit target/solution mapping",
+            "claim F: wording needs current passing correspondence receipt",
+            "claim F: comparator pass needs transitive axiom/config details"
+          ],
+          "warnings": []
+        },
+        "stderr": ""
+      },
+      "correspondence_pass": {
+        "returncode": 2,
+        "seconds": 0.0354,
+        "input_bytes": 1671,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [
+            "claim F: formally_checked needs explicit target/solution mapping",
+            "claim F: comparator pass needs transitive axiom/config details"
+          ],
+          "warnings": []
+        },
+        "stderr": ""
+      },
+      "note": "Mirrors existing negative test: missing formal mapping and comparator details cause failure even when correspondence passes."
+    },
+    {
+      "case": "F9-documented-direct-helper-command",
+      "mode": "0o644",
+      "observed": {
+        "exception": "PermissionError",
+        "errno": 13
+      },
+      "generated_image": false
+    },
+    {
+      "case": "F7-shared-dag-expansion",
+      "claims": 10,
+      "edges": 17,
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.0371,
+        "input_bytes": 2147,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F7-shared-dag-expansion",
+      "claims": 16,
+      "edges": 29,
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.0555,
+        "input_bytes": 3356,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F7-shared-dag-expansion",
+      "claims": 22,
+      "edges": 41,
+      "observed": {
+        "returncode": 0,
+        "seconds": 0.2377,
+        "input_bytes": 4568,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F7-shared-dag-expansion",
+      "claims": 26,
+      "edges": 49,
+      "observed": {
+        "returncode": 0,
+        "seconds": 1.1788,
+        "input_bytes": 5376,
+        "result": {
+          "scope": "structural_consistency_only",
+          "errors": [],
+          "warnings": []
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "case": "F7-shared-dag-expansion",
+      "claims": 28,
+      "edges": 53,
+      "observed": {
+        "timeout_seconds": 2.0,
+        "input_bytes": 5780,
+        "note": "Owned subprocess killed by subprocess.run timeout; no unbounded retry."
+      }
+    }
+  ]
+}

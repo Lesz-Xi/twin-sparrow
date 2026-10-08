@@ -1,0 +1,32 @@
+{
+  "scope": "structural_consistency_only",
+  "validation_mode": "records_and_evidence_files",
+  "fingerprint_algorithm": "claim-dag-sha256-v2",
+  "evidence_files_checked": true,
+  "errors": [],
+  "warnings": [
+    "claim M-local: open gaps prohibit unconditional completion",
+    "claim M-autonomous: open gaps prohibit unconditional completion",
+    "claim M-autonomous: necessary dependency M-local is unresolved (unresolved)",
+    "claim M-box: open gaps prohibit unconditional completion",
+    "claim M-box: necessary dependency M-autonomous is unresolved (unresolved)",
+    "claim M-global: open gaps prohibit unconditional completion",
+    "claim M-global: necessary dependency M-local is unresolved (unresolved)",
+    "claim M-global: necessary dependency M-box is unresolved (unresolved)",
+    "claim M-reduction: open gaps prohibit unconditional completion",
+    "claim M-final: open gaps prohibit unconditional completion",
+    "claim M-final: necessary dependency M-reduction is unresolved (unresolved)",
+    "claim M-final: necessary dependency M-global is unresolved (unresolved)",
+    "claim M-main: open gaps prohibit unconditional completion",
+    "claim M-main: necessary dependency M-final is unresolved (unresolved)"
+  ],
+  "support": {
+    "M-autonomous": "unresolved",
+    "M-box": "unresolved",
+    "M-final": "unresolved",
+    "M-global": "unresolved",
+    "M-local": "unresolved",
+    "M-main": "unresolved",
+    "M-reduction": "unresolved"
+  }
+}

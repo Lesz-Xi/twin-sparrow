@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "brief": {
+    "question": "Should mathematical investigation and manuscript construction share one operation?",
+    "contribution": "Task-specific separation proposal; benefit remains unmeasured.",
+    "paper_type": "position"
+  },
+  "sources": [
+    {
+      "id": "P-plan",
+      "address": "../../PLAN.md",
+      "revision": "sha256:701d49896cd3120b2030b0ae290c7a67f93a178bc81db8f4cd6e51320f7adf58",
+      "status": "proposal",
+      "inspected": "Approved plan decision/phase/acceptance sections; protocol proposal, not empirical research."
+    }
+  ],
+  "claims": [
+    {
+      "id": "P-separation",
+      "revision": 1,
+      "kind": "position",
+      "statement": "For this workflow, mathematical investigation and faithful manuscript writing should be separate operations joined by one small claim/result handoff.",
+      "wording": "proposed",
+      "assumptions": [
+        "The user needs source/proof investigation and manuscript construction.",
+        "A lightweight writing path remains available."
+      ],
+      "source_ids": [
+        "P-plan"
+      ],
+      "depends_on": [],
+      "gaps": [
+        "Human traceability/burden benefit is not measured.",
+        "General instruction-following and model-mediated evaluations remain open."
+      ]
+    },
+    {
+      "id": "P-benefit",
+      "revision": 1,
+      "kind": "hypothesis",
+      "statement": "Stable claim IDs, source locators and revision-bound receipts may reduce reconstruction and correction burden.",
+      "wording": "proposed",
+      "assumptions": [
+        "Records must be maintained and semantically honest."
+      ],
+      "source_ids": [
+        "P-plan"
+      ],
+      "depends_on": [
+        "P-separation"
+      ],
+      "gaps": [
+        "No controlled usability comparison or quantitative improvement was observed."
+      ]
+    }
+  ],
+  "receipts": [],
+  "history": [
+    "Approved protocol proposal, not a fabricated Chief theory or empirical finding."
+  ]
+}

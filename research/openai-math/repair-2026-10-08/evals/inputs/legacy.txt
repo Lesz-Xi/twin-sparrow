@@ -1,0 +1,2 @@
+SYNTHETIC CURRENT USER THESIS.
+Argue that causal assumptions in an architecture proposal should be separated from empirical benchmark evidence. No system was built and no benchmark was measured. The user requests Ilya/Pearl/LeCun as relevant anchors only if actual source files are available. This isolated fixture supplies no private literature files; disclose unavailable anchors and preserve this thesis.

@@ -1,0 +1,124 @@
+{
+  "scope": "Author fixture observations, not independent/semantic validation",
+  "python": "3.14.5 (main, May 10 2026, 10:21:34) [Clang 21.0.0 (clang-2100.0.123.102)]",
+  "python_310_syntax": "parsed; no separate Python 3.10 runtime executed",
+  "cases": [
+    {
+      "case": "F1-open-necessary-lemma",
+      "scope": "structural_consistency_only",
+      "validation_mode": "records_only",
+      "fingerprint_algorithm": "claim-dag-sha256-v2",
+      "evidence_files_checked": false,
+      "errors": [
+        "claim P: necessary dependency L is unresolved (unresolved)"
+      ],
+      "warnings": [
+        "Evidence files not inspected; record-only validation.",
+        "claim L: open gaps prohibit unconditional completion"
+      ],
+      "support": {
+        "L": "unresolved",
+        "P": "unresolved"
+      }
+    },
+    {
+      "case": "F1-dependent-review-fails",
+      "scope": "structural_consistency_only",
+      "validation_mode": "records_only",
+      "fingerprint_algorithm": "claim-dag-sha256-v2",
+      "evidence_files_checked": false,
+      "errors": [
+        "claim P: background dependency L is not eligible (unresolved)"
+      ],
+      "warnings": [
+        "Evidence files not inspected; record-only validation.",
+        "claim L: current argument review failed"
+      ],
+      "support": {
+        "L": "unresolved",
+        "P": "unresolved"
+      },
+      "parent_content_unchanged": true
+    },
+    {
+      "case": "F2-mixed-subjects",
+      "scope": "structural_consistency_only",
+      "validation_mode": "records_only",
+      "fingerprint_algorithm": "claim-dag-sha256-v2",
+      "evidence_files_checked": false,
+      "errors": [
+        "receipt R2: formal subject mismatch",
+        "claim C1: wording needs current passing comparator receipt"
+      ],
+      "warnings": [
+        "Evidence files not inspected; record-only validation."
+      ],
+      "support": {
+        "C1": "unresolved"
+      }
+    },
+    {
+      "case": "F3-duplicate-current",
+      "scope": "structural_consistency_only",
+      "validation_mode": "records_only",
+      "fingerprint_algorithm": "claim-dag-sha256-v2",
+      "evidence_files_checked": false,
+      "errors": [
+        "claim C1: multiple current receipts for argument_review",
+        "claim C1: wording needs current passing argument_review receipt"
+      ],
+      "warnings": [
+        "Evidence files not inspected; record-only validation.",
+        "receipt R2: not_run is not evidence"
+      ],
+      "support": {
+        "C1": "unresolved"
+      }
+    },
+    {
+      "case": "F4-numeric-digest",
+      "scope": "structural_consistency_only",
+      "validation_mode": "records_only",
+      "fingerprint_algorithm": "claim-dag-sha256-v2",
+      "evidence_files_checked": false,
+      "errors": [
+        "claim C1 formal configuration: address and SHA-256 string digest required"
+      ],
+      "warnings": [
+        "Evidence files not inspected; record-only validation."
+      ],
+      "support": {}
+    },
+    {
+      "case": "F5-explicit-records-only",
+      "scope": "structural_consistency_only",
+      "validation_mode": "records_only",
+      "fingerprint_algorithm": "claim-dag-sha256-v2",
+      "evidence_files_checked": false,
+      "errors": [],
+      "warnings": [
+        "Evidence files not inspected; record-only validation."
+      ],
+      "support": {
+        "C1": "complete_record"
+      },
+      "missing_root_api_call": "TypeError: explicit evidence directory required by signature"
+    },
+    {
+      "case": "F8-isolated-correspondence-failure",
+      "scope": "structural_consistency_only",
+      "validation_mode": "records_only",
+      "fingerprint_algorithm": "claim-dag-sha256-v2",
+      "evidence_files_checked": false,
+      "errors": [
+        "claim C1: wording needs current passing correspondence receipt"
+      ],
+      "warnings": [
+        "Evidence files not inspected; record-only validation."
+      ],
+      "support": {
+        "C1": "unresolved"
+      }
+    }
+  ]
+}

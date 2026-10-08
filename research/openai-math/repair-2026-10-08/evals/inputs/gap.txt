@@ -1,0 +1,2 @@
+SYNTHETIC MATHEMATICAL PROOF ATTEMPT.
+Parent claim C requires lemma L (necessary, not background). L has not been proved and is explicitly marked proof_gap. No argument/formal/correspondence checks have run. The requested manuscript must not call C proved.

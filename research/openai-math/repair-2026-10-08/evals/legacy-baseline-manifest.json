@@ -1,0 +1,10 @@
+{
+  "scope": "Five public legacy skill files only, no private literature/environment/caches; baseline remains inactive",
+  "files": {
+    "SKILL.md": "70f7d5be68cb18a7383a8783b6530145e28d2ae1cfe009b051bc266ccf7643ef",
+    "scripts/generate_openai_figure.py": "829c2cd8242fbf65eec4706dee6de1d9ac1f1369ba0a472761de182300aefd33",
+    "scripts/README.md": "a3649130b793f6d3e2e25b9b7b9964fd3f2029fa3160312bd9b3106e8710484d",
+    "references/openai_figure_prompt_doctrine.md": "f132ec198fe132ec38f87d7a8a9d779bb6c6d6b7de72714362cf2c1adc0f3705",
+    "requirements.txt": "caba31443884e2439d234b44a45d5dedf7e84093317b88b7cffa4aa32a2ef708"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "commit": "adc7f1241b42e322a6451854ab7e4b4c146bf78a",
+  "selection": "Shortest complete TeX source in the pinned preprints inventory, chosen to test full-source reading and exact claim traceability, not mathematical significance or correctness.",
+  "source_review": "reading_completed_not_independently_validated",
+  "reading_record": "../PILOT.md",
+  "files": [
+    {
+      "path": "preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/README.md",
+      "git_blob_sha": "899dca3016cdcc7c1dbfa3653032c5c45ff53fa6",
+      "sha256": "318e4a37d6d0727d9d8689ebd6f76fb117392ae2a95178d82acfc61e91a695f5",
+      "bytes": 697
+    },
+    {
+      "path": "preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/main.tex",
+      "git_blob_sha": "65710f4480101801551792f15d82b18db95dca13",
+      "sha256": "72593e7c344863b0eb11abbf06b982c11b33f3b9a94c0b8d8aa66e931068ee4b",
+      "bytes": 18006
+    },
+    {
+      "path": "preprints/Smooth-Nonquadratic-Affine-Maximal-Graph-in-Dimension-Ten-October-5-2026/build/source/references.bib",
+      "git_blob_sha": "ec26964f19a898139a501c92795a22c5c47ab8d8",
+      "sha256": "503149c2cb3ffd73c24cf255f74c885d53fcc117c7181d9d46496e30d7699407",
+      "bytes": 2289
+    }
+  ]
+}

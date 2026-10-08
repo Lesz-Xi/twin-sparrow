@@ -1,0 +1,2 @@
+SYNTHETIC FORMAL RECORD SUMMARY.
+Informal claim: for every x in D, P(x). Checked target: for every x in subset E of D, P(x). E may be a proper subset; no proof E=D is available. A successful target build does not establish the stronger informal statement. No actual Lean run occurred for this fixture.

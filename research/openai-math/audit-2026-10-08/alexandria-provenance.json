@@ -1,0 +1,37 @@
+{
+  "scope": "Selected fields transcribed from two successful Firecrawl Alexandria responses; not raw response archives or theorem certification",
+  "provider": "github-com",
+  "capability": "repositories/repo",
+  "workflow_version": "1.0.7",
+  "workflow_digest": "sha256:f2e291c93449ffba119df330b50681f39a45d60e8b8f331e9e41cdf5c9678909",
+  "records": [
+    {
+      "repo": "openai/math",
+      "source_url": "https://github.com/openai/math",
+      "observed_at_ms": 1791456945010,
+      "upstream_status": 200,
+      "license_spdx": "Apache-2.0",
+      "visibility": "public",
+      "language": "Lean",
+      "is_fork": false,
+      "pushed_at": "2026-10-08T05:20:00Z",
+      "size_kb": 822061,
+      "provider_request_id": "d2a99d76-95a9-4a17-8104-9bfffb696387",
+      "scrape_id": "01a11b27-a125-747b-b21f-1730238e46fb"
+    },
+    {
+      "repo": "Lesz-Xi/openai-math",
+      "source_url": "https://github.com/Lesz-Xi/openai-math",
+      "observed_at_ms": 1791456992980,
+      "upstream_status": 200,
+      "license_spdx": "Apache-2.0",
+      "visibility": "public",
+      "is_fork": true,
+      "parent_full_name": "openai/math",
+      "pushed_at": "2026-10-06T22:01:11Z",
+      "size_kb": 798943,
+      "provider_request_id": "b28c0b22-1860-4c0c-aae2-80fe735f80b6",
+      "scrape_id": "01a11b28-5d7b-769d-ab46-25a52aef2084"
+    }
+  ]
+}
