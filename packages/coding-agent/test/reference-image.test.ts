@@ -67,6 +67,20 @@ describe("reference image ingestion", () => {
 		expect(image.mimeType).toBe(`image/${mime}`);
 		expect(image.data.length).toBeGreaterThan(0);
 	});
+	it("reads only the supplied view of shared-backed image bytes without mutating them", async () => {
+		const png = Buffer.from(PNG, "base64");
+		const storage = new SharedArrayBuffer(png.length + 16);
+		const allBytes = new Uint8Array(storage);
+		allBytes.fill(0xa5);
+		const view = new Uint8Array(storage, 8, png.length);
+		view.set(png);
+		const before = Uint8Array.from(allBytes);
+		const image = await prepareReferenceImage(view);
+		expect(image.mimeType).toBe("image/png");
+		expect(image.data).toBe(PNG);
+		expect(allBytes).toEqual(before);
+	});
+
 	it.skipIf(process.platform !== "darwin")(
 		"converts a Photos-compatible TIFF using bounded macOS conversion",
 		async () => {
@@ -150,9 +164,7 @@ describe("reference image ingestion", () => {
 			contextAperture: component,
 			prepareSubmittedInput: async (text: string) => ({ text }),
 		}) as {
-			prepareComposerSubmittedInput(
-				text: string,
-			): Promise<{
+			prepareComposerSubmittedInput(text: string): Promise<{
 				images?: readonly { data: string }[];
 				contextMessages?: readonly { content: readonly { text: string }[] }[];
 			}>;

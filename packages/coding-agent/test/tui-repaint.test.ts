@@ -3,6 +3,7 @@ import {
 	type Terminal,
 	Text,
 	TUI,
+	type ViewportRidgeMarker,
 	visibleWidth,
 } from "@twin-sparrow/tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -72,6 +73,13 @@ function makeRows(count: number, tag: string): Text[] {
 	);
 }
 
+function requiredFixture<T>(value: T | null | undefined, label: string): T {
+	if (value === null || value === undefined) {
+		throw new Error(`Missing repaint fixture: ${label}`);
+	}
+	return value;
+}
+
 function makeReadTool(
 	id: string,
 	path: string,
@@ -105,6 +113,25 @@ afterEach(() => {
 function sendTuiInput(ui: TUI, data: string): void {
 	(ui as unknown as { handleInput(input: string): void }).handleInput(data);
 }
+
+describe("checked repaint fixtures", () => {
+	it.each([null, undefined])(
+		"rejects missing fixture %s before use",
+		(value) => {
+			expect(() => requiredFixture(value, "missing value")).toThrow(
+				"Missing repaint fixture: missing value",
+			);
+		},
+	);
+
+	it("preserves valid values, including falsy values and object identity", () => {
+		const value = { row: 0 };
+		expect(requiredFixture(value, "row")).toBe(value);
+		expect(requiredFixture(0, "zero")).toBe(0);
+		expect(requiredFixture(false, "false")).toBe(false);
+		expect(requiredFixture("", "empty string")).toBe("");
+	});
+});
 
 describe("host wheel sensitivity", () => {
 	it.each([
@@ -480,7 +507,7 @@ describe("reader-owned viewport and semantic state ruler", () => {
 		ui.addChild(root);
 		ui.addChild(second);
 		for (const row of makeRows(20, "live growth")) ui.addChild(row);
-		let markers = [
+		let markers: ViewportRidgeMarker[] = [
 			{
 				id: "root",
 				component: root,
@@ -607,7 +634,12 @@ describe("reader-owned viewport and semantic state ruler", () => {
 				};
 			};
 			expect(geometry.paintedViewportRidge?.startCol).toBe(96);
-			expect([...geometry.paintedViewportRidge!.rowIds.keys()]).toEqual([6]);
+			expect([
+				...requiredFixture(
+					geometry.paintedViewportRidge,
+					"painted viewport ridge",
+				).rowIds.keys(),
+			]).toEqual([6]);
 			// Blank edge above the cluster must not become a navigation target.
 			sendTuiInput(ui, "\u001b[<0;99;1M");
 			expect(ui.getViewportFollowState()).toBe("following");
@@ -692,7 +724,7 @@ describe("in-place repaint (no ED 2 screen blank)", () => {
 		term.takeOutput(); // first render may clear — not under test
 
 		// Accordion-shaped change: a mid row mutates and content height grows.
-		rows[20]!.setText("A row 20 EXPANDED");
+		requiredFixture(rows[20], "row 20").setText("A row 20 EXPANDED");
 		ui.addChild(new Text("appended body line", 0, 0));
 		ui.requestRender({ repaint: true, preserveViewport: true });
 		await flush();
@@ -759,13 +791,16 @@ describe("scrolled hit-test frame (dead-click regression)", () => {
 
 		const metrics = ui.getViewportMetrics();
 		expect(metrics.top).toBeGreaterThan(0);
-		const frame = ui.getPaintedContentFrame();
+		const frame = requiredFixture(
+			ui.getPaintedContentFrame(),
+			"scrolled content frame",
+		);
 		expect(frame).not.toBeNull();
 		// The regression: previousLines held a height-sized slice; full-content
 		// indices (metrics.top + screenRow) then indexed past the array.
-		expect(frame!.lines.length).toBe(metrics.contentLines);
+		expect(frame.lines.length).toBe(metrics.contentLines);
 		// Full-content index must land on the row the user sees at screen row 0.
-		expect(stripAnsiForHitTest(frame!.lines[metrics.top] ?? "")).toContain(
+		expect(stripAnsiForHitTest(frame.lines[metrics.top] ?? "")).toContain(
 			`C row ${metrics.top}`,
 		);
 	});
@@ -798,14 +833,17 @@ describe("scrolled hit-test frame (dead-click regression)", () => {
 			await flush();
 		}
 
-		const frame = ui.getPaintedContentFrame();
+		const frame = requiredFixture(
+			ui.getPaintedContentFrame(),
+			"clickable content frame",
+		);
 		expect(frame).not.toBeNull();
 		const metrics = ui.getViewportMetrics();
-		expect(frame!.lines.length).toBe(metrics.contentLines);
+		expect(frame.lines.length).toBe(metrics.contentLines);
 
 		// Locate the painted header row (full-content index) like a user click:
 		// contentLine = metrics.top + (screenRow - 1).
-		const headerIndex = frame!.lines.findIndex((line) => {
+		const headerIndex = frame.lines.findIndex((line) => {
 			const plain = stripAnsiForHitTest(line);
 			return /▸\s+Read SKILL\.md/.test(plain);
 		});
@@ -814,12 +852,15 @@ describe("scrolled hit-test frame (dead-click regression)", () => {
 		expect(headerIndex).toBeGreaterThanOrEqual(metrics.top);
 		expect(headerIndex).toBeLessThan(metrics.top + metrics.height);
 
+		// Hit testing needs the component tree, not TUI's private input handler.
+		const clickRoot = new Container();
+		for (const child of ui.children) clickRoot.addChild(child);
 		const hit = resolveToolRowClick({
-			root: ui,
-			contentWidth: frame!.contentWidth,
+			root: clickRoot,
+			contentWidth: frame.contentWidth,
 			contentLine: headerIndex,
-			paintedLine: frame!.lines[headerIndex],
-			paintedLines: frame!.lines as string[],
+			paintedLine: frame.lines[headerIndex],
+			paintedLines: frame.lines,
 		});
 		expect(hit?.tool).toBe(tool);
 	});
@@ -835,16 +876,17 @@ describe("image-plane policy on in-place repaint", () => {
 		const rows = makeRows(9, "img");
 		const image = new Text(IMAGE_LINE, 0, 0);
 		// Image at content index 2 → physical row 3 (1-based) in a short frame.
-		ui.addChild(rows[0]!);
-		ui.addChild(rows[1]!);
+		ui.addChild(requiredFixture(rows[0], "image prefix row 0"));
+		ui.addChild(requiredFixture(rows[1], "image prefix row 1"));
 		ui.addChild(image);
-		for (let i = 2; i < 9; i++) ui.addChild(rows[i]!);
+		for (let i = 2; i < 9; i++)
+			ui.addChild(requiredFixture(rows[i], `image row ${i}`));
 
 		ui.requestRender();
 		await flush();
 		term.takeOutput();
 
-		rows[5]!.setText("img row 5 changed");
+		requiredFixture(rows[5], "image row 5").setText("img row 5 changed");
 		ui.requestRender({ repaint: true, preserveViewport: true });
 		await flush();
 
@@ -864,9 +906,10 @@ describe("image-plane policy on in-place repaint", () => {
 		ui.addChild(container);
 		const image = new Text(IMAGE_LINE, 0, 0);
 		const filler = makeRows(8, "mv");
-		container.addChild(filler[0]!);
+		container.addChild(requiredFixture(filler[0], "moving image prefix row"));
 		container.addChild(image);
-		for (let i = 1; i < 8; i++) container.addChild(filler[i]!);
+		for (let i = 1; i < 8; i++)
+			container.addChild(requiredFixture(filler[i], `moving image row ${i}`));
 
 		ui.requestRender();
 		await flush();
@@ -1009,7 +1052,7 @@ describe("short-frame in-place cursor parity (frozen transcript regression)", ()
 		// scrollViewportToBottom on submit sets viewportNeedsFullRedraw even
 		// when nothing is scrolled — routes through the manual/in-place branch.
 		ui.scrollViewportToBottom();
-		rows[3]!.setText("M row 3 edited");
+		requiredFixture(rows[3], "manual row 3").setText("M row 3 edited");
 		ui.requestRender();
 		await flush();
 		expect(emulateWrites(term.writes, HEIGHT).finalRow).toBe(3);
@@ -1037,14 +1080,18 @@ describe("Working-tick live line patch", () => {
 		await flush();
 		term.takeOutput();
 
-		const frame = ui.getPaintedContentFrame();
+		const frame = requiredFixture(
+			ui.getPaintedContentFrame(),
+			"short live frame",
+		);
 		expect(frame).not.toBeNull();
-		const previous = frame!.lines.find((line) =>
-			stripAnsiForHitTest(line).includes("L row 7"),
+		const previous = requiredFixture(
+			frame.lines.find((line) => stripAnsiForHitTest(line).includes("L row 7")),
+			"short live line",
 		);
 		expect(previous).toBeDefined();
-		const next = previous!.replace("L row 7", "L row 7 patched");
-		expect(ui.patchLiveLine(previous!, next)).toBe(true);
+		const next = previous.replace("L row 7", "L row 7 patched");
+		expect(ui.patchLiveLine(previous, next)).toBe(true);
 
 		const out = term.takeOutput();
 		expect(out).not.toContain(ED2);
@@ -1070,14 +1117,20 @@ describe("Working-tick live line patch", () => {
 		await flush();
 		term.takeOutput();
 
-		const frame = ui.getPaintedContentFrame();
+		const frame = requiredFixture(
+			ui.getPaintedContentFrame(),
+			"tall live frame",
+		);
 		expect(frame).not.toBeNull();
-		const previous = frame!.lines.find((line) =>
-			stripAnsiForHitTest(line).includes("T row 39"),
+		const previous = requiredFixture(
+			frame.lines.find((line) =>
+				stripAnsiForHitTest(line).includes("T row 39"),
+			),
+			"tall live line",
 		);
 		expect(previous).toBeDefined();
-		const next = previous!.replace("T row 39", "T row 39 patched");
-		expect(ui.patchLiveLine(previous!, next)).toBe(true);
+		const next = previous.replace("T row 39", "T row 39 patched");
+		expect(ui.patchLiveLine(previous, next)).toBe(true);
 		expect(term.takeOutput()).not.toContain(ED2);
 		expect(
 			ui
@@ -1120,14 +1173,20 @@ describe("Working-tick live line patch", () => {
 		await flush();
 		term.takeOutput();
 
-		const frame = ui.getPaintedContentFrame();
+		const frame = requiredFixture(
+			ui.getPaintedContentFrame(),
+			"ruler live frame",
+		);
 		expect(frame).not.toBeNull();
-		const previous = frame!.lines.find((line) =>
-			stripAnsiForHitTest(line).includes("R row 39"),
+		const previous = requiredFixture(
+			frame.lines.find((line) =>
+				stripAnsiForHitTest(line).includes("R row 39"),
+			),
+			"ruler live line",
 		);
 		expect(previous).toBeDefined();
-		const next = previous!.replace("R row 39", "R row 39 patched");
-		expect(ui.patchLiveLine(previous!, next)).toBe(true);
+		const next = previous.replace("R row 39", "R row 39 patched");
+		expect(ui.patchLiveLine(previous, next)).toBe(true);
 
 		// Content-span patch: no full-row clear, so ruler cells stay painted.
 		const out = term.takeOutput();
@@ -1147,12 +1206,18 @@ describe("Working-tick live line patch", () => {
 		term.takeOutput();
 
 		const contentWidth = ui.contentRenderWidth;
-		const previous = row.render(contentWidth)[0];
+		const previous = requiredFixture(
+			row.render(contentWidth)[0],
+			"raw cached line",
+		);
 		expect(previous).toBeDefined();
 		row.setText("\x1b[33mstable row patched");
-		const next = row.render(contentWidth)[0];
+		const next = requiredFixture(
+			row.render(contentWidth)[0],
+			"raw updated line",
+		);
 		expect(next).toBeDefined();
-		expect(ui.patchLiveLine(previous!, next!)).toBe(true);
+		expect(ui.patchLiveLine(previous, next)).toBe(true);
 		const out = term.takeOutput();
 		expect(out).not.toContain(ED2);
 		expect(out).not.toContain(ED3);
@@ -1178,13 +1243,18 @@ describe("Working-tick live line patch", () => {
 		await flush();
 		term.takeOutput();
 
-		const previous = row.render(ui.contentRenderWidth)[0];
+		const previous = requiredFixture(
+			row.render(ui.contentRenderWidth)[0],
+			"clipped original line",
+		);
 		expect(previous).toBeDefined();
-		expect(ui.patchLiveLine(previous!, `\x1b[33m${"x".repeat(80)}`)).toBe(true);
+		expect(ui.patchLiveLine(previous, `\x1b[33m${"x".repeat(80)}`)).toBe(true);
 		const patchedLine = ui
 			.getPaintedContentFrame()
 			?.lines.find((line) => stripAnsiForHitTest(line).includes("x"));
 		expect(patchedLine).toBeDefined();
-		expect(visibleWidth(patchedLine!)).toBeLessThanOrEqual(20);
+		expect(
+			visibleWidth(requiredFixture(patchedLine, "clipped painted line")),
+		).toBeLessThanOrEqual(20);
 	});
 });

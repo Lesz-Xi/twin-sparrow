@@ -4,6 +4,7 @@ import {
 	isSgrMouseEvent,
 	parseSgrMouseClick,
 } from "../src/modes/interactive/components/sgr-mouse.js";
+import { ThoughtRowComponent } from "../src/modes/interactive/components/thought-row.js";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.js";
 import {
 	collapseAllExpandableToolsExcept,
@@ -82,6 +83,14 @@ function required<T>(value: T | undefined, label = "test fixture"): T {
 		throw new Error(`Missing ${label}`);
 	}
 	return value;
+}
+
+function requiredThoughtRow(card: ToolTraceCardComponent): ThoughtRowComponent {
+	const row = required(card.getToolsForHitTest()[0], "thought row");
+	if (!(row instanceof ThoughtRowComponent)) {
+		throw new Error("Expected a ThoughtRowComponent in the trace card");
+	}
+	return row;
 }
 
 describe("parseSgrMouseClick", () => {
@@ -519,13 +528,8 @@ describe("clickable ⬡ thought rows", () => {
 		card.addTool(tool);
 		const root = new Container();
 		root.addChild(card);
-		const thought = required(card.getToolsForHitTest()[0], "thought row");
-		const item = required(
-			(
-				thought as { getOperationDockItem(): { summary: string } | undefined }
-			).getOperationDockItem(),
-			"thought dock item",
-		);
+		const thought = requiredThoughtRow(card);
+		const item = required(thought.getOperationDockItem(), "thought dock item");
 		const painted = [
 			`⬡  ${item.summary}`,
 			`❯  ${required(tool.getOperationDockItem()).summary}  read`,
@@ -543,12 +547,9 @@ describe("clickable ⬡ thought rows", () => {
 
 	it("card toggle opens the thought row and accordions against tools", () => {
 		const { card, tool } = thoughtStack();
-		const thought = card.getToolsForHitTest()[0] as {
-			isExpanded(): boolean;
-			setExpanded(v: boolean): void;
-		};
+		const thought = requiredThoughtRow(card);
 
-		expect(card.toggleToolExpanded(thought as never)).toBe(true);
+		expect(card.toggleToolExpanded(thought)).toBe(true);
 		expect(thought.isExpanded()).toBe(true);
 
 		// Expanding a tool collapses the thought row (one open proof at a time).
@@ -557,16 +558,13 @@ describe("clickable ⬡ thought rows", () => {
 		expect(thought.isExpanded()).toBe(false);
 
 		// And expanding the thought row collapses the tool.
-		expect(card.toggleToolExpanded(thought as never)).toBe(true);
+		expect(card.toggleToolExpanded(thought)).toBe(true);
 		expect(tool.isExpanded()).toBe(false);
 	});
 
 	it("expanded thought row renders a quiet rail without a selection slab", () => {
 		const { card } = thoughtStack();
-		const thought = card.getToolsForHitTest()[0] as {
-			setExpanded(v: boolean): void;
-			render(width: number): string[];
-		};
+		const thought = requiredThoughtRow(card);
 		thought.setExpanded(true);
 		const lines = thought.render(80);
 		const joined = lines.join("\n");
@@ -576,10 +574,7 @@ describe("clickable ⬡ thought rows", () => {
 
 	it("cross-type global accordion covers thought rows", () => {
 		const { root, card, tool } = thoughtStack();
-		const thought = card.getToolsForHitTest()[0] as {
-			isExpanded(): boolean;
-			setExpanded(v: boolean): void;
-		};
+		const thought = requiredThoughtRow(card);
 		thought.setExpanded(true);
 		collapseAllExpandableToolsExcept(root, tool);
 		expect(thought.isExpanded()).toBe(false);
@@ -598,7 +593,7 @@ describe("⬡ thought row: expansion omits header-redundant lines", () => {
 	} {
 		const card = new ToolTraceCardComponent();
 		card.setTraceSummary(summary);
-		return card.getToolsForHitTest()[0] as never;
+		return requiredThoughtRow(card);
 	}
 
 	it("drops the body line that just repeats the ⬡ title (exact echo)", () => {
@@ -681,10 +676,7 @@ describe("⬡ thought row: rotating disclosure lead", () => {
 	function thoughtRow(summary: string) {
 		const card = new ToolTraceCardComponent();
 		card.setTraceSummary(summary);
-		const row = card.getToolsForHitTest()[0] as {
-			render(w: number): string[];
-			setExpanded(v: boolean): void;
-		};
+		const row = requiredThoughtRow(card);
 		return { row, card };
 	}
 

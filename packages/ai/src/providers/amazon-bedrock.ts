@@ -12,6 +12,7 @@ import {
 	type ContentBlockStopEvent,
 	ConversationRole,
 	ConverseStreamCommand,
+	type ConverseStreamCommandInput,
 	type ConverseStreamMetadataEvent,
 	ImageFormat,
 	type Message,
@@ -201,7 +202,9 @@ export const streamBedrock: StreamFunction<
 				abortSignal: options.signal,
 			});
 
-			for await (const item of response.stream!) {
+			if (!response.stream)
+				throw new Error("Bedrock response has no content stream.");
+			for await (const item of response.stream) {
 				if (item.messageStart) {
 					if (item.messageStart.role !== ConversationRole.ASSISTANT) {
 						throw new Error(
@@ -340,13 +343,18 @@ export const streamSimpleBedrock: StreamFunction<
 			options.thinkingBudgets,
 		);
 
+		const reasoningLevel = clampReasoning(options.reasoning);
+		if (reasoningLevel === undefined)
+			throw new Error(
+				"Missing Bedrock reasoning level after option validation.",
+			);
 		return streamBedrock(model, context, {
 			...base,
 			maxTokens: adjusted.maxTokens,
 			reasoning: options.reasoning,
 			thinkingBudgets: {
 				...(options.thinkingBudgets || {}),
-				[clampReasoning(options.reasoning)!]: adjusted.thinkingBudget,
+				[reasoningLevel]: adjusted.thinkingBudget,
 			},
 		} satisfies BedrockOptions);
 	}
@@ -364,7 +372,8 @@ function handleContentBlockStart(
 	output: AssistantMessage,
 	stream: AssistantMessageEventStream,
 ): void {
-	const index = event.contentBlockIndex!;
+	const index = event.contentBlockIndex;
+	if (index === undefined) return;
 	const start = event.start;
 
 	if (start?.toolUse) {
@@ -392,7 +401,8 @@ function handleContentBlockDelta(
 	stream: AssistantMessageEventStream,
 	toolCallParsers: Map<number, StreamingJsonParser>,
 ): void {
-	const contentBlockIndex = event.contentBlockIndex!;
+	const contentBlockIndex = event.contentBlockIndex;
+	if (contentBlockIndex === undefined) return;
 	const delta = event.delta;
 	let index = blocks.findIndex((b) => b.index === contentBlockIndex);
 	let block = blocks[index];
@@ -497,7 +507,10 @@ function handleContentBlockStop(
 	stream: AssistantMessageEventStream,
 	toolCallParsers: Map<number, StreamingJsonParser>,
 ): void {
-	const index = blocks.findIndex((b) => b.index === event.contentBlockIndex);
+	const contentBlockIndex = event.contentBlockIndex;
+	// Finalized blocks have no index. A malformed stop must not match them.
+	if (contentBlockIndex === undefined) return;
+	const index = blocks.findIndex((b) => b.index === contentBlockIndex);
 	const block = blocks[index];
 	if (!block) return;
 	delete (block as Block).index;
@@ -520,9 +533,9 @@ function handleContentBlockStop(
 			});
 			break;
 		case "toolCall": {
-			const parser = toolCallParsers.get(event.contentBlockIndex);
+			const parser = toolCallParsers.get(contentBlockIndex);
 			if (parser) {
-				toolCallParsers.delete(event.contentBlockIndex);
+				toolCallParsers.delete(contentBlockIndex);
 				block.arguments = parser.finalize();
 			} else {
 				block.arguments = parseStreamingJson(block.partialJson);
@@ -900,7 +913,12 @@ function mapStopReason(reason: string | undefined): StopReason {
 function buildAdditionalModelRequestFields(
 	model: Model<"bedrock-converse-stream">,
 	options: BedrockOptions,
-): Record<string, any> | undefined {
+):
+	| Record<
+			string,
+			NonNullable<ConverseStreamCommandInput["additionalModelRequestFields"]>
+	  >
+	| undefined {
 	if (!options.reasoning || !model.reasoning) {
 		return undefined;
 	}
@@ -909,7 +927,10 @@ function buildAdditionalModelRequestFields(
 		model.id.includes("anthropic.claude") ||
 		model.id.includes("anthropic/claude")
 	) {
-		const result: Record<string, any> = supportsAdaptiveThinking(model.id)
+		const result: Record<
+			string,
+			NonNullable<ConverseStreamCommandInput["additionalModelRequestFields"]>
+		> = supportsAdaptiveThinking(model.id)
 			? {
 					thinking: { type: "adaptive" },
 					output_config: {
