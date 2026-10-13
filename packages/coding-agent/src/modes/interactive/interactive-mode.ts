@@ -9906,11 +9906,11 @@ export class InteractiveMode {
 	}
 
 	private async getModelCandidates(): Promise<Model<any>[]> {
+		this.session.modelRegistry.refresh();
 		if (this.session.scopedModels.length > 0) {
 			return this.session.scopedModels.map((scoped) => scoped.model);
 		}
 
-		this.session.modelRegistry.refresh();
 		try {
 			return await this.session.modelRegistry.getAvailable();
 		} catch {
@@ -12146,6 +12146,15 @@ export class InteractiveMode {
 					? `${usage.tokens.toLocaleString()} / ${usage.contextWindow.toLocaleString()} (${usage.percent.toFixed(1)}%)`
 					: `unknown / ${usage.contextWindow.toLocaleString()}`;
 			info += `${theme.fg("dim", "Context:")} ${usageText}\n`;
+			if (usage.source) {
+				const provenance =
+					usage.source === "unknown"
+						? "Awaiting usable post-compaction usage; unknown is not zero."
+						: usage.source === "estimated"
+							? "Message estimate only; no usable provider measurement."
+							: "Last usable provider usage plus estimated trailing messages.";
+				info += `${theme.fg("dim", "Context accounting:")} ${provenance}\n`;
+			}
 		}
 		info += `\n${theme.bold("Messages")}\n`;
 		info += `${theme.fg("dim", "User:")} ${stats.userMessages}\n`;

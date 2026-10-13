@@ -281,7 +281,26 @@ function getAssistantUsage(msg: AgentMessage): Usage | undefined {
 			assistantMsg.stopReason !== "error" &&
 			assistantMsg.usage
 		) {
-			return assistantMsg.usage;
+			const usage = assistantMsg.usage;
+			// A missing/zero terminal measurement is not evidence of an empty
+			// request. Reject corrupt numeric fields before selecting a baseline.
+			const fields = [
+				usage.input,
+				usage.output,
+				usage.cacheRead,
+				usage.cacheWrite,
+				usage.totalTokens,
+			];
+			if (
+				fields.some(
+					(value) =>
+						value !== undefined && (!Number.isSafeInteger(value) || value < 0),
+				)
+			)
+				return undefined;
+			const tokens = calculateContextTokens(usage);
+			if (!Number.isSafeInteger(tokens) || tokens <= 0) return undefined;
+			return usage;
 		}
 	}
 	return undefined;
@@ -295,6 +314,7 @@ export function getLastAssistantUsage(
 ): Usage | undefined {
 	for (let i = entries.length - 1; i >= 0; i--) {
 		const entry = entries[i];
+		if (entry.type === "compaction") return undefined;
 		if (entry.type === "message") {
 			const usage = getAssistantUsage(entry.message);
 			if (usage) return usage;
@@ -313,8 +333,27 @@ export interface ContextUsageEstimate {
 function getLastAssistantUsageInfo(
 	messages: readonly AgentMessage[],
 ): { usage: Usage; index: number } | undefined {
+	// Rebuilt contexts put the summary before retained pre-compaction messages.
+	// Array position alone cannot distinguish those stale measurements.
+	let compactedAt: number | undefined;
 	for (let i = messages.length - 1; i >= 0; i--) {
-		const usage = getAssistantUsage(messages[i]);
+		const message = messages[i];
+		if (message.role === "compactionSummary") {
+			compactedAt = message.timestamp;
+			break;
+		}
+	}
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const message = messages[i];
+		if (message.role === "compactionSummary") break;
+		if (
+			compactedAt !== undefined &&
+			(!Number.isFinite(compactedAt) ||
+				!Number.isFinite(message.timestamp) ||
+				message.timestamp <= compactedAt)
+		)
+			continue;
+		const usage = getAssistantUsage(message);
 		if (usage) return { usage, index: i };
 	}
 	return undefined;

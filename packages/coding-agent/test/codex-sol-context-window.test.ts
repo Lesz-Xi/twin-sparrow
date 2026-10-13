@@ -138,12 +138,13 @@ describe("scoped Codex Sol 500k context override", () => {
 			tokens: 375000,
 			contextWindow: 500000,
 			percent: 75,
+			source: "usage-plus-estimate",
 		});
 		expect(harness.getPendingResponseCount()).toBe(0);
 		expect(harness.eventsOfType("compaction_start")).toHaveLength(0);
 	});
 
-	it("uses refreshed same-model metadata after the existing usage-cache interval", async () => {
+	it("uses refreshed same-model metadata immediately within the usage-cache interval", async () => {
 		const { registry } = createRegistry();
 		const harness = await createHarness();
 		harnesses.push(harness);
@@ -155,7 +156,7 @@ describe("scoped Codex Sol 500k context override", () => {
 		);
 		const before = harness.session.getContextUsage();
 		await harness.session.setModel(findSol(registry));
-		vi.setSystemTime(1000501);
+		vi.setSystemTime(1000001);
 		const after = harness.session.getContextUsage();
 		expect(after?.contextWindow).toBe(500000);
 		expect(after).not.toBe(before);

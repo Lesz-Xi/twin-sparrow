@@ -310,6 +310,8 @@ export interface ContextUsage {
 	contextWindow: number;
 	/** Context usage as percentage of context window, or null if tokens is unknown. */
 	percent: number | null;
+	/** Provenance of the count; usage-plus-estimate includes unmeasured trailing messages. */
+	source?: "usage-plus-estimate" | "estimated" | "unknown";
 }
 
 export interface CompactOptions {
