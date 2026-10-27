@@ -1,0 +1,16 @@
+{
+  "name": "youtube-transcript",
+  "version": "2.0.0",
+  "description": "Fetch a YouTube video's captions as a timestamped transcript with its provenance (Twin-Sparrow skill).",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "youtube-transcript-plus": "1.2.0"
+  }
+}
