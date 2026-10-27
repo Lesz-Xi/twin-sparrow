@@ -55,10 +55,19 @@ export type McpOAuthCredential = {
 	authorizationUrl?: string;
 };
 
+export type PinterestOAuthCredential = {
+	type: "pinterest_oauth";
+	accessToken: string;
+	refreshToken?: string;
+	expiresAt: number;
+	scope: string;
+};
+
 export type AuthCredential =
 	| ApiKeyCredential
 	| OAuthCredential
-	| McpOAuthCredential;
+	| McpOAuthCredential
+	| PinterestOAuthCredential;
 
 export type AuthStorageData = Record<string, AuthCredential>;
 

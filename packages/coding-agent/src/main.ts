@@ -36,6 +36,7 @@ import {
 } from "./core/agent-session-services.js";
 import { AuthStorage } from "./core/auth-storage.js";
 import { exportFromFile } from "./core/export-html/index.js";
+import { applyFirecrawlKeychainCredential } from "./core/mcp/firecrawl-keychain.js";
 import type { ModelRegistry } from "./core/model-registry.js";
 import {
 	resolveCliModel,
@@ -485,6 +486,22 @@ export async function main(args: string[]) {
 	const { migratedAuthProviders: migratedProviders, deprecationWarnings } =
 		runMigrations(process.cwd());
 	time("runMigrations");
+
+	const firecrawlCredential = applyFirecrawlKeychainCredential(process.env);
+	if (
+		firecrawlCredential === "unavailable" ||
+		firecrawlCredential === "malformed"
+	) {
+		reportDiagnostics([
+			{
+				type: "warning",
+				message:
+					firecrawlCredential === "malformed"
+						? "Firecrawl Keychain credential has an invalid format; Firecrawl was not enabled."
+						: "Firecrawl Keychain credential could not be read; Firecrawl was not enabled.",
+			},
+		]);
+	}
 
 	const cwd = process.cwd();
 	const agentDir = getAgentDir();
