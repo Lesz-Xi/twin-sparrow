@@ -10,10 +10,11 @@ description: >
 
 Transform spoken lectures, YouTube sources, podcasts, and long-form talks into high-fidelity, durable learning instruments for active note-taking, knowledge expansion, and structural retention.
 
-Every section anchors directly in the speaker's exact spoken words before interrogating the material through two load-bearing epistemic engines:
+Every section anchors directly in the speaker's exact spoken words before interrogating the material through two load-bearing epistemic engines and one unified Twin-Sparrow synthesis:
 1. **Particular Statements from the Source** — Direct, load-bearing quotations capturing the speaker's exact conceptual formulation.
 2. **David Deutsch’s Explanatory Framework** — Seeking hard-to-vary causal explanations, resolving core problems, identifying reach, and determining what is ruled out.
 3. **Judea Pearl’s Representation Framework** — Exposing the raw situation, default encodings, operative re-encodings, operations made natural, invariants revealed, and search spaces collapsed.
+4. **Unified Twin-Sparrow Thesis** — A single integrated takeaway that joins explanation and representation into what the source means for Chief's life, learning, work, and companion-system design. Do not split this into separate Solaris and Atoman statements.
 
 ---
 
@@ -53,6 +54,10 @@ Every synthesis produced under this skill **must** strictly adhere to the follow
 * **Invariants Exposed:** What structural symmetries, causal constraints, or conservation laws become visible?
 * **Search Reduction:** How this representation collapses the hypothesis or search space.
 
+##### <twin synthesis> (Unified Twin-Sparrow Thesis)
+* **Unified Thesis:** One concise, integrated takeaway that joins the Deutsch explanation and Pearl representation. This must not be split into separate Solaris and Atoman statements.
+* **For Chief and Our Work:** A concise, explanatory note on what this stage means for Chief's life, learning, creative work, or Twin-Sparrow's design. Keep it personal enough to matter and grounded enough not to overclaim.
+
 ---
 
 ### Stage / Section 2: [Context / Stage Name]
@@ -79,9 +84,10 @@ Before delivering a synthesis under this skill, verify:
 2. **Direct Grounded Quotes:** Every section begins with `<particular statements from the sources>` providing verbatim quotes.
 3. **Sequential / Thematic Stage Division:** The source is decomposed into its actual logical stages, not lumped into a generic overview.
 4. **Paired Deutsch & Pearl Lenses:** Every section contains both an explicit `<explanatory>` and `<representation>` breakdown within `<key takeaways>`.
-5. **Hard-to-Vary Rigor:** The `<explanatory>` block does not just describe *what* happened, but *why* the causal mechanism holds and what it forbids.
-6. **Pearlian Precision:** The `<representation>` block names the raw situation, default vs. alternative encoding, operations made natural, invariants exposed, and search reduction.
-7. **Permanent Note Anchor:** The `<TL:DR>` provides concrete, high-density principles optimized for Chief's physical and digital notebook.
+5. **Unified Twin-Sparrow Synthesis:** Every section contains one post-Pearl `<twin synthesis>` block with a unified thesis and a concise “For Chief and Our Work” note. Do not split the thesis into separate Solaris and Atoman statements.
+6. **Hard-to-Vary Rigor:** The `<explanatory>` block does not just describe *what* happened, but *why* the causal mechanism holds and what it forbids.
+7. **Pearlian Precision:** The `<representation>` block names the raw situation, default vs. alternative encoding, operations made natural, invariants exposed, and search reduction.
+8. **Permanent Note Anchor:** The `<TL:DR>` provides concrete, high-density principles optimized for Chief's physical and digital notebook.
 
 ---
 
