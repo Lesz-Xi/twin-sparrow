@@ -1,10 +1,15 @@
 ---
 name: pearl-representation
+version: 1.1.0
 description: >
   Use Judea Pearl-style representation analysis to re-encode a problem, expose invariants, make operations natural, and reduce search.
 ---
 
 # /represent — Pearl Representation Skill
+
+*v1.1 — 2026-10-01: depth routing and brief handoff; representation criteria preserved.*
+
+For coordinated craft, use the [shared craft contract](../_craft/craft-contract.md). This skill owns encoding analysis, not direction approval, visual style or implementation. Reuse the active brief and return only the encoding decision, preserved invariants, costs and test.
 
 ## Purpose
 
@@ -64,7 +69,7 @@ Concrete triggers:
 
 ## Enforcement Gate
 
-Every output must include **at minimum**:
+First apply the non-trigger boundary above. A settled CSS repair, named-effect binding or approved implementation does not require a new representation analysis. When representation analysis is active, the substantive decision must include **at minimum** (these can be compact prose, not seven mandatory headings):
 
 1. **Raw situation** — stated without the current representation
 2. **Current representation identified** — what encoding is in use (implicit or explicit)
@@ -115,7 +120,7 @@ Label the representation type:
 
 ### Stage 3 — Generate alternative representations
 
-Produce at least 2–3 alternatives. Vary:
+At Strict depth compare at least two alternatives; at Max compare at least three. Quick needs one meaningful alternative. Vary:
 
 - Isomorphic vs. homomorphic
 - What becomes visible vs. hidden
@@ -254,7 +259,7 @@ Use for rapid reframing during active work.
 - Isomorphic/homomorphic classification
 - Pearl criteria checklist applied
 
-Use for architecture, system design, or any task where encoding choice has downstream consequences.
+Use when architecture/system alternatives genuinely need comparison. Do not select Strict solely because a skill name or file path contains “architecture”; choose depth by unresolved decision and consequence. An approved encoding is inherited until new evidence challenges it.
 
 ### Max
 
@@ -265,7 +270,7 @@ Use for architecture, system design, or any task where encoding choice has downs
 - Historical precedent or Pearl paper reference where relevant
 - Failure-mode analysis (what errors does each representation invite?)
 
-Use for foundational architecture, skill design, Crucible causal modeling, or when the stakes of wrong encoding are high.
+Use for foundational or high-stakes changes with unresolved competing encodings, including skill-system redesign. An already approved skill-system plan proceeds at implementation depth rather than replaying Max on every file. Return the chosen encoding to the one working brief; do not duplicate product convergence or taste judgment.
 
 ---
 
@@ -289,11 +294,12 @@ Oppus enforces reasoning discipline. Pearl representation can be applied as one 
 ## Anti-Patterns
 
 - Naming a representation without analyzing what operations it makes natural
-- Offering only one alternative (the skill requires at least one)
+- Offering no alternative, or offering fewer than the selected depth requires
 - Recommending a representation because it is elegant, without checking processor fit
 - Collapsing isomorphic and homomorphic transformations into "it's just different"
 - Claiming a representation is "better" without naming what is lost
-- Applying heavy representation analysis to trivial encoding choices
+- Applying heavy representation analysis to trivial encoding choices, or reopening an approved encoding without new evidence
+- Treating a lossy summary as an isomorphic transformation: source-linked indexes can preserve access, but a compressed brief still discards detail
 - Using "representation" as a synonym for "description" or "summary"
 - Treating a representation as universally good without specifying the goal and processor
 

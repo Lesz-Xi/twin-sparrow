@@ -1,14 +1,17 @@
 ---
 name: design-engineer
+version: 2.0.0
 description: >
   Composite design-engineering skill pairing a minimal, thin/micro, material UI/UX layout doctrine with expert-engineer implementation discipline — for layout architecture, component design, design-system frontend work, accessibility, performance, and production implementation.
 ---
 
 # Design Engineer
 
-This is a composite skill. Apply the built-in **Layout Doctrine** (below) together with `expert-engineer`.
+This composite owns substantive frontend engineering and construction under an approved direction. Load the relevant `expert-engineer` sections when engineering depth is needed; do not automatically replay its full role catalog. See the [shared craft contract](../_craft/craft-contract.md) for the one working brief and decision owners.
 
-The doctrine in one line: **layout is the interface.** Grid, hierarchy, spacing, and surface decide what the user understands; everything else is decoration. The direction is minimal, thin/micro, material, cutting-edge, and modern.
+*v2.0 — 2026-10-01: scoped layout doctrine, conditional engineering loads and direct task delivery.*
+
+**Layout makes relationships legible.** Grid, hierarchy, spacing and surface matter, but type, imagery, material behavior and authored perception are not automatically decoration. The minimal, thin/micro, material doctrine below is an available direction-specific baseline, not permission to overwrite an approved bold, editorial, botanical, spatial or system-native language.
 
 ## Activation Boundary
 
@@ -23,29 +26,19 @@ Examples that stay outside this skill:
 - "replace accent color with existing foreground token"
 - "minor label color fix"
 
-## 🔒 MANDATORY ENFORCEMENT GATE
+## Enforcement gate
 
-**You MUST follow this protocol before addressing the user's request. Do not skip any step. Do not collapse steps. Do not proceed to the task until all phases below are completed and written in your output.**
-
-### Step 1: Acknowledge (write this exact line in your output)
-```
-[design-engineer] Protocol engaged. Source skills required: expert-engineer.
-```
-
-### Step 2: Load Source Skill
-Read the full `expert-engineer/SKILL.md` before continuing — apply its Full-Stack and TypeScript roles to ensure production-quality implementation. The Layout Doctrine is built into this skill; apply it directly from the section below.
-
-### Step 3: Execute Workflow
-Apply the Combined Workflow (below) in the exact order listed. Write each layer's output before proceeding to the next.
-
-### Step 4: Only After All Complete
-After writing the full output from all workflow layers and the final formatted design review, you may then address the specific user request.
+1. Confirm the substantive layout/component/design-system scope above. Routine fixes bypass this composite.
+2. Reuse approved function, direction and brief. A missing new aesthetic goes to the direction owner; do not choose a minimal skin by default.
+3. Announce activation naturally. Load applicable engineering source before relying on its contract; if a required source is missing, name the dependent gap rather than invent it.
+4. Apply relevant workflow layers to the task, with a brief result and evidence. No forced acknowledgement string, full-stack recitation or second brief before useful execution.
+5. State the tradeoff and verification boundary. Accessibility, semantic controls, error recovery and resource ownership remain mandatory even when surface style changes.
 
 ---
 
 ## Layout Doctrine
 
-Five commitments. Every layout decision is checked against them; when they conflict, the order below is the priority order.
+Five commitments for the minimal/material baseline. Use them when that language is selected; otherwise retain general legibility, ownership and accessibility discipline while executing the approved direction. Thin visual treatment never means a substandard hit target, unreadable metadata or low-contrast rest state.
 
 ### 1. Minimal — remove before adding
 
@@ -57,16 +50,16 @@ Five commitments. Every layout decision is checked against them; when they confl
 ### 2. Thin / micro — precision at small scale
 
 - Hairline rules: 1px (or 0.5px on high-DPI) borders and dividers instead of heavy containers.
-- Small, disciplined type scale with tight tracking; micro-labels and eyebrow text carry metadata, not headings.
+- Role-based type scale; small metadata only when it remains readable. Expressive display and sustained prose get their own measures. Do not add eyebrows merely to fill a template or conflict with the selected review playbook.
 - Generous whitespace is the separator — not boxes, not backgrounds, not borders.
-- Compact control sizes; no heavy cards, no chunky shadows, no fat pills.
+- Compact visual controls with adequate hit areas and focus clearance. Card/shadow/radius choices follow the approved language, not an automatic prohibition on other directions.
 - Detail quality is the differentiator: optical alignment over mathematical, consistent radii, exact spacing.
 
 ### 3. Material — surface over outline
 
 - Surfaces are defined by subtle elevation and tonal separation, not border-heavy scaffolding.
 - Layering uses translucency and blur where the platform supports it; backgrounds stay quiet.
-- Light and dark themes are both first-class, driven by tokens — never hard-coded values.
+- Supported themes use semantic tokens and receive parity checks. Do not invent an unrequested second theme; preserve the project's declared theme contract.
 - Elevation is semantic: it signals interactivity and layering, never decoration.
 
 ### 4. Cutting edge / modern — use the platform
@@ -89,7 +82,7 @@ Five commitments. Every layout decision is checked against them; when they confl
 
 ## Combined Workflow
 
-Apply layers in this order:
+Apply the relevant layers in this order, carrying forward approved choices rather than re-deriving them. Static HTML does not need invented React state or TypeScript props:
 
 1. **Layout Direction** (Layout Doctrine) — Grid, hierarchy, spacing rhythm, focal element, surface strategy for the task
 2. **Component Architecture** (expert-engineer Full-Stack) — State ownership, data-fetching boundaries, layer separation
@@ -100,6 +93,8 @@ Apply layers in this order:
 7. **Error States** (doctrine + expert-engineer) — Loading skeletons, error boundaries, empty states, retry flows — all designed, not just coded
 
 ## Output Format
+
+Use only applicable sections; for a small review a compact verdict with evidence is sufficient.
 
 ```
 ## Layout Direction
