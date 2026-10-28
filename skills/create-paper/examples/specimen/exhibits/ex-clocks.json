@@ -1,0 +1,30 @@
+{
+  "id": "ex-clocks",
+  "kind": "figure",
+  "status": "illustrative",
+  "title": "Stated and experienced time per task, specimen data",
+  "claim": "Experienced time exceeds stated time for every task, by up to 4.4 times for approval.",
+  "units": "Minutes per case",
+  "data": "../data/clocks.csv",
+  "chart": {
+    "type": "dumbbell",
+    "category": "task",
+    "from": {
+      "field": "stated",
+      "label": "Stated"
+    },
+    "to": {
+      "field": "experienced",
+      "label": "Experienced"
+    }
+  },
+  "notes": [
+    "Open ring: the time people state; filled dot: the time observed."
+  ],
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "short": "Stated vs experienced",
+  "key": true,
+  "unit": " min"
+}

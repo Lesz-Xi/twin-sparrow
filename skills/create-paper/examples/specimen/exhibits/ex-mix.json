@@ -1,0 +1,35 @@
+{
+  "id": "ex-mix",
+  "kind": "figure",
+  "status": "illustrative",
+  "title": "How each group's tasks divide between augmented, mixed and automated, specimen data",
+  "claim": "Only Groups C and E automate 30 percent or more of their tasks.",
+  "units": "Percent of each group's tasks",
+  "data": "../data/mix.csv",
+  "chart": {
+    "type": "stacked100",
+    "category": "group",
+    "segments": [
+      {
+        "field": "augmented",
+        "label": "Augmented",
+        "role": "second"
+      },
+      {
+        "field": "mixed",
+        "label": "Mixed",
+        "role": "context"
+      },
+      {
+        "field": "automated",
+        "label": "Automated",
+        "role": "accent"
+      }
+    ]
+  },
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "short": "Task mix",
+  "key": true
+}

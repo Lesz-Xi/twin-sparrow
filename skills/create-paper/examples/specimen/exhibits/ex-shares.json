@@ -1,0 +1,52 @@
+{
+  "id": "ex-shares",
+  "kind": "figure",
+  "status": "illustrative",
+  "title": "Share of tasks re-routed through an AI step, by sector, specimen data",
+  "claim": "Sector C re-routes the largest share of its tasks, and its lead widens between the two years.",
+  "units": "Percent of tasks",
+  "data": "../data/shares.csv",
+  "views": [
+    {
+      "id": "y2026",
+      "label": "2026",
+      "chart": {
+        "type": "bar",
+        "category": "sector",
+        "value": "share_2026",
+        "highlight": [
+          "Sector C"
+        ],
+        "sort": "none",
+        "decimals": 1
+      }
+    },
+    {
+      "id": "y2024",
+      "label": "2024",
+      "chart": {
+        "type": "bar",
+        "category": "sector",
+        "value": "share_2024",
+        "highlight": [
+          "Sector C"
+        ],
+        "sort": "none",
+        "decimals": 1
+      }
+    }
+  ],
+  "motion": {
+    "arrive": true
+  },
+  "print": "default-state",
+  "notes": [
+    "Sectors are ordered by their 2026 share; the order holds when the view changes so that only the bars move."
+  ],
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "short": "Tasks re-routed",
+  "key": true,
+  "unit": "%"
+}

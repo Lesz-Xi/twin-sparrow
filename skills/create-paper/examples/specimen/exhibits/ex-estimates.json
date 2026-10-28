@@ -1,0 +1,33 @@
+{
+  "id": "ex-estimates",
+  "kind": "figure",
+  "status": "illustrative",
+  "title": "Published exposure estimates by source and method, specimen data",
+  "claim": "Exposed shares range from 22 to 41 percent across methods; highly exposed shares from 4 to 19.",
+  "units": "Percent of employment",
+  "data": "../data/estimates.csv",
+  "chart": {
+    "type": "dot",
+    "category": "source",
+    "series": [
+      {
+        "field": "highly_exposed",
+        "label": "Highly exposed",
+        "role": "second"
+      },
+      {
+        "field": "exposed",
+        "label": "Exposed",
+        "role": "accent"
+      }
+    ]
+  },
+  "notes": [
+    "Each row is one synthetic source; the line joins its two estimates."
+  ],
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "short": "Estimates by source",
+  "unit": "%"
+}

@@ -1,0 +1,59 @@
+{
+  "id": "ex-atlas",
+  "kind": "table",
+  "status": "illustrative",
+  "title": "Workflow atlas, specimen data",
+  "claim": "Each workflow keeps its evidence status beside its proposed AI role.",
+  "data": "../data/atlas.csv",
+  "row_key": "id",
+  "columns": [
+    {
+      "field": "id",
+      "label": "ID"
+    },
+    {
+      "field": "workflow",
+      "label": "Workflow"
+    },
+    {
+      "field": "sector",
+      "label": "Sector"
+    },
+    {
+      "field": "choice",
+      "label": "Proposed role"
+    },
+    {
+      "field": "hours_per_week",
+      "label": "Hours / week",
+      "bar": true,
+      "decimals": 1
+    },
+    {
+      "field": "status",
+      "label": "Evidence",
+      "chip": true
+    }
+  ],
+  "sort": {
+    "field": "hours_per_week",
+    "dir": "desc"
+  },
+  "filters": [
+    {
+      "field": "sector",
+      "label": "Sector"
+    },
+    {
+      "field": "choice",
+      "label": "Role"
+    }
+  ],
+  "notes": [
+    "In the HTML edition, rows can be sorted by any column and filtered by sector or role; each row keeps its identity as it moves."
+  ],
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "short": "Workflow atlas"
+}
