@@ -18,6 +18,7 @@ Scripts never ship in the plugin copy. Run them by absolute path from the runnab
 ```bash
 SK=~/.twin-sparrow/agent/skills/create-paper
 python3 -I "$SK/scripts/build_edition.py" papers/<slug>                 # page + receipt, or a refusal
+python3 -I "$SK/scripts/build_edition.py" papers/<slug> --strip key --out papers/<slug>/build/key/paper.html   # the other strip, to compare
 node "$SK/scripts/qa_motion.mjs" papers/<slug>/build/paper.html --out papers/<slug>/build/qa-motion.json
 node "$SK/scripts/print_pdf.mjs" papers/<slug>/build/paper.html papers/<slug>/build/paper.pdf
 pdfinfo papers/<slug>/build/paper.pdf && pdftoppm -r 80 -png papers/<slug>/build/paper.pdf papers/<slug>/build/page
@@ -37,12 +38,13 @@ Use `--out <file.html>` to write the page elsewhere; `build-info.json` is writte
 
 | Field | Required | Use |
 |---|---|---|
-| `title`, `byline`, `date`, `abstract` | yes | The hero |
-| `series` | — | Follows the date on the hero line, and appears in the running head ("Working draft v0.4") |
+| `title`, `byline`, `date`, `abstract` | yes | The cover |
+| `series` | — | Follows the date on the cover's first line, and appears in the running head ("Working draft v0.4") |
 | `jel`, `keywords` | — | The line under the abstract |
 | `note` | — | A boxed note under the abstract, for example "Synthetic data throughout." |
 | `description` | — | The page's meta description. Defaults to the abstract. |
-| `side` | — | The hero's margin: a list of `label` and `text`. The build adds **Evidence**, the counts of exhibit statuses. |
+| `argument` | — | For a method or position paper: three to five steps, each `step` (a line in the paper's own words) and `exhibit` (an id). The strip under the cover becomes the argument ([exhibit-doctrine.md](exhibit-doctrine.md) §6). |
+| `side` | — | The paper's details, top left above the outline (one row on narrower screens and in print): a list of `label` and `text`. The build adds **Evidence**, the counts of exhibit statuses. |
 | `running-head` | — | `left` and `right` for printed pages. Defaults to the title, and the series with the date. |
 | `bibliography`, `csl`, `lang` | — | Citations, their style (default: pandoc's Chicago author–date) and the page language |
 
@@ -88,6 +90,8 @@ Use `--out <file.html>` to write the page elsewhere; `build-info.json` is writte
 | `the block stays empty` | Text inside an exhibit block | Move it into the spec (`claim`, `notes`) |
 | `a section and an exhibit share an id` | The same id used twice | Rename one |
 | `<n> exhibits are marked key` | More than five key findings | Choose five at most |
+| `argument: …` | Fewer than three steps or more than five, an exhibit not in the text, or one used twice | Fix the front matter's steps |
+| `--strip argument: the front matter has no argument` | The argument strip was asked for, but none is written | Write the `argument`, or build the key findings |
 | `front matter needs …`, `side: …`, `running-head: …` | Missing or misshapen front matter | Fix the YAML |
 | `the page failed its checks` | A rendering defect, not an author error | Report it with the check's message. Don't hand-edit the HTML. |
 | `font … does not match its manifest` | A font file changed | Restore it; the fonts are pinned by hash |

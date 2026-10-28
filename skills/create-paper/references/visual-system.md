@@ -8,27 +8,32 @@
 
 Colours live only in `templates/edition.css` as custom properties. `exhibits.py` writes role classes, never colours: `m-a` for the accent (the claim), `m-b` for a second series, `m-c` for context. The tests fail if a colour appears in the markup.
 
-| Token | Light (screen paper) | Print (white) | Dark (ink) | Use |
+| Token | Light (screen paper) | Print (white) | Dark (night) | Use |
 |---|---|---|---|---|
-| surface | `#dde0e0` paper | `#fff` | `#122128` ink | page and chart ground |
-| text | `#122128` (12.4:1) | `#122128` | `#dde0e0` | prose, labels |
-| text-2 | `#536167` (4.83:1) | `#536167` (6.4:1) | `#8c9496` (5.3:1) | micro type, ticks, notes |
-| rule | ink 28% on paper | same, on white | paper 26% on ink | exhibit hairlines |
-| grid | ink 13% | same | paper 13% | gridlines (decorative, recessive) |
-| **m-a, claim accent** | `#c36603` (3.03:1 paper, 4.02:1 white) | `#c36603` | `#da7306` | the one series the claim is about |
-| m-b, second series | `#067397` | `#067397` | `#3192b8` | a second named series, or one-series charts with no highlight |
+| surface | `#dde0e0` paper | `#fff` | `#211f1c` night | page and chart ground |
+| text | `#122128` (12.4:1) | `#122128` | `#f4f3f0` (14.8:1) | prose, labels |
+| text-2 | `#536167` (4.83:1) | `#536167` (6.4:1) | `#aaa6a0` (6.8:1) | micro type, ticks, notes |
+| rule | ink 28% on paper | same, on white | night text 26% on night | exhibit hairlines |
+| grid | ink 13% | same | `#403d38` (1.5:1) | gridlines (decorative, recessive) |
+| **m-a, claim accent** | `#c36603` (3.03:1 paper, 4.02:1 white) | `#c36603` | `#da7306` (5.0:1) | the one series the claim is about |
+| m-b, second series | `#067397` | `#067397` | `#3192b8` (4.7:1) | a second named series, or one-series charts with no highlight |
 | m-c, context | `#788084` (3.03:1) | `#788084` (4.0:1) | `#788084` (4.1:1) | everything that is not the point |
-| heat ramp, 4 steps | `#5ca2c2 #39819f #11607e #004157` | same | `#0b5e7b #367e9c #599fbf #7bc2e3` | counts by two attributes |
-| focus | `#c36603` | — | `#ff9030` | keyboard focus ring |
+| heat ramp, 4 steps, orange | `#e68101 #b55b03 #974001 #7b2901` | same | `#9a3501 #be5304 #e17200 #ff9c40` | counts by two attributes |
+| focus | `#c36603` | — | `#fb923c` (7.3:1) | keyboard focus ring; in dark, also the theme switch's track |
 
-**Why the accent isn't groundwork's `#ff9030`:** on paper it reaches only 1.70:1, below the 3:1 floor for data marks (WCAG 1.4.11). `#c36603` keeps its hue (55.9° OKLCH) and is darkened only until it passes on both paper and white. `#ff9030` stays the interface accent in dark mode, where it reaches 7.3:1.
+**Why the accent isn't groundwork's `#ff9030`:** on paper it reaches only 1.70:1, below the 3:1 floor for data marks (WCAG 1.4.11). `#c36603` keeps its hue (55.9° OKLCH) and is darkened only until it passes on both paper and white. In dark mode the interface accent is the portfolio's `#fb923c` (7.3:1 on night): the focus ring and the theme switch's track. It fails the data-mark lightness band (L 0.758 > 0.67), so it never marks data.
+
+**The dark theme is Chief's portfolio** (2026-10-28): the `quiet` theme of his site (`~/Developer/rhine-waves/templates/quiet/styles.css`), kept as `--night*` tokens: page `#211f1c`, text `#f4f3f0`, muted `#aaa6a0`, rule `#403d38`, raised `#2b2926`, accent `#fb923c`. The data colours stayed; they pass on the new ground (receipts below).
+
+**The heat ramp is orange** (Chief, 2026-10-28), in the accent's hue, 56° OKLCH, drifting toward rust as it deepens (41°), as ColorBrewer's Oranges does, so the deepest steps read as burnt orange, not brown. Each step keeps the lightness of the blue step it replaced. A cell's count is ink on the lightest light step and white on the others; in dark, white on the two deep steps and night on the two bright ones: 4.7:1 or more everywhere.
 
 **Validator receipts** (2026-10-28; dataviz `validate_palette.py`, OKLab ΔE ×100, Machado 2009 colour-vision simulation):
 - **Categorical pair** `#c36603, #067397`, light, on paper and on white with `--pairs all`: every check passes. Worst colour-vision ΔE is 17.8; normal vision 26.4.
-- **Dark pair** `#da7306, #3192b8` on ink: every check passes. `#df7500` failed the dark lightness band (0.671 > 0.67) and was stepped down.
-- **Ramps** (`--ordinal`): all pass on paper, white and ink. The first 6-step ramp failed light-end contrast (1.09:1) and was rebuilt as 4 steps.
+- **Dark pair** `#da7306, #3192b8` on night `#211f1c`: every check passes. Worst colour-vision ΔE is 19.8 (protan); normal vision 26.7. Earlier, `#df7500` failed the dark lightness band (0.671 > 0.67) and was stepped down.
+- **Ramps** (`--ordinal`): the orange ramps pass on paper, white and night: hue spread 19°, light ends at 2.11:1 on paper, 2.80:1 on white and 2.26:1 on night (floor 2.0). The first ramp, blue and in 6 steps, failed light-end contrast (1.09:1) and was rebuilt as 4.
+- **The portfolio accent** `#fb923c` alone, dark: contrast passes; the lightness band fails (0.758). Hence focus and the switch only.
 
-**Adding a colour:** run `python3 -I <dataviz>/scripts/validate_palette.py "<hexes>" --mode light --surface "#dde0e0" --pairs all`, then again on `#ffffff`, and `--mode dark --surface "#122128"`. Never eyeball it.
+**Adding a colour:** run `python3 -I <dataviz>/scripts/validate_palette.py "<hexes>" --mode light --surface "#dde0e0" --pairs all`, then again on `#ffffff`, and `--mode dark --surface "#211f1c"`. Never eyeball it.
 
 ## 2. Colour jobs
 
@@ -39,6 +44,7 @@ Colours live only in `templates/edition.css` as custom properties. `exhibits.py`
   - Three or more series that all matter → small multiples, or a table.
   - The spec check enforces the limit.
 - **Ordered categories take the ramp, never categorical hues.**
+- **The ramp is the accent's hue.** A heat table carries no highlight series, so inside it orange can only mean count.
 - **The ramp's direction flips in dark mode**, as the dataviz method requires. So **text never names a colour direction** ("darker means more"); it points to the key ("Cell shade follows the key"). The heat key draws its swatches in the current mode.
 - **Status is words and shape, never colour.** Each mark has a filled, half-filled, open-triangle, open or diamond icon and says what it is: `verified`, `claimed`, `proposed`, `illustrative` or `schematic`.
 
@@ -53,7 +59,7 @@ From top to bottom:
 6. The meta row: the units line (mono 11px, muted), the key (≥2 series), and the hover readout, aligned right.
 7. The panels.
 8. The "Data" disclosure.
-9. Note and Source lines (mono 11.5px, the labels in the body colour), kept to the 640px text column on screen, about 90 characters a line, however wide the exhibit.
+9. Note and Source lines (mono 11.5px, the labels in the body colour), kept to the 760px text measure on screen, however wide the exhibit.
 10. A hairline rule.
 
 There are no boxes, fills or shadows. Whitespace (48px) separates exhibits.
@@ -118,8 +124,12 @@ Small multiples stay a 2 × 2 grid of 360px panels rather than stretching. Sorta
   - has a "Data" disclosure with its CSV as a real table, so no value hides behind hover.
 - **Keyboard focus on a data or table row** does what hover does.
 - **Controls are real buttons** with `aria-pressed`, with hit areas of at least 28px.
-- **Scrollbars** (page, outline rail, wide tables) run in a lane of their own, 12px, behind a hairline: lighter than the paper in light (`--lane`, `#f0f1f1`), lifted off the ink in dark (`#1e2c33`), about 1.15:1 from the page either way. The thumb is 6px, square-ended, in the context grey, at 3.56:1 on the lane in both themes, and darkens to the muted text colour on hover. No arrows, no rounding. Firefox cannot square the ends or draw the hairline, so it takes the colours through `scrollbar-color`.
-- **The theme switch is three icons, not words:** a half disc (follow the system), a sun and a moon, 15px with a 1.25 stroke, and a hairline under the active one. Each button carries its name in `aria-label` and `title`.
+- **Scrollbars** (page, outline rail, wide tables) run in a lane of their own, 12px, behind a hairline: lighter than the paper in light (`--lane`, `#f0f1f1`, 1.15:1 from the page), the portfolio's raised surface in dark (`#2b2926`, 1.13:1). The thumb is 6px, square-ended, in the context grey, at 3.56:1 on the light lane and 3.60:1 on the dark, and darkens to the muted text colour on hover. No arrows, no rounding. Firefox cannot square the ends or draw the hairline, so it takes the colours through `scrollbar-color`.
+- **The theme switch is one control, sun · track · moon** (Chief, 2026-10-28; it replaced three icon buttons, and "follow the system" left the bar). A `button` with `role="switch"`; `aria-checked` is true when the page is dark, and its name is "Dark theme".
+  - **Light:** an open 34 × 18px hairline track, the 12px slate thumb at the sun.
+  - **Dark:** the track fills with the portfolio's orange and the thumb, in the night, sits at the moon (7.3:1). The icon of the theme on reads in ink.
+  - **The gesture:** the thumb slides 16px in 320ms and the track holds, the reference. It moves only when pressed, never on load; under reduced motion it jumps.
+  - **Until the viewer presses it, the page follows the system** and the switch shows whichever theme is on. A press is remembered per viewer where storage allows (`cp-theme`).
 - **Identity never rests on colour alone:** labels, a key, ring versus fill, status words.
 - **Reduced motion and print** have complete static end states ([motion.md](motion.md)).
 
@@ -135,20 +145,22 @@ Small multiples stay a 2 × 2 grid of 360px panels rather than stretching. Sorta
 - **Exhibits** don't break across pages. Tables over 20 rows may, with their header repeated; shorter tables move whole to the next page.
 - **`print: "all-states"`** prints every view of an exhibit, each labelled with its units.
 
-## 10. The page: the Margin hero, a key-findings strip, then the annotated text (chosen 2026-10-28)
+## 10. The page: the paper's details top left, the cover, a key-findings strip, then the text on one measure (layout v2, 2026-10-28)
 
-**The source:** Paper boards A to D, on the "Draft Research Layout" page of the "Layout Structures" file. The shipped layout is the single board on its "V1 Layout" page.
-- Chief chose D's structure with A's hero.
-- He then replaced the full atlas under the hero with a key-findings strip. The full atlas listed every exhibit a second time, beside the rail, and outweighed the abstract.
+**The source:** Paper boards A to D, on the "Draft Research Layout" page of the "Layout Structures" file; the first shipped layout is the single board on its "V1 Layout" page.
+- Chief chose D's structure with A's "Margin" hero, then replaced the full atlas under the hero with a key-findings strip. The full atlas listed every exhibit a second time, beside the rail, and outweighed the abstract.
+- **Layout v2, the same day.** Chief found the hero's column "compacted on the center" and asked for prose that reads horizontally, with the version, source, files and evidence top left, in every part of the page. The details moved into the rail above the outline, and one measure replaced the 640px column and its 320px margin.
 
-The grid is 232px rail · 64px gap · 640px column · 56px gap · 320px margin, for 1,312px inside 64px page margins.
+**The grid:** a 232px rail · 64px gap · the content, up to 1,016px, inside a 1,440px page with 64px margins. One measure, `--measure: 760px`, holds every text block: about 90 characters a line in Archivo at 17px on 27px (measured on the pilot at 1440px). Only the title runs the full content width.
 
 | Part | Form |
 |---|---|
-| **Hero** | On A's grid from the top: the rail at left; series, title (Archivo 700, 46px), byline, abstract and keywords in the column; "Cite as", "This version", "Files" and "Evidence" counts (over every exhibit) in the margin. The counts appear only here. |
-| **Key findings** | Under the hero, across column and margin, after a single ink rule. **Only the exhibits marked `"key": true`, from three to five, in one row.** The head reads "Key findings · 4 of nine exhibits". Each tile has a label and status, a 44px thumbnail drawn from the same spec and data (`render_thumb`), the claim, and the section. |
-| **Rail** | The complete index: every section, with its exhibits nested in it, each with its status mark. The section in view takes a thin square in the gutter (6px, a 1px accent outline) and its heading turns ink; the exhibit in view turns ink. |
-| **Text** | Numbered sections (I., II.). Prose in the 640px column. Margin notes float into the 320px margin, level with their line, each with a number, the text, and a line saying what kind of source it is and how much was read. Exhibits run across column and margin and clear the notes above them. Each appears once. Key exhibits link back to their tile ("↑ key finding 2"). |
+| **Top bar** | A link to the strip, "Key findings" or "The argument" (only when the paper has one), and the theme switch (§8). Nothing else. |
+| **Rail** | **Top: the paper's details:** the front matter's `side` items ("Cite as", "This version", "Source", "Files" and so on) and **Evidence**, the status counts over every exhibit, shown only here. **Under them, the outline,** sticky: every section with its exhibits nested in it, each with its status mark. The section in view lights its numeral in the claim accent and its heading turns ink, at the same weight, so no heading rewraps the rail; it has no mark of its own, because in this rail shapes are evidence statuses (in forced colours the heading is underlined); the exhibit in view turns ink. |
+| **Cover** | The series line and date; the title (Archivo 700, up to 46px) across the content; then the byline, the abstract (16px on 25px), keywords and the opening note on the measure. |
+| **Key findings** | Under the cover, across the content, after a single ink rule. **Only the exhibits marked `"key": true`, from three to five, in one row.** The head reads "Key findings · 4 of nine exhibits". Each tile has a label and status, a 44px thumbnail drawn from the same spec and data (`render_thumb`), the claim, and the section. |
+| **Or the argument** | For a method or position paper ([exhibit-doctrine.md](exhibit-doctrine.md) §6), the same strip in steps: each tile numbers its step and names its exhibit and status, then a thumbnail, the step's line in the paper's words (14px, 600), the exhibit's claim in the muted ink, and "Section V ↓". The label row wraps its status onto a second line when the tile is too narrow, as five tiles are in print. |
+| **Text** | Numbered sections (I., II.). Prose, lists, quotations and headings on the measure. Margin notes, 208px wide, float to the right of the measure, level with their line, each with a number, the text, and a line saying what kind of source it is and how much was read; a page with notes keeps its prose 256px clear of the content's right edge. Exhibits run across the content and clear the notes above them; their notes and source lines keep to the measure. Each exhibit appears once. Key exhibits link back to their tile ("↑ key finding 2"). |
 
 **Rules for key findings:**
 - **Key is a finding.** A schematic, whose claim is about method, cannot be key; the spec check rejects it.
@@ -157,12 +169,13 @@ The grid is 232px rail · 64px gap · 640px column · 56px gap · 320px margin, 
 - **The table spec's row identifier is `row_key`,** so `key` means only "key finding".
 
 **Narrower screens** (all width breakpoints are screen-only, so they never leak into print):
-- **Below 1280px:** the rail drops; the margin stays.
-- **Below 1100px:** the hero's details fold under the abstract, and notes open when their number is tapped.
-- **Below 760px:** one column, 16px gutters. The key findings move above the paper's details, two tiles across.
+- **Below 1280px:** the outline drops; the details stay top left, as one row above the title.
+- **Below 1100px:** notes fold into the text and open when their number is tapped; prose keeps the measure.
+- **Below 760px:** one column, 16px gutters, in this order: the cover, the key findings (two tiles across), the details, the text.
+- **At any width,** wide tables and heat tables scroll in their own lane with their row labels pinned (a phone wraps the heat table's labels), and a long URL breaks rather than widening the page.
 
 **Print:**
-- **Page 1:** the hero with its details in a 45mm margin, then the key findings in one row; the text follows.
+- **Page 1:** the details in one row across the top, then the cover (title 22pt, the rest on a 118mm measure), then the key findings in one row.
 - **The text:** a 118mm column with a 45mm note margin; exhibits use the full 170mm.
 
 ## 11. What this language refuses

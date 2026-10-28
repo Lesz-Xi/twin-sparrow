@@ -16,6 +16,8 @@ Pick one primary profile. Borrow sections only when they clarify the actual argu
 | Review or synthesis | HTML edition | Estimates by source and method (`dot`), and coverage tables. Mostly `claimed`. |
 | Position or agenda | HTML edition | Few. Perhaps a `proposed` table exhibit of the agenda. Key findings only for results of the paper's own analysis. |
 
+**The strip under the cover:** key findings suit empirical, causal and review papers. For theory or framework, architecture, and position papers, whose contribution is a method or a claim about one, write the `argument` instead ([exhibit-doctrine.md](exhibit-doctrine.md) §6).
+
 **LaTeX instead** when the paper is mainly mathematics, or when a journal or the user requires it. The pipeline has no LaTeX export, so its exhibits are redrawn.
 
 **Genre:**

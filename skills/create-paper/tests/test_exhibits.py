@@ -274,15 +274,15 @@ class LayoutTests(unittest.TestCase):
         self.assertIn('<span class="sec-n">II.</span>Change</h2><p>x</p>', numbered)
         self.assertIn('<h2 id="r-h">References</h2>', plain)
 
-    def test_theme_switch_is_three_named_icon_buttons(self):
+    def test_theme_switch_is_one_named_switch_between_sun_and_moon(self):
         top = self.layout.paper_top()
-        inners = re.findall(r"<button [^>]*>(.*?)</button>", top)
-        self.assertEqual(len(inners), 3)
-        for inner in inners:  # an icon and nothing else: the name lives in aria-label and title
-            self.assertTrue(inner.startswith("<svg") and inner.endswith("</svg>"), inner[:60])
-        for key in ("auto", "light", "dark"):
-            self.assertRegex(top, rf'data-theme-set="{key}" aria-pressed="(true|false)" aria-label="Theme: [^"]+" title="Theme: ')
-        self.assertEqual(top.count('aria-pressed="true"'), 1)
+        buttons = re.findall(r"<button [^>]*>.*?</button>", top)
+        self.assertEqual(len(buttons), 1)
+        self.assertIn('role="switch" aria-checked="false" aria-label="Dark theme" title="Dark theme"', buttons[0])
+        self.assertEqual(buttons[0].count("<svg"), 2)                    # the sun and the moon, either side of the track
+        self.assertIn('<span class="theme-track" aria-hidden="true"><span class="theme-thumb"></span></span>', buttons[0])
+        self.assertNotIn('href="#text"', top)                            # the bar names no "Text" link
+        self.assertNotIn('href="#kf-h"', self.layout.paper_top(key_findings=False))
 
     def test_key_findings_say_how_many_of_how_many(self):
         e = [{"id": "x", "label": "Fig 1", "status": "verified", "claim": "C.", "ref": "I", "thumb": ""}]

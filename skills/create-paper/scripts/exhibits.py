@@ -916,8 +916,10 @@ def table_exhibit(spec, rows, cap_id):
     return "".join(out)
 
 
-def render_exhibit(spec: dict, base: Path, number: int | None = None, key_position: int | None = None) -> str:
-    """key_position=n adds the link back to this exhibit's tile in the key-findings strip."""
+def render_exhibit(spec: dict, base: Path, number: int | None = None, key_position: int | None = None,
+                   strip_word: str = "key finding") -> str:
+    """key_position=n adds the link back to this exhibit's tile in the strip under the cover; strip_word names the
+    tile ("key finding 2", or "step 2" when the strip is the argument)."""
     errs = validate_spec(spec, base)
     if errs:
         raise ValueError("; ".join(errs))
@@ -957,7 +959,7 @@ def render_exhibit(spec: dict, base: Path, number: int | None = None, key_positi
                 chart = p["chart"]
                 if chart["type"] == "heat":
                     stack.append(f'<div class="view{" is-active" if vi == 0 else ""}" data-view="{esc(v["id"])}"'
-                                 f'>{heat_table(chart, rows, cap_id, noun_of(spec))}</div>')
+                                 f'><div class="t-wrap">{heat_table(chart, rows, cap_id, noun_of(spec))}</div></div>')
                     continue
                 domain = None
                 if spec.get("share_scale") and n_panels > 1:
@@ -1007,7 +1009,7 @@ def render_exhibit(spec: dict, base: Path, number: int | None = None, key_positi
     if spec.get("legend"):
         legend = [(it.get("shape", "line"), ROLES[it.get("role", "context")], it["label"]) for it in spec["legend"]]
     readout = '<output class="ex-readout" aria-live="off"></output>' if kind != "table" else ""
-    atlas_link = (f'<a class="ex-back" href="#kf-{esc(sid)}">↑ key finding {key_position}</a>' if key_position else "")
+    atlas_link = (f'<a class="ex-back" href="#kf-{esc(sid)}">↑ {esc(strip_word)} {key_position}</a>' if key_position else "")
     left = units_line + legend_html(legend)
     # units and key on one row; the readout on its own full-width row below, so its sentence stays on one line
     meta = (f'<div class="ex-meta">{left}</div>' if left else "") + readout

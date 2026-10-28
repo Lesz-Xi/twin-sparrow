@@ -109,6 +109,15 @@ class EditionBuildTests(unittest.TestCase):
         self.assertIn('href="#ref-doe2025"', page)
         self.assertIn('id="ref-doe2025"', page)
 
+    def test_the_details_sit_top_left_above_the_outline_and_notes_mark_the_text(self):
+        page, _, _ = self.build()
+        rail = page.index('<div class="rail">')
+        self.assertLess(rail, page.index('<aside class="details"'))
+        self.assertLess(page.index('<aside class="details"'), page.index('<nav class="outline"'))
+        self.assertLess(page.index('<nav class="outline"'), page.index('<header class="cover">'))
+        self.assertNotIn("cv-side", page)
+        self.assertIn('<main class="text has-notes" id="text">', page)
+
     def test_footnotes_become_numbered_margin_notes_with_their_meta(self):
         page, receipt, _ = self.build()
         notes = re.findall(r'<span class="sn-n">(\d+)</span><span class="sn-body">(.*?)</span></span>', page)
@@ -215,14 +224,22 @@ class EditionRefusalTests(unittest.TestCase):
 class SpecimenEditionTests(unittest.TestCase):
     """The specimen is built by the same pipeline as any paper."""
 
-    def build_copy(self, mutate=None):
+    def build_copy(self, mutate=None, strip=None):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
         root = Path(td.name) / "specimen"
         shutil.copytree(SPECIMEN, root, ignore=shutil.ignore_patterns("build"))
         if mutate:
             mutate(root)
-        return build_edition.build(root)
+        return build_edition.build(root, strip=strip)
+
+    @staticmethod
+    def with_argument(steps):
+        def mutate(root):
+            p = root / "paper.md"
+            block = "argument:\n" + "".join(f"  - step: {json.dumps(st)}\n    exhibit: {json.dumps(ex)}\n" for st, ex in steps)
+            p.write_text(p.read_text(encoding="utf-8").replace("\nside:", "\n" + block + "side:", 1), encoding="utf-8")
+        return mutate
 
     def test_each_exhibit_appears_once_and_every_link_resolves(self):
         out, notes = self.build_copy()
@@ -240,6 +257,36 @@ class SpecimenEditionTests(unittest.TestCase):
         leaves = re.findall(r'<a href="#([^"]+)" data-ex=', page)
         self.assertEqual(leaves, figures, "the outline lists every exhibit once, in reading order")
         self.assertEqual(notes, [])
+
+    def test_an_argument_becomes_the_strip_in_the_authors_order(self):
+        steps = [("Start from the method", "ex-flow"), ("Measure the symptom twice", "ex-clocks"), ("Then the trend", "ex-trend")]
+        out, _ = self.build_copy(self.with_argument(steps))
+        page = out.read_text(encoding="utf-8")
+        self.assertIn('<h2 id="kf-h">The argument</h2>', page)
+        self.assertIn('href="#kf-h">The argument</a>', page)                 # the top bar names the strip it links to
+        self.assertNotIn("Key findings", page)
+        self.assertEqual(re.findall(r'<li class="kf-tile" id="kf-([^"]+)">', page), ["ex-flow", "ex-clocks", "ex-trend"])
+        self.assertIn('<span class="kf-n">1 · Fig', page)
+        self.assertIn('<span class="kf-step">Start from the method</span>', page)   # a schematic may be a step
+        self.assertRegex(page, r'<span class="kf-ref">Section [IVX]+ ↓</span>')       # the step names the place
+        self.assertIn("↑ step 2</a>", page)
+        self.assertNotIn("↑ key finding", page)
+        self.assertEqual(json.loads((out.parent / "build-info.json").read_text())["strip"], "argument")
+
+    def test_the_key_findings_can_still_be_chosen_beside_an_argument(self):
+        steps = [("A", "ex-flow"), ("B", "ex-clocks"), ("C", "ex-trend")]
+        page = self.build_copy(self.with_argument(steps), strip="key")[0].read_text(encoding="utf-8")
+        self.assertIn('<h2 id="kf-h">Key findings</h2>', page)
+        self.assertNotIn('class="kf-step"', page)
+
+    def test_a_malformed_argument_stops_the_build(self):
+        three = [("A", "ex-flow"), ("B", "ex-clocks"), ("C", "ex-trend")]
+        for steps, why in ((three[:2], "one row of 3 to 5"), (three + [("D", "ex-mix"), ("E", "ex-shares"), ("F", "ex-heat")], "one row of 3 to 5"),
+                           (three[:2] + [("C", "ex-nothing")], "not in the text"), (three[:2] + [("C", "ex-flow")], "its own exhibit")):
+            with self.subTest(steps=[ex for _, ex in steps]), self.assertRaisesRegex(SystemExit, why):
+                self.build_copy(self.with_argument(steps))
+        with self.assertRaisesRegex(SystemExit, "has no argument"):
+            self.build_copy(strip="argument")
 
     def test_more_than_five_key_exhibits_stop_the_build(self):
         def five_plus(root):
@@ -273,7 +320,7 @@ class CheckEditionTests(unittest.TestCase):
             "offline": p.replace("</body>", '<script src="https://cdn.example.com/x.js"></script></body>', 1),
             "offline ": p.replace("</style>", "body{background:url(https://x.example/a.png)}</style>", 1),
             "fonts": p.replace("url('data:font/woff2;base64,", "url('fonts/x.woff2?", 1),
-            "structure": p.replace('<main class="text" id="text">', '<main class="text" id="text"><div>', 1),
+            "structure": re.sub(r'(<main class="text[^"]*" id="text">)', r"\1<div>", p, count=1),
             "ids: each id": p.replace('id="ex-estimates"', 'id="ex-shares"', 1),
             "ids: every": p.replace('href="#ex-shares"', 'href="#ex-nowhere"', 1),
             "numbers": re.sub(r'(class="val val-a"[^>]*>)44\.0<', r"\g<1>47.0<", p, count=1),

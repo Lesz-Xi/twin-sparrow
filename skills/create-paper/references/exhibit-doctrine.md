@@ -116,6 +116,13 @@ Pick the form from the comparison the claim makes, not from the data's shape.
 - **Key means a finding.** A schematic cannot be key. A `proposed` exhibit can be, when its claim is a result of the paper's own analysis, such as a desk case; its status shows on the tile.
 - A key claim over 110 characters crowds its tile; the build says so.
 
+**Or the argument** (added 2026-10-28; Chief chooses between the two on the pilot). When the paper's contribution is a method, a framework or a position, findings are the wrong frame: such a paper has few results, and its main exhibit is often a schematic. Its front matter can carry an `argument` instead, and the strip becomes "The argument", in steps:
+- **Three to five steps,** in the author's order, each `step` (its line) and `exhibit` (the exhibit that carries it). The build stops on fewer or more, on an exhibit not in the text, and on one exhibit used twice.
+- **Write each step in the paper's own words,** such as the heading the exhibit sits under. The strip then adds no claim of its own: each tile shows the step, the exhibit's claim and its status.
+- **A schematic may be a step,** because there it states the method, not a finding.
+- **The heading says "argument", not "findings",** and each exhibit links back to its step ("↑ step 2").
+- **With an `argument`, the build uses it;** `--strip key` builds the key findings instead, to compare the two.
+
 ## 7. Before an exhibit is done
 
 Read the exhibit alone, as a policymaker would:

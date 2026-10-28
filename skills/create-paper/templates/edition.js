@@ -11,20 +11,27 @@
   const css = (name, fallback) => parseFloat(getComputedStyle(root).getPropertyValue(name)) || fallback;
   const EASE = 'cubic-bezier(0,0,0,1)';
 
-  /* ---- theme: auto / light / dark, remembered per viewer where storage allows */
-  const themeButtons = document.querySelectorAll('[data-theme-set]');
-  const applyTheme = t => {
-    if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
-    themeButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === (t || 'auto'))));
-  };
+  /* ---- theme: one switch, light or dark. Until the viewer presses it the page follows the system and the switch
+     shows whichever theme is on; a press is remembered per viewer where storage allows. The thumb slides only
+     after the first frame, so a dark system never animates the switch on load. */
+  const themeSwitch = document.querySelector('.theme[role="switch"]');
+  const SYS = matchMedia('(prefers-color-scheme: dark)');
+  const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : SYS.matches;
+  const showTheme = () => { if (themeSwitch) themeSwitch.setAttribute('aria-checked', String(isDark())); };
   let saved = null;
   try { saved = localStorage.getItem('cp-theme'); } catch (e) { saved = null; }
-  applyTheme(saved);
-  themeButtons.forEach(b => b.addEventListener('click', () => {
-    const t = b.dataset.themeSet;
-    applyTheme(t);
-    try { t === 'auto' ? localStorage.removeItem('cp-theme') : localStorage.setItem('cp-theme', t); } catch (e) { /* storage unavailable */ }
-  }));
+  if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  showTheme();
+  SYS.addEventListener('change', showTheme);
+  if (themeSwitch) {
+    requestAnimationFrame(() => requestAnimationFrame(() => { themeSwitch.dataset.ready = ''; }));
+    themeSwitch.addEventListener('click', () => {
+      const t = isDark() ? 'light' : 'dark';
+      root.dataset.theme = t;
+      showTheme();
+      try { localStorage.setItem('cp-theme', t); } catch (e) { /* storage unavailable */ }
+    });
+  }
 
   for (const ex of document.querySelectorAll('.exhibit')) {
     const out = ex.querySelector('.ex-readout');

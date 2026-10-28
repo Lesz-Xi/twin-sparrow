@@ -12,7 +12,7 @@ The full reference is [html-edition.md](../references/html-edition.md).
 | `edition_filter.lua` | The pandoc filter the build runs: it marks sections, exhibits, notes and cross-references |
 | `latex_master.py` | For a LaTeX master: regenerates `paper.md` and the table data from the `.tex`, and compares their words ([html-edition.md](../references/html-edition.md) §7) |
 | `exhibits.py` | The exhibit grammar (SVG charts, tables, schematics), the readouts and the spec check |
-| `layout.py` | The page: the hero, the key findings, the outline, sections and margin notes |
+| `layout.py` | The page: the top bar and its theme switch, the rail (the paper's details and the outline), the cover, the key findings, sections and margin notes |
 | `assemble.py` | The single-file page: fonts checked against their pinned hashes, then inlined with the stylesheet and script |
 | `check_edition.py` | The page checks (offline, fonts, structure, ids, exhibits, numbers, platform rules) |
 | `qa_motion.mjs` | Behaviour checks in headless Chrome, with a JSON receipt |

@@ -13,7 +13,7 @@ compatibility: >
   Requires the sibling _research and math-research packages. The HTML edition needs pandoc 3.1+ and Python
   3.10+; its browser checks and print need Node 22 and Chrome. TeX is needed only when compiling is requested.
 metadata:
-  version: 3.0.0
+  version: 3.1.0
   updated: "2026-10-28"
 ---
 
@@ -91,7 +91,7 @@ Read [the exhibit doctrine](references/exhibit-doctrine.md) before drawing.
    - Compared panels share a scale.
    - No dual axes, 3D, pies or images of data.
 4. **Tables and pictures of data are exhibits.** A Markdown table or image in the text stops the build.
-5. **Mark three to five key findings.** A schematic is never key.
+5. **Mark three to five key findings, or write the `argument`** for a method or position paper ([exhibit-doctrine.md](references/exhibit-doctrine.md) §6). A schematic is never key.
 6. **Read the CSV against the claim before calling an exhibit done.** The build proves structure, not truth.
 
 ## Construction gate
@@ -154,7 +154,7 @@ Plugin copies carry only `SKILL.md` and `references/`. Scripts and templates run
 
 | Step | Command |
 |---|---|
-| Build the edition | `python3 -I "$SK/scripts/build_edition.py" <paper-folder> [--out <page.html>]` |
+| Build the edition | `python3 -I "$SK/scripts/build_edition.py" <paper-folder> [--out <page.html>] [--strip key\|argument]` |
 | Browser checks | `node "$SK/scripts/qa_motion.mjs" <page.html> --out <folder>/build/qa-motion.json` |
 | Print | `node "$SK/scripts/print_pdf.mjs" <page.html> <page.pdf>`, then `pdfinfo` and `pdftoppm` |
 | Page checks alone | `python3 -I "$SK/scripts/check_edition.py" <page.html>` |

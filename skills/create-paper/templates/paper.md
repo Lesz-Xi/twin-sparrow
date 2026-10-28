@@ -4,19 +4,22 @@
 title: "Title in plain words: what the paper shows"
 byline: "A. Author · B. Author — Institution"
 date: 28 October 2026
-series: Working draft v0.1                 # after the date on the hero line, and in the running head
+series: Working draft v0.1                 # after the date on the cover's first line, and in the running head
 abstract: >-
   One paragraph: the question, the evidence used, what it shows, and what it does not show.
 jel: J24 · O33                            # optional classification codes
 keywords: exposure · workflow · evaluation
 note: ""                                  # optional boxed note under the abstract (e.g. "Synthetic data throughout.")
-side:                                     # the hero's margin; the build adds the Evidence counts
+side:                                     # the paper's details, top left; the build adds the Evidence counts
   - label: Cite as
     text: "Author, A. and B. Author (2026). Title. Working draft v0.1."
   - label: This version
     text: "28 October 2026 · what changed since the last version."
   - label: Files
     text: "This page · PDF · data (n CSV)"
+# argument:                               # optional, for a method or position paper: the strip under the cover becomes
+#   - step: "A heading of this paper"     # the argument, 3-5 steps, each a line in the paper's own words and the
+#     exhibit: ex-id                      # exhibit placed under it. Without it, the strip is the exhibits marked key.
 running-head:                             # optional; defaults to the title, and the series with the date
   left: Short title
   right: Working draft v0.1

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build a create-paper edition: one paper folder -> one offline HTML page and its build receipt.
 
-Usage: python3 -I scripts/build_edition.py <paper_dir> [--out <page.html>]
+Usage: python3 -I scripts/build_edition.py <paper_dir> [--out <page.html>] [--strip key|argument]
        (default out: <paper_dir>/build/paper.html; the receipt is build-info.json beside it)
+       The strip under the cover is the argument when the front matter has one, else the key findings;
+       --strip chooses, for comparing the two.
 
 The paper folder holds:
   paper.md        Pandoc Markdown with YAML front matter (templates/paper.md is the skeleton)
@@ -28,6 +30,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent
+sys.dont_write_bytecode = True   # the skill folder ships no caches (see _research/tests/test_packages.py)
 sys.path.insert(0, str(HERE))
 import assemble  # noqa: E402
 import check_edition  # noqa: E402
@@ -79,6 +82,10 @@ def read_meta(paper: Path) -> dict:
     head = meta.get("running-head", {})
     if not isinstance(head, dict) or not set(head) <= {"left", "right"}:
         errors.append("running-head: a map with left and/or right")
+    argument = meta.get("argument", [])
+    if not isinstance(argument, list) or not all(isinstance(a, dict) and set(a) == {"step", "exhibit"}
+                                                  and str(a["step"]).strip() and str(a["exhibit"]).strip() for a in argument):
+        errors.append("argument: a list of steps, each with a step (its line) and an exhibit (its id)")
     if errors:
         raise SystemExit("paper.md front matter:\n" + "\n".join(errors))
     return meta
@@ -121,7 +128,9 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(paper: Path, out: Path | None = None) -> tuple[Path, list[str]]:
+def build(paper: Path, out: Path | None = None, strip: str | None = None) -> tuple[Path, list[str]]:
+    """strip: "key" (the exhibits marked key) or "argument" (the front matter's steps); by default the argument
+    when the paper has one."""
     paper = paper.resolve()
     if not (paper / "paper.md").is_file():
         raise SystemExit(f"{paper}: no paper.md")
@@ -151,11 +160,30 @@ def build(paper: Path, out: Path | None = None) -> tuple[Path, list[str]]:
         labels[ex] = (kind, counts[kind])
     names = {ex: (k if n is None else f"{k} {n}") for ex, (k, n) in labels.items()}
     short = {ex: (k if n is None else f'{"Table" if k == "Table" else "Fig"} {n}') for ex, (k, n) in labels.items()}
-    key = [ex for ex in order if specs[ex][0].get("key")]
-    if len(key) > exhibits.MAX_KEY:
-        raise SystemExit(f"{len(key)} exhibits are marked key; the strip holds at most {exhibits.MAX_KEY} (one row)")
-    if order and len(key) < 3:
-        advisories.append(f"{len(key)} key exhibits; the key-findings strip works best with 3 to {exhibits.MAX_KEY}")
+    # the strip under the cover: the argument, step by step, in the author's order (a method paper's schematic may be
+    # a step), or the key findings, in reading order (a schematic never is one)
+    argument = meta.get("argument", [])
+    strip = strip or ("argument" if argument else "key")
+    if strip not in ("key", "argument"):
+        raise SystemExit(f"--strip is key or argument, not {strip!r}")
+    if strip == "argument":
+        if not argument:
+            raise SystemExit("--strip argument: the front matter has no argument")
+        key = [str(a["exhibit"]) for a in argument]
+        steps = {str(a["exhibit"]): str(a["step"]) for a in argument}
+        missing = [ex for ex in key if ex not in specs]
+        if missing:
+            raise SystemExit(f"argument steps name exhibits that are not in the text: {missing}")
+        if len(set(key)) < len(key):
+            raise SystemExit("argument: each step has its own exhibit")
+        if not 3 <= len(key) <= exhibits.MAX_KEY:
+            raise SystemExit(f"argument: {len(key)} steps; the strip is one row of 3 to {exhibits.MAX_KEY}")
+    else:
+        key, steps = [ex for ex in order if specs[ex][0].get("key")], {}
+        if len(key) > exhibits.MAX_KEY:
+            raise SystemExit(f"{len(key)} exhibits are marked key; the strip holds at most {exhibits.MAX_KEY} (one row)")
+        if order and len(key) < 3:
+            advisories.append(f"{len(key)} key exhibits; the key-findings strip works best with 3 to {exhibits.MAX_KEY}")
 
     # sections: numbered in order, the unnumbered ones (references) kept in place without a numeral
     sections, numbered = [], 0
@@ -185,35 +213,38 @@ def build(paper: Path, out: Path | None = None) -> tuple[Path, list[str]]:
         note_no += 1
         return layout.sidenote(note_no, m.group(1).strip(), (m.group(2) or "").strip())
 
-    body_secs, entries = [], []
+    body_secs, tiles = [], {}
     for sec, (_, chunk) in zip(sections, sections_raw):
         chunk = NOTE.sub(note, chunk)
         chunk = XREF.sub(lambda m: f'<a class="xref" href="#{m.group(1)}">{html.escape(names[m.group(1)])}</a>', chunk)
         chunk = EXHIBIT.sub(lambda m: exhibits.render_exhibit(
             specs[m.group(1)][0], specs[m.group(1)][1], labels[m.group(1)][1],
-            key_position=(key.index(m.group(1)) + 1) if m.group(1) in key else None), chunk)
+            key_position=(key.index(m.group(1)) + 1) if m.group(1) in key else None,
+            strip_word="step" if strip == "argument" else "key finding"), chunk)
         body_secs.append(layout.section(sec, chunk.strip()))
         ref = f'{sec["numeral"]} · {sec["heading"]}' if sec["numeral"] else sec["heading"]
         for x in sec["exhibits"]:
             if x["id"] in key:
                 spec, base = specs[x["id"]]
-                entries.append({"id": x["id"], "label": short[x["id"]], "status": spec["status"], "claim": spec["claim"],
-                                "ref": ref, "thumb": exhibits.render_thumb(spec, base)})
+                tiles[x["id"]] = {"id": x["id"], "label": short[x["id"]], "status": spec["status"], "claim": spec["claim"],
+                                  "ref": ref, "thumb": exhibits.render_thumb(spec, base), "step": steps.get(x["id"], ""),
+                                  "sec": f'Section {sec["numeral"]}' if sec["numeral"] else sec["heading"]}
+    entries = [tiles[ex] for ex in key]
 
-    # the hero (rail, title in the column, the paper's details in the margin), the key findings, the text
+    # the rail (the paper's details, then the outline), the cover, the key findings, the text
     side = list(meta.get("side", []))
     if order:
         side.append({"label": "Evidence", "text": layout.status_counts([specs[ex][0]["status"] for ex in order])})
     line = " · ".join(str(meta[k]) for k in ("date", "series") if meta.get(k))
-    cover_meta = dict(meta, series=line, side=side)
+    cover_meta = dict(meta, series=line)
     head = meta.get("running-head", {})
-    body = (layout.paper_top(key_findings=bool(entries))
+    body = (layout.paper_top(key_findings=bool(entries), label="The argument" if strip == "argument" else "Key findings")
             + '<div class="page"><div class="body">'
-            + layout.outline(sections)
+            + layout.rail(layout.details(side), layout.outline(sections))
             + '<div class="content">'
             + layout.cover(cover_meta)
-            + (layout.key_findings(entries, len(order)) if entries else "")
-            + f'<main class="text" id="text">{"".join(body_secs)}</main>'
+            + ((layout.argument(entries) if strip == "argument" else layout.key_findings(entries, len(order))) if entries else "")
+            + f'<main class="text{" has-notes" if note_no else ""}" id="text">{"".join(body_secs)}</main>'
             + '</div></div></div>')
     page = assemble.page(meta["title"], body, lang=meta.get("lang", "en"),
                          description=meta.get("description") or meta["abstract"],
@@ -249,6 +280,7 @@ def build(paper: Path, out: Path | None = None) -> tuple[Path, list[str]]:
         "tools": tools,
         "exhibits": [{"id": ex, "label": names[ex], "status": specs[ex][0]["status"],
                       "key": ex in key} for ex in order],
+        "strip": strip,
         "notes": note_no,
         "checks": [{"name": name, "ok": ok} for name, ok, _ in results],
         "advisories": advisories,
@@ -262,7 +294,7 @@ def main(argv: list[str]) -> int:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else None
-    page, notes = build(Path(argv[0]), out)
+    page, notes = build(Path(argv[0]), out, argv[argv.index("--strip") + 1] if "--strip" in argv else None)
     print(f"wrote {page} ({page.stat().st_size:,} bytes) and build-info.json; checks passed")
     for n in notes:
         print("advisory:", n)

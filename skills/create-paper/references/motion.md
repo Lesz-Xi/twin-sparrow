@@ -15,7 +15,9 @@
 
 Easing for all four is `cubic-bezier(0,0,0,1)`, groundwork's ease: fast out and soft landing, with no bounce or overshoot.
 
-**Not motion:** the outline rail marks the section in view with a thin accent square, and the exhibit in view in ink (`aria-current`), as the reader scrolls. That is state, so it has no animation and reduced motion doesn't affect it.
+**Outside the exhibits, one gesture:** the theme switch's thumb slides 16px from the sun to the moon in 320ms while the track, the reference, holds: "the theme changed". It runs only when the switch is pressed, never on load, and under reduced motion it jumps ([visual-system.md](visual-system.md) §8).
+
+**Not motion:** the outline rail marks the section in view by lighting its numeral in the accent, and the exhibit in view in ink (`aria-current`), as the reader scrolls. That is state, so it has no animation and reduced motion doesn't affect it.
 
 ## The readout: what hover and focus say
 

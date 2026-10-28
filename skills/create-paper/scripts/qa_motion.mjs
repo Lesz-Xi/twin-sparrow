@@ -28,7 +28,25 @@ async function session(reduced) {
   await b.viewport(390, 844);
   await b.media([{name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference'}, {name: 'prefers-color-scheme', value: 'light'}]);
   await b.open(file);
-  check(`${tag}: no horizontal overflow at 390px`, !(await b.evaluate('document.documentElement.scrollWidth > innerWidth')));
+  // innerWidth grows to fit overflowing content on a phone, so compare with the 390px the page was given
+  check(`${tag}: no horizontal overflow at 390px`, !(await b.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth')));
+
+  // the theme switch: a press turns the page dark, the thumb ends at the moon and the switch says so; a second press
+  // turns it back. The page is then returned to the system theme for the checks that follow.
+  const SW = `document.querySelector('.theme[role="switch"]')`;
+  const state = `(() => { const s = ${SW}; return {checked: s.getAttribute('aria-checked'), bg: getComputedStyle(document.body).backgroundColor,
+    x: new DOMMatrix(getComputedStyle(s.querySelector('.theme-thumb')).transform).m41}; })()`;
+  if (await b.evaluate(`Boolean(${SW})`)) {
+    const before = await b.evaluate(state);
+    await b.evaluate(`${SW}.click()`); await sleep(450);
+    const dark = await b.evaluate(state);
+    await b.evaluate(`${SW}.click()`); await sleep(450);
+    const back = await b.evaluate(state);
+    await b.evaluate(`(() => { try { localStorage.removeItem('cp-theme'); } catch (e) {} delete document.documentElement.dataset.theme; ${SW}.setAttribute('aria-checked', 'false'); })()`);
+    check(`${tag}: the theme switch turns the page dark and back, and reports it`,
+      before.checked === 'false' && dark.checked === 'true' && back.checked === 'false' && dark.bg !== before.bg && back.bg === before.bg
+        && before.x === 0 && dark.x === 16 && back.x === 0, JSON.stringify({before, dark, back}));
+  } else skip('the theme switch turns the page dark and back, and reports it', 'no theme switch on the page');
 
   // arrival: an opt-in exhibit below the fold animates once when it scrolls in (never under reduced motion)
   const arrive = await b.evaluate(`(() => { const ex = document.querySelector('.exhibit[data-arrive]'); if (!ex) return null;
@@ -176,6 +194,16 @@ async function desktop() {
     await sleep(400);
     const top = await b.evaluate(`document.querySelectorAll('.outline [aria-current]').length`);
     check('desktop: at the title, the outline marks nothing', top === 0, `${top} marked`);
+    // the section in view changes colour only: its numeral takes the accent, and no heading rewraps the rail
+    const steady = await b.evaluate(`(() => { const links = [...document.querySelectorAll('.o-sec>a')];
+      const moved = links.filter(a => { const h = a.getBoundingClientRect().height; a.setAttribute('aria-current', 'true');
+        const h2 = a.getBoundingClientRect().height; a.removeAttribute('aria-current'); return h2 !== h; }).map(a => a.dataset.sec);
+      const n = a => getComputedStyle(a.querySelector('.o-n')).color, off = n(links[0]);
+      links[1].setAttribute('aria-current', 'true'); const on = n(links[1]); links[1].removeAttribute('aria-current');
+      const probe = document.body.appendChild(document.createElement('span')); probe.style.color = 'var(--m-a)';
+      const accent = getComputedStyle(probe).color; probe.remove();
+      return {moved, numeral: on === accent && on !== off ? true : {on, off, accent}}; })()`);
+    check('desktop: the section in view lights its numeral and moves nothing in the rail', steady.moved.length === 0 && steady.numeral === true, JSON.stringify(steady));
   }
 }
 

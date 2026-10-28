@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Page structure for the Annotated Atlas edition (Paper board D, chosen by Chief 2026-10-28).
 
-The hero follows Margin (board A): the outline rail, the title in the reading column, the paper's
-details in the margin. Under it, a key-findings strip shows the 3–5 exhibits the author marked key,
-each captioned by its claim. The body is the annotated paper: the rail lists every section with its
-exhibits nested in it, the column carries the text, the margin carries notes. Each exhibit appears
-once, in the text; key exhibits link back to their tile. Stdlib only.
+Layout v2 (Chief, the same day): the rail at left holds the paper's details on top and the outline under
+them; the content beside it opens with the cover (the title across its full width, the rest on the 760px
+measure) and a key-findings strip of the 3–5 exhibits the author marked key, each captioned by its claim.
+The text follows on the same measure, with margin notes to its right. Each exhibit appears once, in the
+text; key exhibits link back to their tile. Stdlib only.
 """
 from __future__ import annotations
 
@@ -34,9 +34,8 @@ def status_counts(statuses: list[str]) -> str:
 
 
 def cover(meta: dict) -> str:
-    side = "".join(
-        f'<div class="cv-item"><p class="cv-k">{esc(item["label"])}</p><p class="cv-v">{esc(item["text"])}</p></div>'
-        for item in meta.get("side", []))
+    """The cover, across the content: series line, title, byline, abstract, keywords and note.
+    The paper's details are not here: they sit top-left in the rail (details())."""
     note = f'<p class="specimen-note">{esc(meta["note"])}</p>' if meta.get("note") else ""
     return (
         '<header class="cover">'
@@ -47,9 +46,20 @@ def cover(meta: dict) -> str:
         f'<p class="abstract">{esc(meta["abstract"])}</p>'
         f'<p class="kw">{meta_line(meta)}</p>{note}'
         '</div>'
-        f'<aside class="cv-side" aria-label="About this paper">{side}</aside>'
         '</header>'
     )
+
+
+def details(items: list[dict]) -> str:
+    """The paper's details (this version, source, files, evidence): top-left, above the outline."""
+    rows = "".join(f'<div class="cv-item"><p class="cv-k">{esc(i["label"])}</p><p class="cv-v">{esc(i["text"])}</p></div>'
+                   for i in items)
+    return f'<aside class="details" aria-label="About this paper">{rows}</aside>' if rows else ""
+
+
+def rail(details_html: str, outline_html: str) -> str:
+    """The left column: what the paper is (its details), then where the reader is (the outline, which stays in view)."""
+    return f'<div class="rail">{details_html}{outline_html}</div>'
 
 
 def meta_line(meta: dict) -> str:
@@ -62,7 +72,7 @@ def meta_line(meta: dict) -> str:
 
 
 def key_findings(entries: list[dict], total: int) -> str:
-    """The strip under the hero: only the exhibits the author marked key (3–5), in reading order, one row.
+    """The strip under the cover: only the exhibits the author marked key (3–5), in reading order, one row.
     entries: id, label, status, claim, ref, thumb. Every exhibit stays listed in the outline rail, so the
     strip is a selection, never a second index."""
     n = len(entries)
@@ -80,6 +90,34 @@ def key_findings(entries: list[dict], total: int) -> str:
         '<header class="kf-head">'
         f'<h2 id="kf-h">Key findings</h2>'
         f'<p class="kf-of">{n} of {of} exhibits<span class="kf-hint"> · each opens in the text ↓</span></p>'
+        '</header>'
+        f'<ol class="kf-tiles">{tiles}</ol>'
+        '</section>'
+    )
+
+
+def argument(entries: list[dict]) -> str:
+    """The strip under the cover for a paper whose contribution is an argument or a method: its steps, in the author's
+    order, one row. Each tile: the step's number and exhibit, the exhibit's status, its thumbnail, the step's line
+    (best in the paper's own words, such as its headings), the exhibit's claim, and its section by number only, since
+    the step already names the place. entries as in key_findings(), plus step and sec. The strip makes no claim of
+    its own: the heading says "argument", not "findings"."""
+    n = len(entries)
+    tiles = "".join(
+        f'<li class="kf-tile" id="kf-{esc(e["id"])}"><a href="#{esc(e["id"])}">'
+        f'<span class="kf-label"><span class="kf-n">{i} · {esc(e["label"])}</span>'
+        f'<span class="kf-status">{status_icon(e["status"])}{esc(e["status"])}</span></span>'
+        f'{e["thumb"]}'
+        f'<span class="kf-step">{esc(e["step"])}</span>'
+        f'<span class="kf-claim">{esc(e["claim"])}</span>'
+        f'<span class="kf-ref">{esc(e.get("sec") or e["ref"])} ↓</span></a></li>'
+        for i, e in enumerate(entries, 1))
+    words = NUMBER_WORDS.get(n, str(n))
+    return (
+        f'<section class="kf kf-argument" aria-labelledby="kf-h" style="--kf-n:{n}">'
+        '<header class="kf-head">'
+        '<h2 id="kf-h">The argument</h2>'
+        f'<p class="kf-of">{words} steps<span class="kf-hint"> · each opens in the text ↓</span></p>'
         '</header>'
         f'<ol class="kf-tiles">{tiles}</ol>'
         '</section>'
@@ -119,25 +157,24 @@ def section(sec: dict, body_html: str) -> str:
             f'<h2 id="{esc(sec["id"])}-h">{numeral}{esc(sec["heading"])}</h2>{body_html}</section>')
 
 
-# the theme switch draws icons, not words: 16-unit grid, 1.25 stroke in the text colour, no fill but the half disc
-THEMES = (("auto", "Theme: follow the system"), ("light", "Theme: light"), ("dark", "Theme: dark"))
+# the theme switch's sun and moon: 16-unit grid, 1.25 stroke in the text colour, no fill
 _SVG = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">{}</svg>'
 THEME_ICON = {
-    "auto": _SVG.format('<circle cx="8" cy="8" r="5.75"/><path class="fill" d="M8 2.25a5.75 5.75 0 0 0 0 11.5z"/>'),
     "light": _SVG.format('<circle cx="8" cy="8" r="2.75"/><path d="M8 1.25v1.5M8 13.25v1.5M1.25 8h1.5M13.25 8h1.5'
                          'M3.23 3.23l1.06 1.06M11.71 11.71l1.06 1.06M3.23 12.77l1.06-1.06M11.71 4.29l1.06-1.06"/>'),
     "dark": _SVG.format('<path d="M13.25 9.6A5.5 5.5 0 0 1 6.4 2.75a5.5 5.5 0 1 0 6.85 6.85z"/>'),
 }
 
 
-def paper_top(key_findings: bool = True) -> str:
-    """The thin bar above the page: way-finding and the theme switch, nothing else. It links to the key
-    findings only when the paper has a strip."""
+def paper_top(key_findings: bool = True, label: str = "Key findings") -> str:
+    """The thin bar above the page: a link to the strip under the cover (only when the paper has one; label names
+    it, "Key findings" or "The argument") and the theme
+    switch, nothing else. The switch is one control, sun · track · moon; edition.js sets aria-checked to the
+    theme actually showing, so until the viewer presses it the page follows the system."""
     return (
         '<header class="paper-top">'
-        '<span class="pt-r">' + ('<a href="#kf-h">Key findings</a>' if key_findings else "") + '<a href="#text">Text</a>'
-        '<span class="theme" role="group" aria-label="Theme">'
-        + "".join(f'<button type="button" data-theme-set="{key}" aria-pressed="{"true" if key == "auto" else "false"}" '
-                  f'aria-label="{name}" title="{name}">{THEME_ICON[key]}</button>' for key, name in THEMES)
-        + '</span></span></header>'
+        '<span class="pt-r">' + (f'<a href="#kf-h">{esc(label)}</a>' if key_findings else "")
+        + '<button type="button" class="theme" role="switch" aria-checked="false" aria-label="Dark theme" title="Dark theme">'
+        + THEME_ICON["light"] + '<span class="theme-track" aria-hidden="true"><span class="theme-thumb"></span></span>'
+        + THEME_ICON["dark"] + '</button></span></header>'
     )

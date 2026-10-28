@@ -8,6 +8,9 @@
 
 :root{
   --paper:#dde0e0;--ink:#122128;--muted:#536167;--accent:#ff9030;
+  /* dark: the colours of Chief's portfolio (lesz25.com, rhine-waves 'quiet' theme): page, text, muted, rule,
+     raised surface, and its orange for focus. The data colours stay validated (references/visual-system.md §1) */
+  --night:#211f1c;--night-text:#f4f3f0;--night-muted:#aaa6a0;--night-rule:#403d38;--night-raised:#2b2926;--night-accent:#fb923c;
   --surface:var(--paper);--text:var(--ink);--text-2:var(--muted);
   --rule:color-mix(in srgb,var(--ink) 28%,var(--paper));
   --grid:color-mix(in srgb,var(--ink) 13%,var(--paper));
@@ -15,51 +18,52 @@
   --soft:color-mix(in srgb,var(--ink) 5%,var(--paper));
   --m-a:#c36603;--m-b:#067397;--m-c:#788084;
   --in-a:#fff;--in-b:#fff;--in-c:#fff;
-  --h1:#5ca2c2;--h2:#39819f;--h3:#11607e;--h4:#004157;
+  --h1:#e68101;--h2:#b55b03;--h3:#974001;--h4:#7b2901;
   --h1-t:var(--ink);--h2-t:#fff;--h3-t:#fff;--h4-t:#fff;
   --focus:#c36603;
   --sans:Archivo,system-ui,sans-serif;--mono:'Commit Mono',ui-monospace,Menlo,monospace;
-  --measure:680px;--reading:17px;
+  --measure:760px;--reading:17px;
   --ease:cubic-bezier(0,0,0,1);
   --t-link:140ms;--t-state:320ms;--t-sort:240ms;--t-arrive:560ms;
   --hair:1px;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --surface:var(--ink);--text:var(--paper);--text-2:#8c9496;
-  --rule:color-mix(in srgb,var(--paper) 26%,var(--ink));
-  --grid:color-mix(in srgb,var(--paper) 13%,var(--ink));
-  --lane:color-mix(in srgb,var(--paper) 6%,var(--ink));
-  --soft:color-mix(in srgb,var(--paper) 5%,var(--ink));
+  --surface:var(--night);--text:var(--night-text);--text-2:var(--night-muted);
+  --rule:color-mix(in srgb,var(--night-text) 26%,var(--night));
+  --grid:var(--night-rule);
+  --lane:var(--night-raised);
+  --soft:color-mix(in srgb,var(--night-text) 5%,var(--night));
   --m-a:#da7306;--m-b:#3192b8;--m-c:#788084;
-  --in-a:var(--ink);--in-b:#fff;--in-c:#fff;
-  --h1:#0b5e7b;--h2:#367e9c;--h3:#599fbf;--h4:#7bc2e3;
-  --h1-t:#fff;--h2-t:#fff;--h3-t:var(--ink);--h4-t:var(--ink);
-  --focus:var(--accent);color-scheme:dark;
+  --in-a:var(--night);--in-b:#fff;--in-c:#fff;
+  --h1:#9a3501;--h2:#be5304;--h3:#e17200;--h4:#ff9c40;
+  --h1-t:#fff;--h2-t:#fff;--h3-t:var(--night);--h4-t:var(--night);
+  --focus:var(--night-accent);color-scheme:dark;
 }}
 :root[data-theme="dark"]{
-  --surface:var(--ink);--text:var(--paper);--text-2:#8c9496;
-  --rule:color-mix(in srgb,var(--paper) 26%,var(--ink));
-  --grid:color-mix(in srgb,var(--paper) 13%,var(--ink));
-  --lane:color-mix(in srgb,var(--paper) 6%,var(--ink));
-  --soft:color-mix(in srgb,var(--paper) 5%,var(--ink));
+  --surface:var(--night);--text:var(--night-text);--text-2:var(--night-muted);
+  --rule:color-mix(in srgb,var(--night-text) 26%,var(--night));
+  --grid:var(--night-rule);
+  --lane:var(--night-raised);
+  --soft:color-mix(in srgb,var(--night-text) 5%,var(--night));
   --m-a:#da7306;--m-b:#3192b8;--m-c:#788084;
-  --in-a:var(--ink);--in-b:#fff;--in-c:#fff;
-  --h1:#0b5e7b;--h2:#367e9c;--h3:#599fbf;--h4:#7bc2e3;
-  --h1-t:#fff;--h2-t:#fff;--h3-t:var(--ink);--h4-t:var(--ink);
-  --focus:var(--accent);color-scheme:dark;
+  --in-a:var(--night);--in-b:#fff;--in-c:#fff;
+  --h1:#9a3501;--h2:#be5304;--h3:#e17200;--h4:#ff9c40;
+  --h1-t:#fff;--h2-t:#fff;--h3-t:var(--night);--h4-t:var(--night);
+  --focus:var(--night-accent);color-scheme:dark;
 }
 
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;background:var(--surface);color:var(--text);font:400 var(--reading)/1.6 var(--sans);
+body{margin:0;background:var(--surface);color:var(--text);font:400 17px/1.6 var(--sans);
   font-kerning:normal;text-rendering:optimizeLegibility}
 p{margin:0 0 1em;hyphens:manual}
 a{color:inherit;text-decoration-color:var(--rule);text-underline-offset:.18em}
 a:hover{text-decoration-color:currentColor}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-/* scrollbars: a lane of its own beside the page (lighter than paper in light, lifted off the ink in dark, about 1.15:1 either way)
-   behind a hairline; a 6px square-ended thumb in the context grey, 3.56:1 on the lane in both themes; no arrows, no rounding.
+/* scrollbars: a lane of its own beside the page (lighter than paper in light, the portfolio's raised surface in dark; 1.15:1
+   and 1.13:1 from the page) behind a hairline; a 6px square-ended thumb in the context grey, 3.56:1 on the light lane and
+   3.60:1 on the dark; no arrows, no rounding.
    Firefox cannot square the ends or draw the hairline, so it takes the colours only */
 ::-webkit-scrollbar{width:12px;height:12px;background:var(--lane)}
 ::-webkit-scrollbar-track{background:var(--lane);border-left:1px solid var(--grid)}
@@ -74,30 +78,41 @@ h1,h2,h3{font-weight:600;line-height:1.2;letter-spacing:-.01em;margin:0}
 p,.sn-body{text-wrap:pretty}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* ---------- page: the Margin hero, a key-findings strip, then the annotated text (rail · column · margin) */
+/* ---------- page (layout v2): the rail (the paper's details, then the outline) beside the content: the cover, the
+   key-findings strip, then the annotated text on one measure, with margin notes to its right */
 .paper-top{max-width:1440px;margin:0 auto;display:flex;justify-content:space-between;gap:16px;align-items:center;padding:18px 64px 14px;
   border-bottom:var(--hair) solid var(--rule);font:400 11px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
 .pt-r{display:flex;gap:18px;align-items:center;margin-left:auto}
 .pt-r>a{text-decoration:none;padding:6px 0}
 .pt-r>a:hover{color:var(--text)}
-.theme{display:flex;gap:0;margin-left:6px}
-.theme button{position:relative;display:grid;place-items:center;width:28px;height:28px;padding:0;color:var(--text-2);background:none;border:0;cursor:pointer}
-.theme button:hover{color:var(--text)}
+/* the theme switch: sun · a square-ended track · moon, one button. Light: an open hairline track, the slate thumb at
+   the sun. Dark: the track fills with the portfolio's orange and the thumb, in the night, moves to the moon.
+   The thumb moves; the track, the reference, holds. The icon of the theme on reads in ink. */
+.theme{display:flex;align-items:center;gap:8px;height:28px;margin-left:6px;padding:0 2px;color:var(--text-2);background:none;border:0;cursor:pointer}
 .theme svg{display:block;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
-.theme svg .fill{fill:currentColor;stroke:none}
-.theme button[aria-pressed="true"]{color:var(--text)}
-.theme button[aria-pressed="true"]::after{content:"";position:absolute;left:8px;right:8px;bottom:1px;border-bottom:1px solid currentColor}
+.theme[aria-checked="false"] svg:first-child,.theme[aria-checked="true"] svg:last-child{color:var(--text)}
+.theme-track{position:relative;width:34px;height:18px;border:var(--hair) solid var(--text-2)}
+.theme-thumb{position:absolute;top:2px;left:2px;width:12px;height:12px;background:var(--text-2)}
+.theme[aria-checked="false"]:hover .theme-track{border-color:var(--text)}.theme[aria-checked="false"]:hover .theme-thumb{background:var(--text)}
+.theme[aria-checked="true"] .theme-track{background:var(--night-accent);border-color:var(--night-accent)}
+.theme[aria-checked="true"] .theme-thumb{transform:translateX(16px);background:var(--surface)}
+.theme[data-ready] .theme-track{transition:background-color var(--t-state) var(--ease),border-color var(--t-state) var(--ease)}
+.theme[data-ready] .theme-thumb{transition:transform var(--t-state) var(--ease),background-color var(--t-state) var(--ease)}
 .page{max-width:1440px;margin:0 auto;padding:0 64px 120px}
 
-.cover{display:grid;grid-template-columns:minmax(0,640px) 320px;column-gap:56px;row-gap:28px;padding:0}
+/* the cover spans the content: the title runs its full width, the rest keeps the prose measure */
+.cover{padding:0}
+.cv-main>:not(h1){max-width:var(--measure)}
 .series{font:400 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);margin:0 0 20px}
 .cover h1{font-size:clamp(32px,3.4vw,46px);line-height:1.09;font-weight:700;letter-spacing:-.025em;margin:0 0 18px}
 .byline{color:var(--text-2);font-size:15px;line-height:22px;margin:0 0 20px}
 .abstract{font-size:16px;line-height:25px;margin:0 0 16px}
 .kw{font:400 11px/1.6 var(--mono);color:var(--text-2);margin:0;white-space:pre-wrap}
 .kw b{font-weight:400;color:var(--text)}
-.specimen-note{font:400 12px/1.5 var(--mono);color:var(--text-2);border-left:2px solid var(--m-a);padding:2px 0 2px 12px;margin:20px 0 0;max-width:680px}
-.cv-side{padding-top:2px;display:flex;flex-direction:column;gap:18px}
+.specimen-note{font:400 12px/1.5 var(--mono);color:var(--text-2);border-left:2px solid var(--m-a);padding:2px 0 2px 12px;margin:20px 0 0;max-width:var(--measure)}
+/* the rail: the paper's details on top, then the outline, which stays in view as the text scrolls */
+.rail{display:flex;flex-direction:column;gap:44px;min-width:0}
+.details{padding-top:2px;display:flex;flex-direction:column;gap:18px}
 .cv-item:last-child .cv-v{font:400 11.5px/18px var(--mono)}
 .cv-item{border-top:var(--hair) solid var(--grid);padding-top:10px}
 .cv-k{font:400 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);margin:0 0 6px}
@@ -113,10 +128,13 @@ p,.sn-body{text-wrap:pretty}
 .kf-tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--kf-n,4),minmax(0,1fr));overflow:hidden;border-top:var(--hair) solid var(--grid)}
 .kf-tile{border-left:var(--hair) solid var(--grid);margin-left:-1px;border-top:var(--hair) solid var(--grid);margin-top:-1px}
 .kf-tile a{display:flex;flex-direction:column;gap:12px;height:100%;padding:14px 16px 18px 17px;text-decoration:none;color:inherit}
-.kf-label{display:flex;justify-content:space-between;gap:8px;font:400 10.5px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+.kf-label{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;font:400 10.5px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
 .kf-n{color:var(--text)}
-.kf-status{display:inline-flex;gap:5px;align-items:center}
+.kf-status{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
 .kf-claim{font-size:13.5px;line-height:19px}
+/* the argument's tiles lead with the step, in the paper's words; the claim follows in the muted ink */
+.kf-step{font-size:14px;line-height:19px;font-weight:600;color:var(--text);text-wrap:balance}
+.kf-argument .kf-claim{color:var(--text-2)}
 .kf-ref{font:400 10.5px/1.3 var(--mono);color:var(--text-2);margin-top:auto}
 .kf-tile a:hover .kf-n,.kf-tile a:focus-visible .kf-n{color:var(--m-a)}
 .kf-tile a:hover .kf-claim{text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:.18em}
@@ -133,29 +151,30 @@ p,.sn-body{text-wrap:pretty}
 
 .body{display:grid;grid-template-columns:232px minmax(0,1016px);column-gap:64px;padding-top:48px}
 .text{padding-top:64px}
-.outline{position:sticky;top:24px;align-self:start;max-height:calc(100vh - 48px);overflow:auto;padding:4px 0 0 12px;margin-left:-12px}
+.outline{position:sticky;top:24px;align-self:stretch;max-height:calc(100vh - 48px);overflow:auto;padding:4px 0 0 12px;margin-left:-12px}
 .outline-h{font:400 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);margin:2px 0 14px}
 .outline ol{list-style:none;margin:0;padding:0}
 .o-sec{margin:0 0 8px}
-.o-sec>a{position:relative;display:flex;gap:10px;font-size:14px;line-height:20px;color:var(--text-2);text-decoration:none;padding:2px 0 2px 12px;margin-left:-12px}
-/* the section in view: a thin square in the gutter, level with the numeral (state, not motion) */
-.o-sec>a::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;box-sizing:border-box;border:1px solid var(--m-a);visibility:hidden}
+.o-sec>a{display:flex;gap:10px;font-size:14px;line-height:20px;color:var(--text-2);text-decoration:none;padding:2px 0}
 .o-n{font:400 12px/20px var(--mono);width:28px;flex:none}
 .o-ex{margin:6px 0 4px}
 .o-ex a{display:flex;gap:7px;align-items:center;padding:2px 0 2px 20px;font:400 10.5px/16px var(--mono);color:var(--text-2);text-decoration:none}
 .o-lab{width:52px;flex:none}.o-t{font:400 12.5px/16px var(--sans)}
 .outline a:hover{color:var(--text)}
-.o-sec>a[aria-current]{color:var(--text);font-weight:600}
-.o-sec>a[aria-current]::before{visibility:visible}
-.o-sec>a[aria-current] .o-n{font-weight:400}
+/* the section in view: its numeral, the reader's place in the paper, takes the accent and its heading turns ink, at
+   the same weight, so no heading rewraps the rail (state, not motion). No mark of its own: in this rail, shapes are
+   evidence statuses. In forced colours, where colour goes, the heading is underlined. */
+.o-sec>a[aria-current]{color:var(--text)}
+.o-sec>a[aria-current] .o-n{color:var(--m-a)}
+@media (forced-colors:active){.o-sec>a[aria-current]>span+span{text-decoration:underline;text-underline-offset:3px}}
 .o-ex a[aria-current]{color:var(--text)}
 .text{min-width:0}
 .sec+.sec{margin-top:72px}
-.sec h2{display:flex;gap:14px;align-items:baseline;font-size:26px;line-height:32px;font-weight:600;letter-spacing:-.01em;margin:0 0 16px;max-width:640px}
+.sec h2{display:flex;gap:14px;align-items:baseline;font-size:26px;line-height:32px;font-weight:600;letter-spacing:-.01em;margin:0 0 16px;max-width:var(--measure)}
 .sec-n{font:400 13px/1 var(--mono);color:var(--text-2);letter-spacing:0}
-.sec>p{width:640px;max-width:100%;font-size:var(--reading);line-height:27px;margin:0 0 16px}
+.sec>p{width:var(--measure);max-width:100%;font-size:var(--reading);line-height:27px;margin:0 0 16px}
 /* the rest of a paper's prose keeps the reading column: subheadings, lists, quotations, the references */
-.sec>:is(h3,h4,ul,ol,dl,blockquote,.references){width:640px;max-width:100%}
+.sec>:is(h3,h4,ul,ol,dl,blockquote,.references){width:var(--measure);max-width:100%}
 .sec>dl{font-size:var(--reading);line-height:27px;margin:0 0 16px}.sec>dl>dt{font-weight:600;margin-top:12px}.sec>dl>dd{margin:0}
 .sec>h3{font-size:18px;line-height:24px;font-weight:600;margin:36px 0 10px}
 .sec>h4{font-size:15.5px;line-height:22px;font-weight:600;margin:28px 0 8px}
@@ -166,6 +185,8 @@ p,.sn-body{text-wrap:pretty}
 /* a wide formula scrolls sideways on a phone, never up and down; the padding keeps tall glyphs inside */
 math[display="block"]{margin:4px 0;padding:6px 0;overflow-x:auto;overflow-y:hidden;max-width:100%}
 .csl-entry{font-size:14px;line-height:21px;padding-left:24px;text-indent:-24px;margin:0 0 8px}
+/* a long URL breaks where it must rather than widening the page */
+.csl-entry a,.text p a,.sn a{overflow-wrap:anywhere}
 .xref{white-space:nowrap}
 .sec .exhibit{clear:both}
 .ex-label-r{display:inline-flex;gap:14px;align-items:center}
@@ -175,7 +196,9 @@ math[display="block"]{margin:4px 0;padding:6px 0;overflow-x:auto;overflow-y:hidd
 /* margin notes: beside their line on wide screens; tap to open on narrow ones */
 .sn-ref{font:400 11px/1 var(--mono);color:var(--m-a);padding:0 1px 0 3px;vertical-align:.35em}
 .sn-toggle{display:none}
-.sn{float:right;clear:right;width:320px;margin:4px -376px 14px 0;display:flex;gap:10px;border-top:var(--hair) solid var(--grid);padding-top:9px;
+/* a paper with notes keeps its prose clear of the note margin when the reading area is narrower than 1016px */
+.text.has-notes .sec>:is(p,h3,h4,ul,ol,dl,blockquote){max-width:calc(100% - 256px)}
+.sn{float:right;clear:right;width:208px;margin:4px -256px 14px 0;display:flex;gap:10px;border-top:var(--hair) solid var(--grid);padding-top:9px;
   font:400 13px/19px var(--sans);color:var(--text)}
 .sn-n{font:400 11px/19px var(--mono);color:var(--m-a);width:12px;flex:none}
 .sn-body{display:block}
@@ -184,23 +207,25 @@ math[display="block"]{margin:4px 0;padding:6px 0;overflow-x:auto;overflow-y:hidd
 @media screen and (max-width:1279px){
   .body{grid-template-columns:minmax(0,1016px);justify-content:center}
   .outline{display:none}
+  /* without the rail, the details stay top-left as one row above the title */
+  .rail{gap:0}
+  .details{flex-direction:row;flex-wrap:wrap;gap:12px 28px;margin:0 0 44px}.cv-item{flex:1 1 200px}
 }
 @media screen and (max-width:1099px){
-  .sec>p,.sec>:is(h3,h4,ul,ol,dl,blockquote,.references){width:auto;max-width:680px}
-  .sec h2{max-width:680px}
-  .cover{grid-template-columns:minmax(0,680px)}
-  .cv-side{flex-direction:row;flex-wrap:wrap;gap:12px 28px}.cv-item{flex:1 1 200px}
+  .sec>p,.sec>:is(h3,h4,ul,ol,dl,blockquote,.references){width:auto;max-width:var(--measure)}
+  .sec h2{max-width:var(--measure)}
   .sn-ref{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
-  .sn{display:none;float:none;width:auto;max-width:680px;margin:10px 0 6px}
+  .text.has-notes .sec>:is(p,h3,h4,ul,ol,dl,blockquote){max-width:var(--measure)}
+  .sn{display:none;float:none;width:auto;max-width:var(--measure);margin:10px 0 6px}
   .sn-toggle:checked+.sn{display:flex}
 }
 @media screen and (max-width:760px){
   .paper-top{padding:14px 16px 10px}
   .page{padding:0 16px 96px}
   /* on a phone the findings come before the paper's details */
-  .content{display:flex;flex-direction:column}
-  .cover{display:contents}
-  .cv-main{order:1}.kf{order:2}.cv-side{order:3;margin-top:32px}.text{order:4}
+  .body{display:flex;flex-direction:column}
+  .rail,.content{display:contents}
+  .cover{order:1}.kf{order:2}.details{order:3;margin:32px 0 0}.text{order:4}
   .kf-head{grid-template-columns:1fr;gap:4px}.kf-of{text-align:left}
   .kf-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kf-tile a{padding:12px 12px 14px 13px}
@@ -244,7 +269,7 @@ math[display="block"]{margin:4px 0;padding:6px 0;overflow-x:auto;overflow-y:hidd
 .view-l{display:none}
 .ex-foot{margin-top:12px}
 /* notes and source lines keep the text column's measure (about 90 mono characters), however wide the exhibit */
-.ex-note,.ex-source{font:400 11.5px/1.5 var(--mono);color:var(--text-2);margin:0 0 3px;max-width:640px;hyphens:none}
+.ex-note,.ex-source{font:400 11.5px/1.5 var(--mono);color:var(--text-2);margin:0 0 3px;max-width:var(--measure);hyphens:none}
 .ex-note span,.ex-source span{color:var(--text)}
 
 /* ---------- charts: SVG drawn at design size; two layouts, chosen by the exhibit's width */
@@ -297,7 +322,8 @@ math[display="block"]{margin:4px 0;padding:6px 0;overflow-x:auto;overflow-y:hidd
 @container (max-width:599px){
   .t-wrap table.sortable{min-width:600px}
   .t-wrap table.sortable td,.t-wrap table.sortable th{white-space:nowrap}
-  .t-wrap table.sortable tr>:first-child{position:sticky;left:0;background:var(--surface);z-index:1;padding-right:12px}
+  .t-wrap table.sortable tr>:first-child,.t-wrap table.heat tbody th{position:sticky;left:0;background:var(--surface);z-index:1;padding-right:12px}
+  .t-wrap table.heat tbody th{white-space:normal;min-width:7.5em}
 }
 table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.4}
 thead th{font:400 10.5px/1.3 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--text-2);text-align:left;
@@ -353,13 +379,14 @@ tr[data-key]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
   :root,:root[data-theme="dark"]{--surface:#fff;--text:#122128;--text-2:#536167;
     --rule:color-mix(in srgb,#122128 28%,#fff);--grid:color-mix(in srgb,#122128 13%,#fff);--soft:transparent;
     --m-a:#c36603;--m-b:#067397;--m-c:#788084;--in-a:#fff;--in-b:#fff;--in-c:#fff;
-    --h1:#5ca2c2;--h2:#39819f;--h3:#11607e;--h4:#004157;--h1-t:#122128;--h2-t:#fff;--h3-t:#fff;--h4-t:#fff;--hair:.5pt;color-scheme:light}
-  p{hyphens:auto}.ex-title,.ex-claim{hyphens:manual}
+    --h1:#e68101;--h2:#b55b03;--h3:#974001;--h4:#7b2901;--h1-t:#122128;--h2-t:#fff;--h3-t:#fff;--h4-t:#fff;--hair:.5pt;color-scheme:light}
+  p{hyphens:auto}.ex-title,.ex-claim{hyphens:manual}.details p{hyphens:none}
   body{font-size:9.6pt;line-height:1.45;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .paper-top,.outline,.ex-controls,.ex-data,.ex-readout,.t-filter,.t-hint,.ex-back,.kf-hint,.sn-toggle{display:none!important}
   .page{max-width:none;padding:0}
-  /* page 1: the hero and the key findings; the text follows */
-  .cover{grid-template-columns:minmax(0,1fr) 45mm;column-gap:7mm;padding:0 0 7mm}
+  /* page 1: the paper's details in one row, the cover and the key findings; the text follows */
+  .cover{padding:0 0 7mm}.cv-main>:not(h1){max-width:118mm}
+  .rail{display:block}.details{flex-direction:row;flex-wrap:wrap;gap:3mm 6mm;margin:0 0 7mm}.details .cv-item{flex:1 1 36mm}
   .cover h1{font-size:22pt;line-height:1.08}
   .abstract{font-size:9.6pt;line-height:1.5;max-width:none}
   .cv-v{font-size:8pt;line-height:1.4}
