@@ -107,42 +107,37 @@ describe.each(["dark", "light"] as const)(
 					ui.requestRender(true);
 					await terminal.flush();
 					const rows = terminal.lines();
-					const header = rows.findIndex((line) =>
-						line.includes("+ Add reference"),
-					);
-					expect(header).toBeGreaterThanOrEqual(0);
-					const prompt = rows.find((line) => line.includes("›"));
+					// At rest the band is one quiet row, the prompt, one quiet row:
+					// no aperture header, no border.
+					expect(rows.join("\n")).not.toContain("+ Add reference");
+					expect(rows.join("\n")).not.toMatch(/[╭╮╰╯│]/);
+					const promptRow = rows.findIndex((line) => line.includes("›"));
+					expect(promptRow).toBeGreaterThan(0);
+					// The band ends on one quiet row above the footer.
+					expect(rows.at(-2)?.trim()).toBe("");
 					// The TUI may reserve a scrollbar column, so derive the painted
 					// geometry from the frame instead of terminal columns.
-					const railCol = rows[header].indexOf("│");
-					if (railCol >= 0) {
-						// Centered card: content sits one column inside the left rail,
-						// and every row of the card shares the same rail column.
-						expect(railCol).toBeGreaterThan(1);
-						expect(rows[header].indexOf("+")).toBe(railCol + 1);
-						expect(prompt?.indexOf("›")).toBe(railCol + 1);
-						expect(rows[header - 1]?.indexOf("╭")).toBe(railCol);
-						expect(rows.at(-2)?.indexOf("│")).toBe(railCol);
-						expect(rows.at(-2)?.slice(railCol).startsWith("│ready")).toBe(true);
-						expect(rows.at(-1)?.indexOf("╰")).toBe(railCol);
-						expect(rows.at(-1)?.trimEnd().endsWith("╯")).toBe(true);
-						// Neither the right flank nor the border cells carry the
-						// surface background — the card is a hairline outline only.
-						const promptRow = rows.findIndex((line) => line.includes("›"));
-						const buffer = terminal.screen.buffer.active;
-						const flankCell = buffer
-							.getLine(buffer.viewportY + promptRow)
-							?.getCell(terminal.columns - 1);
-						expect(flankCell?.getBgColorMode() ?? 0).toBe(0);
-						const borderCell = buffer
-							.getLine(buffer.viewportY + header - 1)
-							?.getCell(railCol);
-						expect(borderCell?.getBgColorMode() ?? 0).toBe(0);
-					} else {
-						expect(rows[header].indexOf("+")).toBe(1);
-						expect(prompt?.indexOf("›")).toBe(1);
-						expect(rows.at(-1)?.startsWith(" ready")).toBe(true);
-					}
+					const contentCol = rows[promptRow].indexOf("›");
+					// One left edge for the prompt and the footer text.
+					expect(contentCol).toBeGreaterThan(0);
+					expect(rows.at(-1)?.indexOf("test-model")).toBe(contentCol);
+					// The band is surface from the terminal edge; the footer line
+					// under it stays on the terminal's own background.
+					const buffer = terminal.screen.buffer.active;
+					const bg = (row: number, col: number) =>
+						buffer
+							.getLine(buffer.viewportY + row)
+							?.getCell(col)
+							?.getBgColorMode() ?? 0;
+					expect(bg(promptRow, 0)).not.toBe(0);
+					expect(bg(rows.length - 2, 0)).not.toBe(0);
+					expect(bg(rows.length - 1, 0)).toBe(0);
+					// The band opens on one quiet row (the wrapped draft may add an
+					// overflow line inside it); above that, the transcript.
+					let bandTop = promptRow;
+					while (bandTop > 0 && bg(bandTop - 1, 0) !== 0) bandTop -= 1;
+					expect(rows[bandTop]?.trim()).toBe("");
+					expect(bandTop).toBeGreaterThanOrEqual(promptRow - 2);
 					expect(editor.getText()).toBe(DRAFT);
 					ui.requestRender();
 					await terminal.flush();

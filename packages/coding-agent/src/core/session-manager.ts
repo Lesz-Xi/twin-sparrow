@@ -180,8 +180,16 @@ export interface SessionInfo {
 	modified: Date;
 	messageCount: number;
 	firstMessage: string;
+	/**
+	 * The custom message type that opened the session when no user prompt
+	 * did (e.g. "wake-up"), so a list can name it instead of "(no messages)".
+	 */
+	openingCustomType?: string;
 	allMessagesText: string;
 }
+
+/** `SessionInfo.firstMessage` when the session has no user prompt. */
+export const NO_MESSAGES_LABEL = "(no messages)";
 
 export type ReadonlySessionManager = Pick<
 	SessionManager,
@@ -606,6 +614,7 @@ async function buildSessionInfo(filePath: string): Promise<SessionInfo | null> {
 		const stats = await stat(filePath);
 		let messageCount = 0;
 		let firstMessage = "";
+		let openingCustomType: string | undefined;
 		const allMessages: string[] = [];
 		let name: string | undefined;
 
@@ -614,6 +623,12 @@ async function buildSessionInfo(filePath: string): Promise<SessionInfo | null> {
 			if (entry.type === "session_info") {
 				const infoEntry = entry as SessionInfoEntry;
 				name = infoEntry.name?.trim() || undefined;
+			}
+
+			// The custom message just before the conversation starts is the one
+			// that triggered it (a /wake-up sends its doctrine first, then itself).
+			if (entry.type === "custom_message" && messageCount === 0) {
+				openingCustomType = (entry as CustomMessageEntry).customType;
 			}
 
 			if (entry.type !== "message") continue;
@@ -653,7 +668,8 @@ async function buildSessionInfo(filePath: string): Promise<SessionInfo | null> {
 			created: new Date((header as SessionHeader).timestamp),
 			modified,
 			messageCount,
-			firstMessage: firstMessage || "(no messages)",
+			firstMessage: firstMessage || NO_MESSAGES_LABEL,
+			...(!firstMessage && openingCustomType && { openingCustomType }),
 			allMessagesText: allMessages.join(" "),
 		};
 	} catch {

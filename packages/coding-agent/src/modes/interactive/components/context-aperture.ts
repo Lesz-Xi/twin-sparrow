@@ -98,6 +98,10 @@ export class ContextAperture {
 	get active(): boolean {
 		return this.view !== "closed";
 	}
+	/** Nothing to show: closed, no attached sources, no notice. */
+	get idle(): boolean {
+		return !this.active && !this.notice && this.sources.length === 0;
+	}
 	get sourceCount(): number {
 		return this.sources.length;
 	}

@@ -6,6 +6,7 @@ import {
 	type SelectItem,
 	SelectList,
 	type SelectListLayoutOptions,
+	type SettingDisplay,
 	type SettingItem,
 	SettingsList,
 	Spacer,
@@ -16,12 +17,75 @@ import {
 	getSettingsListTheme,
 	theme,
 } from "../theme/theme.js";
-import { DynamicBorder } from "./dynamic-border.js";
 
 const SETTINGS_SUBMENU_SELECT_LIST_LAYOUT: SelectListLayoutOptions = {
 	minPrimaryColumnWidth: 12,
 	maxPrimaryColumnWidth: 32,
 };
+
+/**
+ * Calibration groups, in display order. Every setting the selector builds
+ * belongs to exactly one; a test holds the two lists together.
+ */
+export const SETTINGS_SECTIONS: readonly {
+	title: string;
+	ids: readonly string[];
+}[] = [
+	{ title: "COMPANION", ids: ["thinking", "hide-thinking", "skill-commands"] },
+	{
+		title: "INPUT",
+		ids: ["steering-mode", "follow-up-mode", "double-escape-action"],
+	},
+	{ title: "CONTEXT", ids: ["autocompact", "transport", "tree-filter-mode"] },
+	{
+		title: "INTERFACE",
+		ids: [
+			"theme",
+			"editor-padding",
+			"autocomplete-max-visible",
+			"show-hardware-cursor",
+			"clear-on-shrink",
+			"quiet-startup",
+			"collapse-changelog",
+		],
+	},
+	{
+		title: "IMAGES",
+		ids: ["show-images", "auto-resize-images", "block-images"],
+	},
+];
+
+/** Places each setting under its section and gives it a calibration display. */
+function calibrate(
+	items: readonly SettingItem[],
+	thinkingScale: readonly string[],
+): SettingItem[] {
+	const order = new Map<string, { section: string; rank: number }>();
+	let rank = 0;
+	for (const section of SETTINGS_SECTIONS)
+		for (const id of section.ids)
+			order.set(id, { section: section.title, rank: rank++ });
+	const display = (item: SettingItem): SettingDisplay | undefined => {
+		if (item.id === "thinking") return { kind: "level", scale: thinkingScale };
+		if (item.id === "editor-padding" || item.id === "autocomplete-max-visible")
+			return item.values ? { kind: "level", scale: item.values } : undefined;
+		if (item.values?.length === 2 && item.values.includes("true"))
+			return { kind: "switch" };
+		return { kind: "choice" };
+	};
+	return items
+		.map((item, index) => ({ item, index, place: order.get(item.id) }))
+		.sort(
+			(a, b) =>
+				(a.place?.rank ?? Number.MAX_SAFE_INTEGER) -
+					(b.place?.rank ?? Number.MAX_SAFE_INTEGER) || a.index - b.index,
+		)
+		.map(({ item, place }) => ({
+			...item,
+			...(place && { section: place.section }),
+			display: display(item),
+		}));
+}
 
 const THINKING_DESCRIPTIONS: Record<ThinkingLevel, string> = {
 	off: "No reasoning",
@@ -386,11 +450,12 @@ export class SettingsSelectorComponent extends Container {
 			values: ["true", "false"],
 		});
 
-		// Add borders
-		this.addChild(new DynamicBorder());
+		// No border lines: the title row and space set the calibration sheet
+		// apart from the transcript.
+		this.addChild(new Spacer(1));
 
 		this.settingsList = new SettingsList(
-			items,
+			calibrate(items, config.availableThinkingLevels),
 			10,
 			getSettingsListTheme(),
 			(id, newValue) => {
@@ -456,11 +521,10 @@ export class SettingsSelectorComponent extends Container {
 				}
 			},
 			callbacks.onCancel,
-			{ enableSearch: true },
+			{ enableSearch: true, calibration: { title: "CALIBRATION" } },
 		);
 
 		this.addChild(this.settingsList);
-		this.addChild(new DynamicBorder());
 	}
 
 	getSettingsList(): SettingsList {

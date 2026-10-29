@@ -35,6 +35,7 @@ import {
 	Markdown,
 	matchesKey,
 	ProcessTerminal,
+	parseKey,
 	Spacer,
 	setKeybindings,
 	Text,
@@ -193,7 +194,9 @@ import {
 	SessionCardStateTracker,
 } from "../../core/session-card-state.js";
 import {
+	NO_MESSAGES_LABEL,
 	type SessionContext,
+	type SessionInfo,
 	SessionManager,
 } from "../../core/session-manager.js";
 import {
@@ -249,6 +252,7 @@ import {
 	requestSoftUiRender,
 } from "./components/absence-law.js";
 import { AdmissionInstrumentComponent } from "./components/admission-instrument.js";
+import { type ArcRecall, readArcRecall } from "./components/arc-recall.js";
 import { ArminComponent } from "./components/armin.js";
 import {
 	AssistantMessageComponent,
@@ -258,6 +262,7 @@ import { BashExecutionComponent } from "./components/bash-execution.js";
 import { BorderedLoader } from "./components/bordered-loader.js";
 import { BranchSummaryMessageComponent } from "./components/branch-summary-message.js";
 import { CompactionSummaryMessageComponent } from "./components/compaction-summary-message.js";
+import { bandInset } from "./components/composer-card.js";
 import { ContextAperture } from "./components/context-aperture.js";
 import {
 	type ContinuityLiveness,
@@ -302,6 +307,16 @@ import {
 	stripAnsiForHitTest,
 } from "./components/sgr-mouse.js";
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.js";
+import {
+	formatArcAge,
+	greetingForHour,
+	quoteForDay,
+	type RecentArc,
+} from "./components/threshold-content.js";
+import {
+	renderThresholdSparrow,
+	SPARROW_WIDTH,
+} from "./components/threshold-sparrow.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
 import {
 	collapseAllExpandableToolsExcept,
@@ -367,14 +382,6 @@ interface Expandable {
 
 interface ToolOutputViewModeTarget {
 	setToolOutputViewMode(mode: ToolOutputViewMode): void;
-}
-
-function materialLight(text: string): string {
-	return theme.fg("text", text);
-}
-
-function materialRail(text: string): string {
-	return theme.fg("borderAccent", text);
 }
 
 function materialAccent(text: string): string {
@@ -662,6 +669,17 @@ function isBuiltInContextSidebarEnabled(): boolean {
 	return !isAurelianEmbeddedTerminal();
 }
 
+/**
+ * Built-in commands whose action also has a keybinding (the same handler).
+ * The slash list shows the bound key beside them; unbound actions show none.
+ */
+const SLASH_COMMAND_KEYBINDINGS: Readonly<Record<string, AppKeybinding>> = {
+	model: "app.model.select",
+	new: "app.session.new",
+	resume: "app.session.resume",
+	tree: "app.session.tree",
+};
+
 function getEffectiveBuiltInSlashCommands() {
 	return BUILTIN_SLASH_COMMANDS.filter(
 		(command) =>
@@ -829,6 +847,32 @@ class ViewportBottomSpacer implements Component {
 	}
 }
 
+/**
+ * A thread's title on the start screen: its first prompt, or for a session
+ * opened by a command (no prompt) the command, e.g. "/wake-up".
+ */
+function arcTitle(info: SessionInfo): string {
+	if (info.firstMessage !== NO_MESSAGES_LABEL || !info.openingCustomType)
+		return info.firstMessage;
+	return `/${info.openingCustomType}`;
+}
+
+/** The hidden custom message a /wake-up turn opens with. */
+const WAKE_UP_CUSTOM_TYPE = "wake-up";
+
+/**
+ * A replayed /wake-up session opens on hidden context (the prompt, the
+ * thinking), so without this line its transcript starts mid-way, at the first
+ * tool row. The live run shows WakeUpWorkingMarkerComponent instead.
+ */
+function wakeUpReplayMarker(): Text {
+	return new Text(
+		`${materialAccent("◫")} ${theme.fg("text", theme.bold("Woke up"))}${theme.fg("muted", " · /wake-up · roots + continuity")}`,
+		0,
+		0,
+	);
+}
+
 class WakeUpWorkingMarkerComponent extends Container {
 	constructor(_companion: AssistantCompanion | undefined) {
 		super();
@@ -849,18 +893,141 @@ class WakeUpWorkingMarkerComponent extends Container {
 	}
 }
 
+export interface StartupBannerOptions {
+	cwd: string;
+	version: string;
+	/** The model line beside the mark, e.g. "Claude Opus 5.5 with high effort". */
+	identity?: () => string | undefined;
+	/** Recalls a thread's work from its session file (for → on a thread). */
+	recall?: (sessionPath: string) => Promise<ArcRecall>;
+	/** Asks for a repaint when a recall finishes loading. */
+	onChange?: () => void;
+	/** Clock for the greeting, the quote of the day and arc ages. */
+	now?: () => Date;
+}
+
+/**
+ * The start screen, a threshold rather than a splash. Top left, the sparrow
+ * sits beside three identity lines (name and version, model, cwd); below, a
+ * greeting with one attributed quote, then the recent arcs from the session
+ * store. Nothing here is invented: with no past sessions the arc list is
+ * simply absent.
+ */
 export class StartupBannerComponent implements Component {
 	private static readonly MAX_CONTENT_WIDTH = 132;
 	private static readonly AURELIAN_MAX_CONTENT_WIDTH = 118;
-	private static readonly AURELIAN_HORIZONTAL_OFFSET = 0;
+	private static readonly MAX_RECENT_ARCS = 5;
+	/** Folio sets its front matter about a third of the way across. */
+	private static readonly FRONT_MATTER_INDENT_RATIO = 0.34;
+	private static readonly ADDRESS = "Chief";
+	/** Columns between the mark and the identity lines. */
+	private static readonly MARK_GAP = 2;
+	/** Blank rows between the head, the greeting and the threads: room to breathe. */
+	private static readonly SECTION_GAP = 4;
 
-	constructor(
-		private readonly cwd: string,
-		private readonly model: string,
-	) {}
+	private recentArcs: RecentArc[] = [];
+	private selectedArc = 0;
+	/** Threads belong to the threshold: once a turn starts they are gone. */
+	private threadsDismissed = false;
+	private recallOpen = false;
+	private readonly recalls = new Map<
+		string,
+		ArcRecall | "loading" | "unavailable"
+	>();
+	private readonly now: () => Date;
+
+	constructor(private readonly options: StartupBannerOptions) {
+		this.now = options.now ?? (() => new Date());
+	}
+
+	setRecentArcs(arcs: readonly RecentArc[]): void {
+		this.recentArcs = arcs
+			.filter((arc) => arc.title.trim().length > 0)
+			.slice(0, StartupBannerComponent.MAX_RECENT_ARCS);
+		this.selectedArc = 0;
+	}
+
+	/** True when the arc list can be walked and resumed from the keyboard. */
+	hasResumableArcs(): boolean {
+		return !this.threadsDismissed && this.recentArcs.some((arc) => arc.path);
+	}
+
+	/** The conversation has begun: the threads leave the screen. */
+	dismissThreads(): void {
+		this.threadsDismissed = true;
+		this.recallOpen = false;
+	}
+
+	/** Moves the selection among resumable arcs, wrapping at either end. */
+	moveArcSelection(delta: -1 | 1): void {
+		const count = this.recentArcs.length;
+		if (count === 0) return;
+		this.selectedArc = (this.selectedArc + delta + count) % count;
+		// An open recall follows the selection.
+		if (this.recallOpen) this.loadRecall(this.getSelectedArc()?.path);
+	}
+
+	/** Opens the selected thread's recall; false when there is none to open. */
+	openRecall(): boolean {
+		const path = this.getSelectedArc()?.path;
+		if (!path || !this.options.recall || this.threadsDismissed) return false;
+		this.recallOpen = true;
+		this.loadRecall(path);
+		return true;
+	}
+
+	/** Closes an open recall; false when none was open. */
+	closeRecall(): boolean {
+		if (!this.recallOpen) return false;
+		this.recallOpen = false;
+		return true;
+	}
+
+	private loadRecall(path: string | undefined): void {
+		const recall = this.options.recall;
+		if (!path || !recall || this.recalls.has(path)) return;
+		this.recalls.set(path, "loading");
+		recall(path)
+			.then((result) => this.recalls.set(path, result))
+			.catch(() => this.recalls.set(path, "unavailable"))
+			.finally(() => this.options.onChange?.());
+	}
+
+	/** The recall card under the selected thread: labelled, quiet, concise. */
+	private recallLines(path: string, width: number): string[] {
+		const indent = "    ";
+		const budget = Math.max(1, width - indent.length - 7);
+		const state = this.recalls.get(path);
+		if (state === undefined || state === "loading")
+			return [indent + theme.fg("dim", "reading this thread…")];
+		if (state === "unavailable")
+			return [indent + theme.fg("dim", "this thread could not be read")];
+		const row = (label: string, value: string) =>
+			`${indent}${theme.fg("dim", label.padEnd(7))}${theme.fg("muted", truncateToWidth(value, budget, "…"))}`;
+		const lines: string[] = [];
+		if (state.goal) lines.push(row("goal", state.goal));
+		if (state.lastAsk || state.lastReply) {
+			const ask = state.lastAsk ? `"${state.lastAsk}"` : "";
+			const reply = state.lastReply ?? "";
+			lines.push(
+				row("last", ask && reply ? `${ask} → ${reply}` : ask || reply),
+			);
+		}
+		if (state.files.length > 0)
+			lines.push(row("files", state.files.join(" · ")));
+		const count = `${state.prompts} prompt${state.prompts === 1 ? "" : "s"}`;
+		lines.push(indent + theme.fg("dim", `${count} · ← close`));
+		return lines;
+	}
+
+	/** The arc Enter would resume, if it can be resumed. */
+	getSelectedArc(): RecentArc | undefined {
+		const arc = this.recentArcs[this.selectedArc];
+		return arc?.path ? arc : undefined;
+	}
 
 	invalidate(): void {
-		// Stateless text card; theme functions are evaluated on every render.
+		// Stateless apart from the arc list; theme functions run on every render.
 	}
 
 	private formatPath(p: string): string {
@@ -868,131 +1035,157 @@ export class StartupBannerComponent implements Component {
 		return p.startsWith(home) ? `~${p.slice(home.length)}` : p;
 	}
 
-	private centerLine(
-		text: string,
-		totalWidth: number,
-		contentWidth: number,
-	): string {
-		const horizontalOffset = isAurelianEmbeddedTerminal()
-			? StartupBannerComponent.AURELIAN_HORIZONTAL_OFFSET
-			: 0;
-		const outerPadding = Math.max(
-			0,
-			Math.floor((totalWidth - contentWidth) / 2) + horizontalOffset,
+	private identityLines(budget: number): string[] {
+		const clip = (text: string) =>
+			truncateToWidth(text.replace(/\s+/g, " ").trim(), budget, "…");
+		const brand = "Twin-Sparrow";
+		const version = ` ${this.options.version}`;
+		// The version yields before the name does.
+		const lines = [
+			visibleWidth(brand + version) <= budget
+				? theme.bold(theme.fg("text", brand)) + theme.fg("dim", version)
+				: theme.bold(theme.fg("text", clip(brand))),
+		];
+		const identity = this.options.identity?.();
+		if (identity) lines.push(theme.fg("muted", clip(identity)));
+		const formatted = this.formatPath(this.options.cwd);
+		lines.push(
+			theme.fg(
+				"muted",
+				visibleWidth(formatted) <= budget
+					? formatted
+					: clip(`…/${path.basename(this.options.cwd)}`),
+			),
 		);
-		return `${" ".repeat(outerPadding)}${text}`;
+		return lines;
 	}
 
-	private startupDensity(
-		width: number,
-	): "wide" | "medium" | "narrow" | "micro" {
-		if (width >= 96) return "wide";
-		if (width >= 72) return "medium";
-		if (width >= 48) return "narrow";
-		return "micro";
-	}
-
-	private commandLine(
-		name: string,
-		branch: "├─" | "└─",
-		width: number,
-	): string {
-		const command = `${materialRail(`  ${branch}`)} ${materialAccent("/")}${materialLight(name)}`;
-		return truncateToWidth(command, width, "…", true);
-	}
-
-	private compactPath(width: number): string {
-		const formatted = this.formatPath(this.cwd);
-		if (visibleWidth(formatted) <= width) {
-			return formatted;
+	/** Top left: the mark, then name and version, model, cwd beside it. */
+	private head(width: number): string[] {
+		const markWidth = SPARROW_WIDTH + StartupBannerComponent.MARK_GAP;
+		if (width < markWidth + 12) return this.identityLines(width);
+		const mark = renderThresholdSparrow();
+		const text = this.identityLines(width - markWidth);
+		const rows = Math.max(mark.length, text.length);
+		const lines: string[] = [];
+		for (let row = 0; row < rows; row += 1) {
+			const left = mark[row] ?? " ".repeat(SPARROW_WIDTH);
+			lines.push(
+				`${left}${" ".repeat(StartupBannerComponent.MARK_GAP)}${text[row] ?? ""}`,
+			);
 		}
-		return `…/${path.basename(this.cwd)}`;
+		return lines;
 	}
 
-	private snapshotLedgerLines(
-		width: number,
-		density: "wide" | "medium" | "narrow" | "micro",
-	): string[] {
-		const pathBudget = density === "wide" ? 44 : density === "medium" ? 32 : 24;
-		const pathLine = this.compactPath(pathBudget);
-		const modelLine = this.model || "Unknown";
-		const operatorLine = `${os.userInfo().username || "Chief"}@Twin-Sparrow`;
+	private frontMatter(width: number): string[] {
+		const now = this.now();
+		const quote = quoteForDay(now);
+		const indentWidth =
+			width >= 72
+				? Math.floor(width * StartupBannerComponent.FRONT_MATTER_INDENT_RATIO)
+				: 0;
+		const indent = " ".repeat(indentWidth);
+		const budget = Math.max(1, width - indentWidth);
 		return [
-			`${materialAccent("◩")} ${theme.fg("muted", "SESSION")}`,
-			materialRail("  │"),
-			truncateToWidth(`${materialRail("  ├─")} ${pathLine}`, width, "…", true),
-			truncateToWidth(
-				`${materialRail("  ├─")} ${materialLight(modelLine)}`,
-				width,
-				"…",
-				true,
-			),
-			truncateToWidth(
-				`${materialRail("  └─")} ${materialLight(operatorLine)}`,
-				width,
-				"…",
-				true,
-			),
+			indent +
+				theme.bold(
+					theme.fg(
+						"text",
+						truncateToWidth(
+							`${greetingForHour(now.getHours())}, ${StartupBannerComponent.ADDRESS}.`,
+							budget,
+							"…",
+						),
+					),
+				),
+			"",
+			indent +
+				theme.italic(
+					theme.fg("muted", truncateToWidth(`"${quote.text}"`, budget, "…")),
+				),
+			indent +
+				theme.fg("dim", truncateToWidth(`— ${quote.author}`, budget, "…")),
 		];
 	}
 
-	private topPaddingLines(): number {
-		// In Aurelian, the native app chrome already provides visual breathing room.
-		// Keep the embedded startup card near the first visible terminal rows so transient
-		// two-sidebar resize states cannot show only intentional blank spacer lines.
-		return 1;
-	}
-
-	private bottomPaddingLines(): number {
-		return isAurelianEmbeddedTerminal() ? 2 : 1;
-	}
-
-	private buildTipsSnapshotCard(width: number): string[] {
-		const contentWidth = Math.max(20, width);
-		const density = this.startupDensity(contentWidth);
-		const tips = ["wake-up", "think-different", "product-design"];
-		const commandWidth =
-			density === "wide" ? Math.min(52, contentWidth) : contentWidth;
-		const lines: string[] = [
-			`${materialAccent("◫")} ${theme.fg("muted", "GET STARTED")}`,
-		];
-		if (density !== "micro") {
-			lines.push(materialRail("  │"));
-		}
-
-		for (let index = 0; index < tips.length; index += 1) {
-			const tip = tips[index]!;
-			const branch = index === tips.length - 1 ? "└─" : "├─";
-			lines.push(this.commandLine(tip, branch, commandWidth));
-		}
-
-		if (density !== "micro") {
-			lines.push("", "");
-		}
-		lines.push(...this.snapshotLedgerLines(contentWidth, density));
-
-		return lines.map((line) => truncateToWidth(line, contentWidth, "…", true));
+	/**
+	 * The open threads. When they can be resumed, the selected one carries
+	 * the marker, the selection band and the Enter key; otherwise the list is
+	 * read-only and the first (latest) thread is simply set in bold.
+	 */
+	private arcLines(width: number): string[] {
+		if (this.threadsDismissed) return [];
+		const now = this.now();
+		const resumable = this.hasResumableArcs();
+		const marker = resumable ? 2 : 0;
+		// The selected thread names its keys: → recall (← once open), ↵ resume.
+		const enter =
+			this.options.recall && resumable
+				? this.recallOpen
+					? " ←  ↵"
+					: " →  ↵"
+				: " ↵";
+		return this.recentArcs.flatMap((arc, index) => {
+			const selected = resumable
+				? index === this.selectedArc && Boolean(arc.path)
+				: index === 0;
+			const age = ` ${formatArcAge(arc.modified, now)} ago`;
+			const tail = resumable && selected ? visibleWidth(enter) : 0;
+			const titleBudget = Math.max(
+				1,
+				width - marker - visibleWidth(age) - tail,
+			);
+			const title = truncateToWidth(
+				arc.title.replace(/\s+/g, " ").trim(),
+				titleBudget,
+				"…",
+			);
+			const prefix = resumable ? (selected ? "▸ " : "  ") : "";
+			const body = selected
+				? theme.bold(theme.fg("text", `${prefix}${title}`))
+				: theme.fg("text", `${prefix}${title}`);
+			const line = `${body}${theme.fg("dim", age)}`;
+			if (!resumable || !selected) return [line];
+			const gap = Math.max(1, width - visibleWidth(line) - visibleWidth(enter));
+			const band = theme.bg(
+				"selectedBg",
+				`${line}${" ".repeat(gap - 1)}${theme.fg("text", enter)}`,
+			);
+			return this.recallOpen && arc.path
+				? [band, ...this.recallLines(arc.path, width), ""]
+				: [band];
+		});
 	}
 
 	render(width: number): string[] {
-		const lineWidth = Math.max(20, width);
-		const embeddedHorizontalOffset = isAurelianEmbeddedTerminal()
-			? StartupBannerComponent.AURELIAN_HORIZONTAL_OFFSET
-			: 0;
-		const availableContentWidth = Math.max(
-			20,
-			lineWidth - embeddedHorizontalOffset * 2,
-		);
+		const lineWidth = Math.max(1, Math.floor(width));
+		// Anchored top left on the composer's left edge, not centred.
+		const inset = bandInset(lineWidth);
 		const maxContentWidth = isAurelianEmbeddedTerminal()
 			? StartupBannerComponent.AURELIAN_MAX_CONTENT_WIDTH
 			: StartupBannerComponent.MAX_CONTENT_WIDTH;
-		const contentWidth = Math.min(availableContentWidth, maxContentWidth);
-		const cardLines = this.buildTipsSnapshotCard(contentWidth);
-
+		const contentWidth = Math.max(
+			1,
+			Math.min(lineWidth - inset * 2, maxContentWidth),
+		);
+		const pad = " ".repeat(inset);
+		const arcs = this.arcLines(contentWidth);
+		const gap = Array.from(
+			{ length: StartupBannerComponent.SECTION_GAP },
+			() => "",
+		);
+		const body = [
+			...this.head(contentWidth),
+			...gap,
+			...this.frontMatter(contentWidth),
+			...(arcs.length > 0 ? [...gap, ...arcs] : []),
+		];
 		return [
-			...Array.from({ length: this.topPaddingLines() }, () => ""),
-			...cardLines.map((line) => this.centerLine(line, width, contentWidth)),
-			...Array.from({ length: this.bottomPaddingLines() }, () => ""),
+			"",
+			...body.map((line) =>
+				line ? truncateToWidth(pad + line, lineWidth, "…") : line,
+			),
+			"",
 		];
 	}
 }
@@ -2109,6 +2302,7 @@ export class InteractiveMode {
 		isAurelianEmbeddedTerminal();
 	private suppressNextCompactHiddenThinkingStatus = false;
 	private startupBannerRendered = false;
+	private projectSessionsAtStartup: Promise<SessionInfo[]> | undefined;
 	private startupBannerComponent: StartupBannerComponent | undefined =
 		undefined;
 
@@ -2286,7 +2480,8 @@ export class InteractiveMode {
 			{
 				paddingX: editorPaddingX,
 				autocompleteMaxVisible,
-				inputBarMinHeight: 3,
+				// The band supplies one quiet row above and below the prompt.
+				inputBarMinHeight: 1,
 				placeholder: "Think with your companion, @mention references, /think-different",
 			},
 		);
@@ -2338,10 +2533,6 @@ export class InteractiveMode {
 			},
 		});
 		this.defaultEditor.contextAperture = this.contextAperture;
-		this.defaultEditor.cardHint = () => {
-			const keys = this.keybindings.getKeys("app.context.open").join("/");
-			return keys ? `${keys} reference` : "";
-		};
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
 		this.footer.setAutonomyPosture(this.settingsManager.getAutonomyPosture());
 		// Resumed sessions may already have a blocked/stale artifact — show the
@@ -2468,10 +2659,13 @@ export class InteractiveMode {
 		};
 
 		for (const command of getEffectiveBuiltInSlashCommands()) {
+			const action = SLASH_COMMAND_KEYBINDINGS[command.name];
+			const hint = action ? this.keybindings.getKeys(action)[0] : undefined;
 			pushCommand({
 				name: command.name,
 				label: builtinSlashCommandLabel(command.name),
 				description: command.description,
+				...(hint && { hint }),
 			});
 			if (command.aliases) {
 				for (const alias of command.aliases) {
@@ -2657,10 +2851,7 @@ export class InteractiveMode {
 				this.refreshAutocomplete(this.fdPath);
 			},
 		);
-		void SessionManager.list(
-			this.sessionManager.getCwd(),
-			this.sessionManager.getSessionDir(),
-		);
+		void this.listProjectSessions().catch(() => undefined);
 
 		// Extensions (MCP session_start is non-blocking; see mcp-extension.ts).
 		// Re-runs setupAutocomplete with extension commands after bind.
@@ -2877,11 +3068,64 @@ export class InteractiveMode {
 		}
 
 		this.startupBannerRendered = true;
-		this.startupBannerComponent = new StartupBannerComponent(
+		const banner = new StartupBannerComponent({
+			cwd: this.sessionManager.getCwd(),
+			version: VERSION,
+			recall: readArcRecall,
+			onChange: () => this.ui.requestRender(),
+			identity: () => {
+				const model = this.session.state.model;
+				if (!model) return undefined;
+				const name = model.name || model.id;
+				return model.reasoning
+					? `${name} with ${this.session.state.thinkingLevel || "off"} effort`
+					: name;
+			},
+		});
+		this.startupBannerComponent = banner;
+		this.chatContainer.addChild(banner);
+		void this.loadRecentArcs(banner);
+	}
+
+	/**
+	 * One startup read of this project's sessions, shared by the start screen's
+	 * arc list and the history-picker warm-up so the store is read once.
+	 */
+	private listProjectSessions(): Promise<SessionInfo[]> {
+		this.projectSessionsAtStartup ??= SessionManager.list(
 			this.sessionManager.getCwd(),
-			this.session.state.model?.id ?? "Unknown",
+			this.sessionManager.getSessionDir(),
 		);
-		this.chatContainer.addChild(this.startupBannerComponent);
+		return this.projectSessionsAtStartup;
+	}
+
+	/** Fills the start screen's arc list from the session store; absent on failure. */
+	private async loadRecentArcs(banner: StartupBannerComponent): Promise<void> {
+		const listing = this.listProjectSessions();
+		let sessions: SessionInfo[];
+		try {
+			sessions = await listing;
+		} catch {
+			// The arc list is optional context; the start screen stands without it.
+			return;
+		} finally {
+			// Shared with the startup warm-up only; a later start screen (after
+			// /new) reads afresh so the session just left appears as an arc.
+			if (this.projectSessionsAtStartup === listing) {
+				this.projectSessionsAtStartup = undefined;
+			}
+		}
+		const currentId = this.sessionManager.getSessionId();
+		banner.setRecentArcs(
+			sessions
+				.filter((info) => info.id !== currentId && info.messageCount > 0)
+				.map((info) => ({
+					title: info.name?.trim() || arcTitle(info),
+					modified: info.modified,
+					path: info.path,
+				})),
+		);
+		if (this.startupBannerComponent === banner) this.ui.requestRender();
 	}
 
 	/**
@@ -4981,6 +5225,54 @@ export class InteractiveMode {
 		return true;
 	}
 
+	/**
+	 * Empty-prompt keys: "?" opens the key list anywhere; while the start
+	 * screen shows resumable threads, up/down choose one, right/left open and
+	 * close its recall, and Enter resumes it.
+	 */
+	private tryStartScreenKey(data: string): boolean {
+		const key = parseKey(data);
+		if (key === "?" || key === "shift+/") {
+			this.handleHotkeysCommand();
+			return true;
+		}
+		const banner = this.startupBannerComponent;
+		if (
+			!banner ||
+			!this.chatContainer.children.includes(banner) ||
+			!banner.hasResumableArcs()
+		) {
+			return false;
+		}
+		if (this.keybindings.matches(data, "tui.editor.cursorUp")) {
+			banner.moveArcSelection(-1);
+			this.ui.requestRender();
+			return true;
+		}
+		if (this.keybindings.matches(data, "tui.editor.cursorDown")) {
+			banner.moveArcSelection(1);
+			this.ui.requestRender();
+			return true;
+		}
+		if (this.keybindings.matches(data, "tui.editor.cursorRight")) {
+			if (!banner.openRecall()) return false;
+			this.ui.requestRender();
+			return true;
+		}
+		if (this.keybindings.matches(data, "tui.editor.cursorLeft")) {
+			if (!banner.closeRecall()) return false;
+			this.ui.requestRender();
+			return true;
+		}
+		if (this.keybindings.matches(data, "tui.input.submit")) {
+			const arc = banner.getSelectedArc();
+			if (!arc?.path) return false;
+			void this.handleResumeSession(arc.path);
+			return true;
+		}
+		return false;
+	}
+
 	private tryReopenPlanApertureFromEditorKey(data: string): boolean {
 		if (!this.canReopenPlanAperture()) {
 			return false;
@@ -6148,6 +6440,7 @@ export class InteractiveMode {
 		};
 
 		this.defaultEditor.onEmptyEditorKey = (data) =>
+			this.tryStartScreenKey(data) ||
 			this.tryReopenPlanApertureFromEditorKey(data);
 
 		this.ui.addInputListener((data) => this.consumeAurelianControlInput(data));
@@ -7248,6 +7541,9 @@ export class InteractiveMode {
 
 		switch (event.type) {
 			case "agent_start":
+				// The conversation has begun: the start screen's threads step aside
+				// (/clear brings a fresh start screen back).
+				this.startupBannerComponent?.dismissThreads();
 				this.invalidateLatestAudioState();
 				// New agent turn — reset phase-ledger thinking budget.
 				this.turnThinkingSurfaceUsed = false;
@@ -8184,6 +8480,15 @@ export class InteractiveMode {
 					this.pendingTools.delete(message.toolCallId);
 				}
 			} else {
+				// Replay only: a hidden /wake-up opening still marks where the
+				// session began (live runs show their own working marker).
+				if (
+					message.role === "custom" &&
+					!message.display &&
+					message.customType === WAKE_UP_CUSTOM_TYPE
+				) {
+					this.chatContainer.addChild(wakeUpReplayMarker());
+				}
 				// All other messages use standard rendering
 				this.addMessageToChat(message, options);
 			}
@@ -11931,7 +12236,7 @@ export class InteractiveMode {
 			);
 			await this.session.sendCustomMessage(
 				{
-					customType: "wake-up",
+					customType: WAKE_UP_CUSTOM_TYPE,
 					content,
 					display: false,
 				},
@@ -12414,6 +12719,12 @@ export class InteractiveMode {
 					},
 					{ key: pasteImage, action: "Paste image from clipboard" },
 					{ key: "/", action: "Slash commands" },
+					{ key: "?", action: "This key list (on an empty prompt)" },
+					{
+						key: `${cursorUp} / ${cursorDown} · ${cursorRight} / ${cursorLeft} · ${submit}`,
+						action:
+							"Start screen: choose a thread, recall what it was about, resume it",
+					},
 					{ key: "!", action: "Run bash command" },
 					{ key: "!!", action: "Run bash command (excluded from context)" },
 				],

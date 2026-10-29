@@ -1,5 +1,5 @@
 import { fauxAssistantMessage, fauxText } from "@twin-sparrow/ai";
-import { visibleWidth } from "@twin-sparrow/tui";
+import { setKeybindings, visibleWidth } from "@twin-sparrow/tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	type ArtifactReviewSummary,
@@ -8,6 +8,7 @@ import {
 } from "../src/core/admission/index.js";
 import type { AgentSession } from "../src/core/agent-session.js";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.js";
+import { KeybindingsManager } from "../src/core/keybindings.js";
 import { createWorkingState } from "../src/core/working-state.js";
 import { AdmissionInstrumentComponent } from "../src/modes/interactive/components/admission-instrument.js";
 import { AssistantMessageComponent } from "../src/modes/interactive/components/assistant-message.js";
@@ -17,7 +18,11 @@ import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mou
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.js";
 import { initTheme } from "../src/modes/interactive/theme/theme.js";
 
-beforeAll(() => initTheme("dark", true));
+beforeAll(() => {
+	initTheme("dark", true);
+	// The footer names real bound keys; install the app bindings as the TUI does.
+	setKeybindings(new KeybindingsManager());
+});
 afterEach(() => vi.unstubAllEnvs());
 
 function footer(): FooterComponent {
@@ -78,10 +83,12 @@ describe("footer presentation boundaries", () => {
 				.join("\n");
 			for (const label of ["Solaris", "Atoman", "blocked"])
 				expect(rendered).not.toContain(label);
-			for (const value of ["curious", "/tmp/workspace", "main"])
+			for (const value of ["curious", "/tmp/workspace", "main", "ready"])
 				expect(rendered).not.toContain(value);
-			for (const value of ["ready", "auto", "39% ctx", "test-model", "high"])
+			for (const value of ["39% ctx", "test-model", "high", "~ autonomy"])
 				expect(rendered).toContain(value);
+			// The default posture is rest; it is not repeated on the line.
+			expect(rendered).not.toMatch(/·\s*auto\s*·/);
 			const message = {
 				...fauxAssistantMessage(
 					fauxText("Presentation is separate from enforcement."),
@@ -99,18 +106,41 @@ describe("footer presentation boundaries", () => {
 		},
 	);
 
-	it("starts directly with readiness when no exceptional signals remain", () => {
+	it("starts directly with the model when nothing departs from rest", () => {
 		const component = footer();
 		component.setContinuity(
 			emptyContinuitySnapshot({
 				pole: "atoman",
-				posture: "default",
+				posture: "auto",
 				artifactGate: { state: "blocked" },
 			}),
 		);
 		expect(
-			stripAnsiForHitTest(component.render(180)[0] ?? "").startsWith("ready"),
+			stripAnsiForHitTest(component.render(180)[0] ?? "").startsWith(
+				"test-model · high · 39% ctx",
+			),
 		).toBe(true);
+	});
+
+	it("lets key hints yield one at a time, the posture key last", () => {
+		const component = footer();
+		component.setContinuity(emptyContinuitySnapshot({ posture: "auto" }));
+		const at = (width: number) =>
+			stripAnsiForHitTest(component.render(width)[0] ?? "");
+		expect(at(120)).toMatch(/f6 reference · ~ autonomy · \? keys$/);
+		expect(at(60)).toMatch(/39% ctx\s+f6 reference · ~ autonomy$/);
+		expect(at(42)).toMatch(/39% ctx\s+~ autonomy$/);
+	});
+
+	it("keeps the context percentage when the model yields on a narrow line", () => {
+		const component = footer();
+		component.setContinuity(
+			emptyContinuitySnapshot({ posture: "always-approve" }),
+		);
+		const narrow = stripAnsiForHitTest(component.render(28)[0] ?? "");
+		expect(narrow).toContain("always-approve");
+		expect(narrow).toContain("39% ctx");
+		expect(narrow).not.toContain("test-model");
 	});
 
 	it("keeps the artifact's blocker and reason in Artifact Review", () => {
