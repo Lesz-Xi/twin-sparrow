@@ -243,6 +243,10 @@ import { parseGitUrl } from "../../utils/git.js";
 import { resizeImage } from "../../utils/image-resize.js";
 import { ensureTool } from "../../utils/tools-manager.js";
 import {
+	AurelianTabStatusReporter,
+	aurelianFailureDetail,
+} from "./aurelian-tab-status.js";
+import {
 	ABSENCE,
 	isOrientationStatusMessage,
 	requestHardUiRender,
@@ -2159,6 +2163,15 @@ export class InteractiveMode {
 
 	// Shutdown state
 	private shutdownRequested = false;
+
+	// Inside 2041, what this agent is doing (working, waiting for you, idle,
+	// failed) becomes its session's mark in the 2041 sidebar.
+	private readonly aurelianTabStatus = new AurelianTabStatusReporter(
+		(data) => this.ui.terminal.write(data),
+		isAurelianEmbeddedTerminal(),
+	);
+	// Extension questions still waiting for an answer, newest last.
+	private readonly openQuestions: string[] = [];
 
 	// Set immediately before this process manually raises SIGTSTP (app-level Ctrl+Z
 	// path in handleCtrlZ). The OS-level SIGTSTP backstop checks this to avoid running
@@ -5649,16 +5662,48 @@ export class InteractiveMode {
 	}
 
 	/**
+	 * An extension is asking you something. Inside 2041 the session shows as
+	 * waiting for you, with the question, until you answer.
+	 */
+	private async whileWaitingOnYou<T>(
+		question: string,
+		ask: () => Promise<T>,
+	): Promise<T> {
+		this.openQuestions.push(question);
+		this.aurelianTabStatus.report("waiting", question);
+		try {
+			return await ask();
+		} finally {
+			this.openQuestions.splice(this.openQuestions.lastIndexOf(question), 1);
+			// A question still open underneath keeps the session waiting.
+			const stillOpen = this.openQuestions.at(-1);
+			if (stillOpen !== undefined) {
+				this.aurelianTabStatus.report("waiting", stillOpen);
+			} else {
+				this.aurelianTabStatus.report(
+					this.session.isStreaming ? "working" : "idle",
+				);
+			}
+		}
+	}
+
+	/**
 	 * Create the ExtensionUIContext for extensions.
 	 */
 	private createExtensionUIContext(): ExtensionUIContext {
 		return {
 			select: (title, options, opts) =>
-				this.showExtensionSelector(title, options, opts),
+				this.whileWaitingOnYou(title, () =>
+					this.showExtensionSelector(title, options, opts),
+				),
 			confirm: (title, message, opts) =>
-				this.showExtensionConfirm(title, message, opts),
+				this.whileWaitingOnYou(title, () =>
+					this.showExtensionConfirm(title, message, opts),
+				),
 			input: (title, placeholder, opts) =>
-				this.showExtensionInput(title, placeholder, opts),
+				this.whileWaitingOnYou(title, () =>
+					this.showExtensionInput(title, placeholder, opts),
+				),
 			notify: (message, type) => this.showExtensionNotify(message, type),
 			onTerminalInput: (handler) =>
 				this.addExtensionTerminalInputListener(handler),
@@ -5691,7 +5736,10 @@ export class InteractiveMode {
 			setEditorText: (text) => this.editor.setText(text),
 			getEditorText: () =>
 				this.editor.getExpandedText?.() ?? this.editor.getText(),
-			editor: (title, prefill) => this.showExtensionEditor(title, prefill),
+			editor: (title, prefill) =>
+				this.whileWaitingOnYou(title, () =>
+					this.showExtensionEditor(title, prefill),
+				),
 			setEditorComponent: (factory) => this.setCustomEditorComponent(factory),
 			get theme() {
 				return theme;
@@ -7235,6 +7283,28 @@ export class InteractiveMode {
 		this.startAudioPlayback(tempPath, playbackGeneration);
 	}
 
+	/**
+	 * Finished or failed. 2041 shows done or failed while you are looking
+	 * elsewhere, and clears the mark when you look.
+	 */
+	private reportAgentEndToAurelian(
+		event: Extract<AgentSessionEvent, { type: "agent_end" }>,
+	): void {
+		const lastAssistant = [...event.messages]
+			.reverse()
+			.find((message) => message.role === "assistant") as
+			| AssistantMessage
+			| undefined;
+		if (event.stopReason === "error" || lastAssistant?.stopReason === "error") {
+			this.aurelianTabStatus.report(
+				"failed",
+				aurelianFailureDetail(lastAssistant?.errorMessage),
+			);
+		} else {
+			this.aurelianTabStatus.report("idle");
+		}
+	}
+
 	private async handleEvent(event: AgentSessionEvent): Promise<void> {
 		if (!this.isInitialized) {
 			await this.init();
@@ -7244,6 +7314,7 @@ export class InteractiveMode {
 
 		switch (event.type) {
 			case "agent_start":
+				this.aurelianTabStatus.report("working");
 				this.invalidateLatestAudioState();
 				// New agent turn — reset phase-ledger thinking budget.
 				this.turnThinkingSurfaceUsed = false;
@@ -7663,6 +7734,7 @@ export class InteractiveMode {
 			}
 
 			case "agent_end":
+				this.reportAgentEndToAurelian(event);
 				this.clearDeferredViewportUpdates();
 				if (this.loadingAnimation) {
 					this.loadingAnimation.stop();
@@ -12846,6 +12918,7 @@ export class InteractiveMode {
 	}
 
 	stop(): void {
+		this.aurelianTabStatus.clear();
 		this.operationRailInputUnsubscribe?.();
 		this.operationRailInputUnsubscribe = undefined;
 		this.clearOperationRail(false);

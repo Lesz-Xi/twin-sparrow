@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added turn-state reporting to 2041's sidebar: inside 2041 (`AURELIAN_EMBEDDED_TERMINAL=1`) the TUI sends OSC 21337 tab status, working when a turn starts, waiting (with the question) while an extension dialog asks you something, then idle or failed (with the error's first line) when the turn ends, and clears it when the TUI stops.
 - Added a first-class computer-use runtime (`find_roots`, `observe_ui`, `act_ui`, and related outline tools) adapted from `pi-computer-use`: immutable state-scoped observations, per-resource scheduling, and the signed macOS helper at `/Applications/pi-computer-use.app`. `/computer-use` with no args prints helper/TCC/config status; `/computer-use <task>` loads the in-package `twin-sparrow-computer-use` skill.
 - Added inline slash-command chaining so prompts like `/represent /fpt subject` compose multiple skill routes, with multi-line slash-command coloring and autocomplete for `/` tokens anywhere in the input.
 - Added the `pearl-representation` skill as a project-scope Kimi CLI skill, available via `/pearl-representation` or `/represent`.
