@@ -186,7 +186,7 @@ describe("startup banner (threshold)", () => {
 		expect(narrower[0]?.startsWith("  Good evening")).toBe(true);
 	});
 
-	it("lets the greeting breathe: four quiet rows above it, nine above the threads", () => {
+	it("lets the greeting breathe: seven quiet rows above it, nine above the threads", () => {
 		initTheme("light");
 		// As in the app: the model line fills the mark's third row.
 		const component = banner({ identity: () => MODEL_LINE });
@@ -200,7 +200,7 @@ describe("startup banner (threshold)", () => {
 			line.includes(`— ${QUOTE.author}`),
 		);
 		const thread = lines.findIndex((line) => line.includes("Start-screen"));
-		expect(greeting - cwd - 1).toBe(4);
+		expect(greeting - cwd - 1).toBe(7);
 		expect(thread - author - 1).toBe(9);
 		for (const row of [
 			...lines.slice(cwd + 1, greeting),

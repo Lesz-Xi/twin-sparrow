@@ -926,8 +926,8 @@ export class StartupBannerComponent implements Component {
 	private static readonly ADDRESS = "Chief";
 	/** Columns between the birds and the identity lines, and between the blossom and the greeting. */
 	private static readonly MARK_GAP = 2;
-	/** Blank rows between the head and the greeting: room to breathe. */
-	private static readonly SECTION_GAP = 4;
+	/** Blank rows between the head and the greeting: room to breathe, and the greeting low. */
+	private static readonly SECTION_GAP = 7;
 	/** Blank rows between the quote and the threads: more, so the list sits low. */
 	private static readonly THREADS_GAP = 9;
 
