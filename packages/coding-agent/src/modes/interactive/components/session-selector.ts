@@ -68,6 +68,8 @@ class SessionSelectorHeader implements Component {
 		null;
 	private statusTimeout: ReturnType<typeof setTimeout> | null = null;
 	private showRenameHint = false;
+	/** "remove" when removal keeps the session (and can be undone). */
+	private deleteVerb: "delete" | "remove" = "delete";
 
 	constructor(
 		scope: SessionScope,
@@ -113,6 +115,10 @@ class SessionSelectorHeader implements Component {
 
 	setConfirmingDeletePath(path: string | null): void {
 		this.confirmingDeletePath = path;
+	}
+
+	setDeleteVerb(verb: "delete" | "remove"): void {
+		this.deleteVerb = verb;
 	}
 
 	private clearStatusTimeout(): void {
@@ -186,7 +192,9 @@ class SessionSelectorHeader implements Component {
 		let hintLine1: string;
 		let hintLine2: string;
 		if (this.confirmingDeletePath !== null) {
-			const confirmHint = `Delete session? ${keyHint("tui.select.confirm", "confirm")} · ${keyHint("tui.select.cancel", "cancel")}`;
+			const question =
+				this.deleteVerb === "remove" ? "Remove session?" : "Delete session?";
+			const confirmHint = `${question} ${keyHint("tui.select.confirm", "confirm")} · ${keyHint("tui.select.cancel", "cancel")}`;
 			hintLine1 = theme.fg("error", truncateToWidth(confirmHint, width, "…"));
 			hintLine2 = "";
 		} else if (this.statusMessage) {
@@ -206,7 +214,7 @@ class SessionSelectorHeader implements Component {
 			const hint2Parts = [
 				keyHint("app.session.toggleSort", "sort"),
 				keyHint("app.session.toggleNamedFilter", "named"),
-				keyHint("app.session.delete", "delete"),
+				keyHint("app.session.delete", this.deleteVerb),
 				keyHint("app.session.togglePath", `path ${pathState}`),
 			];
 			if (this.showRenameHint) {
@@ -337,6 +345,7 @@ class SessionList implements Component, Focusable {
 	public onDeleteConfirmationChange?: (path: string | null) => void;
 	public onDeleteSession?: (sessionPath: string) => Promise<void>;
 	public onRenameSession?: (sessionPath: string) => void;
+	public onUndoRemove?: () => void;
 	public onError?: (message: string) => void;
 	private maxVisible: number = 10; // Max sessions visible (one line each)
 
@@ -630,6 +639,11 @@ class SessionList implements Component, Focusable {
 			return;
 		}
 
+		if (this.onUndoRemove && kb.matches(keyData, "app.session.undoRemove")) {
+			this.onUndoRemove();
+			return;
+		}
+
 		// Rename selected session
 		if (kb.matches(keyData, "app.session.rename")) {
 			const selected = this.filteredSessions[this.selectedIndex];
@@ -698,6 +712,28 @@ class SessionList implements Component, Focusable {
 type SessionsLoader = (
 	onProgress?: SessionListProgress,
 ) => Promise<SessionInfo[]>;
+
+/** What removing a session did; `undo` is offered only when it can be undone. */
+export type SessionRemoval =
+	| {
+			ok: true;
+			message: string;
+			undo?: () => Promise<{ ok: boolean; message: string }>;
+	  }
+	| { ok: false; error: string };
+
+/** The selector's own delete (trash, else unlink), for hosts without a removal of their own. */
+export async function deleteWithoutUndo(
+	sessionPath: string,
+): Promise<SessionRemoval> {
+	const result = await deleteSessionFile(sessionPath);
+	if (!result.ok) return { ok: false, error: result.error ?? "Unknown error" };
+	return {
+		ok: true,
+		message:
+			result.method === "trash" ? "Session moved to trash" : "Session deleted",
+	};
+}
 
 /**
  * Delete a session file, trying the `trash` CLI first, then falling back to unlink
@@ -781,6 +817,11 @@ export class SessionSelectorComponent extends Container implements Focusable {
 	private currentLoading = false;
 	private allLoading = false;
 	private allLoadSeq = 0;
+	/** Removals that can still be undone, latest last. */
+	private readonly undoStack: (() => Promise<{
+		ok: boolean;
+		message: string;
+	}>)[] = [];
 
 	private mode: "list" | "rename" = "list";
 	private renameInput = new Input();
@@ -831,6 +872,8 @@ export class SessionSelectorComponent extends Container implements Focusable {
 			) => Promise<void>;
 			showRenameHint?: boolean;
 			keybindings?: KeybindingsManager;
+			/** Replaces the default delete (trash, else unlink), e.g. with a removal that can be undone. */
+			removeSession?: (sessionPath: string) => Promise<SessionRemoval>;
 		},
 		currentSessionFilePath?: string,
 	) {
@@ -850,6 +893,8 @@ export class SessionSelectorComponent extends Container implements Focusable {
 		this.renameSession = renameSession;
 		this.canRename = !!renameSession;
 		this.header.setShowRenameHint(options?.showRenameHint ?? this.canRename);
+		const removeSession = options?.removeSession ?? deleteWithoutUndo;
+		if (options?.removeSession) this.header.setDeleteVerb("remove");
 
 		// Create session list (starts empty, will be populated after load)
 		this.sessionList = new SessionList(
@@ -913,9 +958,22 @@ export class SessionSelectorComponent extends Container implements Focusable {
 
 		// Handle session deletion
 		this.sessionList.onDeleteSession = async (sessionPath: string) => {
-			const result = await deleteSessionFile(sessionPath);
+			let result: SessionRemoval;
+			try {
+				result = await removeSession(sessionPath);
+			} catch (error) {
+				result = {
+					ok: false,
+					error: error instanceof Error ? error.message : String(error),
+				};
+			}
 
-			if (result.ok) {
+			if ("error" in result) {
+				this.header.setStatusMessage(
+					{ type: "error", message: `Failed to remove: ${result.error}` },
+					3000,
+				);
+			} else {
 				if (this.currentSessions) {
 					this.currentSessions = this.currentSessions.filter(
 						(s) => s.path !== sessionPath,
@@ -934,25 +992,55 @@ export class SessionSelectorComponent extends Container implements Focusable {
 				const showCwd = this.scope === "all";
 				this.sessionList.setSessions(sessions, showCwd);
 
-				const msg =
-					result.method === "trash"
-						? "Session moved to trash"
-						: "Session deleted";
-				this.header.setStatusMessage({ type: "info", message: msg }, 2000);
+				if (result.undo) this.undoStack.push(result.undo);
+				const message = result.undo
+					? `${result.message} · ${keyText("app.session.undoRemove")} to undo`
+					: result.message;
+				this.header.setStatusMessage({ type: "info", message }, 4000);
 				await this.refreshSessionsAfterMutation();
-			} else {
-				const errorMessage = result.error ?? "Unknown error";
-				this.header.setStatusMessage(
-					{ type: "error", message: `Failed to delete: ${errorMessage}` },
-					3000,
-				);
 			}
 
 			this.requestRender();
 		};
 
+		this.sessionList.onUndoRemove = () => {
+			void this.undoLastRemoval();
+		};
+
 		// Start loading current sessions immediately
 		this.loadCurrentSessions();
+	}
+
+	private async undoLastRemoval(): Promise<void> {
+		const undo = this.undoStack.pop();
+		if (!undo) {
+			this.header.setStatusMessage(
+				{ type: "info", message: "Nothing to undo" },
+				2000,
+			);
+			this.requestRender();
+			return;
+		}
+		let outcome: { ok: boolean; message: string };
+		try {
+			outcome = await undo();
+		} catch (error) {
+			outcome = {
+				ok: false,
+				message: error instanceof Error ? error.message : String(error),
+			};
+		}
+		this.header.setStatusMessage(
+			{
+				type: outcome.ok ? "info" : "error",
+				message: outcome.ok
+					? outcome.message
+					: `Undo failed: ${outcome.message}`,
+			},
+			3000,
+		);
+		if (outcome.ok) await this.refreshSessionsAfterMutation();
+		this.requestRender();
 	}
 
 	private loadCurrentSessions(): void {
@@ -1016,6 +1104,13 @@ export class SessionSelectorComponent extends Container implements Focusable {
 		try {
 			await renameSession(target, next);
 			await this.refreshSessionsAfterMutation();
+		} catch (error) {
+			// Shown, not thrown: the caller does not await this.
+			const message = error instanceof Error ? error.message : String(error);
+			this.header.setStatusMessage(
+				{ type: "error", message: `Failed to rename: ${message}` },
+				4000,
+			);
 		} finally {
 			this.exitRenameMode();
 		}

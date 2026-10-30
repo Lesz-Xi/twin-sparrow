@@ -53,6 +53,7 @@ import {
 	getAgentDir,
 	getAuthPath,
 	getDebugLogPath,
+	getSessionsDir,
 	getShareViewerUrl,
 	getUpdateInstruction,
 	VERSION,
@@ -194,9 +195,15 @@ import {
 	SessionCardStateTracker,
 } from "../../core/session-card-state.js";
 import {
+	removeArcs,
+	renameArc,
+	restoreArcs,
+} from "../../core/session-library-actions.js";
+import {
 	NO_MESSAGES_LABEL,
 	type SessionContext,
 	type SessionInfo,
+	type SessionListProgress,
 	SessionManager,
 } from "../../core/session-manager.js";
 import {
@@ -301,7 +308,9 @@ import {
 } from "./components/plan-aperture.js";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.js";
 import {
+	deleteWithoutUndo,
 	formatSessionDate,
+	type SessionRemoval,
 	SessionSelectorComponent,
 } from "./components/session-selector.js";
 import { SettingsSelectorComponent } from "./components/settings-selector.js";
@@ -359,6 +368,12 @@ import {
 	shouldKeepPlanApertureSticky,
 } from "./plan-intent.js";
 import { MAX_REFERENCE_IMAGES } from "./reference-image.js";
+import {
+	arcRecallFromLibraryEntry,
+	listLibraryEntries,
+	SessionLibraryLink,
+	sessionInfoFromLibraryEntry,
+} from "./session-library-link.js";
 import {
 	getAvailableThemes,
 	getAvailableThemesWithPaths,
@@ -2361,6 +2376,15 @@ export class InteractiveMode {
 	// Shutdown state
 	private shutdownRequested = false;
 
+	// The open session in the session library: its live marker, its 2041
+	// announcement, and its index entry after each turn, read from memory.
+	private readonly libraryLink = new SessionLibraryLink({
+		write: (data) => this.ui.terminal.write(data),
+		announce: isAurelianEmbeddedTerminal(),
+	});
+	// Start-screen recall cards from the last listing served by the index.
+	private readonly libraryRecalls = new Map<string, ArcRecall>();
+
 	// Set immediately before this process manually raises SIGTSTP (app-level Ctrl+Z
 	// path in handleCtrlZ). The OS-level SIGTSTP backstop checks this to avoid running
 	// terminal cleanup twice for the same suspend.
@@ -2854,6 +2878,8 @@ export class InteractiveMode {
 				this.refreshAutocomplete(this.fdPath);
 			},
 		);
+		// Take up the open session in the library before the first listing reads it.
+		void this.libraryLink.attach(this.sessionManager);
 		void this.listProjectSessions().catch(() => undefined);
 
 		// Extensions (MCP session_start is non-blocking; see mcp-extension.ts).
@@ -3074,7 +3100,7 @@ export class InteractiveMode {
 		const banner = new StartupBannerComponent({
 			cwd: this.sessionManager.getCwd(),
 			version: VERSION,
-			recall: readArcRecall,
+			recall: (path) => this.recallArc(path),
 			onChange: () => this.ui.requestRender(),
 			identity: () => {
 				const model = this.session.state.model;
@@ -3095,11 +3121,80 @@ export class InteractiveMode {
 	 * arc list and the history-picker warm-up so the store is read once.
 	 */
 	private listProjectSessions(): Promise<SessionInfo[]> {
-		this.projectSessionsAtStartup ??= SessionManager.list(
-			this.sessionManager.getCwd(),
-			this.sessionManager.getSessionDir(),
-		);
+		this.projectSessionsAtStartup ??= this.listSessions("project");
 		return this.projectSessionsAtStartup;
+	}
+
+	/**
+	 * Sessions for the start screen and /resume: from the session library when
+	 * its index can serve (it re-reads only what changed), else the full scan,
+	 * which reads every session file whole.
+	 */
+	private async listSessions(
+		scope: "project" | "all",
+		onProgress?: SessionListProgress,
+	): Promise<SessionInfo[]> {
+		const sessionDir = this.sessionManager.getSessionDir();
+		// A failed listing is not an error here: the scan below is the old path.
+		const entries = await listLibraryEntries({
+			...(scope === "project" && { sessionDir }),
+			own: this.libraryLink.currentEntry(),
+		}).catch(() => undefined);
+		if (entries) {
+			for (const entry of entries) {
+				this.libraryRecalls.set(entry.path, arcRecallFromLibraryEntry(entry));
+			}
+			return entries.map(sessionInfoFromLibraryEntry);
+		}
+		return scope === "project"
+			? SessionManager.list(
+					this.sessionManager.getCwd(),
+					sessionDir,
+					onProgress,
+				)
+			: SessionManager.listAll(onProgress);
+	}
+
+	/** A start-screen recall: from the index when it listed the arc, else from the file. */
+	private recallArc(sessionPath: string): Promise<ArcRecall> {
+		const known = this.libraryRecalls.get(sessionPath);
+		return known ? Promise.resolve(known) : readArcRecall(sessionPath);
+	}
+
+	/** A session file in the library's sessions folder (`<sessions>/<project>/<file>`). */
+	private isLibrarySession(sessionPath: string): boolean {
+		return (
+			path.resolve(path.dirname(path.dirname(sessionPath))) ===
+			path.resolve(getSessionsDir())
+		);
+	}
+
+	/**
+	 * /resume's delete. A library session moves to the holding folder and
+	 * ctrl+z brings it back; one open in another tab is refused. A session
+	 * outside the library keeps the old delete (trash, else unlink).
+	 */
+	private async removeSessionWithUndo(
+		sessionPath: string,
+	): Promise<SessionRemoval> {
+		if (!this.isLibrarySession(sessionPath)) {
+			return deleteWithoutUndo(sessionPath);
+		}
+		const removed = await removeArcs([sessionPath]);
+		const moved = removed.ok[0];
+		if (!moved) {
+			return { ok: false, error: removed.failed[0]?.reason ?? "not removed" };
+		}
+		return {
+			ok: true,
+			message: "Removed",
+			undo: async () => {
+				const back = await restoreArcs([moved.to]);
+				return back.ok[0]
+					? { ok: true, message: "Restored" }
+					: { ok: false, message: back.failed[0]?.reason ?? "not restored" };
+			},
+		};
 	}
 
 	/** Fills the start screen's arc list from the session store; absent on failure. */
@@ -3985,6 +4080,7 @@ export class InteractiveMode {
 		this.applyRuntimeSettings();
 		await this.bindCurrentSessionExtensions();
 		this.subscribeToAgent();
+		void this.libraryLink.attach(this.sessionManager);
 		await this.updateAvailableProviderCount();
 		this.updateEditorBorderColor();
 		this.updateTerminalTitle();
@@ -7981,6 +8077,7 @@ export class InteractiveMode {
 			}
 
 			case "agent_end":
+				this.libraryLink.turnEnded();
 				this.clearDeferredViewportUpdates();
 				if (this.loadingAnimation) {
 					this.loadingAnimation.stop();
@@ -8616,6 +8713,11 @@ export class InteractiveMode {
 		// This prevents escape sequences from leaking to the parent shell over slow SSH.
 		await this.ui.terminal.drainInput(1000);
 
+		// The last turn's library entry, if still pending; quitting never waits long on it.
+		await Promise.race([
+			this.libraryLink.flush(),
+			new Promise((resolve) => setTimeout(resolve, 500)),
+		]);
 		this.stop();
 		this.printResumeRecipe();
 		process.exit(0);
@@ -10639,13 +10741,8 @@ export class InteractiveMode {
 	private showSessionSelector(): void {
 		this.showSelector((done) => {
 			const selector = new SessionSelectorComponent(
-				(onProgress) =>
-					SessionManager.list(
-						this.sessionManager.getCwd(),
-						this.sessionManager.getSessionDir(),
-						onProgress,
-					),
-				SessionManager.listAll,
+				(onProgress) => this.listSessions("project", onProgress),
+				(onProgress) => this.listSessions("all", onProgress),
 				async (sessionPath) => {
 					done();
 					await this.handleResumeSession(sessionPath);
@@ -10665,9 +10762,25 @@ export class InteractiveMode {
 					) => {
 						const next = (nextName ?? "").trim();
 						if (!next) return;
-						const mgr = SessionManager.open(sessionFilePath);
-						mgr.appendSessionInfo(next);
+						if (sessionFilePath === this.sessionManager.getSessionFile()) {
+							// The open session, through its own manager: a second one
+							// would append from a stale leaf and leave memory behind.
+							this.sessionManager.appendSessionInfo(next);
+							this.libraryLink.turnEnded();
+							this.updateTerminalTitle();
+							return;
+						}
+						if (!this.isLibrarySession(sessionFilePath)) {
+							SessionManager.open(sessionFilePath).appendSessionInfo(next);
+							return;
+						}
+						// Refused while another tab holds it open.
+						const renamed = await renameArc(sessionFilePath, next);
+						const failure = renamed.failed[0];
+						if (failure) throw new Error(failure.reason);
 					},
+					removeSession: (sessionFilePath) =>
+						this.removeSessionWithUndo(sessionFilePath),
 					showRenameHint: true,
 					keybindings: this.keybindings,
 				},
@@ -12397,6 +12510,7 @@ export class InteractiveMode {
 		}
 
 		this.sessionManager.appendSessionInfo(name);
+		this.libraryLink.turnEnded();
 		this.updateTerminalTitle();
 		this.chatContainer.addChild(new Spacer(1));
 		this.chatContainer.addChild(
@@ -13193,6 +13307,7 @@ export class InteractiveMode {
 	}
 
 	stop(): void {
+		this.libraryLink.releaseSync();
 		this.operationRailInputUnsubscribe?.();
 		this.operationRailInputUnsubscribe = undefined;
 		this.clearOperationRail(false);
