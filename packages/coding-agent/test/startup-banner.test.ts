@@ -12,7 +12,7 @@ import {
 	THRESHOLD_QUOTES,
 } from "../src/modes/interactive/components/threshold-content.js";
 import {
-	BLOSSOM_RISE,
+	BLOSSOM_HEIGHT,
 	BLOSSOM_WIDTH,
 	drawsSextantsNatively,
 	foregroundToBackground,
@@ -100,46 +100,90 @@ describe("startup banner (threshold)", () => {
 		expect(output).not.toContain("[Image:");
 	});
 
-	it("sits top left: the birds at the band inset, the identity lines beside them, the blossom past the widest line", () => {
+	it("sits top left: the birds at the band inset, the identity lines beside them, and nothing after", () => {
 		initTheme("light");
 		const lines = banner({ identity: () => MODEL_LINE })
 			.render(120)
 			.map((line) => stripAnsi(line));
 		const textCol = 2 + TWINS_WIDTH + 2;
-		const blossomCol = textCol + MODEL_LINE.length + 2;
-		const head = lines.slice(1, 1 + BLOSSOM_RISE + 3);
-		// The blossom rises above the birds; the lines start beside the birds.
-		for (const row of head.slice(0, BLOSSOM_RISE)) {
-			expect(row).not.toContain("Twin-Sparrow");
-			expect(columns(row, 0, blossomCol).trim()).toBe("");
-		}
-		const beside = head.slice(BLOSSOM_RISE);
-		expect(columnOf(beside[0], "Twin-Sparrow 4.12")).toBe(textCol);
-		expect(columnOf(beside[1], MODEL_LINE)).toBe(textCol);
-		expect(columnOf(beside[2], "/tmp/Twin-Sparrow")).toBe(textCol);
-		// Two clear columns between the model line and the blossom, as between the birds and the lines.
-		expect(
-			columns(beside[1] ?? "", textCol + MODEL_LINE.length, blossomCol),
-		).toBe("  ");
+		const head = lines.slice(1, 4);
+		expect(columnOf(head[0], "Twin-Sparrow 4.12")).toBe(textCol);
+		expect(columnOf(head[1], MODEL_LINE)).toBe(textCol);
+		expect(columnOf(head[2], "/tmp/Twin-Sparrow")).toBe(textCol);
 		for (const row of head) {
 			expect(row.startsWith("  ")).toBe(true);
-			expect(columns(row, 2, 2 + TWINS_WIDTH)).toMatch(MARK_GLYPHS);
-			expect(columns(row, blossomCol, blossomCol + BLOSSOM_WIDTH)).toMatch(
-				MARK_GLYPHS,
-			);
-			// Nothing after the blossom.
-			expect(columns(row, blossomCol + BLOSSOM_WIDTH).trim()).toBe("");
+			expect(columns(row, 2, 2 + TWINS_WIDTH)).toMatch(/^[ ▀▄█]+$/);
 		}
-		expect(
-			head
-				.map((row) => columns(row, blossomCol, blossomCol + BLOSSOM_WIDTH))
-				.join(""),
-		).toMatch(MARK_INK);
-		// No rule under the head: the mark and the lines are the whole header.
+		// The birds and the lines are the whole header: nothing after the lines, no rule under them.
+		expect(columns(head[1] ?? "", textCol + MODEL_LINE.length).trim()).toBe("");
+		expect(lines[4]?.trim()).toBe("");
 		expect(lines.join("\n")).not.toContain("─");
 	});
 
-	it("lets the greeting breathe: four quiet rows above it, nine above the threads' card", () => {
+	/** The front matter's rows as drawn: the greeting, its blank row, the quote and its author. */
+	function frontRows(
+		width: number,
+		overrides: Partial<StartupBannerOptions> = {},
+	): string[] {
+		const lines = banner(overrides)
+			.render(width)
+			.map((line) => stripAnsi(line));
+		const greeting = lines.findIndex((line) => line.includes("Good evening"));
+		return lines.slice(greeting, greeting + BLOSSOM_HEIGHT);
+	}
+
+	it("sets the blossom in the greeting's margin: the bloom by the greeting, the stem on the author line, two columns before the text", () => {
+		initTheme("light");
+		const front = frontRows(120, { identity: () => MODEL_LINE });
+		expect(BLOSSOM_HEIGHT).toBe(4);
+		expect(front[3]).toContain("— David Deutsch");
+		const textCol = columnOf(front[0], "Good evening");
+		const flowerCol = textCol - 2 - BLOSSOM_WIDTH;
+		expect(flowerCol).toBeGreaterThan(2);
+		expect(columnOf(front[2], '"Good explanations')).toBe(textCol);
+		for (const row of front) {
+			expect(columns(row, 0, flowerCol).trim()).toBe("");
+			expect(columns(row, flowerCol, flowerCol + BLOSSOM_WIDTH)).toMatch(
+				MARK_GLYPHS,
+			);
+			expect(columns(row, flowerCol + BLOSSOM_WIDTH, textCol)).toBe("  ");
+		}
+		expect(columns(front[0] ?? "", flowerCol, textCol)).toMatch(MARK_INK);
+		expect(columns(front[3] ?? "", flowerCol, textCol)).toMatch(MARK_INK);
+		// Exactly the drawn blossom in those cells, not shifted within its clear border.
+		expect(
+			front.map((row) => columns(row, flowerCol, flowerCol + BLOSSOM_WIDTH)),
+		).toEqual(renderThresholdBlossom().map((row) => stripAnsi(row)));
+	});
+
+	it("keeps the blossom where it is whatever the model and the folder", () => {
+		initTheme("light");
+		const short = frontRows(120, { identity: () => "Haiku" });
+		const long = frontRows(120, {
+			identity: () => "Claude Haiku 4.5 (latest) with high effort",
+			cwd: "/a/much/longer/project/folder/that/keeps/going/Twin-Sparrow",
+		});
+		expect(long).toEqual(short);
+		expect(short.join("\n")).toMatch(MARK_INK);
+	});
+
+	it("leaves the blossom out where the greeting has no margin", () => {
+		initTheme("light");
+		const hasBlossom = (width: number) =>
+			MARK_INK.test(frontRows(width).join("\n"));
+		const first = Array.from({ length: 100 }, (_, i) => 40 + i).find(
+			hasBlossom,
+		);
+		expect(first).toBeDefined();
+		const width = first ?? 0;
+		// The front matter is indented from 72 content columns (inset two each side).
+		expect(width - 4).toBe(72);
+		const narrower = frontRows(width - 1);
+		expect(narrower.join("\n")).not.toMatch(MARK_INK);
+		expect(narrower[0]?.startsWith("  Good evening")).toBe(true);
+	});
+
+	it("lets the greeting breathe: four quiet rows above it, nine above the threads", () => {
 		initTheme("light");
 		// As in the app: the model line fills the mark's third row.
 		const component = banner({ identity: () => MODEL_LINE });
@@ -152,12 +196,10 @@ describe("startup banner (threshold)", () => {
 		const author = lines.findIndex((line) => line.includes("— David Deutsch"));
 		const thread = lines.findIndex((line) => line.includes("Start-screen"));
 		expect(greeting - cwd - 1).toBe(4);
-		// Nine quiet rows, then the card's top rule, then the first thread.
-		expect(thread - author - 1).toBe(9 + 1);
-		expect(lines[thread - 1]?.trim()).toMatch(/^┌─+┐$/);
+		expect(thread - author - 1).toBe(9);
 		for (const row of [
 			...lines.slice(cwd + 1, greeting),
-			...lines.slice(author + 1, thread - 1),
+			...lines.slice(author + 1, thread),
 		])
 			expect(row.trim()).toBe("");
 	});
@@ -189,34 +231,6 @@ describe("startup banner (threshold)", () => {
 		// and twelve columns of text.
 		const inset = columnOf(head(width), "Twin-Sparrow") - TWINS_WIDTH - 2;
 		expect(width - inset * 2).toBe(TWINS_WIDTH + 2 + 12);
-	});
-
-	it("leaves the blossom out where it does not fit beside the whole lines, never clipping them for it", () => {
-		initTheme("light");
-		const render = (width: number) =>
-			banner({ identity: () => MODEL_LINE })
-				.render(width)
-				.map((line) => stripAnsi(line));
-		// Drawn in text, the blossom rises a row above the name: the first head row is its alone.
-		const hasBlossom = (width: number) => {
-			const top = render(width)[1] ?? "";
-			return top.trim() !== "" && !top.includes("Twin-Sparrow");
-		};
-		const first = Array.from({ length: 100 }, (_, i) => 40 + i).find(
-			hasBlossom,
-		);
-		expect(first).toBeDefined();
-		const width = first ?? 0;
-		// Inset two: the birds, the gap, the whole model line, the gap, the blossom.
-		expect(width - 4).toBe(
-			TWINS_WIDTH + 2 + MODEL_LINE.length + 2 + BLOSSOM_WIDTH,
-		);
-		// One column short, the birds and the whole lines stay, the name on the head's first row.
-		const narrower = render(width - 1);
-		expect(hasBlossom(width - 1)).toBe(false);
-		expect(narrower[1]).toContain("Twin-Sparrow 4.12");
-		expect(narrower[1]).toMatch(/[▀▄█]/);
-		expect(narrower.join("\n")).toContain(MODEL_LINE);
 	});
 
 	it("drops the old splash: no tips, no session tree, no user@host", () => {
@@ -269,7 +283,7 @@ describe("startup banner (threshold)", () => {
 		expect(after).not.toContain("A sixth arc");
 	});
 
-	it.each([20, 39, 40, 41, 42, 43, 52, 80, 82, 83, 160])(
+	it.each([20, 39, 40, 41, 42, 43, 52, 75, 76, 80, 160])(
 		"never exceeds %i columns",
 		(width) => {
 			initTheme("light");
@@ -337,7 +351,7 @@ describe("threshold content", () => {
 			initTheme("light");
 			const birds = renderTwinSparrows();
 			const blossom = renderThresholdBlossom({ sextants });
-			expect(blossom).toHaveLength(birds.length + BLOSSOM_RISE);
+			expect(blossom).toHaveLength(BLOSSOM_HEIGHT);
 			for (const row of birds) {
 				expect(visibleWidth(row)).toBe(TWINS_WIDTH);
 				expect(stripAnsi(row)).toMatch(/^[ ▀▄█]+$/);
@@ -443,8 +457,8 @@ describe("threshold content", () => {
 			const SHAPE = sextants ? SEXTANT : HALF;
 			const blossomPixels = () =>
 				cellPixels(renderThresholdBlossom({ sextants }), SHAPE);
-			/** The bloom: the rows above the birds and the birds' first row. */
-			const BLOOM_ROWS = (BLOSSOM_RISE + 1) * SHAPE.rows;
+			/** The bloom: the flower's first two rows, by the greeting and the row under it. */
+			const BLOOM_ROWS = 2 * SHAPE.rows;
 
 			it("centres the bloom on its cells: mirror-symmetric, a clear column either side", () => {
 				initTheme("light");
@@ -460,7 +474,7 @@ describe("threshold content", () => {
 				}
 			});
 
-			it("rises above the birds and stands on their toe line", () => {
+			it("fills its four rows: the bloom at the top, the stem down to the foot", () => {
 				initTheme("light");
 				const pixels = blossomPixels();
 				expect(pixels[0]).toMatch(/[tmg]/);

@@ -1,11 +1,10 @@
 import { theme } from "../theme/theme.js";
 
 /**
- * The start screen's mark: two sparrows facing each other in the top-left
- * corner, the identity lines beside them, and a blossom on the far side of
- * the lines. The banner sets the three parts in a row (see thresholdMark).
- * The whole mark is text, so it renders in every terminal without an image
- * payload.
+ * The start screen's marks: two sparrows facing each other in the top-left
+ * corner beside the identity lines, and a blossom in the greeting's margin,
+ * like a printer's ornament beside an epigraph. Both marks are text, so
+ * they render in every terminal without an image payload.
  *
  * Every part is a grid of pixels: B ink, W wing, K beak and petal, G leaf,
  * "." clear (the birds' eyes are clear on purpose, so they read in the
@@ -36,9 +35,9 @@ const TWINS_GRID = SPARROW_GRID.map(
 /**
  * The blossom from the Folio twins (concept 12), sampled from its geometry:
  * five round petals on a ring around an ink eye (petal distance to petal
- * radius 3.7 : 2), a stem with one bend, a leaf. It rises a row above the
- * birds and stands on their toe line, the mirror-symmetric bloom centred on
- * its cells, with a clear column on either side.
+ * radius 3.7 : 2), a stem with one bend, a leaf. Four rows tall, as tall as
+ * the greeting and its quote: the mirror-symmetric bloom beside the greeting,
+ * the stem down to the author line, a clear column on either side.
  *
  * Drawn on sextant cells (2 x 3 solid sub-blocks a cell) the bloom keeps its
  * notched, round petals. Sextants are solid only where the terminal draws
@@ -191,18 +190,14 @@ const BLOSSOMS = {
 
 /** The text blossom's width in terminal columns. */
 export const BLOSSOM_WIDTH = BLOSSOMS.sextant[0]?.length ?? 0;
+/** The blossom's height in terminal rows, in both media. */
+export const BLOSSOM_HEIGHT = BLOSSOMS.sextant.length;
 if (
-	BLOSSOMS.halfBlock.length !== BLOSSOMS.sextant.length ||
-	BLOSSOMS.halfBlock[0]?.length !== BLOSSOM_WIDTH ||
-	BLOSSOMS.sextant.length < TWINS.length
+	BLOSSOMS.halfBlock.length !== BLOSSOM_HEIGHT ||
+	BLOSSOMS.halfBlock[0]?.length !== BLOSSOM_WIDTH
 ) {
-	throw new Error(
-		"threshold-sparrow: both blossoms must fill the same cells, at least as tall as the birds",
-	);
+	throw new Error("threshold-sparrow: both blossoms must fill the same cells");
 }
-
-/** Rows the text blossom rises above the birds. */
-export const BLOSSOM_RISE = BLOSSOMS.sextant.length - TWINS.length;
 
 /**
  * Aurelian and iTerm2 paint the sextant block with their own box-drawing code
@@ -244,10 +239,7 @@ export function renderTwinSparrows(): string[] {
 	return TWINS.map((cells) => paintRow(cells, TWINS_WIDTH));
 }
 
-/**
- * The blossom in text, BLOSSOM_RISE rows taller than the birds, each row
- * exactly BLOSSOM_WIDTH columns wide.
- */
+/** The blossom in text: BLOSSOM_HEIGHT rows, each exactly BLOSSOM_WIDTH columns wide. */
 export function renderThresholdBlossom(
 	options: { sextants?: boolean } = {},
 ): string[] {
@@ -258,20 +250,13 @@ export function renderThresholdBlossom(
 	return blossom.map((cells) => paintRow(cells, BLOSSOM_WIDTH));
 }
 
-/** The mark as the start screen draws it. */
-export interface ThresholdMark {
-	/** The twin sparrows, rows of text each exactly TWINS_WIDTH columns wide. */
-	readonly birds: readonly string[];
-	/** The blossom, from the head's first row: rows of text each exactly `width` columns wide. */
-	readonly blossom: Readonly<{ rows: readonly string[]; width: number }>;
-	/** The head row the birds and the identity lines start on: the blossom rises this far above them. */
-	readonly birdRow: number;
+/** The blossom as the start screen draws it. */
+export interface ThresholdBlossom {
+	/** Rows of text, each exactly `width` columns wide. */
+	readonly rows: readonly string[];
+	readonly width: number;
 }
 
-export function thresholdMark(): ThresholdMark {
-	return {
-		birds: renderTwinSparrows(),
-		blossom: { rows: renderThresholdBlossom(), width: BLOSSOM_WIDTH },
-		birdRow: BLOSSOM_RISE,
-	};
+export function thresholdBlossom(): ThresholdBlossom {
+	return { rows: renderThresholdBlossom(), width: BLOSSOM_WIDTH };
 }

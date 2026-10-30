@@ -315,7 +315,11 @@ import {
 	quoteForDay,
 	type RecentArc,
 } from "./components/threshold-content.js";
-import { thresholdMark, TWINS_WIDTH } from "./components/threshold-sparrow.js";
+import {
+	renderTwinSparrows,
+	thresholdBlossom,
+	TWINS_WIDTH,
+} from "./components/threshold-sparrow.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
 import {
 	collapseAllExpandableToolsExcept,
@@ -919,11 +923,11 @@ export class StartupBannerComponent implements Component {
 	/** Folio sets its front matter about a third of the way across. */
 	private static readonly FRONT_MATTER_INDENT_RATIO = 0.34;
 	private static readonly ADDRESS = "Chief";
-	/** Columns between the birds and the identity lines, and between the lines and the blossom. */
+	/** Columns between the birds and the identity lines, and between the blossom and the greeting. */
 	private static readonly MARK_GAP = 2;
 	/** Blank rows between the head and the greeting: room to breathe. */
 	private static readonly SECTION_GAP = 4;
-	/** Blank rows between the quote and the threads' card: more, so the list sits low. */
+	/** Blank rows between the quote and the threads: more, so the list sits low. */
 	private static readonly THREADS_GAP = 9;
 
 	private recentArcs: RecentArc[] = [];
@@ -1061,42 +1065,28 @@ export class StartupBannerComponent implements Component {
 		return lines;
 	}
 
-	/**
-	 * Top left: the twin sparrows, then name and version, model and cwd beside
-	 * them, then the blossom on the far side of the widest line. The blossom
-	 * is ornament: where it does not fit beside the whole lines it is left
-	 * out, and the lines keep their room.
-	 */
+	/** Top left: the twin sparrows, then name and version, model and cwd beside them. */
 	private head(width: number): string[] {
 		const gap = " ".repeat(StartupBannerComponent.MARK_GAP);
 		const textColumn = TWINS_WIDTH + gap.length;
 		if (width < textColumn + 12) return this.identityLines(width);
-		const mark = thresholdMark();
+		const birds = renderTwinSparrows();
 		const text = this.identityLines(width - textColumn);
-		const textWidth = Math.max(0, ...text.map((line) => visibleWidth(line)));
-		const blossomColumn = textColumn + textWidth + gap.length;
-		const blossom =
-			blossomColumn + mark.blossom.width <= width ? mark.blossom : undefined;
-		const birdRow = blossom ? mark.birdRow : 0;
-		const rows = Math.max(
-			birdRow + Math.max(mark.birds.length, text.length),
-			blossom?.rows.length ?? 0,
+		const rows = Math.max(birds.length, text.length);
+		return Array.from(
+			{ length: rows },
+			(_, row) =>
+				`${birds[row] ?? " ".repeat(TWINS_WIDTH)}${gap}${text[row] ?? ""}`,
 		);
-		const lines: string[] = [];
-		for (let row = 0; row < rows; row += 1) {
-			const birds = mark.birds[row - birdRow] ?? " ".repeat(TWINS_WIDTH);
-			const line = text[row - birdRow] ?? "";
-			if (!blossom) {
-				lines.push(`${birds}${gap}${line}`);
-				continue;
-			}
-			const fill = " ".repeat(textWidth - visibleWidth(line));
-			const flower = blossom.rows[row] ?? " ".repeat(blossom.width);
-			lines.push(`${birds}${gap}${line}${fill}${gap}${flower}`);
-		}
-		return lines;
 	}
 
+	/**
+	 * The greeting and the day's quote, set about a third of the way across,
+	 * and the blossom in their margin as a printer's ornament: the bloom beside
+	 * the greeting, the stem down to the author line, two columns before the
+	 * text. It stands only where the front matter is indented, so it never
+	 * moves with the model or the folder.
+	 */
 	private frontMatter(width: number): string[] {
 		const now = this.now();
 		const quote = quoteForDay(now);
@@ -1104,39 +1094,48 @@ export class StartupBannerComponent implements Component {
 			width >= 72
 				? Math.floor(width * StartupBannerComponent.FRONT_MATTER_INDENT_RATIO)
 				: 0;
-		const indent = " ".repeat(indentWidth);
 		const budget = Math.max(1, width - indentWidth);
-		return [
-			indent +
-				theme.bold(
-					theme.fg(
-						"text",
-						truncateToWidth(
-							`${greetingForHour(now.getHours())}, ${StartupBannerComponent.ADDRESS}.`,
-							budget,
-							"…",
-						),
+		const text = [
+			theme.bold(
+				theme.fg(
+					"text",
+					truncateToWidth(
+						`${greetingForHour(now.getHours())}, ${StartupBannerComponent.ADDRESS}.`,
+						budget,
+						"…",
 					),
 				),
+			),
 			"",
-			indent +
-				theme.italic(
-					theme.fg("muted", truncateToWidth(`"${quote.text}"`, budget, "…")),
-				),
-			indent +
-				theme.fg("dim", truncateToWidth(`— ${quote.author}`, budget, "…")),
+			theme.italic(
+				theme.fg("muted", truncateToWidth(`"${quote.text}"`, budget, "…")),
+			),
+			theme.fg("dim", truncateToWidth(`— ${quote.author}`, budget, "…")),
 		];
+		const blossom = indentWidth > 0 ? thresholdBlossom() : undefined;
+		const column =
+			indentWidth - StartupBannerComponent.MARK_GAP - (blossom?.width ?? 0);
+		if (!blossom || column < 0) {
+			const indent = " ".repeat(indentWidth);
+			return text.map((line) => (line ? indent + line : line));
+		}
+		const gap = " ".repeat(StartupBannerComponent.MARK_GAP);
+		const margin = " ".repeat(column);
+		// The flower stands on the author line: its last row beside the last line.
+		const top = text.length - blossom.rows.length;
+		return text.map((line, row) => {
+			const flower = blossom.rows[row - top] ?? " ".repeat(blossom.width);
+			return `${margin}${flower}${gap}${line}`;
+		});
 	}
 
 	/**
-	 * The open threads, in a ruled card (Paper concept 08, "Instrument"). When
-	 * they can be resumed, the selected one carries the marker, the selection
-	 * band across the card and the Enter key; otherwise the list is read-only
-	 * and the first (latest) thread is simply set in bold.
+	 * The open threads. When they can be resumed, the selected one carries
+	 * the marker, the selection band and the Enter key; otherwise the list is
+	 * read-only and the first (latest) thread is simply set in bold.
 	 */
-	private arcLines(cardWidth: number): string[] {
+	private arcLines(width: number): string[] {
 		if (this.threadsDismissed) return [];
-		const width = threadCardInner(cardWidth);
 		const now = this.now();
 		const resumable = this.hasResumableArcs();
 		const marker = resumable ? 2 : 0;
@@ -1147,7 +1146,7 @@ export class StartupBannerComponent implements Component {
 					? " ←  ↵"
 					: " →  ↵"
 				: " ↵";
-		const rows = this.recentArcs.flatMap((arc, index) => {
+		return this.recentArcs.flatMap((arc, index) => {
 			const selected = resumable
 				? index === this.selectedArc && Boolean(arc.path)
 				: index === 0;
@@ -1168,24 +1167,16 @@ export class StartupBannerComponent implements Component {
 				? theme.bold(theme.fg("text", `${prefix}${title}`))
 				: theme.fg("text", `${prefix}${title}`);
 			const line = `${body}${theme.fg("dim", age)}`;
-			if (!resumable || !selected) return [{ text: line }];
-			const fill = Math.max(
-				0,
-				width - visibleWidth(line) - visibleWidth(enter),
+			if (!resumable || !selected) return [line];
+			const gap = Math.max(1, width - visibleWidth(line) - visibleWidth(enter));
+			const band = theme.bg(
+				"selectedBg",
+				`${line}${" ".repeat(gap - 1)}${theme.fg("text", enter)}`,
 			);
-			const band = {
-				text: `${line}${" ".repeat(fill)}${theme.fg("text", enter)}`,
-				band: true,
-			};
 			return this.recallOpen && arc.path
-				? [
-						band,
-						...this.recallLines(arc.path, width).map((text) => ({ text })),
-						{ text: "" },
-					]
+				? [band, ...this.recallLines(arc.path, width), ""]
 				: [band];
 		});
-		return rows.length > 0 ? threadCard(rows, cardWidth) : [];
 	}
 
 	render(width: number): string[] {
@@ -1223,34 +1214,6 @@ export class StartupBannerComponent implements Component {
 			"",
 		];
 	}
-}
-
-/** The text width inside a thread card `cardWidth` columns wide: a rule and a column of air each side. */
-function threadCardInner(cardWidth: number): number {
-	return Math.max(1, cardWidth - 4);
-}
-
-/**
- * Rows in the start screen's thread card: hairline rules, square corners, a
- * column of air inside each side. A banded row is tinted from rule to rule.
- * Every line is exactly `cardWidth` columns, whatever the row holds.
- */
-function threadCard(
-	rows: readonly { text: string; band?: boolean }[],
-	cardWidth: number,
-): string[] {
-	const inner = threadCardInner(cardWidth);
-	const rule = (left: string, right: string) =>
-		theme.fg("border", `${left}${"─".repeat(inner + 2)}${right}`);
-	const side = theme.fg("border", "│");
-	return [
-		rule("┌", "┐"),
-		...rows.map(({ text, band }) => {
-			const cell = ` ${truncateToWidth(text, inner, "…", true)} `;
-			return `${side}${band ? theme.bg("selectedBg", cell) : cell}${side}`;
-		}),
-		rule("└", "┘"),
-	];
 }
 
 function assistantMessageToPlainText(message: AssistantMessage): string {

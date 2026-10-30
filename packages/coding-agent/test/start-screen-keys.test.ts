@@ -1,4 +1,4 @@
-import { parseKey, visibleWidth } from "@twin-sparrow/tui";
+import { parseKey } from "@twin-sparrow/tui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { KeybindingsManager } from "../src/core/keybindings.js";
 import { CustomEditor } from "../src/modes/interactive/components/custom-editor.js";
@@ -81,50 +81,16 @@ describe("start screen threads", () => {
 		const first = plain.findIndex((line) =>
 			line.includes("Start-screen redesign"),
 		);
-		expect(plain[first]).toMatch(
-			/^ {2}│ ▸ Start-screen redesign 7m ago\s+↵ │$/,
-		);
+		expect(plain[first]).toMatch(/^ {2}▸ Start-screen redesign 7m ago\s+↵$/);
 		expect(rows[first]).toContain(theme.getBgAnsi("selectedBg"));
-		expect(plain[first + 1]).toMatch(
-			/^ {2}│ {3}Damasio · somatic markers 2d ago\s+│$/,
-		);
+		expect(plain[first + 1]).toMatch(/^ {4}Damasio · somatic markers 2d ago$/);
 		component.moveArcSelection(1);
 		const moved = component.render(100).map(stripAnsiForHitTest);
-		expect(moved[first + 1]).toMatch(/^ {2}│ ▸ Damasio/);
+		expect(moved[first + 1]).toMatch(/^ {2}▸ Damasio/);
 		expect(component.getSelectedArc()?.path).toBe("/s/b.jsonl");
 		component.moveArcSelection(-1);
 		component.moveArcSelection(-1);
 		expect(component.getSelectedArc()?.path).toBe("/s/c.jsonl");
-	});
-
-	it("holds the threads in a ruled card, the selected one banded from rule to rule", () => {
-		const component = banner();
-		const rows = component.render(100);
-		const plain = rows.map(stripAnsiForHitTest);
-		const top = plain.findIndex((line) => line.trim().startsWith("┌"));
-		const bottom = plain.findIndex((line) => line.trim().startsWith("└"));
-		// Inset two, then the card across the 96 content columns.
-		expect(plain[top]).toBe(`  ┌${"─".repeat(94)}┐`);
-		expect(plain[bottom]).toBe(`  └${"─".repeat(94)}┘`);
-		const inside = plain.slice(top + 1, bottom);
-		expect(inside).toHaveLength(ARCS.length);
-		for (const line of inside) {
-			expect(line).toMatch(/^ {2}│ .* │$/);
-			expect(visibleWidth(line)).toBe(100 - 2);
-		}
-		// The tint starts right after the left rule and runs to the right rule.
-		const band = rows[top + 1] ?? "";
-		const tint = theme.getBgAnsi("selectedBg");
-		const ruleColour = theme.getFgAnsi("border");
-		expect(band).toContain(`${ruleColour}│`);
-		const tinted = band.slice(band.indexOf(tint) + tint.length);
-		const untint = tinted.indexOf("\x1b[49m");
-		expect(stripAnsiForHitTest(tinted.slice(0, untint))).toMatch(
-			/^ ▸ Start-screen redesign 7m ago\s+↵ $/,
-		);
-		expect(stripAnsiForHitTest(tinted.slice(untint))).toBe("│");
-		// The rules are hairlines, in the theme's border colour.
-		expect(rows[top]).toContain(ruleColour);
 	});
 
 	it("offers nothing to select when the threads cannot be resumed", () => {
