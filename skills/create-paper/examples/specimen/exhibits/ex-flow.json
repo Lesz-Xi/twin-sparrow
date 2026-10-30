@@ -1,0 +1,42 @@
+{
+  "id": "ex-flow",
+  "kind": "schematic",
+  "status": "schematic",
+  "title": "A diagnostic sequence for one workflow, specimen",
+  "claim": "The binding constraint is named before any AI role is chosen.",
+  "chart": {
+    "type": "flow",
+    "steps": [
+      {
+        "id": "map",
+        "label": "Map the workflow as it runs",
+        "note": "observed, not described"
+      },
+      {
+        "id": "constraint",
+        "label": "Name the binding constraint",
+        "note": "what limits the result",
+        "emphasis": true
+      },
+      {
+        "id": "role",
+        "label": "Choose the AI role",
+        "note": "augment, automate, redesign or none"
+      },
+      {
+        "id": "stop",
+        "label": "Set the stop condition",
+        "note": "before the trial starts"
+      },
+      {
+        "id": "compare",
+        "label": "Measure against a non-AI comparator",
+        "note": "same period, same people"
+      }
+    ]
+  },
+  "sources": [
+    "Original figure for this specimen"
+  ],
+  "short": "Diagnostic sequence"
+}

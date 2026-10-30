@@ -112,9 +112,12 @@ describe("bounded local source admission", () => {
 		expect(metadata.locality).toBe("workspace");
 		expect(metadata).not.toHaveProperty("text");
 		const sources = await admitApertureFiles([metadata], []);
-		expect(sources[0].text).toContain("measured observation");
-		expect(sources[0].digest).toMatch(/^[a-f0-9]{64}$/);
-		expect(sources[0].scope).toBe("current-turn");
+		const source = sources[0];
+		if (!source || source.kind !== "text")
+			throw new Error("Expected admitted text source");
+		expect(source.text).toContain("measured observation");
+		expect(source.digest).toMatch(/^[a-f0-9]{64}$/);
+		expect(source.scope).toBe("current-turn");
 	});
 	it("does not recurse or preselect a folder; blocks symlinks and sensitive children", async () => {
 		await mkdir(path.join(root, "nested"));

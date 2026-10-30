@@ -1,0 +1,112 @@
+{
+  "id": "ex-regions",
+  "kind": "figure",
+  "status": "illustrative",
+  "title": "Adoption by region against the all-region line, specimen data",
+  "claim": "Regions 1 and 2 end above the all-region line; Regions 3 and 4 end below it.",
+  "units": "Percent of firms; panels share one scale",
+  "data": "../data/regions.csv",
+  "share_scale": true,
+  "panels": [
+    {
+      "title": "A. Region 1",
+      "chart": {
+        "type": "line",
+        "x": "year",
+        "end_labels": false,
+        "series": [
+          {
+            "field": "all_regions",
+            "label": "All regions",
+            "role": "context"
+          },
+          {
+            "field": "region_1",
+            "label": "Region 1",
+            "role": "accent"
+          }
+        ]
+      }
+    },
+    {
+      "title": "B. Region 2",
+      "chart": {
+        "type": "line",
+        "x": "year",
+        "end_labels": false,
+        "series": [
+          {
+            "field": "all_regions",
+            "label": "All regions",
+            "role": "context"
+          },
+          {
+            "field": "region_2",
+            "label": "Region 2",
+            "role": "accent"
+          }
+        ]
+      }
+    },
+    {
+      "title": "C. Region 3",
+      "chart": {
+        "type": "line",
+        "x": "year",
+        "end_labels": false,
+        "series": [
+          {
+            "field": "all_regions",
+            "label": "All regions",
+            "role": "context"
+          },
+          {
+            "field": "region_3",
+            "label": "Region 3",
+            "role": "accent"
+          }
+        ]
+      }
+    },
+    {
+      "title": "D. Region 4",
+      "chart": {
+        "type": "line",
+        "x": "year",
+        "end_labels": false,
+        "series": [
+          {
+            "field": "all_regions",
+            "label": "All regions",
+            "role": "context"
+          },
+          {
+            "field": "region_4",
+            "label": "Region 4",
+            "role": "accent"
+          }
+        ]
+      }
+    }
+  ],
+  "notes": [
+    "The grey line in every panel is the all-region average."
+  ],
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "legend": [
+    {
+      "shape": "line",
+      "role": "accent",
+      "label": "The panel's region"
+    },
+    {
+      "shape": "line",
+      "role": "context",
+      "label": "All regions"
+    }
+  ],
+  "short": "Adoption by region",
+  "unit": "%"
+}

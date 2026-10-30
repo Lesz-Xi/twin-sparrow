@@ -81,6 +81,11 @@ A claim is checked by whoever has the least invested in it being true. Prefer a 
 
 *Honest limit: declaring a stake does not remove it. Same-model self-review still carries the stake even when named. Declaring it is weaker than removing it — but an undeclared stake is worse than a declared one, and a delegated pass with no write tools is a real, available mitigation today.*
 
+**Making the review independent** (learned on the *AI Native* schematic, 2026-10-27):
+- **Blind first, then compare.** The reviewer judges the source before reading the author's conclusions, writes that call down, and only then compares it with the claim under review. Reading the verdict first anchors the review on it. (an-8.14)
+- **Independence means checks that fail differently.** A fresh session of the same model reading the same summaries shares the author's mistakes. Use a different evidence path, a different model or a person, and say which. When the operator rules out delegated agents, the independent check is a fresh session the operator starts, or the operator's own blind read. (an-3.4)
+- **A review is evidence, not authority.** Verify each finding against the source before acting on it, and record each as accepted, contested or rejected, with the reason. (an-8.14)
+
 ---
 
 ### 6. Coms-Wait / Freshness Gate — observe, read, then act

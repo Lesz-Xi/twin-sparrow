@@ -1,15 +1,17 @@
 import { Editor, type EditorTheme, type TUI } from "@twin-sparrow/tui";
 import { describe, expect, it } from "vitest";
+import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
 
 describe("Editor slash command cursor positioning", () => {
 	it("keeps cursor marker at the end of colored input text", () => {
 		const theme: EditorTheme = {
 			borderColor: (str) => str,
 			selectList: {
-				selectedBackground: (str) => str,
-				selectedForeground: (str) => str,
-				itemForeground: (str) => str,
-				descriptionForeground: (str) => str,
+				selectedPrefix: (str) => str,
+				selectedText: (str) => str,
+				description: (str) => str,
+				scrollInfo: (str) => str,
+				noMatch: (str) => str,
 			},
 			inputTextColor: (str) => `\x1b[37m${str}\x1b[0m`,
 			slashCommandColor: (str) => `\x1b[36m${str}\x1b[0m`,
@@ -42,17 +44,18 @@ describe("Editor slash command cursor positioning", () => {
 		);
 
 		// The marker must sit after the visible text, not inside escape sequences.
-		expect(rendered).toMatch(/\x1b\[0m<CURSOR>$/);
+		expect(rendered.endsWith("\x1b[0m<CURSOR>")).toBe(true);
 	});
 
 	it("keeps cursor marker at the correct position inside colored input text", () => {
 		const theme: EditorTheme = {
 			borderColor: (str) => str,
 			selectList: {
-				selectedBackground: (str) => str,
-				selectedForeground: (str) => str,
-				itemForeground: (str) => str,
-				descriptionForeground: (str) => str,
+				selectedPrefix: (str) => str,
+				selectedText: (str) => str,
+				description: (str) => str,
+				scrollInfo: (str) => str,
+				noMatch: (str) => str,
 			},
 			inputTextColor: (str) => `\x1b[37m${str}\x1b[0m`,
 			slashCommandColor: (str) => `\x1b[36m${str}\x1b[0m`,
@@ -88,7 +91,7 @@ describe("Editor slash command cursor positioning", () => {
 
 		// The colored input text should be split around the cursor, with the
 		// marker placed in the visible gap rather than inside escape sequences.
-		const stripped = rendered.replace(/\x1b\[[0-9;]*m/g, "");
+		const stripped = stripAnsiForHitTest(rendered);
 		expect(stripped).toBe("/represent Chief, I want<CURSOR> you t");
 	});
 
@@ -96,10 +99,11 @@ describe("Editor slash command cursor positioning", () => {
 		const theme: EditorTheme = {
 			borderColor: (str) => str,
 			selectList: {
-				selectedBackground: (str) => str,
-				selectedForeground: (str) => str,
-				itemForeground: (str) => str,
-				descriptionForeground: (str) => str,
+				selectedPrefix: (str) => str,
+				selectedText: (str) => str,
+				description: (str) => str,
+				scrollInfo: (str) => str,
+				noMatch: (str) => str,
 			},
 			inputTextColor: (str) => `\x1b[37m${str}\x1b[0m`,
 			slashCommandColor: (str) => `\x1b[36m${str}\x1b[0m`,
@@ -122,10 +126,11 @@ describe("Editor slash command cursor positioning", () => {
 		const theme: EditorTheme = {
 			borderColor: (str) => str,
 			selectList: {
-				selectedBackground: (str) => str,
-				selectedForeground: (str) => str,
-				itemForeground: (str) => str,
-				descriptionForeground: (str) => str,
+				selectedPrefix: (str) => str,
+				selectedText: (str) => str,
+				description: (str) => str,
+				scrollInfo: (str) => str,
+				noMatch: (str) => str,
 			},
 		};
 

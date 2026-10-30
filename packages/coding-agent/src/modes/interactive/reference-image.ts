@@ -33,7 +33,7 @@ export async function prepareReferenceImage(
 ): Promise<ImageContent> {
 	if (!input.length || input.length > MAX_REFERENCE_IMAGE_BYTES)
 		throw new Error("Image exceeds the 20 MiB input limit or is empty.");
-	let bytes = Buffer.from(input);
+	let bytes: Buffer = Buffer.from(input);
 	let mime = (await fileTypeFromBuffer(bytes))?.mime;
 	if (mime && MAC_CONVERTIBLE.has(mime) && process.platform === "darwin") {
 		const directory = await mkdtemp(

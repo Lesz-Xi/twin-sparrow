@@ -1,0 +1,82 @@
+{
+  "id": "ex-trend",
+  "kind": "figure",
+  "status": "illustrative",
+  "title": "Adoption over time, two groups against all others, specimen data",
+  "claim": "Group A's adoption pulls away from the others after 2021.",
+  "data": "../data/trend.csv",
+  "views": [
+    {
+      "id": "share",
+      "label": "Share",
+      "chart": {
+        "type": "line",
+        "x": "year",
+        "series": [
+          {
+            "field": "others_share",
+            "label": "All others",
+            "role": "context"
+          },
+          {
+            "field": "group_b_share",
+            "label": "Group B",
+            "role": "second"
+          },
+          {
+            "field": "group_a_share",
+            "label": "Group A",
+            "role": "accent"
+          }
+        ],
+        "annotate": {
+          "x": 2021,
+          "text": "2021 · rule change"
+        }
+      },
+      "units": "Percent of firms"
+    },
+    {
+      "id": "index",
+      "label": "Index",
+      "chart": {
+        "type": "line",
+        "x": "year",
+        "zero": false,
+        "series": [
+          {
+            "field": "others_index",
+            "label": "All others",
+            "role": "context"
+          },
+          {
+            "field": "group_b_index",
+            "label": "Group B",
+            "role": "second"
+          },
+          {
+            "field": "group_a_index",
+            "label": "Group A",
+            "role": "accent"
+          }
+        ],
+        "annotate": {
+          "x": 2021,
+          "text": "2021 · rule change"
+        }
+      },
+      "units": "Index, 2018 = 100",
+      "unit": ""
+    }
+  ],
+  "print": "all-states",
+  "notes": [
+    "Both views are printed, because the index view carries part of the claim."
+  ],
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "short": "Adoption over time",
+  "key": true,
+  "unit": "%"
+}

@@ -1,10 +1,15 @@
 ---
 name: twin-sparrow-taste
+version: 1.1.0
 description: >
   Apply Twin-Sparrow taste doctrine for visual, product, and interaction critique, design direction, restraint, hierarchy, atmosphere, and implementation judgment.
 ---
 
 # Twin-Sparrow Taste
+
+*v1.1 — 2026-10-01: explicit ownership, evidence-bounded Ma learning and direction-specific specimen scope.*
+
+Use the [shared craft contract](../_craft/craft-contract.md) when coordinating skills. This skill owns Twin identity and synthesized taste judgment, not every site's surface direction. On XI builds the approved XI direction owner sets the voice; this skill contributes only when its taste gate or Chief's explicit taste request applies. Do not rewrite the active brief or rerun product convergence unless that decision is unresolved.
 
 ## Purpose
 
@@ -75,7 +80,7 @@ Compact doctrine:
 - Pressure triad: Linear structure, Capture One photographic instrumentality, Karimoku material soul — pressure, not costumes
 - Motion: comprehension instrument before aesthetic effect; soft blur only as scrub **recede**, never blur-in
 
-**Web context:** when the job is public/web/landing/product page taste, load `japanese-design` and craft via `web-design`. Relics is the baseline web taste specimen — not MengTo defaults.
+**Web context:** for Twin-Sparrow web identity, Relics is a mechanism-bearing specimen, not a mandatory skin. For unrelated sites, the approved direction governs. Load `web-design` only for substantive execution. `japanese-design` is an optional surface specialist when located and materially relevant; it is currently absent from the inspected installed homes. Do not invent its rules, claim its gate ran or block an already approved unrelated direction on that missing optional dependency. If Chief explicitly requires that source, request it for the dependent decision.
 
 ### Relics invariants for public web
 
@@ -262,9 +267,9 @@ Good shape:
 
 The exact sentence can change by feature, but it must decide inclusion and exclusion.
 
-### 6. Translate into TUI consequences
+### 6. Translate into medium-specific consequences
 
-For any recommendation, specify:
+For Twin TUI recommendations, specify the relevant consequences below. Web, artifact and taste-memory work uses only applicable interface/interaction/evidence consequences; do not manufacture a companion-state or data-model change for a typographic decision:
 
 - **Interface consequence** — what appears, disappears, moves, or changes hierarchy
 - **Data/system consequence** — what state, type, trace, or memory object must exist
@@ -460,6 +465,20 @@ TUI consequence:
 - Legend once: key · action — globally aligned columns; no pipe-grid tables
 - Skills/commands/prompts grouped under craft mark (`✦`); no empty “use cases” labels
 - Duplicate slash aliases (e.g. hotkeys) are cuts — one name, one surface
+
+## Ma evidence — precise restraint, not a universal botanical preset
+
+Captured 2026-10-01 with Chief's explicit taste-memory authorization. Sources: `/Users/lesz/.twin-sparrow/agent/memory/Twin Notebook/Loops/ma-public-botanical-restraint-twin-loop.md`, the paired Creative Loop, and `/Users/lesz/Developer/xi_pro_lab/twin-three-skill/fora-redesign/ma/public/evidence/return-waterline/review.md`.
+
+| Learning | Confidence / scope | Tradeoff and revision condition |
+|---|---|---|
+| Named gesture needs perceptual fidelity: original Waterline curve is not v2 plate | Provisional, direct Ma correction | Adapt contrast/semantics openly for a new context; exactness is not blind copying |
+| Subtract competing routes without deleting disclosure, attribution or underlying work | Working within this arc | Process discoverability falls; restore a route if process evaluation becomes the main task |
+| Stillness completes finite response; input authority survives | Reinforces lifecycle coherence, not universal promotion | Purposeful bounded ambient media remain possible; local Chrome is not a device matrix |
+| Type roles follow the reading operation | Provisional application | Public expressive passages and sustained article prose differ; test readability and identity cohesion |
+| Stable optical host / frame boundary before another engine | Ma application, not universal implementation | A larger compositor costs pixels/work and may threaten target semantics; bound and measure |
+
+Chief supplied the judgments; these are Twin interpretations, not origination or new claims about his preferences. Ma's fonts, palette, .8 scroll, .55 water, mask percentages and twelve-object score remain local. Restraint protects the defining gesture; it is not a veto on ambitious selected typography, spatial experience or optical material. Promote only with independent examples and visible failure/revision conditions.
 
 ## Recent taste signals to preserve
 

@@ -11,8 +11,8 @@ import {
 	TUI,
 } from "@twin-sparrow/tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { resolveToolRowClick } from "../src/modes/interactive/components/tool-row-hit-test.js";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.js";
+import { resolveToolRowClick } from "../src/modes/interactive/components/tool-row-hit-test.js";
 import { initTheme } from "../src/modes/interactive/theme/theme.js";
 
 beforeAll(() => {
@@ -245,10 +245,11 @@ describe("paste must not submit", () => {
 	const theme: EditorTheme = {
 		borderColor: (str) => str,
 		selectList: {
-			selectedBackground: (str) => str,
-			selectedForeground: (str) => str,
-			itemForeground: (str) => str,
-			descriptionForeground: (str) => str,
+			selectedPrefix: (str) => str,
+			selectedText: (str) => str,
+			description: (str) => str,
+			scrollInfo: (str) => str,
+			noMatch: (str) => str,
 		},
 	};
 

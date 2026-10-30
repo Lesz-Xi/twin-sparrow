@@ -2,22 +2,37 @@
 	"extends": "./tsconfig.base.json",
 	"compilerOptions": {
 		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"jsx": "react-jsx",
 		"paths": {
 			"*": ["./*"],
 			"@twin-sparrow/ai": ["./packages/ai/src/index.ts"],
 			"@twin-sparrow/ai/oauth": ["./packages/ai/src/oauth.ts"],
-			"@twin-sparrow/ai/*": ["./packages/ai/src/*.ts", "./packages/ai/src/providers/*.ts"],
+			"@twin-sparrow/ai/*": [
+				"./packages/ai/src/*.ts",
+				"./packages/ai/src/providers/*.ts"
+			],
 			"@twin-sparrow/ai/dist/*": ["./packages/ai/src/*"],
 			"@twin-sparrow/agent": ["./packages/agent/src/index.ts"],
 			"@twin-sparrow/agent/*": ["./packages/agent/src/*"],
-			"@twin-sparrow/conversation-kernel": ["./packages/conversation-kernel/src/index.ts"],
-			"@twin-sparrow/conversation-kernel/*": ["./packages/conversation-kernel/src/*"],
-			"@twin-sparrow/voice-host-gateway": ["./packages/voice-host-gateway/src/index.ts"],
-			"@twin-sparrow/voice-host-gateway/*": ["./packages/voice-host-gateway/src/*"],
+			"@twin-sparrow/conversation-kernel": [
+				"./packages/conversation-kernel/src/index.ts"
+			],
+			"@twin-sparrow/conversation-kernel/*": [
+				"./packages/conversation-kernel/src/*"
+			],
+			"@twin-sparrow/voice-host-gateway": [
+				"./packages/voice-host-gateway/src/index.ts"
+			],
+			"@twin-sparrow/voice-host-gateway/*": [
+				"./packages/voice-host-gateway/src/*"
+			],
 			"@twin-sparrow/ana-gateway": ["./packages/ana-gateway/src/index.ts"],
 			"@twin-sparrow/ana-gateway/*": ["./packages/ana-gateway/src/*"],
 			"@twin-sparrow/coding-agent": ["./packages/coding-agent/src/index.ts"],
-			"@twin-sparrow/coding-agent/hooks": ["./packages/coding-agent/src/core/hooks/index.ts"],
+			"@twin-sparrow/coding-agent/hooks": [
+				"./packages/coding-agent/src/core/hooks/index.ts"
+			],
 			"@twin-sparrow/coding-agent/*": ["./packages/coding-agent/src/*"],
 			"@sinclair/typebox": ["./node_modules/@sinclair/typebox"],
 			"@twin-sparrow/mom": ["./packages/mom/src/index.ts"],
@@ -32,6 +47,10 @@
 			"@twin-sparrow/agent-old/*": ["./packages/agent-old/src/*"]
 		}
 	},
-	"include": ["packages/*/src/**/*", "packages/*/test/**/*", "packages/coding-agent/examples/**/*"],
+	"include": [
+		"packages/*/src/**/*",
+		"packages/*/test/**/*",
+		"packages/coding-agent/examples/**/*"
+	],
 	"exclude": ["packages/coastal-map/**/*", "packages/web-ui/**/*", "**/dist/**"]
 }

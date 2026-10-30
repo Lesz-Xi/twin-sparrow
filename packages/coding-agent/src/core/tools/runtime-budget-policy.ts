@@ -60,6 +60,8 @@ export interface McpBudgetPolicy {
 	exaUseHighlightsFirst: boolean;
 	exaIncludeSummaryByDefault: boolean;
 	exaTextMaxChars: number;
+	firecrawlDefaultResults: number;
+	firecrawlSearchTextMaxBytes: number;
 	masaAbstractOnlyFirst: boolean;
 	masaRequireVerificationTier: boolean;
 }
@@ -129,6 +131,8 @@ export const DEFAULT_RUNTIME_BUDGET_POLICY: RuntimeBudgetPolicy = {
 		exaUseHighlightsFirst: true,
 		exaIncludeSummaryByDefault: false,
 		exaTextMaxChars: 2000,
+		firecrawlDefaultResults: 3,
+		firecrawlSearchTextMaxBytes: 2000,
 		masaAbstractOnlyFirst: true,
 		masaRequireVerificationTier: true,
 	},
@@ -284,6 +288,15 @@ export function formatPromptOverlayBudgetGuidelines(
 		"Treat overlays as activation capsules, not doctrine replay.",
 		"Ground the persona layer in the minimal live identity truth required for the turn — the universal explainer stance plus the active activation — instead of replaying broad persona prose.",
 		"Prefer compact, task-relevant overlay state over repeated ritual wording or duplicated doctrine.",
+	];
+}
+
+export function formatFirecrawlSearchGuidelines(
+	policy: McpBudgetPolicy,
+): string[] {
+	return [
+		`For Firecrawl Search, start with about ${policy.firecrawlDefaultResults} results and avoid scrapeOptions with full-page content by default. Search output is capped at ${policy.firecrawlSearchTextMaxBytes} bytes.`,
+		"Use Firecrawl Scrape separately for a selected URL when the source text is needed. Preserve the URL and disclose truncated content; a search hit is not evidence that its page was read.",
 	];
 }
 

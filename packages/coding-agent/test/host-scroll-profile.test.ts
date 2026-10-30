@@ -60,10 +60,11 @@ afterEach(() => {
 const identityTheme: EditorTheme = {
 	borderColor: (str) => str,
 	selectList: {
-		selectedBackground: (str) => str,
-		selectedForeground: (str) => str,
-		itemForeground: (str) => str,
-		descriptionForeground: (str) => str,
+		selectedPrefix: (str) => str,
+		selectedText: (str) => str,
+		description: (str) => str,
+		scrollInfo: (str) => str,
+		noMatch: (str) => str,
 	},
 };
 
@@ -200,7 +201,9 @@ describe("CustomEditor PageUp routing", () => {
 		const editor = makeEditor();
 		const calls: string[] = [];
 		editor.onAction("app.viewport.scrollUp", () => calls.push("up"));
-		editor.setText(Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n"));
+		editor.setText(
+			Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n"),
+		);
 		expect(editor.hasVerticalOverflow()).toBe(true);
 		editor.handleInput("\x1b[5~");
 		expect(calls).toEqual([]);

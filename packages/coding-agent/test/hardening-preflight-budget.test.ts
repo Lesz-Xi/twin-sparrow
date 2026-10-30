@@ -30,7 +30,7 @@ describe("hardening preflight runtime budget policy", () => {
 
 		logger.logTurn({
 			turn: 1,
-			stepType: "act",
+			stepType: "analysis",
 			sliceSection: "Execution",
 			injectedTokens: 245,
 			preflightMs: 12,
@@ -42,6 +42,7 @@ describe("hardening preflight runtime budget policy", () => {
 
 		expect(loggedEntries).toHaveLength(1);
 		expect(loggedEntries[0]?.turn).toBe(1);
+		expect(loggedEntries[0]?.stepType).toBe("analysis");
 		expect(loggedEntries[0]?.injectedTokens).toBe(245);
 		expect(loggedEntries[0]?.preflightMs).toBe(12);
 		expect(loggedEntries[0]?.sessionId).toBe("test-session");

@@ -44,7 +44,7 @@ class FakeTerminal implements Terminal {
 
 class ProbeComponent extends Text {
 	received: string[] = [];
-	override handleInput(data: string): void {
+	handleInput(data: string): void {
 		this.received.push(data);
 	}
 }

@@ -70,7 +70,6 @@ import type { TwinCommandMode } from "./commands/twin-command.js";
 import {
 	assertValidCompactionResult,
 	type CompactionResult,
-	calculateContextTokens,
 	collectEntriesForBranchSummary,
 	compact,
 	estimateContextTokens,
@@ -2445,7 +2444,12 @@ export class AgentSession {
 		model: Model<any>;
 		thinkingLevel?: ThinkingLevel;
 	}> {
-		return this._scopedModels;
+		return this._scopedModels.map((scoped) => ({
+			...scoped,
+			model:
+				this._modelRegistry.find(scoped.model.provider, scoped.model.id) ??
+				scoped.model,
+		}));
 	}
 
 	/** Update scoped models for cycling */
@@ -3356,7 +3360,7 @@ export class AgentSession {
 	private async _cycleScopedModel(
 		direction: "forward" | "backward",
 	): Promise<ModelCycleResult | undefined> {
-		const scopedModels = this._scopedModels.filter((scoped) =>
+		const scopedModels = this.scopedModels.filter((scoped) =>
 			this._modelRegistry.hasConfiguredAuth(scoped.model),
 		);
 		if (scopedModels.length <= 1) return undefined;
@@ -5208,7 +5212,12 @@ export class AgentSession {
 
 	/** Cached getContextUsage() result; see CONTEXT_USAGE_CACHE_MS. */
 	private _contextUsageCache:
-		| { value: ContextUsage | undefined; computedAt: number }
+		| {
+				value: ContextUsage | undefined;
+				computedAt: number;
+				model: Model<Api> | undefined;
+				contextWindow: number | undefined;
+		  }
 		| undefined;
 
 	/**
@@ -5223,11 +5232,22 @@ export class AgentSession {
 	getContextUsage(): ContextUsage | undefined {
 		const now = Date.now();
 		const cached = this._contextUsageCache;
-		if (cached && now - cached.computedAt < CONTEXT_USAGE_CACHE_MS) {
+		const model = this.model;
+		if (
+			cached &&
+			cached.model === model &&
+			cached.contextWindow === model?.contextWindow &&
+			now - cached.computedAt < CONTEXT_USAGE_CACHE_MS
+		) {
 			return cached.value;
 		}
 		const value = this._computeContextUsage();
-		this._contextUsageCache = { value, computedAt: now };
+		this._contextUsageCache = {
+			value,
+			computedAt: now,
+			model,
+			contextWindow: model?.contextWindow,
+		};
 		return value;
 	}
 
@@ -5244,39 +5264,29 @@ export class AgentSession {
 		const branchEntries = this.sessionManager.getBranch();
 		const latestCompaction = getLatestCompactionEntry(branchEntries);
 
-		if (latestCompaction) {
-			// Check if there's a valid assistant usage after the compaction boundary
-			const compactionIndex = branchEntries.lastIndexOf(latestCompaction);
-			let hasPostCompactionUsage = false;
-			for (let i = branchEntries.length - 1; i > compactionIndex; i--) {
-				const entry = branchEntries[i];
-				if (entry.type === "message" && entry.message.role === "assistant") {
-					const assistant = entry.message;
-					if (
-						assistant.stopReason !== "aborted" &&
-						assistant.stopReason !== "error"
-					) {
-						const contextTokens = calculateContextTokens(assistant.usage);
-						if (contextTokens > 0) {
-							hasPostCompactionUsage = true;
-						}
-						break;
-					}
-				}
-			}
-
-			if (!hasPostCompactionUsage) {
-				return { tokens: null, contextWindow, percent: null };
-			}
-		}
-
+		// Use the same validity/boundary selector as the pressure guards. A later
+		// zero-usage completion must not hide a valid post-compaction baseline.
 		const estimate = estimateContextTokens(this.messages);
+		const usageMessage =
+			estimate.lastUsageIndex === null
+				? undefined
+				: this.messages[estimate.lastUsageIndex];
+		if (
+			latestCompaction &&
+			(!usageMessage ||
+				usageMessage.timestamp <=
+					new Date(latestCompaction.timestamp).getTime())
+		) {
+			return { tokens: null, contextWindow, percent: null, source: "unknown" };
+		}
 		const percent = (estimate.tokens / contextWindow) * 100;
 
 		return {
 			tokens: estimate.tokens,
 			contextWindow,
 			percent,
+			source:
+				estimate.lastUsageIndex === null ? "estimated" : "usage-plus-estimate",
 		};
 	}
 

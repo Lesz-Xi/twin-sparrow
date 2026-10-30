@@ -1,21 +1,13 @@
-import { visibleWidth } from "../utils.js";
-
-/**
- * Thinking morph cadence (ms). Slightly slower than the default braille loader (80ms)
- * so the glyph has mass and seijaku rather than thrash.
- */
+/** Original Working cadence: sixteen frames / 1.76s, ellipsis still 440ms. */
 export const THINKING_MORPH_INTERVAL_MS = 110;
 
 /**
- * Raw morph phases approximating the authored reference:
- * 1. Radial dashes — six-fold ring spin (active consideration)
- * 2. Hexagon — structure coheres
- * 3. Vertex dots — structure thins to points
- *
- * Prefer widely available geometric codepoints; avoid rare symbols that tofu.
+ * Exact pre-Shaping sequence recovered from commit 7ab2a95:
+ * starburst → hexagon → dissolving rings/dot → repeat.
+ * These are visual motifs, not model-reasoning phases or progress estimates.
+ * Every glyph occupies one terminal column; no raster or custom dot contour.
  */
-const THINKING_MORPH_RAW: readonly string[] = [
-	// Phase 1: radial dash spin (six-fold)
+export const THINKING_MORPH_FRAMES: readonly string[] = Object.freeze([
 	"✶",
 	"✷",
 	"✸",
@@ -24,37 +16,33 @@ const THINKING_MORPH_RAW: readonly string[] = [
 	"✹",
 	"✸",
 	"✷",
-	// Phase 2: hexagon coalesce + brief hold
 	"⬡",
 	"⬢",
 	"⬡",
 	"⬡",
-	// Phase 3: dissolve to vertex dots / points
 	"◎",
 	"⊙",
 	"∘",
 	"·",
-];
+]);
 
-function padFrameToWidth(frame: string, width: number): string {
-	const w = visibleWidth(frame);
-	if (w >= width) {
-		return frame;
-	}
-	return frame + " ".repeat(width - w);
-}
+/** Historical outline export retained for compatibility, not active Working. */
+export const THINKING_MORPH_FALLBACK_FRAMES: readonly string[] = Object.freeze(
+	["○", "△", "□"].flatMap((glyph) => Array.from({ length: 10 }, () => glyph)),
+);
 
-function normalizeFrames(frames: readonly string[]): readonly string[] {
-	const maxWidth = frames.reduce(
-		(max, frame) => Math.max(max, visibleWidth(frame)),
-		0,
-	);
-	return frames.map((frame) => padFrameToWidth(frame, maxWidth));
-}
-
-/**
- * Fixed visual-width thinking morph frames for the agent Working loader.
- * Width is normalized so the status label does not jitter horizontally.
- */
-export const THINKING_MORPH_FRAMES: readonly string[] =
-	normalizeFrames(THINKING_MORPH_RAW);
+/** Compatibility exports now refer to the original 80ms TUI spinner. */
+export const COMPACTION_GLYPH_INTERVAL_MS = 80;
+export const COMPACTION_GLYPH_FRAMES: readonly string[] = Object.freeze([
+	"⠋",
+	"⠙",
+	"⠹",
+	"⠸",
+	"⠼",
+	"⠴",
+	"⠦",
+	"⠧",
+	"⠇",
+	"⠏",
+]);
+export const COMPACTION_GLYPH_FALLBACK_FRAMES = COMPACTION_GLYPH_FRAMES;

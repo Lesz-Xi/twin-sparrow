@@ -125,7 +125,9 @@ const isPersistedConversationKernelShadowLedger = (
 
 const isShadowLedgerEntry = (
 	entry: SessionEntry,
-): entry is CustomEntry<PersistedConversationKernelShadowLedger> =>
+): entry is CustomEntry<PersistedConversationKernelShadowLedger> & {
+	data: PersistedConversationKernelShadowLedger;
+} =>
 	entry.type === "custom" &&
 	entry.customType === CONVERSATION_KERNEL_SHADOW_LEDGER_CUSTOM_TYPE &&
 	isPersistedConversationKernelShadowLedger(entry.data);

@@ -1,0 +1,30 @@
+{
+  "id": "ex-waits",
+  "kind": "figure",
+  "status": "illustrative",
+  "title": "Median wait for a reply, by service channel, specimen data",
+  "claim": "Waits span more than three orders of magnitude, from 2 minutes by chat to about three days by post.",
+  "units": "Minutes, log scale",
+  "unit": " min",
+  "data": "../data/waits.csv",
+  "chart": {
+    "type": "dot",
+    "category": "channel",
+    "sort": "none",
+    "scale": "log",
+    "series": [
+      {
+        "field": "wait_min",
+        "label": "Median wait",
+        "role": "accent"
+      }
+    ]
+  },
+  "notes": [
+    "A log axis gives each tenfold step the same width, so short and long waits can be read on one scale."
+  ],
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "short": "Waits by channel"
+}

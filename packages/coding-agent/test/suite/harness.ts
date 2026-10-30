@@ -27,7 +27,6 @@ import type { Settings } from "../../src/core/settings-manager.js";
 import { SettingsManager } from "../../src/core/settings-manager.js";
 import type { ExtensionFactory, ResourceLoader } from "../../src/index.js";
 import {
-	type CreateTestExtensionsResultInput,
 	createTestExtensionsResult,
 	createTestResourceLoader,
 } from "../utilities.js";
@@ -71,9 +70,7 @@ export interface HarnessOptions {
 	systemPrompt?: string;
 	tools?: AgentTool[];
 	resourceLoader?: ResourceLoader;
-	extensionFactories?: Array<
-		ExtensionFactory | CreateTestExtensionsResultInput
-	>;
+	extensionFactories?: readonly ExtensionFactory[];
 	withConfiguredAuth?: boolean;
 }
 

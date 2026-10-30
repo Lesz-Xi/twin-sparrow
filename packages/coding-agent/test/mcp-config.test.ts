@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -206,6 +206,103 @@ describe("MCP config loading", () => {
 				process.env[variableName] = previousApiKey;
 			}
 		}
+	});
+
+	it("loads Firecrawl beside Exa with an environment-only bearer header", () => {
+		const cwd = createTempDir();
+		const variableName = "FIRECRAWL_AUTHORIZATION";
+		const previousValue = process.env[variableName];
+		process.env[variableName] = "Bearer test-firecrawl-key";
+		try {
+			const configPath = join(cwd, ".mcp.json");
+			writeFileSync(
+				configPath,
+				JSON.stringify({
+					mcpServers: {
+						exa: { type: "http", url: "https://mcp.exa.ai/mcp" },
+						firecrawl: {
+							type: "http",
+							url: "https://mcp.firecrawl.dev/v2/mcp",
+							tools: ["firecrawl_search", "firecrawl_scrape"],
+							headers: { Authorization: `\${${variableName}}` },
+						},
+					},
+				}),
+			);
+
+			const result = loadProjectConfig(cwd);
+			expect(result.diagnostics).toEqual([]);
+			expect(result.servers.map((server) => server.name)).toEqual([
+				"exa",
+				"firecrawl",
+			]);
+			expect(result.servers[1]?.headers).toEqual({
+				Authorization: "Bearer test-firecrawl-key",
+			});
+			expect(result.servers[1]?.tools).toEqual([
+				"firecrawl_search",
+				"firecrawl_scrape",
+			]);
+			expect(readFileSync(configPath, "utf-8")).not.toContain(
+				"test-firecrawl-key",
+			);
+		} finally {
+			if (previousValue === undefined) {
+				delete process.env[variableName];
+			} else {
+				process.env[variableName] = previousValue;
+			}
+		}
+	});
+
+	it("keeps Exa available when Firecrawl authorization is missing", () => {
+		const cwd = createTempDir();
+		const variableName = "FIRECRAWL_AUTHORIZATION";
+		const previousValue = process.env[variableName];
+		delete process.env[variableName];
+		try {
+			writeFileSync(
+				join(cwd, ".mcp.json"),
+				JSON.stringify({
+					mcpServers: {
+						exa: { type: "http", url: "https://mcp.exa.ai/mcp" },
+						firecrawl: {
+							type: "http",
+							url: "https://mcp.firecrawl.dev/v2/mcp",
+							headers: { Authorization: `\${${variableName}}` },
+						},
+					},
+				}),
+			);
+			const result = loadProjectConfig(cwd);
+			expect(result.servers.map((server) => server.name)).toEqual(["exa"]);
+			expect(result.diagnostics[0]?.message).toContain(
+				`missing environment variable ${variableName}`,
+			);
+		} finally {
+			if (previousValue !== undefined) {
+				process.env[variableName] = previousValue;
+			}
+		}
+	});
+
+	it("rejects a malformed MCP tool allowlist instead of registering every advertised tool", () => {
+		const cwd = createTempDir();
+		writeFileSync(
+			join(cwd, ".mcp.json"),
+			JSON.stringify({
+				mcpServers: {
+					firecrawl: {
+						type: "http",
+						url: "https://mcp.firecrawl.dev/v2/mcp",
+						tools: "firecrawl_search",
+					},
+				},
+			}),
+		);
+		const result = loadProjectConfig(cwd);
+		expect(result.servers).toEqual([]);
+		expect(result.diagnostics[0]?.message).toContain("tools must be");
 	});
 
 	it("skips an MCP server when a referenced header environment variable is missing", () => {

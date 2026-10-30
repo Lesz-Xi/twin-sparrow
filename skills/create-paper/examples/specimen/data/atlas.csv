@@ -1,0 +1,25 @@
+id,workflow,sector,choice,hours_per_week,status
+W01,Workflow 01,Sector A,Augment,17.3,claimed
+W02,Workflow 02,Sector A,Augment,8.6,illustrative
+W03,Workflow 03,Sector A,Augment,22.9,verified
+W04,Workflow 04,Sector A,Redesign,13.2,claimed
+W05,Workflow 05,Sector A,Keep human,4.5,illustrative
+W06,Workflow 06,Sector A,Automate,18.8,verified
+W07,Workflow 07,Sector B,Automate,9.1,claimed
+W08,Workflow 08,Sector B,Automate,23.4,illustrative
+W09,Workflow 09,Sector B,Augment,14.7,verified
+W10,Workflow 10,Sector B,Keep human,5.0,claimed
+W11,Workflow 11,Sector B,Keep human,19.3,illustrative
+W12,Workflow 12,Sector B,Redesign,10.6,verified
+W13,Workflow 13,Sector C,Redesign,24.9,claimed
+W14,Workflow 14,Sector C,Redesign,15.2,illustrative
+W15,Workflow 15,Sector C,Redesign,6.5,verified
+W16,Workflow 16,Sector C,Augment,20.8,claimed
+W17,Workflow 17,Sector C,Automate,11.1,illustrative
+W18,Workflow 18,Sector C,Augment,25.4,verified
+W19,Workflow 19,Sector D,Keep human,16.7,claimed
+W20,Workflow 20,Sector D,Keep human,7.0,illustrative
+W21,Workflow 21,Sector D,Augment,21.3,verified
+W22,Workflow 22,Sector D,Automate,12.6,claimed
+W23,Workflow 23,Sector D,Augment,3.9,illustrative
+W24,Workflow 24,Sector D,Augment,17.2,verified

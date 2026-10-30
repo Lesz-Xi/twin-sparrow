@@ -1,14 +1,21 @@
 /**
- * Research-search tools (Exa, MASA, Semantic Scholar, Grok-style aliases)
- * can return full page text for many results in one call. Matchers must
- * accept MCP wrappers, native names, and host aliases — an allowlist miss
- * dumps the raw body into the TUI and freezes the event loop.
+ * Research-search tools (Exa, Firecrawl Search, MASA, Semantic Scholar,
+ * Grok-style aliases) can return full page text for many results in one call.
+ * Match Firecrawl by operation, not server: Scrape must retain its separate
+ * content budget. An allowlist miss can freeze the TUI with an oversized body.
  */
 const RESEARCH_SEARCH_PATTERN =
 	/exa|masa|semantic.?scholar|web[-_]?advanced|web[-_]?search/i;
+const FIRECRAWL_SEARCH_PATTERN = /(?:^|__)firecrawl_search$/i;
+
+export function isFirecrawlSearchTool(name: string): boolean {
+	return FIRECRAWL_SEARCH_PATTERN.test(name);
+}
 
 export function looksLikeResearchSearch(...names: string[]): boolean {
-	return names.some((name) => RESEARCH_SEARCH_PATTERN.test(name));
+	return names.some(
+		(name) => RESEARCH_SEARCH_PATTERN.test(name) || isFirecrawlSearchTool(name),
+	);
 }
 
 /** Bytes of incoming tool payload that warrant yielding so the Working tick can paint. */

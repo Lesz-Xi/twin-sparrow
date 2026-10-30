@@ -1,0 +1,434 @@
+/* create-paper edition stylesheet — minimal, thin/micro (references/visual-system.md).
+   Tokens start from groundwork (MIT, Chief's): paper #dde0e0, ink #122128, accent #ff9030, muted #536167.
+   Data-mark colours are validated with the dataviz validator (light on paper and on white, dark on ink);
+   the accent used for marks on light surfaces is darkened to #c36603 to reach 3:1. */
+
+@font-face{font-family:Archivo;src:url('fonts/archivo.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'Commit Mono';src:url('fonts/commit-mono.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+
+:root{
+  --paper:#dde0e0;--ink:#122128;--muted:#536167;--accent:#ff9030;
+  /* dark: the colours of Chief's portfolio (lesz25.com, rhine-waves 'quiet' theme): page, text, muted, rule,
+     raised surface, and its orange for focus. The data colours stay validated (references/visual-system.md §1) */
+  --night:#211f1c;--night-text:#f4f3f0;--night-muted:#aaa6a0;--night-rule:#403d38;--night-raised:#2b2926;--night-accent:#fb923c;
+  --surface:var(--paper);--text:var(--ink);--text-2:var(--muted);
+  --rule:color-mix(in srgb,var(--ink) 28%,var(--paper));
+  --grid:color-mix(in srgb,var(--ink) 13%,var(--paper));
+  --lane:color-mix(in srgb,var(--paper) 45%,#fff);
+  --soft:color-mix(in srgb,var(--ink) 5%,var(--paper));
+  --m-a:#c36603;--m-b:#067397;--m-c:#788084;
+  --in-a:#fff;--in-b:#fff;--in-c:#fff;
+  --h1:#e68101;--h2:#b55b03;--h3:#974001;--h4:#7b2901;
+  --h1-t:var(--ink);--h2-t:#fff;--h3-t:#fff;--h4-t:#fff;
+  --focus:#c36603;
+  --sans:Archivo,system-ui,sans-serif;--mono:'Commit Mono',ui-monospace,Menlo,monospace;
+  --measure:760px;--reading:17px;
+  --ease:cubic-bezier(0,0,0,1);
+  --t-link:140ms;--t-state:320ms;--t-sort:240ms;--t-arrive:560ms;
+  --hair:1px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --surface:var(--night);--text:var(--night-text);--text-2:var(--night-muted);
+  --rule:color-mix(in srgb,var(--night-text) 26%,var(--night));
+  --grid:var(--night-rule);
+  --lane:var(--night-raised);
+  --soft:color-mix(in srgb,var(--night-text) 5%,var(--night));
+  --m-a:#da7306;--m-b:#3192b8;--m-c:#788084;
+  --in-a:var(--night);--in-b:#fff;--in-c:#fff;
+  --h1:#9a3501;--h2:#be5304;--h3:#e17200;--h4:#ff9c40;
+  --h1-t:#fff;--h2-t:#fff;--h3-t:var(--night);--h4-t:var(--night);
+  --focus:var(--night-accent);color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --surface:var(--night);--text:var(--night-text);--text-2:var(--night-muted);
+  --rule:color-mix(in srgb,var(--night-text) 26%,var(--night));
+  --grid:var(--night-rule);
+  --lane:var(--night-raised);
+  --soft:color-mix(in srgb,var(--night-text) 5%,var(--night));
+  --m-a:#da7306;--m-b:#3192b8;--m-c:#788084;
+  --in-a:var(--night);--in-b:#fff;--in-c:#fff;
+  --h1:#9a3501;--h2:#be5304;--h3:#e17200;--h4:#ff9c40;
+  --h1-t:#fff;--h2-t:#fff;--h3-t:var(--night);--h4-t:var(--night);
+  --focus:var(--night-accent);color-scheme:dark;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--surface);color:var(--text);font:400 17px/1.6 var(--sans);
+  font-kerning:normal;text-rendering:optimizeLegibility}
+p{margin:0 0 1em;hyphens:manual}
+a{color:inherit;text-decoration-color:var(--rule);text-underline-offset:.18em}
+a:hover{text-decoration-color:currentColor}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* scrollbars: a lane of its own beside the page (lighter than paper in light, the portfolio's raised surface in dark; 1.15:1
+   and 1.13:1 from the page) behind a hairline; a 6px square-ended thumb in the context grey, 3.56:1 on the light lane and
+   3.60:1 on the dark; no arrows, no rounding.
+   Firefox cannot square the ends or draw the hairline, so it takes the colours only */
+::-webkit-scrollbar{width:12px;height:12px;background:var(--lane)}
+::-webkit-scrollbar-track{background:var(--lane);border-left:1px solid var(--grid)}
+::-webkit-scrollbar-track:horizontal{border-left:0;border-top:1px solid var(--grid)}
+::-webkit-scrollbar-corner{background:var(--lane)}
+::-webkit-scrollbar-thumb{background:var(--m-c);background-clip:padding-box;border:3px solid transparent;border-radius:0;min-height:40px;min-width:40px}
+::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:var(--text-2)}
+::-webkit-scrollbar-button{display:none}
+@supports not selector(::-webkit-scrollbar){:root,.outline,.t-wrap{scrollbar-width:thin;scrollbar-color:var(--m-c) var(--lane)}}
+h1,h2,h3{font-weight:600;line-height:1.2;letter-spacing:-.01em;margin:0}
+.cover h1,.sec h2,.ex-title,.ex-claim,.kf-claim,.p-title,.cv-v{text-wrap:balance}
+p,.sn-body{text-wrap:pretty}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ---------- page (layout v2): the rail (the paper's details, then the outline) beside the content: the cover, the
+   key-findings strip, then the annotated text on one measure, with margin notes to its right */
+.paper-top{max-width:1440px;margin:0 auto;display:flex;justify-content:space-between;gap:16px;align-items:center;padding:18px 64px 14px;
+  border-bottom:var(--hair) solid var(--rule);font:400 11px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+.pt-r{display:flex;gap:18px;align-items:center;margin-left:auto}
+.pt-r>a{text-decoration:none;padding:6px 0}
+.pt-r>a:hover{color:var(--text)}
+/* the theme switch: sun · a square-ended track · moon, one button. Light: an open hairline track, the slate thumb at
+   the sun. Dark: the track fills with the portfolio's orange and the thumb, in the night, moves to the moon.
+   The thumb moves; the track, the reference, holds. The icon of the theme on reads in ink. */
+.theme{display:flex;align-items:center;gap:8px;height:28px;margin-left:6px;padding:0 2px;color:var(--text-2);background:none;border:0;cursor:pointer}
+.theme svg{display:block;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.theme[aria-checked="false"] svg:first-child,.theme[aria-checked="true"] svg:last-child{color:var(--text)}
+.theme-track{position:relative;width:34px;height:18px;border:var(--hair) solid var(--text-2)}
+.theme-thumb{position:absolute;top:2px;left:2px;width:12px;height:12px;background:var(--text-2)}
+.theme[aria-checked="false"]:hover .theme-track{border-color:var(--text)}.theme[aria-checked="false"]:hover .theme-thumb{background:var(--text)}
+.theme[aria-checked="true"] .theme-track{background:var(--night-accent);border-color:var(--night-accent)}
+.theme[aria-checked="true"] .theme-thumb{transform:translateX(16px);background:var(--surface)}
+.theme[data-ready] .theme-track{transition:background-color var(--t-state) var(--ease),border-color var(--t-state) var(--ease)}
+.theme[data-ready] .theme-thumb{transition:transform var(--t-state) var(--ease),background-color var(--t-state) var(--ease)}
+.page{max-width:1440px;margin:0 auto;padding:0 64px 120px}
+
+/* the cover spans the content: the title runs its full width, the rest keeps the prose measure */
+.cover{padding:0}
+.cv-main>:not(h1){max-width:var(--measure)}
+.series{font:400 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);margin:0 0 20px}
+.cover h1{font-size:clamp(32px,3.4vw,46px);line-height:1.09;font-weight:700;letter-spacing:-.025em;margin:0 0 18px}
+.byline{color:var(--text-2);font-size:15px;line-height:22px;margin:0 0 20px}
+.abstract{font-size:16px;line-height:25px;margin:0 0 16px}
+.kw{font:400 11px/1.6 var(--mono);color:var(--text-2);margin:0;white-space:pre-wrap}
+.kw b{font-weight:400;color:var(--text)}
+.specimen-note{font:400 12px/1.5 var(--mono);color:var(--text-2);border-left:2px solid var(--m-a);padding:2px 0 2px 12px;margin:20px 0 0;max-width:var(--measure)}
+/* the rail: the paper's details on top, then the outline, which stays in view as the text scrolls */
+.rail{display:flex;flex-direction:column;gap:44px;min-width:0}
+.details{padding-top:2px;display:flex;flex-direction:column;gap:18px}
+.cv-item:last-child .cv-v{font:400 11.5px/18px var(--mono)}
+.cv-item{border-top:var(--hair) solid var(--grid);padding-top:10px}
+.cv-k{font:400 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);margin:0 0 6px}
+.cv-v{font-size:13px;line-height:19px;margin:0}
+
+.content{min-width:0}
+.kf{margin-top:36px;border-top:var(--hair) solid var(--text);border-bottom:var(--hair) solid var(--rule)}
+.kf-head{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:baseline;padding:12px 0 14px;
+  font:400 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.kf-head h2{font:inherit;letter-spacing:inherit;color:var(--text);margin:0}
+.kf-head p{margin:0}.kf-of{text-align:right}
+.kf-hint{white-space:nowrap}
+.kf-tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--kf-n,4),minmax(0,1fr));overflow:hidden;border-top:var(--hair) solid var(--grid)}
+.kf-tile{border-left:var(--hair) solid var(--grid);margin-left:-1px;border-top:var(--hair) solid var(--grid);margin-top:-1px}
+.kf-tile a{display:flex;flex-direction:column;gap:12px;height:100%;padding:14px 16px 18px 17px;text-decoration:none;color:inherit}
+.kf-label{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;font:400 10.5px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+.kf-n{color:var(--text)}
+.kf-status{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+.kf-claim{font-size:13.5px;line-height:19px}
+/* the argument's tiles lead with the step, in the paper's words; the claim follows in the muted ink */
+.kf-step{font-size:14px;line-height:19px;font-weight:600;color:var(--text);text-wrap:balance}
+.kf-argument .kf-claim{color:var(--text-2)}
+.kf-ref{font:400 10.5px/1.3 var(--mono);color:var(--text-2);margin-top:auto}
+.kf-tile a:hover .kf-n,.kf-tile a:focus-visible .kf-n{color:var(--m-a)}
+.kf-tile a:hover .kf-claim{text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:.18em}
+.kf-tile:target{box-shadow:inset 0 2px 0 var(--m-a)}
+.thumb{display:block;width:100%;max-width:186px;height:auto;overflow:visible}
+.thumb .tb{stroke:var(--text);stroke-width:1}
+.thumb .tg{stroke:var(--grid);stroke-width:1.5}
+.thumb .tt{fill:var(--rule)}
+.thumb .tl{fill:none;stroke-width:1.4;stroke-linejoin:round}
+.thumb .tl.m-a{stroke:var(--m-a);stroke-width:1.8}.thumb .tl.m-b{stroke:var(--m-b)}.thumb .tl.m-c{stroke:var(--m-c)}
+.thumb .td.ring{fill:var(--surface);stroke:var(--m-c);stroke-width:1.2}
+.thumb .node{fill:none;stroke:var(--rule)}.thumb .node-a{stroke:var(--m-a)}.thumb .edge{stroke:var(--text-2)}
+.thumb .h0{fill:var(--soft)}.thumb .h1{fill:var(--h1)}.thumb .h2{fill:var(--h2)}.thumb .h3{fill:var(--h3)}.thumb .h4{fill:var(--h4)}
+
+.body{display:grid;grid-template-columns:232px minmax(0,1016px);column-gap:64px;padding-top:48px}
+.text{padding-top:64px}
+.outline{position:sticky;top:24px;align-self:stretch;max-height:calc(100vh - 48px);overflow:auto;padding:4px 0 0 12px;margin-left:-12px}
+.outline-h{font:400 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);margin:2px 0 14px}
+.outline ol{list-style:none;margin:0;padding:0}
+.o-sec{margin:0 0 8px}
+.o-sec>a{display:flex;gap:10px;font-size:14px;line-height:20px;color:var(--text-2);text-decoration:none;padding:2px 0}
+.o-n{font:400 12px/20px var(--mono);width:28px;flex:none}
+.o-ex{margin:6px 0 4px}
+.o-ex a{display:flex;gap:7px;align-items:center;padding:2px 0 2px 20px;font:400 10.5px/16px var(--mono);color:var(--text-2);text-decoration:none}
+.o-lab{width:52px;flex:none}.o-t{font:400 12.5px/16px var(--sans)}
+.outline a:hover{color:var(--text)}
+/* the section in view: its numeral, the reader's place in the paper, takes the accent and its heading turns ink, at
+   the same weight, so no heading rewraps the rail (state, not motion). No mark of its own: in this rail, shapes are
+   evidence statuses. In forced colours, where colour goes, the heading is underlined. */
+.o-sec>a[aria-current]{color:var(--text)}
+.o-sec>a[aria-current] .o-n{color:var(--m-a)}
+@media (forced-colors:active){.o-sec>a[aria-current]>span+span{text-decoration:underline;text-underline-offset:3px}}
+.o-ex a[aria-current]{color:var(--text)}
+.text{min-width:0}
+.sec+.sec{margin-top:72px}
+.sec h2{display:flex;gap:14px;align-items:baseline;font-size:26px;line-height:32px;font-weight:600;letter-spacing:-.01em;margin:0 0 16px;max-width:var(--measure)}
+.sec-n{font:400 13px/1 var(--mono);color:var(--text-2);letter-spacing:0}
+.sec>p{width:var(--measure);max-width:100%;font-size:var(--reading);line-height:27px;margin:0 0 16px}
+/* the rest of a paper's prose keeps the reading column: subheadings, lists, quotations, the references */
+.sec>:is(h3,h4,ul,ol,dl,blockquote,.references){width:var(--measure);max-width:100%}
+.sec>dl{font-size:var(--reading);line-height:27px;margin:0 0 16px}.sec>dl>dt{font-weight:600;margin-top:12px}.sec>dl>dd{margin:0}
+.sec>h3{font-size:18px;line-height:24px;font-weight:600;margin:36px 0 10px}
+.sec>h4{font-size:15.5px;line-height:22px;font-weight:600;margin:28px 0 8px}
+.sec>:is(ul,ol){font-size:var(--reading);line-height:27px;margin:0 0 16px;padding-left:22px}
+.sec>:is(ul,ol)>li{margin:0 0 4px}.sec>:is(ul,ol)>li::marker{color:var(--text-2)}
+.sec>blockquote{font-size:var(--reading);line-height:27px;margin:0 0 16px;padding-left:16px;border-left:var(--hair) solid var(--rule);color:var(--text-2)}
+.sec>blockquote>p{margin:0 0 8px}
+/* a wide formula scrolls sideways on a phone, never up and down; the padding keeps tall glyphs inside */
+math[display="block"]{margin:4px 0;padding:6px 0;overflow-x:auto;overflow-y:hidden;max-width:100%}
+.csl-entry{font-size:14px;line-height:21px;padding-left:24px;text-indent:-24px;margin:0 0 8px}
+/* a long URL breaks where it must rather than widening the page */
+.csl-entry a,.text p a,.sn a{overflow-wrap:anywhere}
+.xref{white-space:nowrap}
+.sec .exhibit{clear:both}
+.ex-label-r{display:inline-flex;gap:14px;align-items:center}
+.ex-back{color:var(--text-2);text-decoration:none}
+.ex-back:hover,.ex-back:focus-visible{color:var(--m-a)}
+
+/* margin notes: beside their line on wide screens; tap to open on narrow ones */
+.sn-ref{font:400 11px/1 var(--mono);color:var(--m-a);padding:0 1px 0 3px;vertical-align:.35em}
+.sn-toggle{display:none}
+/* a paper with notes keeps its prose clear of the note margin when the reading area is narrower than 1016px */
+.text.has-notes .sec>:is(p,h3,h4,ul,ol,dl,blockquote){max-width:calc(100% - 256px)}
+.sn{float:right;clear:right;width:208px;margin:4px -256px 14px 0;display:flex;gap:10px;border-top:var(--hair) solid var(--grid);padding-top:9px;
+  font:400 13px/19px var(--sans);color:var(--text)}
+.sn-n{font:400 11px/19px var(--mono);color:var(--m-a);width:12px;flex:none}
+.sn-body{display:block}
+.sn-meta{display:block;font:400 10.5px/15px var(--mono);color:var(--text-2);margin-top:4px}
+
+@media screen and (max-width:1279px){
+  .body{grid-template-columns:minmax(0,1016px);justify-content:center}
+  .outline{display:none}
+  /* without the rail, the details stay top-left as one row above the title */
+  .rail{gap:0}
+  .details{flex-direction:row;flex-wrap:wrap;gap:12px 28px;margin:0 0 44px}.cv-item{flex:1 1 200px}
+}
+@media screen and (max-width:1099px){
+  .sec>p,.sec>:is(h3,h4,ul,ol,dl,blockquote,.references){width:auto;max-width:var(--measure)}
+  .sec h2{max-width:var(--measure)}
+  .sn-ref{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+  .text.has-notes .sec>:is(p,h3,h4,ul,ol,dl,blockquote){max-width:var(--measure)}
+  .sn{display:none;float:none;width:auto;max-width:var(--measure);margin:10px 0 6px}
+  .sn-toggle:checked+.sn{display:flex}
+}
+@media screen and (max-width:760px){
+  .paper-top{padding:14px 16px 10px}
+  .page{padding:0 16px 96px}
+  /* on a phone the findings come before the paper's details */
+  .body{display:flex;flex-direction:column}
+  .rail,.content{display:contents}
+  .cover{order:1}.kf{order:2}.details{order:3;margin:32px 0 0}.text{order:4}
+  .kf-head{grid-template-columns:1fr;gap:4px}.kf-of{text-align:left}
+  .kf-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kf-tile a{padding:12px 12px 14px 13px}
+  .body{padding-top:32px}.text{padding-top:44px}
+  .sec h2{font-size:22px;line-height:28px}
+}
+
+/* ---------- exhibit: hairlines and whitespace, no frame, no fill */
+.exhibit{margin:48px 0;padding:16px 0 14px;border-top:var(--hair) solid var(--rule);border-bottom:var(--hair) solid var(--rule);break-inside:avoid}
+.ex-label{display:flex;justify-content:space-between;gap:12px;margin:0 0 8px;font:400 11px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.ex-status{display:inline-flex;gap:6px;align-items:center}
+.si{flex:none}
+.si-fill{fill:var(--text-2)}
+.si-ring{fill:none;stroke:var(--text-2);stroke-width:1}
+.ex-title{font-size:17px;font-weight:600;letter-spacing:-.005em;margin:0 0 6px;max-width:44ch}
+.ex-claim{font-size:15.5px;line-height:1.5;color:var(--text);margin:0 0 12px;max-width:60ch}
+.ex-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 0 8px;min-height:18px}
+.ex-units,.p-units{font:400 11px/1.4 var(--mono);color:var(--text-2);margin:0}
+.ex-units [data-units]:not(.is-active){display:none}
+.ex-key{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;margin:0;padding:0;font:400 11px/1.4 var(--mono);color:var(--text-2)}
+.ex-key li{display:inline-flex;align-items:center;gap:6px}
+/* the readout: its own full-width row, right-aligned; the value leads, then one sentence on one line.
+   One line is reserved, so the chart never jumps. */
+.ex-readout{display:block;text-align:right;min-height:18px;margin:0 0 12px;font:400 13px/18px var(--sans);color:var(--text)}
+.ex-readout b{font:400 13px/18px var(--mono);font-variant-numeric:tabular-nums;color:var(--text);margin-right:10px;white-space:nowrap}
+.ex-readout:empty::before{content:"Hover or focus a mark to read it";font:400 11px/18px var(--mono);color:var(--text-2)}
+@media (hover:none){.ex-readout:empty::before{content:"Tap a mark to read it"}}
+@media screen and (max-width:760px){.ex-readout{text-align:left;min-height:36px}}
+.ex-controls{display:flex;flex-wrap:wrap;gap:0;margin:0 0 12px;border-bottom:var(--hair) solid var(--grid);width:max-content;max-width:100%}
+.ex-controls button{font:400 12px/1 var(--mono);color:var(--text-2);background:none;border:0;border-bottom:1px solid transparent;margin-bottom:-1px;padding:8px 10px 9px;min-height:32px;cursor:pointer}
+.ex-controls button:first-child{padding-left:0}
+.ex-controls button[aria-pressed="true"]{color:var(--text);border-bottom-color:var(--text)}
+.ex-grid{display:grid;gap:20px 28px}
+.ex-grid-2{grid-template-columns:repeat(2,minmax(0,360px))}
+@media screen and (max-width:760px){.ex-grid-2{grid-template-columns:minmax(0,1fr)}}
+.p-title{font-size:13.5px;font-weight:600;margin:0 0 2px}
+.ex-panel .p-units{margin-bottom:8px}
+.ex-views{display:grid;container-type:inline-size}
+.ex-views>.view{grid-area:1/1;min-width:0}
+.ex-views>.view:not(.is-active){visibility:hidden;opacity:0;pointer-events:none}
+.view-l{display:none}
+.ex-foot{margin-top:12px}
+/* notes and source lines keep the text column's measure (about 90 mono characters), however wide the exhibit */
+.ex-note,.ex-source{font:400 11.5px/1.5 var(--mono);color:var(--text-2);margin:0 0 3px;max-width:var(--measure);hyphens:none}
+.ex-note span,.ex-source span{color:var(--text)}
+
+/* ---------- charts: SVG drawn at design size; two layouts, chosen by the exhibit's width */
+.chart{display:block;height:auto;max-width:100%;overflow:visible}
+.chart{display:none}
+@container (width >= 960px){.chart.v-full{display:block}}
+@container (640px <= width < 960px){.chart.v-wide{display:block}}
+@container (width < 640px){.chart.v-narrow{display:block}}
+.chart text{font-family:var(--sans)}
+.chart .lab{font-size:12.5px;fill:var(--text);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.chart .tick,.chart .val,.chart .step-n{font:400 11px var(--mono);fill:var(--text-2);font-variant-numeric:tabular-nums;paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
+.chart .val-a{fill:var(--text)}
+.chart .ann,.chart .note-t{font:400 11px var(--mono);fill:var(--text-2);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
+.chart .grid{stroke:var(--grid);stroke-width:1;shape-rendering:crispEdges}
+.chart .base{stroke:var(--text);stroke-width:1;shape-rendering:crispEdges}
+.chart .ann-rule{stroke:var(--text-2);stroke-width:1;shape-rendering:crispEdges}
+.chart .span{stroke:var(--grid);stroke-width:2;stroke-linecap:round}
+.chart .hit{fill:transparent}
+/* labels, ticks and rules never take the pointer: the row or column under them answers */
+.chart text,.chart .grid,.chart .base,.chart .span,.chart .ann-rule{pointer-events:none}
+.chart .xrule{stroke:var(--text-2);stroke-width:1;shape-rendering:crispEdges;opacity:0;pointer-events:none}
+.chart .xpt{stroke:var(--surface);stroke-width:2;paint-order:stroke;opacity:0;pointer-events:none}
+.chart .xcol.is-on .xrule,.chart .xcol.is-on .xpt{opacity:1}
+.chart .xrule,.chart .xpt{transition:opacity var(--t-link) var(--ease)}
+.m-a{fill:var(--m-a)}.m-b{fill:var(--m-b)}.m-c{fill:var(--m-c)}
+.chart .line{fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.chart .line.m-a{stroke:var(--m-a);stroke-width:2}.chart .line.m-b{stroke:var(--m-b)}.chart .line.m-c{stroke:var(--m-c)}
+.chart .line.m-a,.chart .line.m-b,.chart .line.m-c{fill:none}
+.chart .dot,.chart .end{stroke:var(--surface);stroke-width:2;paint-order:stroke}
+.chart .dot.ring,.sw.ring{fill:var(--surface);stroke-width:1.5}
+.chart .dot.ring.m-c,.sw.ring.m-c{stroke:var(--m-c)}.chart .dot.ring.m-a{stroke:var(--m-a)}.chart .dot.ring.m-b{stroke:var(--m-b)}
+.sw.ring{fill:none}
+.key-line{stroke-width:2}.key-line.m-a{stroke:var(--m-a)}.key-line.m-b{stroke:var(--m-b)}.key-line.m-c{stroke:var(--m-c)}
+.chart .inside{font-size:10.5px;stroke:none}
+.chart .in-m-a{fill:var(--in-a)}.chart .in-m-b{fill:var(--in-b)}.chart .in-m-c{fill:var(--in-c)}
+.chart .node{fill:none;stroke:var(--rule);stroke-width:1}
+.chart .node{pointer-events:all}
+.chart .node-a{stroke:var(--m-a)}
+.chart .edge{stroke:var(--text-2);stroke-width:1}
+.chart .arrowhead{fill:var(--text-2)}
+
+/* linked highlight: the hovered datum and its twins stay, everything else steps back */
+.exhibit .mk,.exhibit tr[data-key],.exhibit .node,.exhibit .lab{transition:opacity var(--t-link) var(--ease)}
+.exhibit.is-linked .mk:not(.is-on){opacity:.28}
+.exhibit.is-linked tbody tr[data-key]:not(.is-on){opacity:.45}
+.exhibit tbody tr.is-on{background:var(--soft)}
+
+/* ---------- tables: booktabs logic, no vertical rules */
+.t-wrap{overflow-x:auto;margin:0 -2px;padding:0 2px;container-type:inline-size}
+@container (max-width:599px){
+  .t-wrap table.sortable{min-width:600px}
+  .t-wrap table.sortable td,.t-wrap table.sortable th{white-space:nowrap}
+  .t-wrap table.sortable tr>:first-child,.t-wrap table.heat tbody th{position:sticky;left:0;background:var(--surface);z-index:1;padding-right:12px}
+  .t-wrap table.heat tbody th{white-space:normal;min-width:7.5em}
+}
+table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.4}
+thead th{font:400 10.5px/1.3 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--text-2);text-align:left;
+  padding:0 10px 8px 0;border-bottom:var(--hair) solid var(--text);vertical-align:bottom}
+tbody td,tbody th{padding:8px 10px 8px 0;border-bottom:var(--hair) solid var(--grid);vertical-align:top;text-align:left;font-weight:400}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:var(--hair) solid var(--text)}
+td.n,th.n{text-align:right;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+thead th.n{text-align:right}
+th button{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center;min-height:28px}
+th button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+th[aria-sort] button::after{content:"↓";font-size:10px;color:var(--text)}
+th[aria-sort="ascending"] button::after{content:"↑"}
+.cell-bar{display:inline-block;width:56px;height:6px;margin-right:8px;vertical-align:middle;background:var(--grid)}
+.cell-bar>span{display:block;height:100%;background:var(--m-b)}
+.cell-num{display:inline-block;min-width:5ch;text-align:right}
+.t-hint{display:none;font:400 11px/1 var(--mono);color:var(--text-2);text-align:right;margin:0 0 6px}
+@media screen and (max-width:640px){.t-hint{display:block}}
+.chip{display:inline-flex;gap:6px;align-items:center;font:400 11px/1.3 var(--mono);letter-spacing:.04em;text-transform:lowercase;color:var(--text-2)}
+.t-filter{display:flex;flex-wrap:wrap;align-items:center;gap:0 2px;margin:0 0 10px;font:400 12px/1 var(--mono)}
+.t-filter-l{color:var(--text-2);margin-right:8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.t-filter button{font:inherit;color:var(--text-2);background:none;border:0;border-bottom:1px solid transparent;padding:7px 6px;min-height:30px;cursor:pointer}
+.t-filter button[aria-pressed="true"]{color:var(--text);border-bottom-color:var(--text)}
+tr[data-key]{cursor:default}
+tr[data-key]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+
+.heat{width:auto;min-width:min(100%,520px)}
+.heat td{text-align:center;font:400 12px/1 var(--mono);padding:9px 6px;min-width:44px;border-bottom:2px solid var(--surface)}
+.heat td+td{border-left:2px solid var(--surface)}
+.heat tbody th{white-space:nowrap;padding-right:14px;border-bottom:var(--hair) solid var(--grid)}
+.heat thead th{text-align:center;padding:0 6px 8px}
+.heat thead th:first-child{text-align:left}
+.heat td.tot,.heat th.tot{color:var(--text-2);background:none}
+.heat td.h0{color:var(--text-2)}
+.h1{background:var(--h1);color:var(--h1-t)}.h2{background:var(--h2);color:var(--h2-t)}
+.h3{background:var(--h3);color:var(--h3-t)}.h4{background:var(--h4);color:var(--h4-t)}
+.heat-key{display:flex;align-items:center;gap:2px;margin:10px 0 0;font:400 11px/1 var(--mono);color:var(--text-2)}
+.hk{width:18px;height:8px;display:inline-block}.hk-t{margin-left:8px}
+
+.ex-data{margin-top:14px}
+.ex-data summary{font:400 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);cursor:pointer;padding:8px 0;min-height:32px;list-style:none}
+.ex-data summary::-webkit-details-marker{display:none}
+.ex-data summary::before{content:"+ "}
+.ex-data[open] summary::before{content:"− "}
+.dt td.t{white-space:normal}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* ---------- print: the same object on paper. Light tokens on white, controls hidden, final states. */
+@page{size:A4;margin:24mm 20mm 22mm 20mm;
+  @bottom-center{content:counter(page) " / " counter(pages);font:7.5pt/1 'Commit Mono',monospace;color:#536167}}
+@page :first{@top-left{content:none}@top-right{content:none}}
+@media print{
+  :root,:root[data-theme="dark"]{--surface:#fff;--text:#122128;--text-2:#536167;
+    --rule:color-mix(in srgb,#122128 28%,#fff);--grid:color-mix(in srgb,#122128 13%,#fff);--soft:transparent;
+    --m-a:#c36603;--m-b:#067397;--m-c:#788084;--in-a:#fff;--in-b:#fff;--in-c:#fff;
+    --h1:#e68101;--h2:#b55b03;--h3:#974001;--h4:#7b2901;--h1-t:#122128;--h2-t:#fff;--h3-t:#fff;--h4-t:#fff;--hair:.5pt;color-scheme:light}
+  p{hyphens:auto}.ex-title,.ex-claim{hyphens:manual}.details p{hyphens:none}
+  body{font-size:9.6pt;line-height:1.45;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .paper-top,.outline,.ex-controls,.ex-data,.ex-readout,.t-filter,.t-hint,.ex-back,.kf-hint,.sn-toggle{display:none!important}
+  .page{max-width:none;padding:0}
+  /* page 1: the paper's details in one row, the cover and the key findings; the text follows */
+  .cover{padding:0 0 7mm}.cv-main>:not(h1){max-width:118mm}
+  .rail{display:block}.details{flex-direction:row;flex-wrap:wrap;gap:3mm 6mm;margin:0 0 7mm}.details .cv-item{flex:1 1 36mm}
+  .cover h1{font-size:22pt;line-height:1.08}
+  .abstract{font-size:9.6pt;line-height:1.5;max-width:none}
+  .cv-v{font-size:8pt;line-height:1.4}
+  .kf-head{grid-template-columns:1fr auto}
+  .kf-tiles{grid-template-columns:repeat(var(--kf-n,4),minmax(0,1fr))}
+  .kf,.kf-tile{break-inside:avoid}
+  .kf-claim{font-size:8.6pt;line-height:1.4}
+  .kf-label{font-size:6.6pt;letter-spacing:.04em}.kf-n{white-space:nowrap}
+  .kf-tile a{padding:3mm 3mm 4mm 3.2mm;gap:2.5mm}
+  .thumb{max-width:none}
+  /* the text: a 118 mm column with a 45 mm note margin; exhibits use the full 170 mm */
+  .body{display:block;padding-top:0}.text{padding-top:9mm}.kf{margin-top:8mm}
+  .sec>p{width:auto;max-width:none;margin:0 52mm 6pt 0;font-size:9.6pt;line-height:1.5}
+  .sec>:is(h3,h4,ul,ol,dl,blockquote,.references){width:auto;max-width:none;margin-right:52mm}
+  .sec>:is(ul,ol,dl,blockquote){font-size:9.6pt;line-height:1.5}
+  .sec>dl>dt{margin-top:5pt;break-after:avoid}
+  .sec>h3{font-size:11pt;margin-top:12pt;break-after:avoid}.sec>h4{font-size:10pt;break-after:avoid}
+  .csl-entry{font-size:8.6pt;line-height:1.4;padding-left:5mm;text-indent:-5mm;margin:0 0 3pt;break-inside:avoid}
+  .sec h2{max-width:none;margin-right:52mm}
+  .sn{display:flex!important;float:right;clear:right;width:45mm;margin:1pt -52mm 6pt 0;font-size:7.6pt;line-height:1.4;padding-top:3pt}
+  .sn-n,.sn-meta{font-size:7pt;line-height:1.4}
+  .sn-ref{text-decoration:none}
+  .sec+.sec{margin-top:18pt}
+  h2{break-after:avoid}
+  .sec h2{font-size:13pt;line-height:1.25}
+  .exhibit{margin:16pt 0;padding:8pt 0 6pt}
+  .ex-title{font-size:10.5pt}.ex-claim{font-size:9.6pt}
+  .chart.v-wide{display:block!important;width:100%;height:auto}.chart.v-full,.chart.v-narrow{display:none!important}
+  .ex-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ex-grid-2 .chart.v-full,.ex-grid-2 .chart.v-wide{display:none!important}.ex-grid-2 .chart.v-narrow{display:block!important;width:100%;height:auto}
+  .exhibit[data-print="all-states"] .ex-units [data-units]{display:none}
+  .exhibit.ex-table.ex-long{break-inside:auto}.ex-head{break-inside:avoid;break-after:avoid}.ex-foot{break-inside:avoid;break-before:avoid}
+  .t-wrap{container-type:normal}thead{display:table-header-group}
+  .ex-views>.view:not(.is-active){display:none}
+  .exhibit[data-print="all-states"] .ex-views{display:block}
+  .exhibit[data-print="all-states"] .ex-views>.view{visibility:visible;opacity:1;display:block;margin-bottom:8pt}
+  .exhibit[data-print="all-states"] .view-l{display:block;font:400 7.5pt/1.3 'Commit Mono',monospace;color:#536167;margin:0 0 3pt;text-transform:uppercase;letter-spacing:.06em}
+  .exhibit.is-linked .mk,.exhibit.is-linked tr{opacity:1!important}
+  tbody tr.is-on{background:none}
+  table{font-size:8.6pt}
+  .t-wrap{overflow:visible}
+  math[display="block"]{overflow:visible;padding:2pt 0}
+  tr{break-inside:avoid}
+  a{text-decoration:none}
+}

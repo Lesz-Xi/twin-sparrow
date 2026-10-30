@@ -95,6 +95,12 @@ function getAliases(): Record<string, string> {
 		if (fs.existsSync(workspacePath)) {
 			return workspacePath;
 		}
+		// Source-only workspace checks have no emitted files. Jiti can load TS;
+		// do not fall through to require.resolve for import-only ESM packages.
+		const sourcePath = workspacePath
+			.replace(/([\\/])dist([\\/])/, "$1src$2")
+			.replace(/\.js$/, ".ts");
+		if (fs.existsSync(sourcePath)) return sourcePath;
 		return resolveImportPath(specifier);
 	};
 

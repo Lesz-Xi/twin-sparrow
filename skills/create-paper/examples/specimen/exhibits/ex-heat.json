@@ -1,0 +1,28 @@
+{
+  "id": "ex-heat",
+  "kind": "figure",
+  "status": "illustrative",
+  "title": "Workflows by sector and proposed AI role, specimen data",
+  "claim": "Sectors A and D lean towards Augment and Sector C towards Redesign; Sector B splits between Automate and Keep human.",
+  "units": "Number of workflows",
+  "data": "../data/atlas.csv",
+  "chart": {
+    "type": "heat",
+    "row": "sector",
+    "col": "choice",
+    "row_label": "Sector",
+    "cols": [
+      "Augment",
+      "Automate",
+      "Redesign",
+      "Keep human"
+    ]
+  },
+  "notes": [
+    "Cell shade follows the key; a dash means none."
+  ],
+  "sources": [
+    "Synthetic data made for the create-paper specimen; it supports no finding"
+  ],
+  "short": "Roles by sector"
+}

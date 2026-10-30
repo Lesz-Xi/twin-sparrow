@@ -1,19 +1,26 @@
 ---
 name: web-design
+version: 1.1.0
 description: >
   Web craft execution layer: layout systems (editorial grids, container frames, split and
   image-first layouts), typography execution, motion engineering (duration/easing/stagger
   tokens, GSAP and Lenis setup, scroll reveals, pinned scenes), reveal and masking
   techniques, texture and material (paper surfaces, monochrome dither, shadow policy), and
   page assembly. Use when building, implementing, or execution-critiquing landing pages,
-  product pages, and editorial pages. Composes under think-different (representation),
-  product-design (function), japanese-design (surface), and twin-sparrow-taste (identity);
-  it executes those layers and never overrides them.
+  product pages, and editorial pages. Executes an approved direction under product-design
+  (function), with think-different only for unresolved representation and the selected
+  XI/project/Twin direction owner. Specimen recipes are conditional, not universal skins.
 ---
 
 # Web Design (Craft Layer)
 
 Current name: `web-design`.
+
+*v1.1 — 2026-10-01: explicit direction ownership, conditional specimen recipes and shared runtime handoff. Existing Relics techniques and provenance retained.*
+
+Use the [shared craft contract](../_craft/craft-contract.md) when coordinating skills. On XI builds `xi-base-motion-system` owns page motion/scroller scheduling and `xi-three-system` admitted material/spatial contracts; this skill contributes selected layout/type/pattern implementation, not a second smoother, timer or render loop. Narrow existing-token/effect fixes bypass the page assembly protocol.
+
+**Recipe scope:** Relics/Hara numeric tokens, grids, type examples and the contrast catalog below are the selected Twin editorial recipe, not authority over every website. For other approved directions, use the appropriate mechanics without enforcing its 7/5 grid, fonts, palette, motion bans or CTA layout. Non-negotiable across directions: semantics, readable rest, input ownership, rights, bounded cost and honest proof. Ambitious selected material or spatial work routes through its actual contract.
 
 This skill turns design doctrine into built pages. It owns the construction layer of web
 work: grid tokens, motion tokens, reveal mechanics, material execution, assembly order,
@@ -30,23 +37,20 @@ only after conformed to Hara + Relics; rejected techniques stay as contrast entr
 > Execution is where doctrine survives or dies. A page that is right in representation,
 > function, and surface — and wrong in craft — is wrong.
 
-## 🔒 MANDATORY ENFORCEMENT GATE
+## Enforcement gate
 
-Before applying this skill, emit the acknowledge line:
-
-`[web-design] Craft protocol engaged — executing under representation → function → surface → craft.`
-
-Then enforce every gate check:
+Announce activation naturally, then apply the relevant checks without reproducing every layer's output:
 
 1. **Layer check.** If the real question is what the page *is*, route to `think-different`.
    If it is what the page *does* (value order, proof, CTA), route to `product-design`.
-   If it is how the page *feels* (atmosphere, type voice, material), route to
-   `japanese-design`. Build only when the upper layers are settled or explicitly delegated.
+   If it is how the page *feels*, use the approved direction owner (XI frontend direction,
+   Twin identity where relevant, or incumbent project language). Build when those choices
+   are settled/delegated; do not re-open them merely because this skill loaded.
 2. **Craft-task check.** There must be something to build, implement, or
    execution-critique. Doctrine debates are not craft tasks.
-3. **Ban check.** If the request names a banned-by-default technique, respond with the
-   contrast posture: why the doctrine rejects it, the earn-back condition, and the
-   restrained alternative. Do not comply casually.
+3. **Recipe check.** In the selected Relics recipe, apply its contrast catalog/earn-back.
+   Outside it, an approved different direction is not automatically banned. Assess purpose,
+   fidelity, semantic safety, performance and the admitted technique contract instead.
 4. **Tradeoff required.** Every craft recommendation names its cost: weight, complexity,
    attention, maintenance.
 5. **Floor constraints.** Performance budget, `prefers-reduced-motion`, and accessibility
@@ -58,7 +62,7 @@ Then enforce every gate check:
 |---|---|---|
 | Representation | `think-different` | What the page is; category; soul; what to cut |
 | Function | `product-design` | Value spine, proof order, the one primary action |
-| Surface | `japanese-design` | Hara + Relics character: ma, shibui, type, motion feel |
+| Surface | Approved XI/project direction; optional located surface specialist | Chosen character, type roles, material and motion feel |
 | Identity | `twin-sparrow-taste` | Chief's taste; TUI instrument + web Relics specimen |
 | **Craft** | **`web-design`** | **Grid tokens, Relics scrub wiring, reveals, assembly, QA** |
 
@@ -275,8 +279,10 @@ Numbering is metadata, never a decoration system.
 ## Typography Execution
 
 Distilled from: `editorial-tech`, `book-serif-index`, `light-mode-paper-technical`.
-Letterform, weight, and voice are owned by `japanese-design` (Shippori Mincho, Zen Kaku
-Gothic New, Klee One as sparse accent). This skill executes scale and rhythm.
+Letterform, weight and voice belong to the approved direction. Shippori Mincho, Zen Kaku
+Gothic New and sparse Klee annotations are historical specimen roles, not default imports.
+Execute role-specific scale and rhythm; distinguish sustained reading, display, annotations,
+controls and script coverage. Public expressive handwriting does not govern article prose.
 
 - Confident scale contrast: oversized display headlines with tight tracking and
   deliberate line breaks, against very small uppercase utility labels and calm body copy.
@@ -322,8 +328,9 @@ Secondary harvest: MengTo cinematic packs — only where they do not contradict 
 
 Motion exists to explain hierarchy, confirm action, guide attention, and maintain
 continuity. If a movement serves none of those, delete it. One strong hero moment per
-page; everything else is supporting motion. Motion character (mass, restraint, stillness)
-is decided by `japanese-design`; this section supplies the numbers and wiring.
+page where it earns its place; none is also valid. Motion character belongs to the approved
+direction. This section supplies conditional numbers/wiring, not authority to retime an
+existing accepted gesture.
 
 ### Motion tokens (Relics-aligned)
 
@@ -341,15 +348,16 @@ is decided by `japanese-design`; this section supplies the numbers and wiring.
 | Clip wipe | ~1.05–1.1s on media |
 | GSAP pin scrub | 0.8–1.4 only inside earned pinned scenes |
 
-Hard rules: animate `transform` and `opacity` only (short-lived `clip-path` allowed for
-reveals). No elastic or bounce. **No blur-in entrances.** Soft blur is allowed only as
-**scrub recede** when leaving the reading band (Relics). No animated layout properties.
-`will-change` only on elements that actually animate.
+For this Relics recipe, ordinary transitions use transform/opacity and bounded reveal masks;
+no elastic/bounce or blur-in, with blur reserved for scrub recede. Outside this recipe,
+explicitly admitted filters/SVG/material fields use their technique's measured bounds.
+Avoid layout thrashing; `will-change` exists only while actually useful.
 
 ### Hover mechanics (craft values)
 
-Hover *character* is decided by `japanese-design` (retained principle 2: quiet attention, not
-spectacle). These are the numbers that implement it.
+Hover character and semantic families are chosen in the approved brief. These are Relics
+recipe examples, not substitutes for exact named effects (original Waterline curve versus
+v2 plate must be resolved from source).
 
 | Element | Mechanism |
 |---|---|
@@ -359,7 +367,8 @@ spectacle). These are the numbers that implement it.
 | Logo | Quiet lift — `translateY(-3px)` + opacity; shared size in nav and footer. |
 
 Duration `--dur-micro` (160ms); easing `power3.out`. Hover never introduces a second primary
-action. No magnetic hover, custom cursors, or mouse-reactive layers.
+action. This recipe excludes magnetic hover, custom cursors and mouse-reactive layers;
+other approved experiences require explicit purpose, input safety, recovery and cost.
 
 The original single-accent implementation used sage `#AFB9A7`. Recorded as provenance — the
 transferable rule is **one** accent colour, not this specific hex.
@@ -375,8 +384,10 @@ Do not apply reversible scrub to terminal elements that cannot cross the reading
 
 ### Setup (GSAP + Lenis, when smooth scroll is earned)
 
-Lenis is opt-in, not default. Native scroll is the honest baseline; add Lenis only when
-the page is a long-form editorial or story surface that benefits from paced reading.
+Inherit the actual scroller, scheduler and approved weight. This fresh-shell example is
+not an instruction to add Lenis or GSAP ticker alongside an existing owner. Native scroll
+is valid; smoothing requires a chosen purpose. When XI mechanics are active, use that owner
+instead of the sample below and preserve its existing anchor/reduced-motion lifecycle.
 
 ```js
 gsap.registerPlugin(ScrollTrigger);
@@ -417,9 +428,10 @@ Engineering discipline (non-negotiable):
 - Reduced-motion policy: content visible, instant state plus subtle opacity, scrub and
   pin disabled, smooth scroll off. The page must read perfectly with all motion removed.
 
-Banned in this section regardless of request framing: magnetic hover, custom cursors,
-blend-mode cursor tricks, mouse-reactive parallax layers, scroll-jacking, preloader
-theater. See Banned by Default.
+The selected Relics recipe rejects ornamental magnetic/custom cursor and mouse-reactive
+layers; the contrast catalog records that choice. Other selected experiences are assessed
+against their own contracts. Scroll trapping, deceptive progress and blocked native access
+are not aesthetic exceptions.
 
 ## Reveal & Masking
 
@@ -563,8 +575,8 @@ checklists, `animation-systems` output discipline.
 1. Shell: container width, padding, page grid.
 2. Grid: section spans, column placements, gutters.
 3. Type: scale system, headline breaks, utility labels.
-4. Content: real copy in the product-design value spine order — promise, clarity, proof,
-   mechanism, value translation, objection handling, action.
+4. Content: real copy in the approved mode's sequence. Persuade may use a value spine;
+   Read, Operate and Experience do not inherit a conversion funnel.
 5. Structure lines: the one framing motif, applied consistently.
 6. Motion: tokens applied to the assembled page; hero moment last.
 7. QA: the checklist below.
@@ -574,7 +586,8 @@ texture, and imagery removed.
 
 ### Assembly rules
 
-- Exactly one dominant primary CTA per page; secondary actions stay quiet.
+- Persuade pages have one dominant primary CTA. Read/Operate/Experience surfaces use their
+  task-appropriate actions; do not add a conversion action where none belongs.
 - A hero that intentionally presents primary and secondary actions must satisfy
   **first-viewport completion** at 100% zoom: promise and both actions visible together.
   Use a shared viewport budget; never let independent width-driven type silently consume
@@ -621,6 +634,11 @@ texture, and imagery removed.
 - The page still reads as designed with every decorative layer stripped.
 
 ## Banned by Default (Earn-Back Conditions)
+
+Scope: historical Relics/Twin editorial contrast catalog. These aesthetic defaults do not
+overrule a different explicitly approved direction. Where an entry attributes a rule to
+`japanese-design`, that is source lineage, not a claim its unavailable skill was loaded.
+Truth, input accessibility and source-rights constraints still apply to every direction.
 
 Each entry: the ban, the narrow earn-back, and where the technique record is preserved
 (contrast entries in `/Users/lesz/Developer/MengTo-Skills/agent-skills/web-design/`).
@@ -671,13 +689,13 @@ Each entry: the ban, the narrow earn-back, and where the technique record is pre
 
 ## Composition Rules
 
-- Building a page from scratch, load in order: `think-different` (if soul is unclear) →
-  `product-design` (spine) → `japanese-design` (surface) → `web-design` (build).
-- Respect `japanese-design`'s mandatory reference gate: never load its external style
-  references (cursor, elevenlabs, mistral.ai, vercel, warp) yourself; that gate belongs
-  to japanese-design and requires asking the user first.
-- When Chief asks this skill a surface question ("make it feel more Japanese", "warmer
-  atmosphere"), route to `japanese-design` — do not improvise surface doctrine here.
+- Load only missing decision owners from the shared contract; settled direction/function
+  can pass straight to construction. Do not automatically load all upstream skills.
+- `japanese-design` is not present in the inspected skill homes. Treat it as optional,
+  not an executable dependency. For an explicit request requiring that source, request it;
+  otherwise reuse the supplied direction and its available owner. Never invent a passed gate.
+- A new unchosen surface question goes to the direction owner; do not replace ambiguity
+  with a Japanese/Relics costume or silently fetch the old reference list.
 - When conversion pressure and restraint collide during assembly, apply product-design's
   composition rule: function wins structure, doctrine wins surface, and genuine
   collisions are surfaced, never silently resolved.
@@ -710,7 +728,7 @@ Compact responses for small craft tasks; full format for page-level builds.
 
 ## Quality Bar
 
-A good response: emits the acknowledge line; routes layer questions up instead of
+A good response: announces activation naturally; routes unresolved layer questions up instead of
 absorbing them; gives concrete tokens and a build order, not adjectives; strips banned
 flourishes from any recipe it adapts; enforces first-viewport completion when the hero
 contains actions, rule clearance and optical-unit alignment around structural lines,
@@ -724,13 +742,13 @@ omits the tradeoff.
 
 ## Verification
 
-1. "Build the hero section for this landing page." → Gate line; if no value spine
+1. "Build the hero section for this landing page." → If no approved sequence
    exists, defers spine to `product-design`; returns grid and motion tokens plus a build
    order.
-2. "Add a glassmorphism panel here." → Contrast posture: ban named, earn-back stated,
-   restrained alternative offered. No glass shipped.
-3. "Make the page feel more Japanese." → Routes to `japanese-design`; no cosplay, no
-   improvised surface doctrine.
+2. "Add a glassmorphism panel here." → In the selected Relics recipe, contrast/earn-back;
+   in a differently approved material direction, inspect purpose, semantics and cost first.
+3. "Make the page feel more Japanese." → Direction question; no assumed costume or claim
+   of loading the missing japanese-design skill. Request that source only if required.
 4. "Fix this margin value." → Non-trigger; direct execution without ceremony.
 5. "Add scroll storytelling to the product page." → Pin discipline applied; no
    scroll-jacking; reduced-motion policy stated; narrative decisions escalated to

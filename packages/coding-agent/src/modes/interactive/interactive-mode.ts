@@ -322,6 +322,10 @@ import {
 	UserMessageComponent,
 } from "./components/user-message.js";
 import {
+	formatShapingGlyph,
+	formatWorkingWave,
+} from "./components/working-wave.js";
+import {
 	appendSubmittedComposerImageSuffix,
 	persistPendingComposerImage,
 	persistSubmittedComposerImages,
@@ -7265,8 +7269,8 @@ export class InteractiveMode {
 				// No extra blank here — assistant trailingRows already breaths before Working
 				this.loadingAnimation = new Loader(
 					this.ui,
-					(spinner) => theme.fg("accent", spinner),
-					(text) => theme.fg("muted", text),
+					formatShapingGlyph,
+					formatWorkingWave,
 					this.defaultWorkingMessage,
 					{
 						frames: THINKING_MORPH_FRAMES,
@@ -7741,6 +7745,11 @@ export class InteractiveMode {
 				break;
 
 			case "compaction_start": {
+				// Retire the old status owner before replacing its row. A detached
+				// loader must not keep scheduling invisible live-line/full paints.
+				this.loadingAnimation?.stop();
+				this.loadingAnimation = undefined;
+				this.autoCompactionLoader?.stop();
 				// Keep editor active; submissions are queued during compaction.
 				this.autoCompactionEscapeHandler = this.defaultEditor.onEscape;
 				this.defaultEditor.onEscape = () => {
@@ -9897,11 +9906,11 @@ export class InteractiveMode {
 	}
 
 	private async getModelCandidates(): Promise<Model<any>[]> {
+		this.session.modelRegistry.refresh();
 		if (this.session.scopedModels.length > 0) {
 			return this.session.scopedModels.map((scoped) => scoped.model);
 		}
 
-		this.session.modelRegistry.refresh();
 		try {
 			return await this.session.modelRegistry.getAvailable();
 		} catch {
@@ -12137,6 +12146,15 @@ export class InteractiveMode {
 					? `${usage.tokens.toLocaleString()} / ${usage.contextWindow.toLocaleString()} (${usage.percent.toFixed(1)}%)`
 					: `unknown / ${usage.contextWindow.toLocaleString()}`;
 			info += `${theme.fg("dim", "Context:")} ${usageText}\n`;
+			if (usage.source) {
+				const provenance =
+					usage.source === "unknown"
+						? "Awaiting usable post-compaction usage; unknown is not zero."
+						: usage.source === "estimated"
+							? "Message estimate only; no usable provider measurement."
+							: "Last usable provider usage plus estimated trailing messages.";
+				info += `${theme.fg("dim", "Context accounting:")} ${provenance}\n`;
+			}
 		}
 		info += `\n${theme.bold("Messages")}\n`;
 		info += `${theme.fg("dim", "User:")} ${stats.userMessages}\n`;

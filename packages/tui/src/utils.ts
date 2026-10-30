@@ -17,7 +17,8 @@ export function getSegmenter(): Intl.Segmenter {
  * Unicode additions.
  */
 function couldBeEmoji(segment: string): boolean {
-	const cp = segment.codePointAt(0)!;
+	const cp = segment.codePointAt(0);
+	if (cp === undefined) return false;
 	return (
 		(cp >= 0x1f000 && cp <= 0x1fbff) || // Emoji and Pictograph
 		(cp >= 0x2300 && cp <= 0x23ff) || // Misc technical
@@ -30,10 +31,14 @@ function couldBeEmoji(segment: string): boolean {
 
 // Regexes for character classification (same as string-width library)
 const zeroWidthRegex =
-	/^(?:\p{Default_Ignorable_Code_Point}|\p{Control}|\p{Mark}|\p{Surrogate})+$/v;
+	/^(?:\p{Default_Ignorable_Code_Point}|\p{Control}|\p{Mark}|\p{Surrogate})+$/u;
 const leadingNonPrintingRegex =
-	/^[\p{Default_Ignorable_Code_Point}\p{Control}\p{Format}\p{Mark}\p{Surrogate}]+/v;
-const rgiEmojiRegex = /^\p{RGI_Emoji}$/v;
+	/^[\p{Default_Ignorable_Code_Point}\p{Control}\p{Format}\p{Mark}\p{Surrogate}]+/u;
+// RGI_Emoji is a Unicode property of strings and requires `v`, unlike the
+// code-point classes above. Keep its exact semantics while the TypeScript
+// syntax target stays ES2022; the runtime already requires Unicode-set support.
+const rgiEmojiPattern = String.raw`^\p{RGI_Emoji}$`;
+const rgiEmojiRegex = new RegExp(rgiEmojiPattern, "v");
 
 // Cache for non-ASCII strings
 const WIDTH_CACHE_SIZE = 512;
@@ -190,8 +195,8 @@ function graphemeWidth(segment: string): number {
 	// Trailing halfwidth/fullwidth forms
 	if (segment.length > 1) {
 		for (const char of segment.slice(1)) {
-			const c = char.codePointAt(0)!;
-			if (c >= 0xff00 && c <= 0xffef) {
+			const c = char.codePointAt(0);
+			if (c !== undefined && c >= 0xff00 && c <= 0xffef) {
 				width += eastAsianWidth(c);
 			}
 		}
@@ -274,7 +279,7 @@ export function extractAnsiCode(
 	// CSI sequence: ESC [ ... m/G/K/H/J
 	if (next === "[") {
 		let j = pos + 2;
-		while (j < str.length && !/[mGKHJ]/.test(str[j]!)) j++;
+		while (j < str.length && !/[mGKHJ]/.test(str.charAt(j))) j++;
 		if (j < str.length)
 			return { code: str.substring(pos, j + 1), length: j + 1 - pos };
 		return null;
@@ -328,15 +333,13 @@ class AnsiCodeTracker {
 	private bgColor: string | null = null; // Stores the full code like "41" or "48;5;240"
 
 	process(ansiCode: string): void {
-		if (!ansiCode.endsWith("m")) {
+		if (!ansiCode.startsWith("\x1b[") || !ansiCode.endsWith("m")) {
 			return;
 		}
 
-		// Extract the parameters between \x1b[ and m
-		const match = ansiCode.match(/\x1b\[([\d;]*)m/);
-		if (!match) return;
-
-		const params = match[1];
+		// Validate SGR parameters separately from the control-sequence delimiters.
+		const params = ansiCode.slice(2, -1);
+		if (!/^[\d;]*$/.test(params)) return;
 		if (params === "" || params === "0") {
 			// Full reset
 			this.reset();

@@ -1,0 +1,23 @@
+{
+  "playabilityStatus": { "status": "OK" },
+  "videoDetails": {
+    "videoId": "AAAAAAAAAAA",
+    "title": "Fixture talk",
+    "author": "Fixture channel",
+    "channelId": "UCfixture",
+    "lengthSeconds": "95",
+    "shortDescription": "A synthetic video for offline tests.\n\n0:00 Opening\n0:45 Middle\n1:20 End"
+  },
+  "captions": {
+    "playerCaptionsTracklistRenderer": {
+      "captionTracks": [
+        { "baseUrl": "https://www.youtube.com/api/timedtext?v=AAAAAAAAAAA&lang=ar&kind=asr&fmt=srv3", "name": { "runs": [{ "text": "Arabic (auto-generated)" }] }, "vssId": "a.ar", "languageCode": "ar", "kind": "asr" },
+        { "baseUrl": "https://www.youtube.com/api/timedtext?v=AAAAAAAAAAA&lang=en&kind=asr&fmt=srv3", "name": { "runs": [{ "text": "English (auto-generated)" }] }, "vssId": "a.en", "languageCode": "en", "kind": "asr" },
+        { "baseUrl": "https://www.youtube.com/api/timedtext?v=AAAAAAAAAAA&lang=fr-FR&fmt=srv3", "name": { "simpleText": "French (France)" }, "vssId": ".fr-FR", "languageCode": "fr-FR" },
+        { "baseUrl": "https://www.youtube.com/api/timedtext?v=AAAAAAAAAAA&lang=en&fmt=srv3", "name": { "simpleText": "English" }, "vssId": ".en", "languageCode": "en" }
+      ],
+      "audioTracks": [ { "audioTrackId": "en-US.4", "captionTrackIndices": [1, 0, 2, 3] } ],
+      "defaultAudioTrackIndex": 0
+    }
+  }
+}

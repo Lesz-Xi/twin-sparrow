@@ -773,7 +773,7 @@ export class VoiceHostWebSocketServer {
 
 	#processControlFrame(connection: ManagedConnection, parsed: unknown): void {
 		const validation = validateVoiceHostTransportControlEnvelope(parsed);
-		if (!validation.ok) {
+		if (validation.ok === false) {
 			this.#failControlAndClose(
 				connection,
 				"transport:error",
@@ -794,7 +794,7 @@ export class VoiceHostWebSocketServer {
 					return;
 				}
 				const result = this.#trustCore.completeEnrollment(envelope.body);
-				if (!result.ok) {
+				if (result.ok === false) {
 					this.#failTrust(connection, envelope.requestId, result.error);
 					return;
 				}
@@ -819,7 +819,7 @@ export class VoiceHostWebSocketServer {
 					envelope.body,
 					connection.remoteAddress,
 				);
-				if (!result.ok) {
+				if (result.ok === false) {
 					this.#failTrust(connection, envelope.requestId, result.error);
 					return;
 				}
@@ -854,7 +854,7 @@ export class VoiceHostWebSocketServer {
 					return;
 				}
 				const result = this.#trustCore.completeAuthentication(envelope.body);
-				if (!result.ok) {
+				if (result.ok === false) {
 					this.#failTrust(connection, envelope.requestId, result.error);
 					return;
 				}

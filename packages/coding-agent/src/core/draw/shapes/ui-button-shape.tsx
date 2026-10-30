@@ -4,11 +4,10 @@ import {
 	createShapePropsMigrationSequence,
 	type Geometry2d,
 	HTMLContainer,
-	Rectangle2d,
 	type RecordProps,
+	Rectangle2d,
 	StyleProp,
 	T,
-	type TLBaseShape,
 	type TLShape,
 	useEditor,
 	useValue,
@@ -20,13 +19,12 @@ import { UI_BUTTON_VARIANTS, type UiButtonVariant } from "../inventory.js";
  * sticky across newly-created shapes. The id is a **frozen contract** — once a
  * `ui-button` persists in IndexedDB, changing this id orphans old shapes.
  */
-export const UiButtonVariantStyle = StyleProp.defineEnum<UiButtonVariant>(
-	"twin:ui-button-variant",
-	{
-		defaultValue: "primary",
-		values: UI_BUTTON_VARIANTS,
-	},
-);
+export const UiButtonVariantStyle = StyleProp.defineEnum<
+	typeof UI_BUTTON_VARIANTS
+>("twin:ui-button-variant", {
+	defaultValue: "primary",
+	values: UI_BUTTON_VARIANTS,
+});
 
 export interface UiButtonProps {
 	w: number;
@@ -35,7 +33,15 @@ export interface UiButtonProps {
 	variant: UiButtonVariant;
 }
 
-export type TLUiButtonShape = TLBaseShape<"ui-button", UiButtonProps>;
+// The installed SDK derives box-shape and tool unions from this public map.
+// Preserve the persisted shape identifier and schema rather than widening them.
+declare module "@tldraw/tlschema" {
+	interface TLGlobalShapePropsMap {
+		"ui-button": UiButtonProps;
+	}
+}
+
+export type TLUiButtonShape = TLShape<"ui-button">;
 
 /**
  * Migration scaffold. Empty for v1, but shipped now so any later change to the
@@ -142,14 +148,7 @@ export class UiButtonShapeUtil extends BaseBoxShapeUtil<TLUiButtonShape> {
 	}
 
 	override indicator(shape: TLUiButtonShape) {
-		return (
-			<rect
-				width={shape.props.w}
-				height={shape.props.h}
-				rx={8}
-				ry={8}
-			/>
-		);
+		return <rect width={shape.props.w} height={shape.props.h} rx={8} ry={8} />;
 	}
 }
 
@@ -161,7 +160,7 @@ export class UiButtonShapeUtil extends BaseBoxShapeUtil<TLUiButtonShape> {
 export class UiButtonTool extends BaseBoxShapeTool {
 	static override id = "ui-button";
 	static override initial = "idle";
-	override shapeType = "ui-button";
+	override shapeType = "ui-button" as const;
 
 	override onCreate(shape: TLShape | null): void {
 		this.editor.setCurrentTool("select");

@@ -107,6 +107,41 @@ describe("conversation-kernel shadow persistence", () => {
 		);
 	});
 
+	it("skips missing and malformed newer payloads without losing an older valid snapshot", () => {
+		const snapshot = createSnapshot("snapshot-retained" as ShadowSessionId);
+		const entries: readonly SessionEntry[] = [
+			createCustomEntry(
+				"valid",
+				createPersistedConversationKernelShadowLedger(snapshot),
+			),
+			{
+				type: "custom",
+				customType: CONVERSATION_KERNEL_SHADOW_LEDGER_CUSTOM_TYPE,
+				id: "missing-data",
+				parentId: null,
+				timestamp: "2026-08-31T00:00:03.000Z",
+			},
+			...(
+				[
+					undefined,
+					null,
+					[],
+					"invalid",
+					{ version: 1, snapshot: null },
+				] as const
+			).map((data, index) => createCustomEntry(`malformed-${index}`, data)),
+		];
+		expect(findLatestPersistedConversationKernelShadowSnapshot(entries)).toBe(
+			snapshot,
+		);
+		expect(
+			findLatestPersistedConversationKernelShadowSnapshot(entries.slice(1)),
+		).toBeUndefined();
+		expect(
+			findLatestPersistedConversationKernelShadowSnapshot([]),
+		).toBeUndefined();
+	});
+
 	it("ignores invalid or unrelated custom entries", () => {
 		const entries: readonly SessionEntry[] = [
 			{

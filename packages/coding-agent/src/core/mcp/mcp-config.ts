@@ -11,6 +11,8 @@ export interface McpServerDefinition {
 	url: string;
 	timeoutMs: number;
 	headers?: Record<string, string>;
+	/** Remote tool names allowed into the agent; omitted means all advertised tools. */
+	tools?: readonly string[];
 	/**
 	 * `modern` is MCP 2026-07-28: stateless Streamable HTTP, no initialize.
 	 * Hosted VGPU (`https://vgpu.sh/api/mcp`) requires this.
@@ -53,6 +55,20 @@ function readStringRecord(value: unknown): Record<string, string> | undefined {
 		headers[key] = rawValue;
 	}
 	return headers;
+}
+
+function readToolAllowlist(value: unknown): readonly string[] | undefined {
+	if (
+		!Array.isArray(value) ||
+		value.length === 0 ||
+		!value.every(
+			(name): name is string =>
+				typeof name === "string" && name.trim() === name && name.length > 0,
+		)
+	) {
+		return undefined;
+	}
+	return [...new Set(value)];
 }
 
 function resolveHeaderEnvironmentReferences(
@@ -241,6 +257,16 @@ export function loadMcpConfig(
 			continue;
 		}
 
+		const tools = readToolAllowlist(rawServer.tools);
+		if (rawServer.tools !== undefined && !tools) {
+			diagnostics.push({
+				type: "warning",
+				path: entry.path,
+				message: `Skipping MCP server "${name}": tools must be a nonempty array of remote tool names`,
+			});
+			continue;
+		}
+
 		const protocol = normalizeProtocol(rawServer.protocol);
 		servers.push({
 			name,
@@ -248,6 +274,7 @@ export function loadMcpConfig(
 			url: rawServer.url,
 			timeoutMs: normalizeTimeoutMs(rawServer.timeoutMs),
 			...(resolvedHeaders ? { headers: resolvedHeaders } : {}),
+			...(tools ? { tools } : {}),
 			...(protocol ? { protocol } : {}),
 		});
 	}

@@ -1,4 +1,5 @@
 import type { TUI } from "../tui.js";
+import { visibleWidth } from "../utils.js";
 import { Text } from "./text.js";
 
 const DEFAULT_FRAMES = [
@@ -23,6 +24,8 @@ const DEFAULT_DOT_INTERVAL_MS = 420;
 export type LoaderOptions = {
 	/** Spinner / morph frames. Defaults to braille spinner. */
 	frames?: readonly string[];
+	/** Frame-aligned narrower text frames when the status would wrap. */
+	fallbackFrames?: readonly string[];
 	/** Frame cadence in ms. Defaults to 80. */
 	intervalMs?: number;
 	/**
@@ -41,6 +44,7 @@ export type LoaderOptions = {
  */
 export class Loader extends Text {
 	private frames: readonly string[];
+	private fallbackFrames: readonly string[] | undefined;
 	private intervalMs: number;
 	private currentFrame = 0;
 	private intervalId: NodeJS.Timeout | null = null;
@@ -52,11 +56,22 @@ export class Loader extends Text {
 	private messagePrefix: string;
 	private messageSuffix: string;
 	private lastPaintedLine: string | undefined;
+	private lastFormattedWidth: number | undefined;
 
 	constructor(
 		ui: TUI,
-		private spinnerColorFn: (str: string) => string,
-		private messageColorFn: (str: string) => string,
+		// Shared tick and content width let formatters adapt without owning a timer.
+		// Existing unary formatters remain valid.
+		private spinnerColorFn: (
+			str: string,
+			elapsedMs: number,
+			width: number,
+		) => string,
+		private messageColorFn: (
+			str: string,
+			elapsedMs: number,
+			width: number,
+		) => string,
 		private message: string = "Loading...",
 		options?: LoaderOptions,
 	) {
@@ -66,6 +81,9 @@ export class Loader extends Text {
 			options?.frames && options.frames.length > 0
 				? options.frames
 				: DEFAULT_FRAMES;
+		this.fallbackFrames = options?.fallbackFrames?.length
+			? options.fallbackFrames
+			: undefined;
 		this.intervalMs =
 			options?.intervalMs !== undefined && options.intervalMs > 0
 				? options.intervalMs
@@ -86,10 +104,18 @@ export class Loader extends Text {
 	}
 
 	render(width: number): string[] {
+		// Resize re-evaluates styling without advancing the shared animation clock.
+		if (width !== this.lastFormattedWidth) this.formatDisplay(width);
 		return ["", ...super.render(width)];
 	}
 
+	invalidate(): void {
+		super.invalidate();
+		this.lastFormattedWidth = undefined;
+	}
+
 	start() {
+		if (this.intervalId) return;
 		this.updateDisplay();
 		this.intervalId = setInterval(() => {
 			this.currentFrame = (this.currentFrame + 1) % this.frames.length;
@@ -129,15 +155,36 @@ export class Loader extends Text {
 		return `${this.messagePrefix}${dots}${this.messageSuffix}`;
 	}
 
-	private updateDisplay() {
-		const frame = this.frames[this.currentFrame] ?? this.frames[0] ?? "";
+	private formatDisplay(width: number) {
+		let frame = this.frames[this.currentFrame] ?? this.frames[0] ?? "";
+		const elapsedMs = this.tickCount * this.intervalMs;
+		const message = this.formatMessage();
+		if (
+			this.fallbackFrames &&
+			(/[\r\n]/u.test(message) ||
+				visibleWidth(message) + visibleWidth(frame) + 3 > width)
+		) {
+			frame =
+				this.fallbackFrames[this.currentFrame % this.fallbackFrames.length];
+		}
+		const glyph = this.spinnerColorFn(frame, elapsedMs, width);
+		const markerWidth = visibleWidth(frame);
 		this.setText(
-			`${this.spinnerColorFn(frame)} ${this.messageColorFn(this.formatMessage())}`,
+			`${glyph} ${this.messageColorFn(message, elapsedMs, width - Math.max(0, markerWidth - 1))}`,
 		);
+		this.lastFormattedWidth = width;
+	}
+
+	private updateDisplay() {
+		const renderWidth = this.ui?.contentRenderWidth;
+		const width =
+			typeof renderWidth === "number" && Number.isFinite(renderWidth)
+				? renderWidth
+				: 80;
+		this.formatDisplay(width);
 		if (!this.ui) {
 			return;
 		}
-		const width = this.ui.contentRenderWidth;
 		const painted = this.render(width);
 		const line = painted[painted.length - 1] ?? "";
 		if (
