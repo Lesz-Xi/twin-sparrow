@@ -8,7 +8,6 @@ import {
 } from "@twin-sparrow/tui";
 import { theme } from "../theme/theme.js";
 import { formatEvidenceLine, formatEvidenceMark } from "./evidence-grammar.js";
-import { formatCardCrest } from "./help-instrument.js";
 
 export type PlanApertureAction =
 	| "approve"
@@ -23,76 +22,87 @@ export type PlanApertureAction =
 export interface PlanApertureOptions {
 	ui: TUI;
 	body: string;
+	/** Title when the plan has no H1 of its own. */
 	title?: string;
 	onAction: (action: PlanApertureAction) => void;
 	/** Called when Chief saves an edited plan body. */
 	onBodyChange?: (body: string) => void;
 	/** Called when Chief submits an in-card comment. */
 	onComment?: (text: string) => void;
+	/** Clock for the writing state; tests inject one. */
+	now?: () => number;
 }
 
-/** Document-with-lines — plan brief, not thought-hex */
+/** Document-with-lines — the plan's mark in chat */
 const HEADER_GLYPH = "▤";
-/** Minimal instrument glyphs */
-const GLYPH_PHASE = "☰"; // Phase TODO list
-const GLYPH_WAITING = "◌"; // idle / waiting
-const GLYPH_APPROVAL = "◉"; // approval posture
-/** Pencil — static writing mark for mid-write hints / edit / comment */
-const GLYPH_WRITE = "✎";
-/**
- * Writing icon orbit (fixed visual width):
- * top → top-right → bottom-right → bottom-left → loop
- * Corner marks read as a pen tracing the card of the page.
- */
-const WRITE_ORBIT_RAW = ["⌜", "⌝", "⌟", "⌞"] as const;
-/** Orbit cadence — readable loop, not thrash */
-const WRITE_ORBIT_INTERVAL_MS = 200;
-
-function padWriteOrbitFrame(frame: string, width: number): string {
-	const w = visibleWidth(frame);
-	if (w >= width) {
-		return frame;
-	}
-	return frame + " ".repeat(width - w);
-}
-
-const WRITE_ORBIT_FRAMES: readonly string[] = (() => {
-	const maxW = WRITE_ORBIT_RAW.reduce(
-		(max, frame) => Math.max(max, visibleWidth(frame)),
-		0,
-	);
-	return WRITE_ORBIT_RAW.map((frame) => padWriteOrbitFrame(frame, maxW));
-})();
-const ACTIONS_LINE_V =
-	"a approve · e edit · s revise · c comment · q close · ↑↓ scroll";
-const ACTIONS_LINE_VH =
-	"a approve · e edit · s revise · c comment · q close · ↑↓←→ scroll";
-/** While streaming: approve/edit/revise are armed only after write finishes */
-const ACTIONS_LINE_WRITING_V = "q close · ↑↓ scroll · (approve after write)";
-const ACTIONS_LINE_WRITING_VH = "q close · ↑↓←→ scroll · (approve after write)";
+const GLYPH_PHASE = "☰";
+/** Older callers still prefix statuses with glyphs; the card shows words. */
+const LEGACY_STATUS_GLYPHS = /[◌◉✎▤⌜⌝⌟⌞]\s*/g;
 const ACTIONS_EDIT_LINE = "enter save · esc cancel · shift+enter newline";
 const ACTIONS_COMMENT_LINE = "enter submit · esc cancel";
-const DEFAULT_STATUS = `${GLYPH_WAITING}  waiting · ${GLYPH_APPROVAL} plan approval`;
-const EDITED_STATUS = `${GLYPH_WAITING}  edited · waiting · ${GLYPH_APPROVAL} plan approval`;
-const STILL_WRITING_APPROVE = `${GLYPH_WRITE}  still writing · approve when plan finishes`;
-const STILL_WRITING_REVISE = `${GLYPH_WRITE}  still writing · revise when plan finishes`;
+const NAV_HINT = "↑↓ scroll · q close";
+/** While streaming, approve/edit/revise/comment are armed only once the plan is whole. */
+const WRITING_HINT = "approval opens when the page is whole";
+const READY_KEYS: readonly (readonly [string, string])[] = [
+	["a", "approve"],
+	["e", "edit"],
+	["s", "revise"],
+	["c", "comment"],
+];
+/** A mid-write hint stays up at least this long before streamed text clears it. */
+const NOTICE_MIN_MS = 2000;
+/** The card asks for mouse reports again at most this often. */
+const MOUSE_REASSERT_MS = 1000;
 const MIN_BODY_ROWS = 6;
 const ANSI_RESET = "\x1b[0m";
 const CARD_WIDTH_RATIO = 0.84;
+/** The page keeps a reading measure on wide terminals. */
+const MAX_CONTENT_COLS = 104;
 const VERTICAL_MARGIN_RATIO = 0.08;
-/** Terminal width at or below this is "mobile" — h-pan + micro bar when content overflows. */
+/** Terminal width at or below this is "mobile": edit mode pans wide lines. */
 const MOBILE_MAX_COLS = 100;
-const SCROLLBAR_GAP_COLS = 1;
-const SCROLLBAR_TRACK_COLS = 1;
-const SCROLLBAR_COLS = SCROLLBAR_GAP_COLS + SCROLLBAR_TRACK_COLS;
-const SCROLLBAR_TRACK_CHAR = "│";
-const SCROLLBAR_THUMB_CHAR = "▌";
-const BORDER_H = "─";
-/** Max phase rows shown in the footer TODO block (plus optional +N line). */
+/** Below this content width the margin index steps aside and the page takes the row. */
+const MIN_COLS_FOR_INDEX = 72;
+const INDEX_GAP = 4;
+/** "§12 " */
+const INDEX_NUMBER_COLS = 4;
+/** Max phase rows in formatPhaseTodoLines (plus an optional +N line). */
 const PHASE_TODO_MAX = 5;
 const CURSOR_CH = "▌";
+const EN_DASH = "–";
+
+// ─── Wet ink: the block being written is pale and dries when whole ─────
+/** A finished block dries over this long, from the moment the next one begins. */
+const SETTLE_MS = 320;
+/** Drying moves in steps of this length (wet → … → ink in four). */
+const SETTLE_STEP_MS = 80;
+/** No streamed text for this long and the header says waiting, not writing. */
+const STALL_MS = 1500;
+/** How far past dim, away from ink, the wet tone sits. */
+const WET_REACH = 0.35;
+/** Wet must stand this far (RGB distance) from settled prose, or the caret stands in. */
+const MIN_WET_CONTRAST = 24;
+/** Where wet ink can't be shown (256 colours, low contrast): A's caret. */
+const WRITING_CARET = "▍";
 
 type CardMode = "read" | "edit" | "comment";
+
+interface Rgb {
+	r: number;
+	g: number;
+	b: number;
+}
+
+/** The theme's inks as RGB, plus the derived wet tone. */
+interface InkPalette {
+	wet: Rgb;
+	text: Rgb;
+	muted: Rgb;
+	dim: Rgb;
+}
+
+/** How a page row is inked: headings in ink, prose in secondary, marks and code quiet. */
+type InkRole = "heading" | "prose" | "quiet";
 
 export interface PlanPhaseItem {
 	done: boolean;
@@ -101,41 +111,94 @@ export interface PlanPhaseItem {
 	status?: string;
 }
 
+/** One logical markdown line, typeset: a hanging prefix (marks) and its text. */
+interface TypesetLine {
+	prefix: string;
+	/** The line's text with inline emphasis as terminal styles (bold, italic, strike). */
+	text: string;
+	role: InkRole;
+	/** Heading level (1–6) when the line is a heading. */
+	level?: number;
+	/** A heading's text with every inline mark removed (title, margin). */
+	plain?: string;
+	/** Inside a fenced code block: kept verbatim, its blank lines included. */
+	code?: boolean;
+	/** Code and tables wrap by columns; prose wraps by words. */
+	wrap: "words" | "columns";
+}
+
+/** One wrapped row of the page, tied back to its logical line. */
+interface PageRow {
+	line: number;
+	prefix: string;
+	text: string;
+	role: InkRole;
+	code?: boolean;
+}
+
+/** A § entry in the margin: a heading at the plan's section level. */
+interface PlanSection {
+	line: number;
+	title: string;
+	/** § number; the phase ledger is not numbered. */
+	number: number;
+	phases: boolean;
+}
+
 /**
- * Plan Aperture — exclusive scrollable plan instrument.
- * Edit and comment are native in-card (exclusive frame masks external editor chrome).
+ * Plan Aperture — the plan as a typeset page with a margin index.
+ * The header carries the plan's own title and state; the § margin shows the
+ * plan's shape and lights the section being written (or, once whole, the
+ * sections in view); the keys arrive only when the page is whole.
+ * Edit and comment are native in-card (the exclusive frame masks external editor chrome).
  */
 export class PlanApertureComponent implements Component {
 	private bodyLines: string[] = [];
 	private scrollOffset = 0;
-	/** Horizontal pan (columns) for wide lines on mobile / narrow cards */
+	/** Horizontal pan (columns) for wide lines in edit mode on narrow terminals */
 	private hScrollOffset = 0;
-	private statusLine = DEFAULT_STATUS;
 	private writing = false;
 	private followTail = true;
 	private lastBody = "";
-	private title: string;
+	private readonly fallbackTitle: string | undefined;
 	private readonly ui: TUI;
 	private readonly onAction: (action: PlanApertureAction) => void;
 	private readonly onBodyChange?: (body: string) => void;
 	private readonly onComment?: (text: string) => void;
-	/** Writing-icon orbit frame index (top → TR → BR → BL) */
-	private writeOrbitFrame = 0;
-	private writeTimer: ReturnType<typeof setInterval> | null = null;
+	private readonly now: () => number;
+	/** Transient words in the header's state slot (hints, gate holds, comment noted). */
+	private notice: string | undefined;
+	private noticeAt = 0;
+	/** When streamed text last arrived (a pause past STALL_MS reads as waiting). */
+	private lastStreamAt = 0;
+	/** Logical line → when it stopped being the line being written; it dries from then. */
+	private readonly settleFrom = new Map<number, number>();
+	/** Runs only while something is drying or the writing state can change. */
+	private inkTimer: ReturnType<typeof setInterval> | null = null;
+	private lastInkState = "";
+	/** Sections as last painted (the margin's entries, for click and number keys). */
+	private sections: PlanSection[] = [];
+	/** Margin rows as last painted: body row → section, for click and hover. */
+	private indexTargets: { row: number; section: number; width: number }[] = [];
+	/** The margin entry under the pointer, painted in ink as the click affordance. */
+	private hoverSection: number | undefined;
+	/** When the card last asked the terminal for mouse reports. */
+	private mouseReassertedAt = Number.NEGATIVE_INFINITY;
 	private frameRows = 24;
 	private lastBodyBudget = MIN_BODY_ROWS;
-	/** Viewport text width of body column (last render) */
+	/** Viewport text width of the page column (last render) */
 	private lastTextWidth = 40;
-	/** Max visible width among body lines (last render) */
+	/** Max visible width among edit lines (last render) */
 	private maxLineWidth = 0;
-	/** True only on narrow viewport when content is wider than body (mobile pan). */
+	/** True only in edit mode on a narrow viewport when a line is wider than the page. */
 	private hPanEnabled = false;
 
-	// Read-mode word-wrap cache — plan prose flows instead of ellipsizing to
-	// one row per paragraph (the "stuck on one sentence" streaming symptom).
-	private wrapCacheWidth = 0;
-	private wrapCacheBody = "";
-	private wrapCacheLines: string[] = [];
+	// Page cache — typeset lines per body; wrapped rows per (width, body).
+	private typesetCacheBody = "";
+	private typesetCacheLines: TypesetLine[] | undefined;
+	private pageCacheWidth = 0;
+	private pageCacheBody = "";
+	private pageCacheRows: PageRow[] = [];
 
 	private mode: CardMode = "read";
 
@@ -163,14 +226,34 @@ export class PlanApertureComponent implements Component {
 		this.onAction = options.onAction;
 		this.onBodyChange = options.onBodyChange;
 		this.onComment = options.onComment;
-		this.title = options.title?.trim() || "PLAN";
+		this.now = options.now ?? Date.now;
+		const title = options.title?.trim();
+		this.fallbackTitle =
+			title && title.toUpperCase() !== "PLAN" ? title : undefined;
 		if (options.body.trim().length > 0) {
 			this.setBody(options.body);
 		} else {
-			this.bodyLines = ["…"];
+			this.bodyLines = [];
 			this.writing = false;
-			this.statusLine = DEFAULT_STATUS;
 		}
+		this.keepMouseReporting(true);
+	}
+
+	/**
+	 * The card is driven by the wheel and by clicks on its margin, and mouse
+	 * reporting is shared terminal state. The terminal now re-arms it when
+	 * motion is dropped (the cause Chief hit: iTerm2/2041 treat `?1003l` as
+	 * "no mouse at all"); the card still asks at its own moments, since its
+	 * quick frames never trigger the TUI's slow-paint re-assert: on open, when
+	 * the plan becomes whole, and on input. `force` skips the throttle.
+	 */
+	private keepMouseReporting(force = false): void {
+		const now = this.now();
+		if (!force && now - this.mouseReassertedAt < MOUSE_REASSERT_MS) {
+			return;
+		}
+		this.mouseReassertedAt = now;
+		this.ui.reassertMouseReporting?.();
 	}
 
 	setBody(
@@ -178,16 +261,22 @@ export class PlanApertureComponent implements Component {
 		options?: { resetScroll?: boolean; status?: string },
 	): void {
 		this.forceReadMode();
-		const normalized = body
-			.replace(/\r\n/g, "\n")
-			.replace(/\t/g, "  ")
-			.trimEnd();
-		this.bodyLines =
-			normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
+		const normalized = normalizeBody(body);
+		const previous = this.bodyLines;
+		const wasWriting = this.writing;
+		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : [];
 		this.lastBody = normalized;
 		this.writing = false;
-		this.stopWriteAnim();
-		this.statusLine = options?.status ?? DEFAULT_STATUS;
+		// The stream's last block dries now; a plan opened whole is already dry.
+		this.markDrying(previous, wasWriting, this.bodyLines.length);
+		this.setNotice(options?.status);
+		if (this.settleFrom.size > 0) {
+			this.startInk();
+		}
+		if (wasWriting) {
+			// The plan just became whole: the moment it must be scrollable and clickable.
+			this.keepMouseReporting(true);
+		}
 
 		const wasFollowing = this.followTail;
 		if (options?.resetScroll === false) {
@@ -204,19 +293,22 @@ export class PlanApertureComponent implements Component {
 		if (this.mode !== "read") {
 			return;
 		}
-		const normalized = body
-			.replace(/\r\n/g, "\n")
-			.replace(/\t/g, "  ")
-			.trimEnd();
+		const normalized = normalizeBody(body);
 		if (normalized === this.lastBody && this.writing) {
 			return;
 		}
+		const previous = this.bodyLines;
+		const wasWriting = this.writing;
 		this.lastBody = normalized;
-		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : ["…"];
+		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : [];
 		this.writing = true;
-		// Live writing status is composed at render time (animated glyph).
-		this.statusLine = `${GLYPH_WRITE}  writing`;
-		this.startWriteAnim();
+		// Every line before the last is whole: those not yet drying start now.
+		this.markDrying(previous, wasWriting, this.bodyLines.length - 1);
+		this.lastStreamAt = this.now();
+		this.startInk();
+		if (this.notice && this.now() - this.noticeAt >= NOTICE_MIN_MS) {
+			this.notice = undefined;
+		}
 		if (this.followTail) {
 			this.scrollOffset = this.maxScrollOffset();
 		} else {
@@ -224,60 +316,110 @@ export class PlanApertureComponent implements Component {
 		}
 	}
 
+	/**
+	 * Words for the header's state slot. Does NOT end `writing` — mid-stream
+	 * hints must not re-arm approve/revise; completion goes through setBody().
+	 */
 	setStatus(status: string): void {
-		// Status-only update. Do NOT clear `writing` — mid-stream hints
-		// ("still writing · approve…") must not re-arm approve/revise.
-		// Stream completion goes through setBody(), which ends writing.
-		this.statusLine = status;
+		this.setNotice(status);
 	}
 
-	/** Stop write animation when the exclusive card is closed. */
+	/** Release timers when the exclusive card is closed. */
 	dispose(): void {
-		this.stopWriteAnim();
 		this.writing = false;
-	}
-
-	private startWriteAnim(): void {
-		if (this.writeTimer !== null) {
-			return;
-		}
-		this.writeOrbitFrame = 0;
-		this.writeTimer = setInterval(() => {
-			if (!this.writing) {
-				this.stopWriteAnim();
-				return;
-			}
-			this.writeOrbitFrame =
-				(this.writeOrbitFrame + 1) % WRITE_ORBIT_FRAMES.length;
-			// Soft redraw — TUI exclusive path rewrites the full frame from home
-			// (no ED 2/3). Never force here: stream+orbit thrash was archiving
-			// prior plan chrome into primary-screen scrollback (dual cards).
-			this.ui.requestRender();
-		}, WRITE_ORBIT_INTERVAL_MS);
-	}
-
-	private stopWriteAnim(): void {
-		if (this.writeTimer !== null) {
-			clearInterval(this.writeTimer);
-			this.writeTimer = null;
-		}
-		this.writeOrbitFrame = 0;
-	}
-
-	/** True when statusLine is a temporary mid-write instructional hint. */
-	private isStillWritingHint(): boolean {
-		return this.statusLine.includes("still writing");
+		this.settleFrom.clear();
+		this.stopInk();
 	}
 
 	/**
-	 * Status text for the footer.
-	 * Live writing orbit: `⌜  writing` → `⌝` → `⌟` → `⌞` (loop).
+	 * Lines below `wholeBefore` are whole; each starts drying the first time it
+	 * is seen whole. A body that is not a continuation of the stream (a
+	 * rewrite, or a plan opened whole) starts dry, with nothing mid-dry.
 	 */
-	private footerStatusText(): string {
-		if (this.writing && this.mode === "read" && !this.isStillWritingHint()) {
-			return `${WRITE_ORBIT_FRAMES[this.writeOrbitFrame]}  writing`;
+	private markDrying(
+		previous: readonly string[],
+		wasWriting: boolean,
+		wholeBefore: number,
+	): void {
+		const continues =
+			wasWriting &&
+			previous.length <= this.bodyLines.length &&
+			previous.slice(0, -1).every((line, i) => line === this.bodyLines[i]);
+		if (!continues) {
+			this.settleFrom.clear();
+			// A whole page arrives dry; a fresh stream is all new ink.
+			if (wholeBefore >= this.bodyLines.length) return;
 		}
-		return this.statusLine;
+		const from = continues ? Math.max(0, previous.length - 1) : 0;
+		const now = this.now();
+		for (let line = from; line < wholeBefore; line++) {
+			if (!this.settleFrom.has(line)) this.settleFrom.set(line, now);
+		}
+	}
+
+	/** 0 = wet (being written), 1 = dry; stepped so drying reads as four frames. */
+	private dryness(line: number, tailLine: number, now: number): number {
+		if (this.writing && line === tailLine) {
+			return 0;
+		}
+		const from = this.settleFrom.get(line);
+		if (from === undefined) {
+			return 1;
+		}
+		const steps = SETTLE_MS / SETTLE_STEP_MS;
+		const stepped = Math.floor(((now - from) / SETTLE_MS) * steps) / steps;
+		return Math.max(0, Math.min(1, stepped));
+	}
+
+	private isStalled(now: number): boolean {
+		return this.writing && now - this.lastStreamAt >= STALL_MS;
+	}
+
+	private startInk(): void {
+		if (this.inkTimer !== null) {
+			return;
+		}
+		this.inkTimer = setInterval(() => this.inkTick(), SETTLE_STEP_MS);
+		// Never keep the process alive for a drying line.
+		(this.inkTimer as { unref?: () => void }).unref?.();
+	}
+
+	private stopInk(): void {
+		if (this.inkTimer !== null) {
+			clearInterval(this.inkTimer);
+			this.inkTimer = null;
+		}
+	}
+
+	/** Render only when something visible changed: a line dried a step, or writing ↔ waiting. */
+	private inkTick(): void {
+		const now = this.now();
+		let drying = false;
+		for (const [line, from] of this.settleFrom) {
+			if (now - from >= SETTLE_MS + SETTLE_STEP_MS) {
+				this.settleFrom.delete(line);
+			} else {
+				drying = true;
+			}
+		}
+		const state = `${this.writing}|${this.isStalled(now)}`;
+		const changed = state !== this.lastInkState;
+		this.lastInkState = state;
+		if (drying || changed) {
+			this.ui.requestRender();
+		}
+		if (!this.writing && !drying) {
+			this.stopInk();
+		}
+	}
+
+	private setNotice(text: string | undefined): void {
+		const words = text
+			?.replace(LEGACY_STATUS_GLYPHS, "")
+			.replace(/\s{2,}/g, " ")
+			.trim();
+		this.notice = words ? words : undefined;
+		this.noticeAt = this.now();
 	}
 
 	getBody(): string {
@@ -330,7 +472,7 @@ export class PlanApertureComponent implements Component {
 		this.ui.requestRender();
 	}
 
-	/** Horizontal pan — trackpad side-scroll, Shift+wheel, ←→ (mobile only when needed). */
+	/** Horizontal pan — trackpad side-scroll, Shift+wheel, ←→ (edit mode on narrow terminals, when needed). */
 	scrollByHorizontal(delta: number): void {
 		if (this.mode === "comment" || !this.hPanEnabled) {
 			return;
@@ -375,68 +517,84 @@ export class PlanApertureComponent implements Component {
 		this.clampHScroll();
 	}
 
-	// ─── Read-mode word wrap ─────────────────────────────────────────────
-	// Plan bodies arrive as logical markdown lines; a streaming intro
-	// paragraph is ONE line that used to render as one ellipsized row — the
-	// card looked frozen while text streamed past the "…". Wrapping lets the
-	// write be watched live. Edit mode stays unwrapped (cursor math + pan own
-	// full-fidelity lines there).
+	// ─── The page ────────────────────────────────────────────────────────
+	// Read mode typesets the markdown (headings, en-dash lists, boxes) and
+	// wraps it to the page column, so prose flows while it is written. Edit
+	// mode stays raw (cursor math + pan own full-fidelity lines there).
 
-	/** Word-wrap one logical line, hanging continuations at its indent. */
-	private wrapLogicalLine(line: string, width: number): string[] {
-		const indentMatch = line.match(/^\s*(?:[-*›•]\s+|\d+[.)]\s+)?/);
-		const hangWidth = Math.min(
-			indentMatch?.[0]?.length ?? 0,
-			Math.max(0, width - 12),
-		);
-		const hang = " ".repeat(hangWidth);
-		const out: string[] = [];
-		let remaining = line;
-		let first = true;
-		while (remaining.length > 0) {
-			const avail = Math.max(1, first ? width : width - hangWidth);
-			if (visibleWidth(remaining) <= avail) {
-				out.push(first ? remaining : hang + remaining);
-				break;
-			}
-			const slice = truncateToWidth(remaining, avail);
-			const breakIndex = slice.lastIndexOf(" ");
-			const cut = Math.max(
-				1,
-				breakIndex >= Math.floor(avail * 0.5) ? breakIndex : slice.length,
-			);
-			out.push((first ? "" : hang) + remaining.slice(0, cut).trimEnd());
-			remaining = remaining.slice(cut).trimStart();
-			first = false;
+	/** The body typeset line by line, cached per body (pages and margin share it). */
+	private typeset(): TypesetLine[] {
+		const cacheKey = this.bodyLines.join("\n");
+		if (this.typesetCacheBody !== cacheKey || !this.typesetCacheLines) {
+			this.typesetCacheBody = cacheKey;
+			this.typesetCacheLines = typesetPlanLines(this.bodyLines);
 		}
-		return out.length > 0 ? out : [line];
+		return this.typesetCacheLines;
 	}
 
-	/** Wrapped body lines for read mode, cached per (width, body). */
-	private wrapBodyLines(width: number): string[] {
+	/**
+	 * Typeset, wrapped page rows, cached per (width, body). Space separates:
+	 * blank lines and rules become one breath (never a run, never at the top
+	 * or bottom), and every heading gets a breath above it. Code keeps its own
+	 * blank lines.
+	 */
+	private pageRows(width: number): PageRow[] {
 		const cacheKey = this.bodyLines.join("\n");
-		if (this.wrapCacheWidth === width && this.wrapCacheBody === cacheKey) {
-			return this.wrapCacheLines;
+		if (this.pageCacheWidth === width && this.pageCacheBody === cacheKey) {
+			return this.pageCacheRows;
 		}
-		const out: string[] = [];
-		for (const line of this.bodyLines) {
-			if (visibleWidth(line) <= width) {
-				out.push(line);
-				continue;
+		const typeset = this.typeset();
+		const titleLine = planTitle(this.bodyLines)?.line ?? -1;
+		const rows: PageRow[] = [];
+		const last = (): PageRow | undefined => rows[rows.length - 1];
+		const breathe = (line: number): void => {
+			const prev = last();
+			if (prev && !isBreath(prev)) {
+				rows.push({ line, prefix: "", text: "", role: "prose" });
 			}
-			out.push(...this.wrapLogicalLine(line, width));
+		};
+		typeset.forEach((t, line) => {
+			// The H1 is the card's title; it is shown once, in the header.
+			if (line === titleLine) return;
+			if (t.text.length === 0 && !t.code) {
+				breathe(line);
+				return;
+			}
+			// The breath belongs to the line above, so a jump lands on the heading.
+			if (t.role === "heading" && last()?.role !== "heading") {
+				breathe(line - 1);
+			}
+			const prefixWidth = visibleWidth(t.prefix);
+			const avail = Math.max(8, width - prefixWidth);
+			const chunks =
+				t.wrap === "columns"
+					? wrapColumns(t.text, avail)
+					: carryInlineStyles(wrapWords(t.text, avail));
+			const hang = " ".repeat(prefixWidth);
+			chunks.forEach((text, k) => {
+				rows.push({
+					line,
+					prefix: k === 0 ? t.prefix : hang,
+					text,
+					role: t.role,
+					code: t.code,
+				});
+			});
+		});
+		while (rows.length > 0 && isBreath(rows[rows.length - 1])) {
+			rows.pop();
 		}
-		this.wrapCacheWidth = width;
-		this.wrapCacheBody = cacheKey;
-		this.wrapCacheLines = out;
-		return out;
+		this.pageCacheWidth = width;
+		this.pageCacheBody = cacheKey;
+		this.pageCacheRows = rows;
+		return rows;
 	}
 
 	/** Display row count in read mode — wrapped when the cache is warm. */
 	private readDisplayLineCount(): number {
 		const cacheKey = this.bodyLines.join("\n");
-		if (this.wrapCacheBody === cacheKey && this.wrapCacheLines.length > 0) {
-			return this.wrapCacheLines.length;
+		if (this.pageCacheBody === cacheKey && this.pageCacheWidth > 0) {
+			return this.pageCacheRows.length;
 		}
 		return this.bodyLines.length;
 	}
@@ -496,6 +654,7 @@ export class PlanApertureComponent implements Component {
 	}
 
 	handleInput(data: string): void {
+		this.keepMouseReporting();
 		if (this.mode === "edit") {
 			this.handleEditInput(data);
 			return;
@@ -507,9 +666,69 @@ export class PlanApertureComponent implements Component {
 		this.handleReadInput(data);
 	}
 
+	/** A key pressed before the page is whole says so instead of acting. */
+	private holdWhileWriting(verb: string): boolean {
+		if (!this.writing) {
+			return false;
+		}
+		this.setNotice(`still writing · ${verb} when the page is whole`);
+		this.ui.requestRender();
+		return true;
+	}
+
+	/** Bring a section's heading to the top of the page (margin click, number key). */
+	private jumpToSection(index: number): void {
+		const section = this.sections[index];
+		if (!section) {
+			return;
+		}
+		const at = this.pageCacheRows.findIndex((row) => row.line >= section.line);
+		if (at >= 0) {
+			this.scrollTo(at);
+		}
+	}
+
+	/** The margin entry at a terminal cell (1-based), if one is painted there. */
+	private indexTargetAt(col: number, row: number): number | undefined {
+		const bodyRow = row - 1 - this.hit.bodyRow0;
+		const bodyCol = col - 1 - this.hit.bodyCol0;
+		const target = this.indexTargets.find((t) => t.row === bodyRow);
+		return target && bodyCol >= 0 && bodyCol < target.width
+			? target.section
+			: undefined;
+	}
+
+	/** Pointer over the margin: hover paints the entry in ink, a click opens it. */
+	private handleReadPointer(pointer: SgrPointer): void {
+		const section = this.indexTargetAt(pointer.col, pointer.row);
+		if (pointer.kind === "move") {
+			if (section !== this.hoverSection) {
+				this.hoverSection = section;
+				this.ui.requestRender();
+			}
+			return;
+		}
+		if (pointer.kind === "press" && section !== undefined) {
+			this.jumpToSection(section);
+		}
+	}
+
 	private handleReadInput(data: string): void {
-		// Ignore residual SGR mouse (click handled only in edit; wheel handled by TUI)
+		// Wheel is handled by the TUI (scrollBy); clicks and hover land on the margin.
+		const pointer = parseSgrPointer(data);
+		if (pointer) {
+			this.handleReadPointer(pointer);
+			return;
+		}
 		if (isSgrMouseEvent(data)) {
+			return;
+		}
+		// 1–9 open §1–§9, the keyboard path to the margin.
+		if (/^[1-9]$/.test(data)) {
+			const index = this.sections.findIndex(
+				(s) => !s.phases && s.number === Number(data),
+			);
+			if (index >= 0) this.jumpToSection(index);
 			return;
 		}
 		if (matchesKey(data, "escape") || data === "q" || data === "Q") {
@@ -518,11 +737,7 @@ export class PlanApertureComponent implements Component {
 		}
 		if (data === "a" || data === "A") {
 			// Accidental approve mid-stream must not abort generation or execute a truncated plan
-			if (this.writing) {
-				this.setStatus(STILL_WRITING_APPROVE);
-				this.ui.requestRender();
-				return;
-			}
+			if (this.holdWhileWriting("approve")) return;
 			this.onAction("approve");
 			return;
 		}
@@ -531,11 +746,7 @@ export class PlanApertureComponent implements Component {
 			return;
 		}
 		if (data === "s" || data === "S") {
-			if (this.writing) {
-				this.setStatus(STILL_WRITING_REVISE);
-				this.ui.requestRender();
-				return;
-			}
+			if (this.holdWhileWriting("revise")) return;
 			this.onAction("revise");
 			return;
 		}
@@ -561,7 +772,7 @@ export class PlanApertureComponent implements Component {
 			this.scrollBy(1);
 			return;
 		}
-		// Horizontal pan for wide/truncated mobile lines
+		// Horizontal pan for wide lines (no-op unless panning is live)
 		if (
 			matchesKey(data, "left") ||
 			matchesKey(data, "shift+left") ||
@@ -602,13 +813,7 @@ export class PlanApertureComponent implements Component {
 	// ─── Edit mode ───────────────────────────────────────────────────────
 
 	private beginEdit(): void {
-		if (this.writing) {
-			this.setStatus(
-				`${GLYPH_WRITE}  still writing · edit after plan finishes`,
-			);
-			this.ui.requestRender();
-			return;
-		}
+		if (this.holdWhileWriting("edit")) return;
 		this.editSnapshot = this.getBody();
 		this.editLines =
 			this.editSnapshot.length > 0 ? this.editSnapshot.split("\n") : [""];
@@ -616,22 +821,21 @@ export class PlanApertureComponent implements Component {
 		this.editCursorCol = 0;
 		this.editScroll = 0;
 		this.mode = "edit";
-		this.statusLine = `${GLYPH_WRITE}  editing`;
+		this.notice = undefined;
 		this.ui.requestRender();
 	}
 
 	private commitEdit(): void {
 		const normalized = this.editLines.join("\n").replace(/\t/g, "  ").trimEnd();
 		this.mode = "read";
-		this.bodyLines =
-			normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
+		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : [];
 		this.lastBody = normalized;
 		this.writing = false;
 		this.followTail = false;
 		this.scrollOffset = 0;
 		this.editSnapshot = "";
 		this.editLines = [];
-		this.statusLine = EDITED_STATUS;
+		this.setNotice("edited");
 		this.onBodyChange?.(normalized);
 		this.onAction("edit_save");
 		this.ui.requestRender();
@@ -640,12 +844,11 @@ export class PlanApertureComponent implements Component {
 	private cancelEdit(): void {
 		this.mode = "read";
 		const normalized = this.editSnapshot;
-		this.bodyLines =
-			normalized.length > 0 ? normalized.split("\n") : ["(empty plan)"];
+		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : [];
 		this.lastBody = normalized;
 		this.editLines = [];
 		this.editSnapshot = "";
-		this.statusLine = DEFAULT_STATUS;
+		this.notice = undefined;
 		this.onAction("edit_cancel");
 		this.ui.requestRender();
 	}
@@ -765,7 +968,7 @@ export class PlanApertureComponent implements Component {
 			return;
 		}
 		const relRow = row0 - bodyRow0;
-		const relCol = Math.max(0, col0 - bodyCol0);
+		const relCol = Math.max(0, col0 - bodyCol0) + this.hScrollOffset;
 		const line = Math.max(
 			0,
 			Math.min(this.editLines.length - 1, viewOffset + relRow),
@@ -773,7 +976,10 @@ export class PlanApertureComponent implements Component {
 		const lineText = this.editLines[line] ?? "";
 		const col = Math.max(
 			0,
-			Math.min(lineText.length, Math.min(textWidth, relCol)),
+			Math.min(
+				lineText.length,
+				Math.min(textWidth + this.hScrollOffset, relCol),
+			),
 		);
 		this.editCursorLine = line;
 		this.editCursorCol = col;
@@ -883,16 +1089,10 @@ export class PlanApertureComponent implements Component {
 	// ─── Comment mode ────────────────────────────────────────────────────
 
 	private beginComment(): void {
-		if (this.writing) {
-			this.setStatus(
-				`${GLYPH_WRITE}  still writing · comment after plan finishes`,
-			);
-			this.ui.requestRender();
-			return;
-		}
+		if (this.holdWhileWriting("comment")) return;
 		this.commentDraft = "";
 		this.mode = "comment";
-		this.statusLine = `${GLYPH_WRITE}  commenting`;
+		this.notice = undefined;
 		this.ui.requestRender();
 	}
 
@@ -901,13 +1101,13 @@ export class PlanApertureComponent implements Component {
 		this.mode = "read";
 		this.commentDraft = "";
 		if (!text) {
-			this.statusLine = DEFAULT_STATUS;
+			this.notice = undefined;
 			this.onAction("comment_cancel");
 			this.ui.requestRender();
 			return;
 		}
 		const preview = text.length > 48 ? `${text.slice(0, 48)}…` : text;
-		this.statusLine = `${GLYPH_WAITING}  comment noted · ${preview}`;
+		this.setNotice(`comment noted · ${preview}`);
 		this.onComment?.(text);
 		this.onAction("comment_submit");
 		this.ui.requestRender();
@@ -916,7 +1116,7 @@ export class PlanApertureComponent implements Component {
 	private cancelComment(): void {
 		this.mode = "read";
 		this.commentDraft = "";
-		this.statusLine = DEFAULT_STATUS;
+		this.notice = undefined;
 		this.onAction("comment_cancel");
 		this.ui.requestRender();
 	}
@@ -950,8 +1150,16 @@ export class PlanApertureComponent implements Component {
 		const frameWidth = Math.max(1, width);
 		const frameHeight = Math.max(16, Math.min(this.frameRows, termRows));
 
-		const cardWidth = Math.max(40, Math.floor(frameWidth * CARD_WIDTH_RATIO));
-		const sidePad = Math.max(1, Math.floor((frameWidth - cardWidth) / 2));
+		// No box: the page sits centred at a reading measure, with space for margins.
+		const contentWidth = Math.min(
+			frameWidth,
+			MAX_CONTENT_COLS,
+			Math.max(
+				Math.min(40, frameWidth),
+				Math.floor(frameWidth * CARD_WIDTH_RATIO),
+			),
+		);
+		const sidePad = Math.floor((frameWidth - contentWidth) / 2);
 		const topMargin = Math.max(
 			1,
 			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
@@ -961,418 +1169,843 @@ export class PlanApertureComponent implements Component {
 			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
 		);
 
-		const phases = parsePlanPhases(this.getBody());
-		const phaseTodoLines = formatPhaseTodoLines(phases);
-		// Read mode wraps prose to the card column so streaming text flows
-		// visibly (edit mode keeps full-fidelity lines for cursor math + pan).
-		const readWrapWidth = Math.max(1, cardWidth - 4 - SCROLLBAR_COLS);
-		const displayLines =
-			this.mode === "edit"
-				? this.editLines
-				: this.wrapBodyLines(readWrapWidth);
-		this.recomputeMaxLineWidth(displayLines);
-
-		const isMobileViewport = frameWidth <= MOBILE_MAX_COLS;
-		// Provisional body width (assume vertical gutter may be needed)
-		const provisionalTextW = Math.max(1, cardWidth - 4 - SCROLLBAR_COLS);
-		const contentWider = this.maxLineWidth > provisionalTextW;
-		// Intelligent h-bar: only mobile/narrow AND content actually overflows
-		this.hPanEnabled = isMobileViewport && contentWider;
-		if (!this.hPanEnabled) {
-			this.hScrollOffset = 0;
-		}
-
-		// Chrome: top + crest + header + body + [h-bar?] + [gap][phase…][gap] + [comment] + actions + [gap] + status + bottom
-		const commentExtra = this.mode === "comment" ? 1 : 0;
-		// Ma above AND below the phase block — body, phases, letter commands,
-		// and status each read as their own register.
-		const phaseGap = phaseTodoLines.length > 0 ? 2 : 0;
-		const statusGap = 1;
-		const hBarExtra = this.hPanEnabled ? 1 : 0;
-		const baseChrome = 6; // top, crest <>, header, actions, status, bottom
-		const footerChrome =
-			baseChrome +
-			phaseTodoLines.length +
-			phaseGap +
-			statusGap +
-			commentExtra +
-			hBarExtra;
-		const availableForCard = frameHeight - topMargin - bottomMargin;
-		// Shrink body so footer always fits — never slice mid-footer (one intact card)
+		// header · breath · body · breath · [comment · breath] · footer
+		const commentRows = this.mode === "comment" ? 2 : 0;
 		const bodyBudget = Math.max(
 			MIN_BODY_ROWS,
-			Math.max(1, availableForCard - footerChrome),
+			frameHeight - topMargin - bottomMargin - 4 - commentRows,
 		);
 		this.lastBodyBudget = bodyBudget;
 
-		if (this.mode === "edit") {
-			this.clampEditScroll();
-		} else if (this.writing && this.followTail) {
+		this.indexTargets = [];
+		const body =
+			this.mode === "edit"
+				? this.renderEditBody(contentWidth, bodyBudget, frameWidth)
+				: this.renderPage(contentWidth, bodyBudget);
+		this.hit = {
+			bodyRow0: topMargin + 2,
+			bodyCol0: sidePad,
+			bodyBudget,
+			textWidth: this.lastTextWidth,
+			viewOffset: this.editScroll,
+		};
+
+		const lines: string[] = [];
+		lines.push(
+			composeEnds(this.headerLeft(), theme.fg("dim", body.state), contentWidth),
+		);
+		lines.push("");
+		lines.push(...body.rows);
+		lines.push("");
+		if (this.mode === "comment") {
+			lines.push(theme.fg("text", `› ${this.commentDraft}${CURSOR_CH}`));
+			lines.push("");
+		}
+		lines.push(this.footerLine(contentWidth));
+
+		// Assemble exactly one frame of terminal height
+		const frame: string[] = [];
+		for (let i = 0; i < topMargin; i++) {
+			frame.push(frameBlank(frameWidth));
+		}
+		for (const line of lines) {
+			if (frame.length >= frameHeight - bottomMargin) {
+				break;
+			}
+			frame.push(placeInFrame(line, frameWidth, sidePad, contentWidth));
+		}
+		while (frame.length < frameHeight) {
+			frame.push(frameBlank(frameWidth));
+		}
+		return frame.slice(0, frameHeight);
+	}
+
+	private headerLeft(): string {
+		const title = planTitle(this.bodyLines)?.title ?? this.fallbackTitle;
+		const mark = theme.fg("dim", "plan");
+		return title ? `${mark}  ${theme.bold(theme.fg("text", title))}` : mark;
+	}
+
+	/** The typeset page with its margin index, plus the header's state words. */
+	private renderPage(
+		contentWidth: number,
+		bodyBudget: number,
+	): { rows: string[]; state: string } {
+		const showIndex = contentWidth >= MIN_COLS_FOR_INDEX;
+		// The margin takes up to 30 columns; the page keeps a ~70-column measure.
+		const indexWidth = showIndex
+			? Math.max(18, Math.min(30, Math.floor(contentWidth * 0.28)))
+			: 0;
+		const pageWidth = showIndex
+			? contentWidth - indexWidth - INDEX_GAP
+			: contentWidth;
+		this.lastTextWidth = pageWidth;
+		this.hPanEnabled = false;
+		this.hScrollOffset = 0;
+
+		const rows = this.pageRows(pageWidth);
+		if (this.writing && this.followTail) {
 			// Follow-tail resolves here, where wrapped geometry is known — the
-			// card tracks the write like a pen reaching the bottom of the page.
+			// page tracks the write like a pen reaching the bottom of the page.
 			this.scrollOffset = this.maxScrollOffset();
 		} else {
 			this.clampScroll();
 		}
 
-		const sourceLines = this.mode === "edit" ? this.editLines : displayLines;
-		const viewOffset =
-			this.mode === "edit" ? this.editScroll : this.scrollOffset;
-		const totalLines = sourceLines.length;
-		const overflow = totalLines > bodyBudget;
-		const maxOffset =
-			this.mode === "edit" ? this.maxEditScroll() : this.maxScrollOffset();
-
-		const trackH = bodyBudget;
-		const thumbH = overflow
-			? Math.max(
-					1,
-					Math.min(trackH, Math.round((bodyBudget / totalLines) * trackH)),
+		const tailLine = this.writing ? this.bodyLines.length - 1 : -1;
+		const phaseCount = parsePlanPhaseLedger(this.getBody()).length;
+		const sections = planSections(
+			this.bodyLines,
+			this.typeset(),
+			tailLine,
+			phaseCount > 0,
+		);
+		this.sections = sections;
+		const lit = this.litSections(sections, rows, bodyBudget, tailLine);
+		const index = showIndex
+			? renderIndex(
+					sections,
+					lit,
+					this.hoverSection,
+					phaseCount,
+					indexWidth,
+					bodyBudget,
 				)
-			: 0;
-		const maxThumbTop = Math.max(0, trackH - thumbH);
-		const thumbTop =
-			!overflow || maxOffset === 0
-				? 0
-				: Math.max(
-						0,
-						Math.min(
-							maxThumbTop,
-							Math.round((viewOffset / maxOffset) * maxThumbTop),
-						),
-					);
-
-		const bodyTextWidth = Math.max(
-			1,
-			cardWidth - 4 - (overflow ? SCROLLBAR_COLS : 0),
-		);
-		this.lastTextWidth = bodyTextWidth;
-		// Re-evaluate pan with final body width
-		this.hPanEnabled = isMobileViewport && this.maxLineWidth > bodyTextWidth;
-		if (!this.hPanEnabled) {
-			this.hScrollOffset = 0;
-		}
-		this.clampHScroll();
-		const showHBar = this.hPanEnabled;
-		const maxH = this.maxHScrollOffset();
-
-		this.hit = {
-			bodyRow0: topMargin + 2,
-			bodyCol0: sidePad + 2,
-			bodyBudget,
-			textWidth: bodyTextWidth,
-			viewOffset,
-		};
-
-		const modeLabel =
-			this.mode === "edit"
-				? theme.fg("dim", "  · edit")
-				: this.mode === "comment"
-					? theme.fg("dim", "  · comment")
-					: "";
-
-		const cardLines: string[] = [];
-		cardLines.push(this.cardBorderLine(cardWidth, "top"));
-		cardLines.push(
-			this.cardContentLine(
-				cardWidth,
-				formatCardCrest(Math.max(1, cardWidth - 2)),
-			),
-		);
-		cardLines.push(
-			this.cardContentLine(
-				cardWidth,
-				`${theme.fg("muted", HEADER_GLYPH)}  ${theme.fg("muted", this.title)}${modeLabel}`,
-			),
+			: { lines: [], targets: [] };
+		this.indexTargets = index.targets.flatMap((section, row) =>
+			section === undefined ? [] : [{ row, section, width: indexWidth }],
 		);
 
-		const visible = sourceLines.slice(viewOffset, viewOffset + bodyBudget);
-		while (visible.length < bodyBudget) {
-			visible.push("");
-		}
-
-		for (let i = 0; i < visible.length; i++) {
-			const absoluteLine = viewOffset + i;
-			const bodyLine = visible[i] ?? "";
-			let display = bodyLine.length === 0 ? " " : bodyLine;
-
-			let alreadyPanned = false;
-			if (showHBar) {
-				// Mobile pan path
-				if (this.mode === "edit" && absoluteLine === this.editCursorLine) {
-					const panned = sliceColumns(
-						bodyLine,
-						this.hScrollOffset,
-						bodyTextWidth,
-					);
-					const cursorInView =
-						this.editCursorCol >= this.hScrollOffset &&
-						this.editCursorCol <= this.hScrollOffset + bodyTextWidth;
-					display = cursorInView
-						? renderLineWithCursor(
-								panned,
-								this.editCursorCol - this.hScrollOffset,
-							)
-						: panned.length === 0
-							? " "
-							: panned;
-					alreadyPanned = true;
-				} else {
-					display = sliceColumns(display, this.hScrollOffset, bodyTextWidth);
-					if (display.length === 0) display = " ";
-					alreadyPanned = true;
-				}
-			} else if (this.mode === "edit" && absoluteLine === this.editCursorLine) {
-				display = renderLineWithCursor(bodyLine, this.editCursorCol);
-			}
-			// Wide viewport: leave display full; cardBodyLine ellipsizes
-
-			const bar =
-				overflow && i >= thumbTop && i < thumbTop + thumbH
-					? theme.fg("muted", SCROLLBAR_THUMB_CHAR)
-					: overflow
-						? theme.fg("dim", SCROLLBAR_TRACK_CHAR)
-						: "";
-			const useRaw =
-				this.mode === "edit" && absoluteLine === this.editCursorLine;
-			cardLines.push(
-				this.cardBodyLine(
-					cardWidth,
-					display,
-					bar,
-					overflow,
-					useRaw,
-					this.mode === "comment",
-					alreadyPanned,
-				),
-			);
-		}
-
-		// Micro horizontal bar — only when mobile viewport requires pan
-		if (showHBar) {
-			cardLines.push(
-				this.cardHScrollBar(
-					cardWidth,
-					bodyTextWidth,
-					this.hScrollOffset,
-					maxH,
-					this.maxLineWidth,
-				),
-			);
-		}
-
-		// Blank before Phase TODO (air between last body line and phases)
-		if (phaseTodoLines.length > 0) {
-			cardLines.push(this.cardContentLine(cardWidth, " "));
-		}
-		// Minimal Phase TODO at the last part of the card (before actions)
-		for (const phaseLine of phaseTodoLines) {
-			cardLines.push(this.cardContentLine(cardWidth, phaseLine));
-		}
-		// Breath between the phase register and the letter commands
-		if (phaseTodoLines.length > 0) {
-			cardLines.push(this.cardContentLine(cardWidth, " "));
-		}
-
-		if (this.mode === "comment") {
-			const prompt = `› ${this.commentDraft}${CURSOR_CH}`;
-			cardLines.push(this.cardContentLine(cardWidth, theme.fg("text", prompt)));
-		}
-
-		const actionsPlain =
-			this.mode === "edit"
-				? ACTIONS_EDIT_LINE
-				: this.mode === "comment"
-					? ACTIONS_COMMENT_LINE
-					: this.writing
-						? showHBar
-							? ACTIONS_LINE_WRITING_VH
-							: ACTIONS_LINE_WRITING_V
-						: showHBar
-							? ACTIONS_LINE_VH
-							: ACTIONS_LINE_V;
-		cardLines.push(
-			this.cardContentLine(cardWidth, theme.fg("dim", actionsPlain)),
+		const visible = rows.slice(
+			this.scrollOffset,
+			this.scrollOffset + bodyBudget,
 		);
-
-		// Blank before status (air between approve actions and waiting line)
-		cardLines.push(this.cardContentLine(cardWidth, " "));
-
-		const rangeHint =
-			overflow || this.mode === "edit"
-				? `${viewOffset + 1}–${Math.min(viewOffset + bodyBudget, totalLines)}/${totalLines}`
+		const palette = inkPalette();
+		const now = this.now();
+		const out: string[] = [];
+		for (let i = 0; i < bodyBudget; i++) {
+			const row = visible[i];
+			// Without wet ink, the caret marks the end of the line being written.
+			const caret =
+				!palette &&
+				row !== undefined &&
+				row.line === tailLine &&
+				rows[this.scrollOffset + i + 1]?.line !== tailLine;
+			const page = row
+				? this.inkRow(row, pageWidth, {
+						palette,
+						dryness: this.dryness(row.line, tailLine, now),
+						caret,
+					})
 				: "";
-		const hHint = showHBar
-			? ` · ↔${this.hScrollOffset + 1}–${Math.min(this.hScrollOffset + bodyTextWidth, this.maxLineWidth)}/${this.maxLineWidth}`
-			: "";
-		const scrollHint =
-			this.mode === "read" && (rangeHint || hHint)
-				? theme.fg("dim", `${rangeHint ? ` · ${rangeHint}` : ""}${hHint}`)
-				: this.mode === "edit"
-					? theme.fg(
-							"dim",
-							` · L${this.editCursorLine + 1}:${this.editCursorCol + 1}${rangeHint ? ` · ${rangeHint}` : ""}${hHint}`,
-						)
-					: "";
-		const liveHint =
-			this.writing && !this.followTail ? theme.fg("dim", " · paused") : "";
-		cardLines.push(
-			this.cardContentLine(
-				cardWidth,
-				`${theme.fg("muted", this.footerStatusText())}${liveHint}${scrollHint}`,
-			),
-		);
-		cardLines.push(this.cardBorderLine(cardWidth, "bottom"));
-
-		// Assemble exactly one frame of terminal height — single card, no ghost double
-		const frame: string[] = [];
-		for (let i = 0; i < topMargin; i++) {
-			frame.push(this.frameBlank(frameWidth));
-		}
-		for (const line of cardLines) {
-			if (frame.length >= frameHeight - bottomMargin) {
-				break;
+			if (!showIndex) {
+				out.push(page);
+				continue;
 			}
-			frame.push(this.centerInFrame(line, frameWidth, sidePad, cardWidth));
+			const entry = index.lines[i] ?? "";
+			const pad = Math.max(0, indexWidth - visibleWidth(entry));
+			out.push(`${entry}${" ".repeat(pad + INDEX_GAP)}${page}`);
 		}
-		while (frame.length < frameHeight - bottomMargin) {
-			frame.push(this.frameBlank(frameWidth));
-		}
-		while (frame.length < frameHeight) {
-			frame.push(this.frameBlank(frameWidth));
-		}
-		return frame.slice(0, frameHeight);
-	}
-
-	private cardBorderLine(cardWidth: number, kind: "top" | "bottom"): string {
-		const inner = Math.max(0, cardWidth - 2);
-		if (kind === "top") {
-			return this.solid(
-				cardWidth,
-				theme.fg("dim", `┌${BORDER_H.repeat(inner)}┐`),
-			);
-		}
-		return this.solid(
-			cardWidth,
-			theme.fg("dim", `└${BORDER_H.repeat(inner)}┘`),
-		);
-	}
-
-	private cardContentLine(cardWidth: number, content: string): string {
-		const innerWidth = Math.max(1, cardWidth - 4);
-		const clipped = truncateToWidth(content, innerWidth, "…", true);
-		const pad = Math.max(0, innerWidth - visibleWidth(clipped));
-		const inner = ` ${clipped}${" ".repeat(pad)} `;
-		return this.solid(
-			cardWidth,
-			`${theme.fg("dim", "│")}${ANSI_RESET}${inner}${theme.fg("dim", "│")}`,
-		);
-	}
-
-	private cardBodyLine(
-		cardWidth: number,
-		text: string,
-		bar: string,
-		showScrollbar: boolean,
-		rawAnsi = false,
-		dimmed = false,
-		alreadyPanned = false,
-	): string {
-		const gutter = showScrollbar ? SCROLLBAR_COLS : 0;
-		const textWidth = Math.max(1, cardWidth - 4 - gutter);
-		const base = text.length === 0 ? " " : text;
-		// When already panned, don't re-truncate with ellipsis — pad to width
-		const colored = rawAnsi
-			? base
-			: dimmed
-				? theme.fg("dim", base)
-				: theme.fg("text", base);
-		const clipped = alreadyPanned
-			? padOrClip(colored, textWidth)
-			: truncateToWidth(colored, textWidth, "…", true);
-		const pad = Math.max(0, textWidth - visibleWidth(clipped));
-		const gap = showScrollbar ? " ".repeat(SCROLLBAR_GAP_COLS) : "";
-		const barCell = showScrollbar
-			? bar || theme.fg("dim", SCROLLBAR_TRACK_CHAR)
-			: "";
-		const inner = ` ${clipped}${" ".repeat(pad)}${gap}${barCell} `;
-		return this.solid(
-			cardWidth,
-			`${theme.fg("dim", "│")}${ANSI_RESET}${inner}${theme.fg("dim", "│")}`,
-		);
+		return { rows: out, state: this.stateWords(sections, lit, phaseCount) };
 	}
 
 	/**
-	 * Quiet horizontal thumb under body — not a full mid-border (avoids dual-card look).
-	 * Only rendered when showHBar (mobile + overflow).
+	 * One page row in its ink: marks quiet, headings in ink, prose in
+	 * secondary. A row still wet is drawn between the wet tone and that ink.
 	 */
-	private cardHScrollBar(
-		cardWidth: number,
-		textWidth: number,
-		hOffset: number,
-		maxH: number,
-		contentWidth: number,
+	private inkRow(
+		row: PageRow,
+		width: number,
+		ink: { palette: InkPalette | undefined; dryness: number; caret: boolean },
 	): string {
-		const trackW = Math.max(
-			4,
-			Math.min(textWidth, Math.floor(textWidth * 0.55)),
-		);
-		const thumbW = Math.max(
-			1,
-			Math.min(
-				trackW,
-				Math.round((textWidth / Math.max(textWidth, contentWidth)) * trackW),
-			),
-		);
-		const maxThumbLeft = Math.max(0, trackW - thumbW);
-		const thumbLeft =
-			maxH === 0
-				? 0
-				: Math.max(
-						0,
-						Math.min(maxThumbLeft, Math.round((hOffset / maxH) * maxThumbLeft)),
-					);
-		let track = "";
-		for (let i = 0; i < trackW; i++) {
-			if (i >= thumbLeft && i < thumbLeft + thumbW) {
-				track += theme.fg("muted", "━");
-			} else {
-				track += theme.fg("dim", "·");
+		const target =
+			row.role === "heading" ? "text" : row.role === "prose" ? "muted" : "dim";
+		let prefix: string;
+		let text: string;
+		if (ink.palette && ink.dryness < 1) {
+			// Ease out: most of the drying happens in the first steps.
+			const t = 1 - (1 - ink.dryness) ** 2;
+			const wet = ink.palette.wet;
+			prefix = row.prefix
+				? paint(mix(wet, ink.palette.dim, t), row.prefix)
+				: "";
+			text = paint(mix(wet, ink.palette[target], t), row.text);
+		} else {
+			prefix = row.prefix ? theme.fg("dim", row.prefix) : "";
+			text = theme.fg(target, row.text);
+		}
+		if (row.role === "heading") {
+			text = theme.bold(text);
+		}
+		const caret = ink.caret ? theme.fg("text", WRITING_CARET) : "";
+		return truncateToWidth(`${prefix}${text}${caret}`, width, "…", true);
+	}
+
+	/**
+	 * Which § entries are lit. While writing: the section the pen is in, so the
+	 * eye goes where the text is arriving. Once whole: the sections in view, so
+	 * the margin says where you are.
+	 */
+	private litSections(
+		sections: readonly PlanSection[],
+		rows: readonly PageRow[],
+		budget: number,
+		tailLine: number,
+	): Set<number> {
+		const lit = new Set<number>();
+		if (sections.length === 0) {
+			return lit;
+		}
+		if (this.writing) {
+			for (let i = sections.length - 1; i >= 0; i--) {
+				if ((sections[i]?.line ?? Number.POSITIVE_INFINITY) <= tailLine) {
+					lit.add(i);
+					break;
+				}
+			}
+			return lit;
+		}
+		const top = this.scrollOffset;
+		const bottom = this.scrollOffset + budget;
+		const starts = sections.map((s) => {
+			const at = rows.findIndex((r) => r.line >= s.line);
+			return at < 0 ? rows.length : at;
+		});
+		for (let i = 0; i < sections.length; i++) {
+			const start = starts[i] ?? rows.length;
+			const end = starts[i + 1] ?? rows.length;
+			if (start < bottom && end > top) {
+				lit.add(i);
 			}
 		}
-		// Center the short track so it doesn't read as a second card rule
-		return this.cardContentLine(cardWidth, track);
+		return lit;
 	}
 
-	private centerInFrame(
-		cardLine: string,
-		frameWidth: number,
-		sidePad: number,
-		cardWidth: number,
+	/** The header's state slot: a notice, else writing §n, else the plan's counts. */
+	private stateWords(
+		sections: readonly PlanSection[],
+		lit: ReadonlySet<number>,
+		phaseCount: number,
 	): string {
-		const left = " ".repeat(sidePad);
-		const used = sidePad + Math.min(cardWidth, visibleWidth(cardLine));
-		const right = " ".repeat(Math.max(0, frameWidth - used));
-		const line = `${ANSI_RESET}${left}${cardLine}${right}`;
-		const w = visibleWidth(line);
-		if (w > frameWidth) {
-			return truncateToWidth(line, frameWidth, "…", true);
+		if (this.mode === "comment") {
+			return "commenting";
 		}
-		if (w < frameWidth) {
-			return `${line}${" ".repeat(frameWidth - w)}`;
+		if (this.notice) {
+			return this.notice;
 		}
-		return line;
+		if (this.writing) {
+			const pen = sections[[...lit][0] ?? -1];
+			const where = pen ? (pen.phases ? " · phases" : ` §${pen.number}`) : "";
+			// A pause is named; the ink never pretends to move.
+			return `${this.isStalled(this.now()) ? "waiting" : "writing"}${where}`;
+		}
+		const numbered = sections.filter((s) => !s.phases).length;
+		const counts: string[] = [];
+		if (numbered > 0) counts.push(plural(numbered, "section"));
+		if (phaseCount > 0) counts.push(plural(phaseCount, "phase"));
+		return counts.join(" · ");
 	}
 
-	private frameBlank(width: number): string {
-		return `${ANSI_RESET}${" ".repeat(width)}`;
+	/** Raw edit lines with the cursor; pans wide lines on narrow terminals. */
+	private renderEditBody(
+		contentWidth: number,
+		bodyBudget: number,
+		frameWidth: number,
+	): { rows: string[]; state: string } {
+		this.recomputeMaxLineWidth(this.editLines);
+		this.hPanEnabled =
+			frameWidth <= MOBILE_MAX_COLS && this.maxLineWidth > contentWidth;
+		this.lastTextWidth = contentWidth;
+		this.clampHScroll();
+		this.clampEditScroll();
+
+		const rows: string[] = [];
+		for (let i = 0; i < bodyBudget; i++) {
+			const absoluteLine = this.editScroll + i;
+			if (absoluteLine >= this.editLines.length) {
+				rows.push("");
+				continue;
+			}
+			const raw = this.editLines[absoluteLine] ?? "";
+			const panned = this.hPanEnabled
+				? sliceColumns(raw, this.hScrollOffset, contentWidth)
+				: raw;
+			if (absoluteLine === this.editCursorLine) {
+				const col =
+					this.editCursorCol - (this.hPanEnabled ? this.hScrollOffset : 0);
+				const inView = col >= 0 && col <= contentWidth;
+				rows.push(
+					inView
+						? truncateToWidth(
+								renderLineWithCursor(panned, col),
+								contentWidth,
+								"…",
+								true,
+							)
+						: truncateToWidth(
+								theme.fg("text", panned),
+								contentWidth,
+								"…",
+								true,
+							),
+				);
+				continue;
+			}
+			rows.push(
+				truncateToWidth(theme.fg("text", panned), contentWidth, "…", true),
+			);
+		}
+		const pan = this.hPanEnabled
+			? ` · ↔${this.hScrollOffset + 1}–${Math.min(this.hScrollOffset + contentWidth, this.maxLineWidth)}/${this.maxLineWidth}`
+			: "";
+		return {
+			rows,
+			state: `editing · L${this.editCursorLine + 1}:${this.editCursorCol + 1}${pan}`,
+		};
 	}
 
-	private solid(width: number, content: string): string {
-		const clipped = truncateToWidth(content, width, "…", true);
-		const pad = Math.max(0, width - visibleWidth(clipped));
-		return `${ANSI_RESET}${clipped}${" ".repeat(pad)}`;
+	/** The keys arrive only when the page is whole; until then the footer says so. */
+	private footerLine(contentWidth: number): string {
+		if (this.mode === "edit") {
+			return theme.fg("dim", ACTIONS_EDIT_LINE);
+		}
+		if (this.mode === "comment") {
+			return theme.fg("dim", ACTIONS_COMMENT_LINE);
+		}
+		const nav = this.navHint();
+		if (this.writing) {
+			// Narrow: the hint that explains the absent keys outranks navigation.
+			return visibleWidth(nav) + 2 + visibleWidth(WRITING_HINT) <= contentWidth
+				? composeEnds(
+						theme.fg("dim", nav),
+						theme.fg("dim", WRITING_HINT),
+						contentWidth,
+					)
+				: theme.fg("dim", WRITING_HINT);
+		}
+		const keys = READY_KEYS.map(
+			([key, label]) =>
+				`${theme.bold(theme.fg("text", key))}${theme.fg("muted", ` ${label}`)}`,
+		).join("   ");
+		return composeEnds(keys, theme.fg("dim", nav), contentWidth, "right");
 	}
+
+	/** Navigation keys, naming the section keys only when there are sections to open. */
+	private navHint(): string {
+		const numbered = this.sections.filter((s) => !s.phases).length;
+		return numbered >= 2
+			? `1–${Math.min(9, numbered)} section · ${NAV_HINT}`
+			: NAV_HINT;
+	}
+}
+
+// ─── ink helpers ─────────────────────────────────────────────────────────
+
+function ansiRgb(ansi: string): Rgb | undefined {
+	const m = ansi.match(/38;2;(\d+);(\d+);(\d+)/);
+	if (!m) return undefined;
+	return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) };
+}
+
+function mix(a: Rgb, b: Rgb, t: number): Rgb {
+	const at = (x: number, y: number) =>
+		Math.max(0, Math.min(255, Math.round(x + (y - x) * t)));
+	return { r: at(a.r, b.r), g: at(a.g, b.g), b: at(a.b, b.b) };
+}
+
+function rgbDistance(a: Rgb, b: Rgb): number {
+	return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+}
+
+function paint(color: Rgb, text: string): string {
+	return `\x1b[38;2;${color.r};${color.g};${color.b}m${text}\x1b[39m`;
+}
+
+/**
+ * The theme's inks as RGB and the wet tone derived from them: dim pushed
+ * further from ink, i.e. toward the page. Truecolor only, and only when wet
+ * stays distinct from settled prose; otherwise the caret stands in.
+ */
+function inkPalette(): InkPalette | undefined {
+	if (theme.getColorMode() !== "truecolor") {
+		return undefined;
+	}
+	const text = ansiRgb(theme.getFgAnsi("text"));
+	const muted = ansiRgb(theme.getFgAnsi("muted"));
+	const dim = ansiRgb(theme.getFgAnsi("dim"));
+	if (!text || !muted || !dim) {
+		return undefined;
+	}
+	const wet = mix(dim, text, -WET_REACH);
+	if (rgbDistance(wet, muted) < MIN_WET_CONTRAST) {
+		return undefined;
+	}
+	return { wet, text, muted, dim };
+}
+
+// ─── page helpers ────────────────────────────────────────────────────────
+
+function normalizeBody(body: string): string {
+	return body.replace(/\r\n/g, "\n").replace(/\t/g, "  ").trimEnd();
+}
+
+function plural(n: number, noun: string): string {
+	return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * Left and right on one row. When both don't fit, `yields` says which gives
+ * way: the header clips its title to keep the state; the footer keeps its
+ * keys whole and drops the hint.
+ */
+function composeEnds(
+	left: string,
+	right: string,
+	width: number,
+	yields: "left" | "right" = "left",
+): string {
+	const rightWidth = visibleWidth(right);
+	const leftWidth = visibleWidth(left);
+	if (rightWidth === 0) {
+		return truncateToWidth(left, width, "…", true);
+	}
+	if (leftWidth + 2 + rightWidth <= width) {
+		return `${left}${" ".repeat(width - leftWidth - rightWidth)}${right}`;
+	}
+	const room = width - rightWidth - 2;
+	if (yields === "left" && room >= 12) {
+		const clipped = truncateToWidth(left, room, "…", true);
+		const gap = width - visibleWidth(clipped) - rightWidth;
+		return `${clipped}${" ".repeat(Math.max(2, gap))}${right}`;
+	}
+	return truncateToWidth(left, width, "…", true);
+}
+
+function frameBlank(width: number): string {
+	return `${ANSI_RESET}${" ".repeat(width)}`;
+}
+
+function placeInFrame(
+	line: string,
+	frameWidth: number,
+	sidePad: number,
+	contentWidth: number,
+): string {
+	const clipped = truncateToWidth(line, contentWidth, "…", true);
+	const used = sidePad + visibleWidth(clipped);
+	const out = `${ANSI_RESET}${" ".repeat(sidePad)}${clipped}${ANSI_RESET}${" ".repeat(Math.max(0, frameWidth - used))}`;
+	return visibleWidth(out) > frameWidth
+		? truncateToWidth(out, frameWidth, "…", true)
+		: out;
+}
+
+const HEADING_RE = /^(#{1,6})\s+(.*)$/;
+const CHECKBOX_RE = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/;
+const BULLET_RE = /^(\s*)[-*+•›]\s+(.*)$/;
+const NUMBERED_RE = /^(\s*)(\d+[.)])\s+(.*)$/;
+const QUOTE_RE = /^\s*>\s?(.*)$/;
+const RULE_RE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+const FENCE_RE = /^\s*(```|~~~)/;
+
+// ─── inline markdown ─────────────────────────────────────────────────────
+// The page renders emphasis as the terminal's own styles instead of showing
+// its marks: **bold**, *italic* / _italic_, ***both***, ~~struck~~. Code
+// spans and backslash escapes stay literal; links and images show their text.
+// Delimiters follow CommonMark's flanking rule closely enough that globs
+// (`*.ts`), arithmetic (`2 * 3`) and snake_case are left alone.
+
+const ESC = "\x1b";
+const INLINE_SGR = {
+	bold: [`${ESC}[1m`, `${ESC}[22m`],
+	italic: [`${ESC}[3m`, `${ESC}[23m`],
+	strike: [`${ESC}[9m`, `${ESC}[29m`],
+} as const;
+type InlineStyle = keyof typeof INLINE_SGR;
+/** Brackets for literal text held aside (escapes, code spans); private-use code points. */
+const HOLD_OPEN = "";
+const HOLD_CLOSE = "";
+const HELD_RE = new RegExp(`${HOLD_OPEN}(\\d+)${HOLD_CLOSE}`, "g");
+
+/**
+ * - `plain`: every mark removed (title, margin).
+ * - `styled`: emphasis as terminal styles (page text).
+ * - `heading`: as styled, but bold is the heading's own, so inline bold only drops its marks.
+ */
+type InlineMode = "plain" | "styled" | "heading";
+
+function renderInline(text: string, mode: InlineMode): string {
+	const held: string[] = [];
+	const hold = (literal: string): string =>
+		`${HOLD_OPEN}${held.push(literal) - 1}${HOLD_CLOSE}`;
+	const style = (name: InlineStyle, inner: string): string => {
+		if (mode === "plain" || (mode === "heading" && name === "bold")) {
+			return inner;
+		}
+		const [on, off] = INLINE_SGR[name];
+		return `${on}${inner}${off}`;
+	};
+	const literal = text
+		.replace(/\\([\\`*_{}[\]()#+\-.!~|<>])/g, (_m, c: string) => hold(c))
+		.replace(/(`+) ?(.+?) ?\1/g, (_m, _ticks: string, code: string) =>
+			hold(code),
+		)
+		.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+		.replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+		.replace(/<((?:https?|mailto):[^>\s]+)>/g, "$1")
+		.replace(/<br\s*\/?>/gi, " ");
+	const styled = literal
+		.replace(
+			/(\*\*\*|___)(?=\S)(.+?)(?<=\S)\1/g,
+			(_m, _d: string, inner: string) => style("bold", style("italic", inner)),
+		)
+		.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, (_m, inner: string) =>
+			style("bold", inner),
+		)
+		.replace(
+			/(^|[^\w])__(?=\S)(.+?)(?<=\S)__(?!\w)/g,
+			(_m, pre: string, inner: string) => pre + style("bold", inner),
+		)
+		.replace(
+			/(^|[^*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])/g,
+			(_m, pre: string, inner: string) => pre + style("italic", inner),
+		)
+		.replace(
+			/(^|[^\w])_(?=[^\s_])(.+?)(?<=[^\s_])_(?!\w)/g,
+			(_m, pre: string, inner: string) => pre + style("italic", inner),
+		)
+		.replace(/~~(?=\S)(.+?)(?<=\S)~~/g, (_m, inner: string) =>
+			style("strike", inner),
+		);
+	return styled
+		.replace(HELD_RE, (_m, i: string) => held[Number(i)] ?? "")
+		.trim();
+}
+
+/** Inline markdown with every mark removed. */
+function stripInline(text: string): string {
+	return renderInline(text, "plain");
+}
+
+/**
+ * A style span that crosses a wrap is reopened on the next row and closed at
+ * the end of each row, so it neither breaks off nor bleeds into the margin.
+ */
+function carryInlineStyles(chunks: string[]): string[] {
+	if (!chunks.some((chunk) => chunk.includes(ESC))) {
+		return chunks;
+	}
+	const open = new Set<InlineStyle>();
+	return chunks.map((chunk) => {
+		const reopened = [...open].map((name) => INLINE_SGR[name][0]).join("");
+		const text = `${reopened}${chunk}`;
+		for (const name of Object.keys(INLINE_SGR) as InlineStyle[]) {
+			const [on, off] = INLINE_SGR[name];
+			const lastOn = text.lastIndexOf(on);
+			const lastOff = text.lastIndexOf(off);
+			if (lastOn > lastOff) open.add(name);
+			else if (lastOff > lastOn) open.delete(name);
+		}
+		const closing = [...open].map((name) => INLINE_SGR[name][1]).join("");
+		return `${text}${closing}`;
+	});
+}
+
+/** An empty prose row: the page's only separator. */
+function isBreath(row: PageRow | undefined): boolean {
+	return (
+		row !== undefined &&
+		!row.code &&
+		row.text.length === 0 &&
+		row.prefix.trim().length === 0
+	);
+}
+
+/** Typeset each logical markdown line: marks become a hanging prefix. */
+function typesetPlanLines(lines: readonly string[]): TypesetLine[] {
+	const out: TypesetLine[] = [];
+	let inCode = false;
+	for (const raw of lines) {
+		const line = raw.replace(/\s+$/, "");
+		if (FENCE_RE.test(line)) {
+			// The fence itself is a breath; what it holds is code.
+			inCode = !inCode;
+			out.push({ prefix: "", text: "", role: "prose", wrap: "words" });
+			continue;
+		}
+		if (inCode) {
+			out.push({
+				prefix: "",
+				text: line,
+				role: "quiet",
+				code: true,
+				wrap: "columns",
+			});
+			continue;
+		}
+		if (line.trim().length === 0 || RULE_RE.test(line)) {
+			out.push({ prefix: "", text: "", role: "prose", wrap: "words" });
+			continue;
+		}
+		const heading = line.match(HEADING_RE);
+		if (heading) {
+			out.push({
+				prefix: "",
+				text: renderInline(heading[2] ?? "", "heading"),
+				plain: stripInline(heading[2] ?? ""),
+				role: "heading",
+				level: heading[1]?.length ?? 1,
+				wrap: "words",
+			});
+			continue;
+		}
+		const box = line.match(CHECKBOX_RE);
+		if (box) {
+			const done = box[2] !== " ";
+			out.push({
+				prefix: `${box[1] ?? ""}${done ? "[x]" : "[ ]"} `,
+				text: renderInline(box[3] ?? "", "styled"),
+				role: done ? "quiet" : "prose",
+				wrap: "words",
+			});
+			continue;
+		}
+		const bullet = line.match(BULLET_RE);
+		if (bullet) {
+			out.push({
+				prefix: `${bullet[1] ?? ""}${EN_DASH}  `,
+				text: renderInline(bullet[2] ?? "", "styled"),
+				role: "prose",
+				wrap: "words",
+			});
+			continue;
+		}
+		const numbered = line.match(NUMBERED_RE);
+		if (numbered) {
+			out.push({
+				prefix: `${numbered[1] ?? ""}${numbered[2] ?? ""} `,
+				text: renderInline(numbered[3] ?? "", "styled"),
+				role: "prose",
+				wrap: "words",
+			});
+			continue;
+		}
+		const quote = line.match(QUOTE_RE);
+		if (quote) {
+			out.push({
+				prefix: "  ",
+				text: renderInline(quote[1] ?? "", "styled"),
+				role: "quiet",
+				wrap: "words",
+			});
+			continue;
+		}
+		if (line.trimStart().startsWith("|")) {
+			out.push({ prefix: "", text: line, role: "quiet", wrap: "columns" });
+			continue;
+		}
+		const indent = line.length - line.trimStart().length;
+		out.push({
+			prefix: " ".repeat(indent),
+			text: renderInline(line, "styled"),
+			role: "prose",
+			wrap: "words",
+		});
+	}
+	return out;
+}
+
+/** The plan's title: its first line when that line is an H1 (`# Plan: X` → `X`). */
+function planTitle(
+	lines: readonly string[],
+): { line: number; title: string } | undefined {
+	const line = lines.findIndex((l) => l.trim().length > 0);
+	const match = line >= 0 ? (lines[line] ?? "").match(/^#\s+(.+?)\s*$/) : null;
+	if (!match) {
+		return undefined;
+	}
+	const text = stripInline(match[1] ?? "");
+	const title = text.replace(/^plan\s*[:—–-]\s*/i, "").trim() || text;
+	return title ? { line, title } : undefined;
+}
+
+/**
+ * § entries: headings at the plan's section level (below the title). The
+ * level is the shallowest with two or more headings, so one wrapping heading
+ * does not hide the real sections. A heading still being written (the tail
+ * while streaming) is not an entry yet.
+ */
+function planSections(
+	lines: readonly string[],
+	typeset: readonly TypesetLine[],
+	tailLine: number,
+	hasLedger: boolean,
+): PlanSection[] {
+	const titleLine = planTitle(lines)?.line ?? -1;
+	const headings: { line: number; level: number; title: string }[] = [];
+	typeset.forEach((t, line) => {
+		if (t.role !== "heading" || line === titleLine || line === tailLine) return;
+		const title = t.plain ?? "";
+		if (title.length === 0) return;
+		headings.push({ line, level: t.level ?? 1, title });
+	});
+	if (headings.length === 0) {
+		return [];
+	}
+	const counts = new Map<number, number>();
+	for (const h of headings) counts.set(h.level, (counts.get(h.level) ?? 0) + 1);
+	const levels = [...counts.keys()].sort((a, b) => a - b);
+	const level = levels.find((l) => (counts.get(l) ?? 0) >= 2) ?? levels[0] ?? 1;
+	const sections: PlanSection[] = [];
+	let number = 0;
+	for (const h of headings) {
+		if (h.level !== level) continue;
+		// Only the ledger's own heading is the ☰ entry; "Phase 1: …" sections are numbered.
+		const phases = hasLedger && LEDGER_HEADING_RE.test(h.title);
+		if (!phases) number += 1;
+		sections.push({
+			line: h.line,
+			title: phases ? h.title : withoutOwnNumber(h.title, number),
+			number,
+			phases,
+		});
+	}
+	return sections;
+}
+
+/** The phase ledger's heading: "Phase TODO Ledger", "Phases", "Phase ledger". */
+const LEDGER_HEADING_RE =
+	/^(?:phase\s+todo(?:\s+ledger)?|phases?(?:\s+(?:ledger|todo))?)$/i;
+
+/**
+ * A heading's own number, as in "Phase 1: …", "Step 2 — …", "3. …" or "4) …".
+ * Punctuation then a space must follow, so "1.5 Scope" and "2026 plan" are not numbers.
+ */
+const OWN_NUMBER_RE =
+	/^(?:(?:phase|step|stage|part|section|chapter|milestone|week|day|sprint)\s+)?(\d+)(?:\s*[:—–-]|[.)])\s+(?=\S)/i;
+
+/**
+ * "Phase 1: Establish …" is §1 already, so the margin says the number once.
+ * A heading whose own number differs from its § keeps it, so neither is lost.
+ */
+function withoutOwnNumber(title: string, number: number): string {
+	const m = title.match(OWN_NUMBER_RE);
+	return m && Number(m[1]) === number ? title.slice(m[0].length) : title;
+}
+
+/**
+ * The margin: `§n  Title` per section, then `☰  N phases` after a breath.
+ * Lit entries are ink and bold; the entry under the pointer is ink, which is
+ * the only sign it can be clicked. `targets` says which section each painted
+ * row opens.
+ */
+function renderIndex(
+	sections: readonly PlanSection[],
+	lit: ReadonlySet<number>,
+	hover: number | undefined,
+	phaseCount: number,
+	width: number,
+	budget: number,
+): { lines: string[]; targets: (number | undefined)[] } {
+	const labelWidth = Math.max(1, width - INDEX_NUMBER_COLS);
+	type Entry = { text: string; lit: boolean; section?: number };
+	const entries: Entry[] = [];
+	let phaseEntry: Entry | undefined;
+	const paint = (mark: string, label: string, i: number): string => {
+		if (lit.has(i)) {
+			return `${theme.fg("text", mark)}${theme.bold(theme.fg("text", label))}`;
+		}
+		if (hover === i) {
+			return theme.fg("text", `${mark}${label}`);
+		}
+		return `${theme.fg("dim", mark)}${theme.fg("muted", label)}`;
+	};
+	sections.forEach((section, i) => {
+		if (section.phases) {
+			const label = truncateToWidth(
+				plural(phaseCount, "phase"),
+				labelWidth,
+				"…",
+			);
+			phaseEntry = {
+				lit: lit.has(i),
+				section: i,
+				text: paint(GLYPH_PHASE.padEnd(INDEX_NUMBER_COLS), label, i),
+			};
+			return;
+		}
+		const number = `§${section.number}`.padEnd(INDEX_NUMBER_COLS);
+		const label = truncateToWidth(section.title, labelWidth, "…");
+		entries.push({
+			lit: lit.has(i),
+			section: i,
+			text: paint(number, label, i),
+		});
+	});
+	if (phaseEntry) {
+		if (entries.length > 0) entries.push({ text: "", lit: false });
+		entries.push(phaseEntry);
+	}
+	let shown = entries;
+	if (entries.length > budget) {
+		// More entries than rows: keep the lit entry in view, one above it.
+		const firstLit = Math.max(
+			0,
+			entries.findIndex((e) => e.lit),
+		);
+		const start = Math.max(0, Math.min(entries.length - budget, firstLit - 1));
+		shown = entries.slice(start, start + budget);
+	}
+	return {
+		lines: shown.map((e) => e.text),
+		targets: shown.map((e) => e.section),
+	};
+}
+
+/** Greedy word wrap by terminal columns; an over-long word is cut. */
+function wrapWords(text: string, width: number): string[] {
+	if (visibleWidth(text) <= width) {
+		return [text];
+	}
+	const out: string[] = [];
+	let current = "";
+	for (const word of text.split(/ +/)) {
+		const candidate = current.length === 0 ? word : `${current} ${word}`;
+		if (visibleWidth(candidate) <= width) {
+			current = candidate;
+			continue;
+		}
+		if (current.length > 0) {
+			out.push(current);
+		}
+		let rest = word;
+		// A styled word is never cut mid-escape; if it's too long the row clips it.
+		while (visibleWidth(rest) > width && !rest.includes(ESC)) {
+			const piece = sliceColumns(rest, 0, width);
+			if (piece.length === 0) break;
+			out.push(piece);
+			rest = rest.slice(piece.length);
+		}
+		current = rest;
+	}
+	if (current.length > 0 || out.length === 0) {
+		out.push(current);
+	}
+	return out;
+}
+
+/** Wrap by columns, keeping spaces (code and tables). */
+function wrapColumns(text: string, width: number): string[] {
+	const out: string[] = [];
+	let rest = text;
+	while (visibleWidth(rest) > width) {
+		const piece = sliceColumns(rest, 0, width);
+		if (piece.length === 0) break;
+		out.push(piece);
+		rest = rest.slice(piece.length);
+	}
+	out.push(rest);
+	return out;
 }
 
 // ─── helpers ─────────────────────────────────────────────────────────────
@@ -1417,14 +2050,6 @@ function sliceColumns(
 	return out;
 }
 
-function padOrClip(text: string, width: number): string {
-	const vw = visibleWidth(text);
-	if (vw > width) {
-		return truncateToWidth(text, width, "…", true);
-	}
-	return text;
-}
-
 function extractPrintable(data: string): string | undefined {
 	const kitty = decodeKittyPrintable(data);
 	if (kitty !== undefined && kitty.length > 0) {
@@ -1444,33 +2069,52 @@ function extractPrintable(data: string): string | undefined {
 	return undefined;
 }
 
+const SGR_MOUSE_PREFIX = "\x1b[<";
+const SGR_MOUSE_BODY = /^(\d+);(\d+);(\d+)([Mm])$/;
+
+/** A primary-button press or release, or pointer motion (1-based col/row). */
+interface SgrPointer {
+	col: number;
+	row: number;
+	kind: "press" | "release" | "move";
+}
+
+/** Any complete SGR mouse report (wheel included). */
+function isSgrMouseEvent(data: string): boolean {
+	return (
+		data.startsWith(SGR_MOUSE_PREFIX) &&
+		SGR_MOUSE_BODY.test(data.slice(SGR_MOUSE_PREFIX.length))
+	);
+}
+
+/**
+ * Primary-button press/release and pointer motion. Wheel (64+) belongs to the
+ * TUI's scrollBy; other buttons are ignored.
+ */
+function parseSgrPointer(data: string): SgrPointer | undefined {
+	if (!data.startsWith(SGR_MOUSE_PREFIX)) return undefined;
+	const m = data.slice(SGR_MOUSE_PREFIX.length).match(SGR_MOUSE_BODY);
+	if (!m) return undefined;
+	const code = Number.parseInt(m[1] ?? "", 10);
+	const col = Number.parseInt(m[2] ?? "", 10);
+	const row = Number.parseInt(m[3] ?? "", 10);
+	if (![code, col, row].every(Number.isFinite) || (code & 64) !== 0) {
+		return undefined;
+	}
+	if ((code & 32) !== 0) return { col, row, kind: "move" };
+	// Modifier bits (4/8/16) don't change the button; only the primary one counts.
+	if ((code & 3) !== 0) return undefined;
+	return { col, row, kind: m[4] === "M" ? "press" : "release" };
+}
+
 /** Left-button press only (1-based terminal col/row). */
 function parseSgrMouseClick(
 	data: string,
 ): { col: number; row: number } | undefined {
-	const m = data.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/);
-	if (!m || m[4] !== "M") {
-		return undefined;
-	}
-	const buttonCode = Number.parseInt(m[1]!, 10);
-	if (!Number.isFinite(buttonCode)) {
-		return undefined;
-	}
-	const baseButton = buttonCode & ~0b11100;
-	// 0 = left click; 64/65 = wheel (handled by TUI scrollBy)
-	if (baseButton !== 0) {
-		return undefined;
-	}
-	const col = Number.parseInt(m[2]!, 10);
-	const row = Number.parseInt(m[3]!, 10);
-	if (!Number.isFinite(col) || !Number.isFinite(row)) {
-		return undefined;
-	}
-	return { col, row };
-}
-
-function isSgrMouseEvent(data: string): boolean {
-	return /^\x1b\[<\d+;\d+;\d+[Mm]$/.test(data);
+	const pointer = parseSgrPointer(data);
+	return pointer?.kind === "press"
+		? { col: pointer.col, row: pointer.row }
+		: undefined;
 }
 
 /**
@@ -1596,7 +2240,8 @@ export function formatPhaseStrip(phases: PlanPhaseItem[]): string {
 }
 
 /**
- * Minimal Phase TODO block for the card footer (last part of card, above actions).
+ * Minimal Phase TODO block (the plan card now shows phases on its page;
+ * kept for export compatibility).
  *
  *   ☰  Phase TODO
  *   [x] 0  Setup

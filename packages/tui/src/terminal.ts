@@ -417,7 +417,10 @@ export class ProcessTerminal implements Terminal {
 		if (this.mouseMotionReportingActive === enabled) return;
 		this.mouseMotionReportingActive = enabled;
 		if (!this.mouseScrollReportingActive) return;
-		this.write(enabled ? "\x1b[?1003h" : "\x1b[?1003l");
+		// iTerm2 (and 2041) keep a single mouse mode: resetting 1003 sets it to
+		// none rather than back to 1000, which silently ended wheel and click
+		// reports whenever motion was dropped. Re-arm button reporting with it.
+		this.write(enabled ? "\x1b[?1003h" : "\x1b[?1003l\x1b[?1000h\x1b[?1006h");
 	}
 
 	private writeMouseReportingEnable(): void {

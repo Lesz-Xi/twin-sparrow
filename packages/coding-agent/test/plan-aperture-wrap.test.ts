@@ -93,29 +93,23 @@ describe("plan aperture live-write wrapping", () => {
 	});
 });
 
-describe("plan aperture footer hierarchy", () => {
-	it("one breath between phase register and letter commands", () => {
+describe("plan aperture footer", () => {
+	it("one breath between the page and the letter commands", () => {
 		const card = makeCard();
 		card.setBody(PHASED_PLAN);
 		const lines = card.render(120).map(stripAnsi);
 		const actionsIdx = lines.findIndex((l) => l.includes("a approve"));
 		expect(actionsIdx).toBeGreaterThan(0);
-		// The row above the letter commands is blank card space (ma), and the
-		// row above THAT is the last phase entry — phases and commands are
-		// separate registers, not a cram.
-		const above = lines[actionsIdx - 1] ?? "";
-		expect(above.replace(/[│]/g, "").trim()).toBe("");
-		const phaseRow = lines[actionsIdx - 2] ?? "";
-		expect(phaseRow).toMatch(/Metallic hover|\+\d+/);
+		// Space, not a rule, separates the page from the commands.
+		expect((lines[actionsIdx - 1] ?? "").trim()).toBe("");
 	});
 
-	it("status line keeps its own breath below the letter commands", () => {
+	it("the phases are on the page and the margin, not a footer block", () => {
 		const card = makeCard();
 		card.setBody(PHASED_PLAN);
-		const lines = card.render(120).map(stripAnsi);
-		const actionsIdx = lines.findIndex((l) => l.includes("a approve"));
-		const below = lines[actionsIdx + 1] ?? "";
-		expect(below.replace(/[│]/g, "").trim()).toBe("");
-		expect(lines[actionsIdx + 2] ?? "").toContain("waiting");
+		const out = card.render(120).map(stripAnsi).join("\n");
+		expect(out).not.toContain("Phase TODO");
+		expect(out).toContain("Metallic hover");
+		expect(out).toMatch(/§3 {2}Metallic hover/);
 	});
 });

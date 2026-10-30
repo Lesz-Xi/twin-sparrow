@@ -95,6 +95,21 @@ describe("terminal mouse pointer ownership", () => {
 		expect(writes.join("")).toContain("\x1b[?1003h");
 	});
 
+	it("keeps wheel and click reports when motion is dropped (one mouse mode in iTerm2/2041)", () => {
+		vi.stubEnv("PI_TUI_MOUSE_SCROLL", "1");
+		start();
+		terminal?.setMouseMotionReporting(true);
+		writes = [];
+		terminal?.setMouseMotionReporting(false);
+		const out = writes.join("");
+		// Resetting 1003 alone leaves 2041 with no mouse mode at all.
+		expect(out).toContain("\x1b[?1003l");
+		expect(out.indexOf("\x1b[?1000h")).toBeGreaterThan(
+			out.indexOf("\x1b[?1003l"),
+		);
+		expect(out).toContain("\x1b[?1006h");
+	});
+
 	it("reasserts and disables motion together with mouse reporting", () => {
 		vi.stubEnv("PI_TUI_MOUSE_SCROLL", "1");
 		start();
