@@ -13,12 +13,22 @@ import {
 	THRESHOLD_QUOTES,
 } from "../src/modes/interactive/components/threshold-content.js";
 import {
+	BREEZE_FRAME_MS,
+	BREEZE_MS,
+	BREEZE_TURN_MS,
+	breezeLean,
+	TWINS_AT_REST,
+	TWINS_GREETING_MS,
+	twinsGreeting,
+} from "../src/modes/interactive/components/threshold-motion.js";
+import {
 	BLOSSOM_HEIGHT,
 	BLOSSOM_WIDTH,
 	drawsSextantsNatively,
 	foregroundToBackground,
 	renderThresholdBlossom,
 	renderTwinSparrows,
+	TWINS_HEADROOM,
 	TWINS_WIDTH,
 } from "../src/modes/interactive/components/threshold-sparrow.js";
 import {
@@ -507,7 +517,12 @@ describe("threshold content", () => {
 			"B..BBBB....BBBB..B",
 			"....B.B....B.B....",
 		];
-		expect(cellPixels(renderTwinSparrows(), HALF)).toEqual(
+		const pixels = cellPixels(renderTwinSparrows(), HALF);
+		// The headroom above them, where a hop lands, is clear at rest.
+		const headroom = TWINS_HEADROOM * HALF.rows;
+		for (const line of pixels.slice(0, headroom))
+			expect(line).toBe(".".repeat(TWINS_WIDTH));
+		expect(pixels.slice(headroom)).toEqual(
 			DIALOGUE.map((row) =>
 				row.replace(/B/g, "t").replace(/W/g, "d").replace(/K/g, "m"),
 			),
@@ -554,6 +569,186 @@ describe("threshold content", () => {
 				expect(bloom).not.toMatch(/g/);
 				expect(pixels.join("")).toMatch(/g/);
 			});
+		},
+	);
+});
+
+describe("the marks' gestures", () => {
+	type Beat = "blink" | "crouch" | "air";
+	/** Each bird's beats in order, with the time (ms) each one starts. */
+	function beats(side: "left" | "right"): [Beat, number][] {
+		const out: [Beat, number][] = [];
+		let last = "rest";
+		for (let t = 0; t < TWINS_GREETING_MS; t += 5) {
+			const pose = twinsGreeting(t)[side];
+			const beat = pose.blink
+				? "blink"
+				: pose.crouch
+					? "crouch"
+					: pose.dy
+						? "air"
+						: "rest";
+			if (beat !== last && beat !== "rest") out.push([beat, t]);
+			last = beat;
+		}
+		return out;
+	}
+
+	it("greets in order: a blink each, left then right, then the call and the answer", () => {
+		const left = beats("left");
+		const right = beats("right");
+		expect(left.map(([beat]) => beat)).toEqual(["blink", "crouch", "air"]);
+		expect(right.map(([beat]) => beat)).toEqual(["blink", "crouch", "air"]);
+		const start = (side: [Beat, number][], beat: Beat) =>
+			side.find(([b]) => b === beat)?.[1] ?? Number.NaN;
+		expect(start(left, "blink")).toBeLessThan(start(right, "blink"));
+		// Both have blinked before either hops; the left calls, the right answers.
+		expect(start(right, "blink")).toBeLessThan(start(left, "crouch"));
+		expect(start(left, "air")).toBeLessThan(start(right, "crouch"));
+		expect(twinsGreeting(-1)).toBe(TWINS_AT_REST);
+		expect(twinsGreeting(TWINS_GREETING_MS)).toBe(TWINS_AT_REST);
+		expect(TWINS_GREETING_MS).toBeLessThanOrEqual(1000);
+	});
+
+	it("sways toward the greeting first, back once, damped to rest, fifteen frames a second", () => {
+		const lean = Array.from({ length: BREEZE_MS }, (_, t) => breezeLean(t));
+		expect(lean.find((value) => value !== 0)).toBeGreaterThan(0);
+		expect(Math.min(...lean)).toBeLessThan(0);
+		expect(Math.max(...lean.map(Math.abs))).toBeLessThanOrEqual(1);
+		expect(Math.abs(lean[BREEZE_MS - 1] ?? 1)).toBeLessThan(0.1);
+		expect(new Set(lean).size).toBeLessThanOrEqual(
+			Math.ceil(BREEZE_MS / BREEZE_FRAME_MS),
+		);
+		expect(breezeLean(-1)).toBe(0);
+		expect(breezeLean(BREEZE_MS)).toBe(0);
+	});
+
+	it("plays the twins once per click, moving only the birds, and ends where it began", () => {
+		initTheme("light");
+		let now = EVENING;
+		const component = banner({ identity: () => MODEL_LINE, now: () => now });
+		const rest = component.render(120);
+		expect(component.isMoving()).toBe(false);
+		expect(component.play("twins")).toBe(true);
+		expect(component.play("twins")).toBe(false);
+		expect(component.isMoving()).toBe(true);
+		// The left bird blinks first.
+		now = new Date(EVENING.getTime() + 50);
+		expect(component.render(120)[1]).not.toBe(rest[1]);
+		// In the air, it rises into the blank top line; only the birds' cells change.
+		now = new Date(EVENING.getTime() + 550);
+		const air = component.render(120);
+		expect(stripAnsi(air[0] ?? "")).toMatch(/[▀▄█]/);
+		const besideBirds = 2 + TWINS_WIDTH;
+		air.forEach((line, row) => {
+			if (row > 3) expect(line).toBe(rest[row]);
+			else
+				expect(columns(stripAnsi(line), besideBirds)).toBe(
+					columns(stripAnsi(rest[row] ?? ""), besideBirds),
+				);
+		});
+		now = new Date(EVENING.getTime() + TWINS_GREETING_MS);
+		expect(component.isMoving()).toBe(false);
+		expect(component.render(120)).toEqual(rest);
+		expect(component.play("twins")).toBe(true);
+	});
+
+	it("sways the flower and turns the quote at the first lean, moving nothing else", () => {
+		initTheme("light");
+		let now = EVENING;
+		const component = banner({ identity: () => MODEL_LINE, now: () => now });
+		const plain = () => component.render(120).map((line) => stripAnsi(line));
+		const rest = plain();
+		const greeting = rest.findIndex((line) => line.includes("Good evening"));
+		const textCol = columnOf(rest[greeting], "Good evening");
+		const flower = (lines: string[]) =>
+			lines
+				.slice(greeting, greeting + BLOSSOM_HEIGHT)
+				.map((row) => columns(row, 0, textCol));
+		const next =
+			THRESHOLD_QUOTES[
+				(THRESHOLD_QUOTES.indexOf(QUOTE) + 1) % THRESHOLD_QUOTES.length
+			];
+		expect(component.play("blossom")).toBe(true);
+		expect(component.play("blossom")).toBe(false);
+		// Leaning, before the turn: the flower moves, nothing else does. (The
+		// first frame is upright; dates hold whole milliseconds.)
+		now = new Date(EVENING.getTime() + Math.ceil(BREEZE_FRAME_MS));
+		const leaning = plain();
+		expect(flower(leaning)).not.toEqual(flower(rest));
+		leaning.forEach((line, row) => {
+			if (row < greeting || row >= greeting + BLOSSOM_HEIGHT)
+				expect(line).toBe(rest[row]);
+			else
+				expect(columns(line, textCol)).toBe(columns(rest[row] ?? "", textCol));
+		});
+		// At the first lean the quote turns, and stays turned.
+		now = new Date(EVENING.getTime() + BREEZE_TURN_MS);
+		expect(plain().join("\n")).toContain(`"${next?.text}"`);
+		now = new Date(EVENING.getTime() + BREEZE_MS);
+		const after = plain();
+		expect(component.isMoving()).toBe(false);
+		expect(after.join("\n")).toContain(`"${next?.text}"`);
+		expect(after.join("\n")).toContain(`— ${next?.author}`);
+		expect(flower(after)).toEqual(flower(rest));
+	});
+
+	it("plays nothing once the conversation has begun", () => {
+		initTheme("light");
+		const component = banner();
+		component.render(120);
+		component.dismissThreads();
+		expect(component.play("twins")).toBe(false);
+		expect(component.play("blossom")).toBe(false);
+	});
+
+	it("knows where its marks are painted, and nothing else is a mark", () => {
+		initTheme("light");
+		const component = banner({ identity: () => MODEL_LINE });
+		const lines = component.render(120);
+		const plain = lines.map((line) => stripAnsi(line));
+		// The banner sits two lines down in the painted frame.
+		const frame = ["a transcript line", "another", ...lines, "the composer"];
+		const at = (row: number, column: number) =>
+			component.markAt(frame, 2 + row, column);
+		const name = plain.findIndex((line) => line.includes("Twin-Sparrow"));
+		expect(at(name, 2)).toBe("twins");
+		expect(at(name + 2, 2 + TWINS_WIDTH - 1)).toBe("twins");
+		expect(at(name, 2 + TWINS_WIDTH + 2)).toBeUndefined();
+		expect(at(name - 1, 5)).toBeUndefined();
+		const greeting = plain.findIndex((line) => line.includes("Good evening"));
+		const textCol = columnOf(plain[greeting], "Good evening");
+		for (let row = 0; row < BLOSSOM_HEIGHT; row += 1)
+			expect(at(greeting + row, textCol - 3)).toBe("blossom");
+		expect(at(greeting, textCol - 3 - BLOSSOM_WIDTH)).toBeUndefined();
+		expect(at(greeting, textCol)).toBeUndefined();
+		expect(at(greeting - 1, textCol - 4)).toBeUndefined();
+		// A frame the banner is not on has no marks.
+		expect(component.markAt(["unrelated"], 0, 2)).toBeUndefined();
+	});
+
+	it.each([true, false])(
+		"leans the text flower within its cells, the foot still (sextants: %s)",
+		(sextants) => {
+			initTheme("light");
+			const rest = renderThresholdBlossom({ sextants });
+			for (const lean of [-1, 1]) {
+				const leaning = renderThresholdBlossom({ sextants, lean });
+				expect(leaning).not.toEqual(rest);
+				expect(leaning).toHaveLength(BLOSSOM_HEIGHT);
+				for (const row of leaning)
+					expect(visibleWidth(row)).toBe(BLOSSOM_WIDTH);
+				expect(leaning[BLOSSOM_HEIGHT - 1]).toBe(rest[BLOSSOM_HEIGHT - 1]);
+			}
+			// Toward the greeting is to the right: the top row's ink moves right.
+			const inkFrom = (row: string | undefined) =>
+				[...stripAnsi(row ?? "")].findIndex((glyph) => glyph !== " ");
+			expect(
+				inkFrom(renderThresholdBlossom({ sextants, lean: 1 })[0]),
+			).toBeGreaterThanOrEqual(inkFrom(rest[0]));
+			expect(renderThresholdBlossom({ sextants, lean: 5 })).toEqual(
+				renderThresholdBlossom({ sextants, lean: 1 }),
+			);
 		},
 	);
 });

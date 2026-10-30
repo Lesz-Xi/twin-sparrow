@@ -1,4 +1,9 @@
 import { theme } from "../theme/theme.js";
+import {
+	type BirdPose,
+	TWINS_AT_REST,
+	type TwinsPose,
+} from "./threshold-motion.js";
 
 /**
  * The start screen's marks: two sparrows facing each other in the top-left
@@ -27,10 +32,15 @@ const SPARROW_GRID = [
 	"....B.B.",
 ] as const;
 
+/** The clear pixel that is the sparrow's eye; a blink fills it. */
+const SPARROW_EYE = { row: 1, column: 5 } as const;
+if (SPARROW_GRID[SPARROW_EYE.row]?.[SPARROW_EYE.column] !== ".") {
+	throw new Error("threshold-sparrow: the sparrow's eye must be a clear pixel");
+}
+
+const mirror = (row: string) => [...row].reverse().join("");
 /** Its twin is its mirror image, so the two beaks face each other across a two-pixel gap. */
-const TWINS_GRID = SPARROW_GRID.map(
-	(row) => `${row}..${[...row].reverse().join("")}`,
-);
+const TWINS_GRID = SPARROW_GRID.map((row) => `${row}..${mirror(row)}`);
 
 /**
  * The blossom from the Folio twins (concept 12), sampled from its geometry:
@@ -182,19 +192,95 @@ function toCell(
 
 /** The pair's width in terminal columns. */
 export const TWINS_WIDTH = TWINS_GRID[0]?.length ?? 0;
-const TWINS = toCells("twin sparrows", TWINS_GRID, HALF_BLOCK);
+/** The pair's height in terminal rows. */
+export const TWINS_HEIGHT = TWINS_GRID.length / HALF_BLOCK.rows;
+/**
+ * Rows above the birds a hop reaches: the start screen's blank top line, so a
+ * bird in the air moves nothing else.
+ */
+export const TWINS_HEADROOM = 1;
+toCells("twin sparrows", TWINS_GRID, HALF_BLOCK);
+
+/** Draws one sparrow of the pair, in its pose, into the pixel grid. */
+function placeSparrow(
+	grid: string[][],
+	sparrow: readonly string[],
+	column: number,
+	eyeColumn: number,
+	pose: BirdPose,
+): void {
+	const top =
+		TWINS_HEADROOM * HALF_BLOCK.rows + pose.dy + (pose.crouch ? 1 : 0);
+	sparrow.forEach((line, row) => {
+		// Crouched, the legs fold under the lowered body.
+		if (pose.crouch && row === sparrow.length - 1) return;
+		[...line].forEach((pixel, x) => {
+			const ink =
+				pose.blink && row === SPARROW_EYE.row && x === eyeColumn ? "B" : pixel;
+			const cells = grid[top + row];
+			if (ink !== "." && cells) cells[column + x] = ink;
+		});
+	});
+}
+
+/**
+ * The text blossom leaning `level` pixels at its top: each pixel row shifts
+ * by its height above the foot, so the stem bends and the foot holds.
+ */
+function leanGrid(grid: readonly string[], level: number): string[] {
+	return grid.map((line, row) => {
+		const height = (grid.length - row - 0.5) / grid.length;
+		const shift = Math.round(level * height ** 1.6);
+		const out = [...".".repeat(line.length)];
+		[...line].forEach((pixel, x) => {
+			if (pixel === ".") return;
+			if (x + shift < 0 || x + shift >= line.length) {
+				throw new Error(
+					"threshold-sparrow: the leaning blossom leaves its cells",
+				);
+			}
+			out[x + shift] = pixel;
+		});
+		return out.join("");
+	});
+}
+
+/** A text blossom and its leaning frames: `frames[level + most]`, built and checked at load. */
+interface LeaningBlossom {
+	readonly most: number;
+	readonly frames: readonly Cell[][][];
+}
+
+function leaning(
+	grid: readonly string[],
+	shape: CellShape,
+	most: number,
+): LeaningBlossom {
+	return {
+		most,
+		frames: Array.from({ length: most * 2 + 1 }, (_, index) =>
+			toCells("blossom", leanGrid(grid, index - most), shape),
+		),
+	};
+}
+
+/**
+ * How far each text medium can lean the bloom, in its own pixels: a sextant
+ * cell keeps to two colours only within one pixel, half blocks within two.
+ */
 const BLOSSOMS = {
-	sextant: toCells("blossom", BLOSSOM_SEXTANT, SEXTANT),
-	halfBlock: toCells("blossom", BLOSSOM_HALF_BLOCK, HALF_BLOCK),
+	sextant: leaning(BLOSSOM_SEXTANT, SEXTANT, 1),
+	halfBlock: leaning(BLOSSOM_HALF_BLOCK, HALF_BLOCK, 2),
 } as const;
+const atRest = ({ most, frames }: LeaningBlossom) => frames[most] ?? [];
 
 /** The text blossom's width in terminal columns. */
-export const BLOSSOM_WIDTH = BLOSSOMS.sextant[0]?.length ?? 0;
+export const BLOSSOM_WIDTH = atRest(BLOSSOMS.sextant)[0]?.length ?? 0;
 /** The blossom's height in terminal rows, in both media. */
-export const BLOSSOM_HEIGHT = BLOSSOMS.sextant.length;
+export const BLOSSOM_HEIGHT = atRest(BLOSSOMS.sextant).length;
 if (
-	BLOSSOMS.halfBlock.length !== BLOSSOM_HEIGHT ||
-	BLOSSOMS.halfBlock[0]?.length !== BLOSSOM_WIDTH
+	atRest(BLOSSOMS.halfBlock).length !== BLOSSOM_HEIGHT ||
+	atRest(BLOSSOMS.halfBlock)[0]?.length !== BLOSSOM_WIDTH
 ) {
 	throw new Error("threshold-sparrow: both blossoms must fill the same cells");
 }
@@ -234,20 +320,48 @@ function paintRow(cells: readonly Cell[] | undefined, width: number): string {
 	return cells ? cells.map(paint).join("") : " ".repeat(width);
 }
 
-/** The twin sparrows: one row per terminal row, each exactly TWINS_WIDTH columns wide. */
-export function renderTwinSparrows(): string[] {
-	return TWINS.map((cells) => paintRow(cells, TWINS_WIDTH));
+/**
+ * The twin sparrows in a pose: TWINS_HEADROOM + TWINS_HEIGHT rows, each
+ * exactly TWINS_WIDTH columns wide, the headroom first (blank unless a bird
+ * is in the air).
+ */
+export function renderTwinSparrows(pose: TwinsPose = TWINS_AT_REST): string[] {
+	const grid = Array.from(
+		{ length: (TWINS_HEADROOM + TWINS_HEIGHT) * HALF_BLOCK.rows },
+		() => [...".".repeat(TWINS_WIDTH)],
+	);
+	const width = SPARROW_GRID[0].length;
+	placeSparrow(grid, SPARROW_GRID, 0, SPARROW_EYE.column, pose.left);
+	placeSparrow(
+		grid,
+		SPARROW_GRID.map(mirror),
+		TWINS_WIDTH - width,
+		width - 1 - SPARROW_EYE.column,
+		pose.right,
+	);
+	return toCells(
+		"twin sparrows",
+		grid.map((row) => row.join("")),
+		HALF_BLOCK,
+	).map((cells) => paintRow(cells, TWINS_WIDTH));
 }
 
-/** The blossom in text: BLOSSOM_HEIGHT rows, each exactly BLOSSOM_WIDTH columns wide. */
+/**
+ * The blossom in text: BLOSSOM_HEIGHT rows, each exactly BLOSSOM_WIDTH
+ * columns wide, leaning by `lean` (-1 to 1) of the most its medium allows.
+ */
 export function renderThresholdBlossom(
-	options: { sextants?: boolean } = {},
+	options: { sextants?: boolean; lean?: number } = {},
 ): string[] {
 	const blossom =
 		(options.sextants ?? drawsSextantsNatively())
 			? BLOSSOMS.sextant
 			: BLOSSOMS.halfBlock;
-	return blossom.map((cells) => paintRow(cells, BLOSSOM_WIDTH));
+	const lean = Math.max(-1, Math.min(1, options.lean ?? 0));
+	const frame = blossom.frames[Math.round(lean * blossom.most) + blossom.most];
+	return (frame ?? atRest(blossom)).map((cells) =>
+		paintRow(cells, BLOSSOM_WIDTH),
+	);
 }
 
 /** The blossom as the start screen draws it. */
@@ -257,6 +371,7 @@ export interface ThresholdBlossom {
 	readonly width: number;
 }
 
-export function thresholdBlossom(): ThresholdBlossom {
-	return { rows: renderThresholdBlossom(), width: BLOSSOM_WIDTH };
+/** The blossom, leaning by `lean` (-1 to 1) of the most its medium allows. */
+export function thresholdBlossom(lean = 0): ThresholdBlossom {
+	return { rows: renderThresholdBlossom({ lean }), width: BLOSSOM_WIDTH };
 }

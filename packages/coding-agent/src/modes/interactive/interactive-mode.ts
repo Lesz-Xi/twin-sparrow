@@ -314,11 +314,22 @@ import {
 	greetingForHour,
 	quoteForOpening,
 	type RecentArc,
+	THRESHOLD_QUOTES,
 	type ThresholdQuote,
 } from "./components/threshold-content.js";
 import {
+	BREEZE_MS,
+	BREEZE_TURN_MS,
+	breezeLean,
+	TWINS_AT_REST,
+	TWINS_GREETING_MS,
+	type TwinsPose,
+	twinsGreeting,
+} from "./components/threshold-motion.js";
+import {
 	renderTwinSparrows,
 	thresholdBlossom,
+	TWINS_HEIGHT,
 	TWINS_WIDTH,
 } from "./components/threshold-sparrow.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
@@ -910,6 +921,37 @@ export interface StartupBannerOptions {
 	now?: () => Date;
 }
 
+/** The start screen's two marks a click plays: the twin sparrows and the flower. */
+export type StartScreenMark = "twins" | "blossom";
+
+/** Where a mark is painted in the banner's own lines: rows and columns, end exclusive. */
+interface MarkBox {
+	readonly top: number;
+	readonly bottom: number;
+	readonly left: number;
+	readonly right: number;
+}
+
+/** Frames for a playing gesture: thirty a second, enough for its shortest beat. */
+const START_SCREEN_FRAME_MS = 1000 / 30;
+
+/** Where `lines` sit in the painted frame, matched as plain text; undefined when they are not on it. */
+function findPainted(
+	frame: readonly string[],
+	lines: readonly string[],
+): number | undefined {
+	for (let top = 0; top + lines.length <= frame.length; top += 1) {
+		if (
+			lines.every(
+				(line, offset) =>
+					stripAnsiForHitTest(frame[top + offset] ?? "").trimEnd() === line,
+			)
+		)
+			return top;
+	}
+	return undefined;
+}
+
 /**
  * The start screen, a threshold rather than a splash. Top left, the sparrow
  * sits beside three identity lines (name and version, model, cwd); below, a
@@ -941,8 +983,21 @@ export class StartupBannerComponent implements Component {
 		ArcRecall | "loading" | "unavailable"
 	>();
 	private readonly now: () => Date;
-	/** Chosen when the start screen opens and kept: its line never changes on screen. */
-	private readonly quote: ThresholdQuote;
+	/** Chosen when the start screen opens; only a click on the flower turns it. */
+	private quote: ThresholdQuote;
+	/** The twins' greeting, playing since `start` (ms). */
+	private twinsGreeting: { readonly start: number } | undefined;
+	/** The breeze, playing since `start`; the quote it turns from shows until the turn. */
+	private breeze:
+		| { readonly start: number; readonly from: ThresholdQuote }
+		| undefined;
+	/** The last frame as rendered, in plain text, and where its marks are: for clicks. */
+	private painted:
+		| {
+				readonly lines: readonly string[];
+				readonly marks: ReadonlyMap<StartScreenMark, MarkBox>;
+		  }
+		| undefined;
 
 	constructor(private readonly options: StartupBannerOptions) {
 		this.now = options.now ?? (() => new Date());
@@ -1029,6 +1084,67 @@ export class StartupBannerComponent implements Component {
 		return lines;
 	}
 
+	/**
+	 * A click on a mark plays its gesture: the twins blink and then call and
+	 * answer, or a breeze sways the flower and turns the quote to the next one.
+	 * Once per click: false while that gesture is playing, and once the
+	 * conversation has begun, so the line a session opened with stays put.
+	 */
+	play(mark: StartScreenMark): boolean {
+		if (this.threadsDismissed) return false;
+		const at = this.now().getTime();
+		if (mark === "twins") {
+			if (this.playing(this.twinsGreeting, TWINS_GREETING_MS, at)) return false;
+			this.twinsGreeting = { start: at };
+			return true;
+		}
+		if (this.playing(this.breeze, BREEZE_MS, at)) return false;
+		const next = THRESHOLD_QUOTES.indexOf(this.quote) + 1;
+		this.breeze = { start: at, from: this.quote };
+		this.quote = THRESHOLD_QUOTES[next % THRESHOLD_QUOTES.length] ?? this.quote;
+		return true;
+	}
+
+	/** True while a gesture is playing: the caller keeps frames coming until it ends at rest. */
+	isMoving(): boolean {
+		const at = this.now().getTime();
+		return (
+			this.playing(this.twinsGreeting, TWINS_GREETING_MS, at) ||
+			this.playing(this.breeze, BREEZE_MS, at)
+		);
+	}
+
+	private playing(
+		gesture: { readonly start: number } | undefined,
+		length: number,
+		at: number,
+	): boolean {
+		return gesture !== undefined && at - gesture.start < length;
+	}
+
+	/** The mark painted at a 0-based column of the frame's content line, if any. */
+	markAt(
+		frame: readonly string[],
+		contentLine: number,
+		column: number,
+	): StartScreenMark | undefined {
+		const painted = this.painted;
+		if (!painted) return undefined;
+		const top = findPainted(frame, painted.lines);
+		if (top === undefined) return undefined;
+		const row = contentLine - top;
+		for (const [mark, box] of painted.marks) {
+			if (
+				row >= box.top &&
+				row < box.bottom &&
+				column >= box.left &&
+				column < box.right
+			)
+				return mark;
+		}
+		return undefined;
+	}
+
 	/** The arc Enter would resume, if it can be resumed. */
 	getSelectedArc(): RecentArc | undefined {
 		const arc = this.recentArcs[this.selectedArc];
@@ -1069,19 +1185,29 @@ export class StartupBannerComponent implements Component {
 		return lines;
 	}
 
-	/** Top left: the twin sparrows, then name and version, model and cwd beside them. */
-	private head(width: number): string[] {
+	/**
+	 * Top left: the twin sparrows in their pose, then name and version, model
+	 * and cwd beside them. The birds' headroom row, where a hop lands, is the
+	 * banner's blank top line.
+	 */
+	private head(
+		width: number,
+		pose: TwinsPose,
+	): { lines: string[]; headroom?: string } {
 		const gap = " ".repeat(StartupBannerComponent.MARK_GAP);
 		const textColumn = TWINS_WIDTH + gap.length;
-		if (width < textColumn + 12) return this.identityLines(width);
-		const birds = renderTwinSparrows();
+		if (width < textColumn + 12) return { lines: this.identityLines(width) };
+		const [headroom = "", ...birds] = renderTwinSparrows(pose);
 		const text = this.identityLines(width - textColumn);
 		const rows = Math.max(birds.length, text.length);
-		return Array.from(
-			{ length: rows },
-			(_, row) =>
-				`${birds[row] ?? " ".repeat(TWINS_WIDTH)}${gap}${text[row] ?? ""}`,
-		);
+		return {
+			headroom,
+			lines: Array.from(
+				{ length: rows },
+				(_, row) =>
+					`${birds[row] ?? " ".repeat(TWINS_WIDTH)}${gap}${text[row] ?? ""}`,
+			),
+		};
 	}
 
 	/**
@@ -1089,11 +1215,24 @@ export class StartupBannerComponent implements Component {
 	 * and the blossom in their margin as a printer's ornament: the bloom beside
 	 * the greeting, the stem down to the author line, two columns before the
 	 * text. It stands only where the front matter is indented, so it never
-	 * moves with the model or the folder.
+	 * moves with the model or the folder. Returns where the blossom stands
+	 * too, so render() knows where a click lands.
 	 */
-	private frontMatter(width: number): string[] {
+	private frontMatter(
+		width: number,
+		lean: number,
+		quote: ThresholdQuote,
+	): {
+		lines: string[];
+		blossom?: {
+			column: number;
+			/** The front-matter row of the blossom's first row. */
+			firstRow: number;
+			width: number;
+			height: number;
+		};
+	} {
 		const now = this.now();
-		const quote = this.quote;
 		const indentWidth =
 			width >= 72
 				? Math.floor(width * StartupBannerComponent.FRONT_MATTER_INDENT_RATIO)
@@ -1116,21 +1255,30 @@ export class StartupBannerComponent implements Component {
 			),
 			theme.fg("dim", truncateToWidth(`— ${quote.author}`, budget, "…")),
 		];
-		const blossom = indentWidth > 0 ? thresholdBlossom() : undefined;
+		const blossom = indentWidth > 0 ? thresholdBlossom(lean) : undefined;
 		const column =
 			indentWidth - StartupBannerComponent.MARK_GAP - (blossom?.width ?? 0);
 		if (!blossom || column < 0) {
 			const indent = " ".repeat(indentWidth);
-			return text.map((line) => (line ? indent + line : line));
+			return { lines: text.map((line) => (line ? indent + line : line)) };
 		}
 		const gap = " ".repeat(StartupBannerComponent.MARK_GAP);
 		const margin = " ".repeat(column);
 		// The flower stands on the author line: its last row beside the last line.
 		const top = text.length - blossom.rows.length;
-		return text.map((line, row) => {
+		const lines = text.map((line, row) => {
 			const flower = blossom.rows[row - top] ?? " ".repeat(blossom.width);
 			return `${margin}${flower}${gap}${line}`;
 		});
+		return {
+			lines,
+			blossom: {
+				column,
+				firstRow: top,
+				width: blossom.width,
+				height: blossom.rows.length,
+			},
+		};
 	}
 
 	/**
@@ -1204,19 +1352,56 @@ export class StartupBannerComponent implements Component {
 			{ length: StartupBannerComponent.THREADS_GAP },
 			() => "",
 		);
+		// A gesture in play draws its frame for now; at rest these are the still marks.
+		const at = this.now().getTime();
+		const greeting = this.twinsGreeting;
+		const breeze = this.breeze;
+		const pose = greeting ? twinsGreeting(at - greeting.start) : TWINS_AT_REST;
+		const lean = breeze ? breezeLean(at - breeze.start) : 0;
+		const quote =
+			breeze && at - breeze.start < BREEZE_TURN_MS ? breeze.from : this.quote;
+		const head = this.head(contentWidth, pose);
+		const front = this.frontMatter(contentWidth, lean, quote);
 		const body = [
-			...this.head(contentWidth),
+			...head.lines,
 			...gap,
-			...this.frontMatter(contentWidth),
+			...front.lines,
 			...(arcs.length > 0 ? [...threadsGap, ...arcs] : []),
 		];
-		return [
-			"",
+		const blossom = front.blossom;
+		const firstBlossomRow =
+			head.lines.length + gap.length + (blossom?.firstRow ?? 0);
+		const lines = [
+			// Blank but for a bird in the air.
+			head.headroom?.trim()
+				? truncateToWidth(pad + head.headroom, lineWidth, "…")
+				: "",
 			...body.map((line) =>
 				line ? truncateToWidth(pad + line, lineWidth, "…") : line,
 			),
 			"",
 		];
+		// Rows in `lines`: the top line comes first, so the body starts at 1.
+		const marks = new Map<StartScreenMark, MarkBox>();
+		if (head.headroom !== undefined)
+			marks.set("twins", {
+				top: 1,
+				bottom: 1 + TWINS_HEIGHT,
+				left: inset,
+				right: inset + TWINS_WIDTH,
+			});
+		if (blossom)
+			marks.set("blossom", {
+				top: 1 + firstBlossomRow,
+				bottom: 1 + firstBlossomRow + blossom.height,
+				left: inset + blossom.column,
+				right: inset + blossom.column + blossom.width,
+			});
+		this.painted = {
+			lines: lines.map((line) => stripAnsiForHitTest(line).trimEnd()),
+			marks,
+		};
+		return lines;
 	}
 }
 
@@ -2335,6 +2520,10 @@ export class InteractiveMode {
 	private projectSessionsAtStartup: Promise<SessionInfo[]> | undefined;
 	private startupBannerComponent: StartupBannerComponent | undefined =
 		undefined;
+	/** A press on a start-screen mark played it; its release is consumed, not played again. */
+	private startScreenMarkPressed = false;
+	/** The frame clock while a start-screen gesture plays. */
+	private startScreenMotion: ReturnType<typeof setInterval> | undefined;
 
 	// Skill commands: command name -> skill file path
 	private skillCommands = new Map<string, string>();
@@ -2851,6 +3040,9 @@ export class InteractiveMode {
 
 		this.setupKeyHandlers();
 		this.setupEditorSubmitHandler();
+		// First: a click on the start screen's marks is theirs, before the
+		// transcript's handler, which takes every left click.
+		this.ui.addInputListener((data) => this.handleStartScreenMarkClick(data));
 		this.setupOperationRailInputHandler();
 		this.setupToolRowClickHandler();
 
@@ -3070,6 +3262,8 @@ export class InteractiveMode {
 	}
 
 	private clearStartupBanner(): void {
+		clearInterval(this.startScreenMotion);
+		this.startScreenMotion = undefined;
 		if (this.startupBannerComponent) {
 			this.chatContainer.removeChild(this.startupBannerComponent);
 		}
@@ -5253,6 +5447,54 @@ export class InteractiveMode {
 		this.replacePlanApertureChatMarker(formatPlanApertureChatMarker());
 		this.refreshContinuityRibbon("plan restored");
 		return true;
+	}
+
+	/**
+	 * A left click on the start screen's twins or flower plays its gesture and
+	 * is consumed; any other click passes on to the transcript. Hosts send a
+	 * press and a release, or only one of them: the press plays, a release
+	 * only when no press came before it.
+	 */
+	private handleStartScreenMarkClick(
+		data: string,
+	): { consume: true } | undefined {
+		const click = parseSgrMouseClick(data);
+		if (!click) return undefined;
+		const banner = this.startupBannerComponent;
+		if (
+			!banner ||
+			!this.chatContainer.children.includes(banner) ||
+			this.ui.hasVisibleExclusiveOverlay()
+		)
+			return undefined;
+		const frame = this.ui.getPaintedContentFrame();
+		const mark = frame
+			? banner.markAt(
+					frame.lines,
+					frame.viewportTop + click.row - 1,
+					click.col - 1,
+				)
+			: undefined;
+		if (!mark) {
+			if (!click.press) this.startScreenMarkPressed = false;
+			return undefined;
+		}
+		const plays = click.press || !this.startScreenMarkPressed;
+		this.startScreenMarkPressed = click.press;
+		if (plays && banner.play(mark)) this.animateStartScreen(banner);
+		return { consume: true };
+	}
+
+	/** Frames for the start screen while a gesture plays, then one more at rest. */
+	private animateStartScreen(banner: StartupBannerComponent): void {
+		this.ui.requestRender();
+		if (this.startScreenMotion) return;
+		this.startScreenMotion = setInterval(() => {
+			this.ui.requestRender();
+			if (banner.isMoving()) return;
+			clearInterval(this.startScreenMotion);
+			this.startScreenMotion = undefined;
+		}, START_SCREEN_FRAME_MS);
 	}
 
 	/**
