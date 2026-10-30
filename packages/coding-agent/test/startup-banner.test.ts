@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatSessionDate } from "../src/modes/interactive/components/session-selector.js";
 import {
 	greetingForHour,
-	quoteForDay,
+	QUOTE_WINDOW_MS,
+	quoteForOpening,
 	THRESHOLD_QUOTES,
 } from "../src/modes/interactive/components/threshold-content.js";
 import {
@@ -28,6 +29,8 @@ import { initTheme, theme } from "../src/modes/interactive/theme/theme.js";
 
 const ESC = String.fromCharCode(27);
 const EVENING = new Date(2026, 9, 30, 20, 15);
+/** The quote a screen opened at EVENING carries: the tests follow it, whichever it is. */
+const QUOTE = quoteForOpening(EVENING);
 /** The model line the app shows; the widest of the three identity lines here. */
 const MODEL_LINE = "Claude Opus 5.5 with high effort";
 /** The sextant block (U+1FB00–U+1FB3B), spelled as escapes. */
@@ -91,8 +94,8 @@ describe("startup banner (threshold)", () => {
 		const output = stripAnsi(rawOutput);
 
 		expect(output).toContain("Good evening, Chief.");
-		expect(output).toContain('"Good explanations are hard to vary."');
-		expect(output).toContain("— David Deutsch");
+		expect(output).toContain(`"${QUOTE.text}"`);
+		expect(output).toContain(`— ${QUOTE.author}`);
 		expect(output).toContain("4.12");
 		expect(output).toContain("/tmp/Twin-Sparrow");
 		expect(rawOutput).not.toContain(`${ESC}]1337;File=`);
@@ -136,11 +139,11 @@ describe("startup banner (threshold)", () => {
 		initTheme("light");
 		const front = frontRows(120, { identity: () => MODEL_LINE });
 		expect(BLOSSOM_HEIGHT).toBe(4);
-		expect(front[3]).toContain("— David Deutsch");
+		expect(front[3]).toContain(`— ${QUOTE.author}`);
 		const textCol = columnOf(front[0], "Good evening");
 		const flowerCol = textCol - 2 - BLOSSOM_WIDTH;
 		expect(flowerCol).toBeGreaterThan(2);
-		expect(columnOf(front[2], '"Good explanations')).toBe(textCol);
+		expect(columnOf(front[2], '"')).toBe(textCol);
 		for (const row of front) {
 			expect(columns(row, 0, flowerCol).trim()).toBe("");
 			expect(columns(row, flowerCol, flowerCol + BLOSSOM_WIDTH)).toMatch(
@@ -193,7 +196,9 @@ describe("startup banner (threshold)", () => {
 		const lines = component.render(120).map((line) => stripAnsi(line));
 		const cwd = lines.findIndex((line) => line.includes("/tmp/Twin-Sparrow"));
 		const greeting = lines.findIndex((line) => line.includes("Good evening"));
-		const author = lines.findIndex((line) => line.includes("— David Deutsch"));
+		const author = lines.findIndex((line) =>
+			line.includes(`— ${QUOTE.author}`),
+		);
 		const thread = lines.findIndex((line) => line.includes("Start-screen"));
 		expect(greeting - cwd - 1).toBe(4);
 		expect(thread - author - 1).toBe(9);
@@ -305,22 +310,80 @@ describe("threshold content", () => {
 		expect(greetingForHour(2)).toBe("Good evening");
 	});
 
-	it("keeps every quote attributed and stable within a day", () => {
+	it("keeps every quote attributed and sourced, the voices never twice in a row", () => {
 		expect(THRESHOLD_QUOTES.length).toBeGreaterThan(0);
-		for (const quote of THRESHOLD_QUOTES) {
+		THRESHOLD_QUOTES.forEach((quote, index) => {
 			expect(quote.text.trim()).not.toBe("");
 			expect(quote.author.trim()).not.toBe("");
-		}
-		const morning = new Date(2026, 9, 30, 6);
-		const night = new Date(2026, 9, 30, 23);
-		expect(quoteForDay(morning)).toBe(quoteForDay(night));
-		const two = [
-			{ text: "a", author: "A" },
-			{ text: "b", author: "B" },
-		];
-		expect(quoteForDay(morning, two)).not.toBe(
-			quoteForDay(new Date(2026, 9, 31, 6), two),
+			expect(quote.source.trim()).not.toBe("");
+			const next = THRESHOLD_QUOTES[(index + 1) % THRESHOLD_QUOTES.length];
+			expect(next?.author).not.toBe(quote.author);
+		});
+	});
+
+	it("gives a screen opened in the next three minutes the next quote", () => {
+		const start = new Date(
+			Math.floor(EVENING.getTime() / QUOTE_WINDOW_MS) * QUOTE_WINDOW_MS,
 		);
+		const at = (ms: number) => quoteForOpening(new Date(start.getTime() + ms));
+		const index = THRESHOLD_QUOTES.indexOf(at(0));
+		expect(index).toBeGreaterThanOrEqual(0);
+		// Tabs opened in the same window share it.
+		expect(at(QUOTE_WINDOW_MS - 1)).toBe(at(0));
+		// The next window brings the next quote, wrapping at the end.
+		expect(at(QUOTE_WINDOW_MS)).toBe(
+			THRESHOLD_QUOTES[(index + 1) % THRESHOLD_QUOTES.length],
+		);
+		const two = [
+			{ text: "a", author: "A", source: "a" },
+			{ text: "b", author: "B", source: "b" },
+		];
+		expect(quoteForOpening(start, two)).not.toBe(
+			quoteForOpening(new Date(start.getTime() + QUOTE_WINDOW_MS), two),
+		);
+	});
+
+	it("keeps the quote it opened with, however long it stays on screen", () => {
+		initTheme("light");
+		let now = EVENING;
+		const component = banner({ now: () => now });
+		const opened = stripAnsi(component.render(120).join("\n"));
+		expect(opened).toContain(`"${QUOTE.text}"`);
+		// Ten minutes on: other windows, other quotes, but not on this screen.
+		now = new Date(EVENING.getTime() + 10 * 60 * 1000);
+		expect(quoteForOpening(now)).not.toBe(QUOTE);
+		expect(stripAnsi(component.render(120).join("\n"))).toContain(
+			`"${QUOTE.text}"`,
+		);
+		// A screen opened then carries its own.
+		expect(
+			stripAnsi(
+				banner({ now: () => now })
+					.render(120)
+					.join("\n"),
+			),
+		).toContain(`"${quoteForOpening(now).text}"`);
+	});
+
+	it("sets every quote whole on its line at the start screen's full width", () => {
+		initTheme("light");
+		// Aurelian's content width is the narrower of the start screen's two widest.
+		vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", "1");
+		const seen = new Set<string>();
+		for (let step = 0; step < THRESHOLD_QUOTES.length; step += 1) {
+			const now = new Date(EVENING.getTime() + step * QUOTE_WINDOW_MS);
+			const quote = quoteForOpening(now);
+			seen.add(quote.text);
+			const text = stripAnsi(
+				banner({ now: () => now })
+					.render(200)
+					.join("\n"),
+			);
+			expect(text).toContain(`"${quote.text}"`);
+			expect(text).toContain(`— ${quote.author}`);
+		}
+		// A window for each quote: every one of them was set.
+		expect(seen.size).toBe(THRESHOLD_QUOTES.length);
 	});
 
 	it("dates threads with the same helper as /resume, and says just now", () => {

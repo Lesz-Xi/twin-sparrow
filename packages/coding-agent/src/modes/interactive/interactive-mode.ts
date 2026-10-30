@@ -312,8 +312,9 @@ import {
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.js";
 import {
 	greetingForHour,
-	quoteForDay,
+	quoteForOpening,
 	type RecentArc,
+	type ThresholdQuote,
 } from "./components/threshold-content.js";
 import {
 	renderTwinSparrows,
@@ -940,9 +941,12 @@ export class StartupBannerComponent implements Component {
 		ArcRecall | "loading" | "unavailable"
 	>();
 	private readonly now: () => Date;
+	/** Chosen when the start screen opens and kept: its line never changes on screen. */
+	private readonly quote: ThresholdQuote;
 
 	constructor(private readonly options: StartupBannerOptions) {
 		this.now = options.now ?? (() => new Date());
+		this.quote = quoteForOpening(this.now());
 	}
 
 	setRecentArcs(arcs: readonly RecentArc[]): void {
@@ -1089,7 +1093,7 @@ export class StartupBannerComponent implements Component {
 	 */
 	private frontMatter(width: number): string[] {
 		const now = this.now();
-		const quote = quoteForDay(now);
+		const quote = this.quote;
 		const indentWidth =
 			width >= 72
 				? Math.floor(width * StartupBannerComponent.FRONT_MATTER_INDENT_RATIO)
