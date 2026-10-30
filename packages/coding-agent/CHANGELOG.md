@@ -38,6 +38,8 @@
 
 ### Changed
 
+- Changed the start-screen mark from one pixel sparrow to that sparrow facing the Folio blossom (Paper concept 13 · A, one bird): five round petals around an ink eye, a stem with one bend and a leaf in the theme's `success` colour, drawn as text, in sextant blocks where the terminal paints them itself (Aurelian, iTerm2) and half blocks otherwise. The blossom rises a row above the bird and stands on its toe line, the mark is 18 × 4, the identity lines stay beside the bird, and the start screen drops the mark below 32 content columns.
+- The start screen's threads sit two rows lower: six quiet rows under the quote instead of four.
 - Redesigned the interactive proof lens to render format-aware textual evidence for read, write, edit, and bash operations instead of repeating only operation metadata.
 - Updated the interactive startup `GET STARTED` register to surface `/think-different` and `/product-design`, with the `/think-different` description beginning with `Steve Jobs`.
 - Redesigned interactive prompt message surfaces as bordered doctrine cards and softened the Aurelian/amber prompt-card palettes away from black terminal blocks.

@@ -317,6 +317,7 @@ import {
 } from "./components/threshold-content.js";
 import {
 	renderThresholdSparrow,
+	SPARROW_BIRD_ROW,
 	SPARROW_WIDTH,
 } from "./components/threshold-sparrow.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
@@ -924,8 +925,10 @@ export class StartupBannerComponent implements Component {
 	private static readonly ADDRESS = "Chief";
 	/** Columns between the mark and the identity lines. */
 	private static readonly MARK_GAP = 2;
-	/** Blank rows between the head, the greeting and the threads: room to breathe. */
+	/** Blank rows between the head and the greeting: room to breathe. */
 	private static readonly SECTION_GAP = 4;
+	/** Blank rows between the quote and the threads: a little more, so the list sits lower. */
+	private static readonly THREADS_GAP = 6;
 
 	private recentArcs: RecentArc[] = [];
 	private selectedArc = 0;
@@ -1062,18 +1065,22 @@ export class StartupBannerComponent implements Component {
 		return lines;
 	}
 
-	/** Top left: the mark, then name and version, model, cwd beside it. */
+	/**
+	 * Top left: the mark, then name and version, model, cwd beside it. The
+	 * lines sit beside the bird; the blossom rises above it.
+	 */
 	private head(width: number): string[] {
 		const markWidth = SPARROW_WIDTH + StartupBannerComponent.MARK_GAP;
 		if (width < markWidth + 12) return this.identityLines(width);
 		const mark = renderThresholdSparrow();
 		const text = this.identityLines(width - markWidth);
-		const rows = Math.max(mark.length, text.length);
+		const rows = Math.max(mark.length, SPARROW_BIRD_ROW + text.length);
 		const lines: string[] = [];
 		for (let row = 0; row < rows; row += 1) {
 			const left = mark[row] ?? " ".repeat(SPARROW_WIDTH);
+			const right = text[row - SPARROW_BIRD_ROW] ?? "";
 			lines.push(
-				`${left}${" ".repeat(StartupBannerComponent.MARK_GAP)}${text[row] ?? ""}`,
+				`${left}${" ".repeat(StartupBannerComponent.MARK_GAP)}${right}`,
 			);
 		}
 		return lines;
@@ -1177,11 +1184,15 @@ export class StartupBannerComponent implements Component {
 			{ length: StartupBannerComponent.SECTION_GAP },
 			() => "",
 		);
+		const threadsGap = Array.from(
+			{ length: StartupBannerComponent.THREADS_GAP },
+			() => "",
+		);
 		const body = [
 			...this.head(contentWidth),
 			...gap,
 			...this.frontMatter(contentWidth),
-			...(arcs.length > 0 ? [...gap, ...arcs] : []),
+			...(arcs.length > 0 ? [...threadsGap, ...arcs] : []),
 		];
 		return [
 			"",
