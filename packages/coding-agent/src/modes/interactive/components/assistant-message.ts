@@ -179,13 +179,15 @@ function formatCompanionDescriptor(
 	}
 
 	// Quiet companion instrument — breath / edge (no tangerine costume).
-	// ◌ Solaris (open ring — hold) · › Atoman (thin edge — move)
-	// Name uses body text so it reads; mark stays softer so chrome stays thin.
+	// ◌ Solaris (open ring — hold) · ◉ Atoman (ring with a centre — move).
+	// One family, both single-width in every terminal (East Asian Width N), so
+	// the names line up. Name uses body text so it reads; mark stays softer so
+	// chrome stays thin.
 	switch (companion) {
 		case "solaris":
 			return `${theme.fg("dim", "◌")}  ${theme.fg("text", "Solaris")}`;
 		case "atoman":
-			return `${theme.fg("dim", "›")}  ${theme.fg("text", "Atoman")}`;
+			return `${theme.fg("dim", "◉")}  ${theme.fg("text", "Atoman")}`;
 		case "blended":
 			return undefined;
 	}
