@@ -1,32 +1,44 @@
 import { theme } from "../theme/theme.js";
 
 /**
- * The start screen's mark: one sparrow facing a blossom, in the top-left
- * corner beside the identity lines. It is drawn as text, so it renders in
- * every terminal (Aurelian embedded mode included) without an image payload.
+ * The start screen's mark: two sparrows facing each other in the top-left
+ * corner, the identity lines beside them, and a blossom on the far side of
+ * the lines. The banner sets the three parts in a row (see thresholdMark).
+ * The whole mark is text, so it renders in every terminal without an image
+ * payload.
  *
  * Every part is a grid of pixels: B ink, W wing, K beak and petal, G leaf,
- * "." clear (the bird's eye is clear on purpose, so it reads in the
+ * "." clear (the birds' eyes are clear on purpose, so they read in the
  * terminal's own background). A cell shape packs pixels into one terminal
  * cell, and a cell carries at most two colours (foreground and background).
  *
- * The bird is half-block pixels, two to a terminal row.
+ * The birds are half-block pixels, two to a terminal row.
+ */
+
+/**
+ * One sparrow of Paper concept 10 · A, "Dialogue": crown, eye notch, beak,
+ * wing bar, dropped tail and two legs, looking right.
  */
 const SPARROW_GRID = [
-	".....BBBB..",
-	"....BB.BBKK",
-	"...BBBBBBB.",
-	".BBBWWWBBB.",
-	"BB..BBBBB..",
-	".....B..B..",
+	"....BBB.",
+	"...BB.BK",
+	"..BBBBB.",
+	".BBWWWB.",
+	"B..BBBB.",
+	"....B.B.",
 ] as const;
+
+/** Its twin is its mirror image, so the two beaks face each other across a two-pixel gap. */
+const TWINS_GRID = SPARROW_GRID.map(
+	(row) => `${row}..${[...row].reverse().join("")}`,
+);
 
 /**
  * The blossom from the Folio twins (concept 12), sampled from its geometry:
  * five round petals on a ring around an ink eye (petal distance to petal
  * radius 3.7 : 2), a stem with one bend, a leaf. It rises a row above the
- * bird and stands on its toe line, the mirror-symmetric bloom centred on its
- * cells, one clear column from the beak.
+ * birds and stands on their toe line, the mirror-symmetric bloom centred on
+ * its cells, with a clear column on either side.
  *
  * Drawn on sextant cells (2 x 3 solid sub-blocks a cell) the bloom keeps its
  * notched, round petals. Sextants are solid only where the terminal draws
@@ -169,28 +181,28 @@ function toCell(
 	return { glyph: shape.glyph(bits), fg, bg };
 }
 
-const BIRD_WIDTH = SPARROW_GRID[0].length;
-const BIRD = toCells("sparrow", SPARROW_GRID, HALF_BLOCK);
+/** The pair's width in terminal columns. */
+export const TWINS_WIDTH = TWINS_GRID[0]?.length ?? 0;
+const TWINS = toCells("twin sparrows", TWINS_GRID, HALF_BLOCK);
 const BLOSSOMS = {
 	sextant: toCells("blossom", BLOSSOM_SEXTANT, SEXTANT),
 	halfBlock: toCells("blossom", BLOSSOM_HALF_BLOCK, HALF_BLOCK),
 } as const;
 
-const BLOSSOM_COLUMNS = BLOSSOMS.sextant[0]?.length ?? 0;
+/** The text blossom's width in terminal columns. */
+export const BLOSSOM_WIDTH = BLOSSOMS.sextant[0]?.length ?? 0;
 if (
 	BLOSSOMS.halfBlock.length !== BLOSSOMS.sextant.length ||
-	BLOSSOMS.halfBlock[0]?.length !== BLOSSOM_COLUMNS ||
-	BLOSSOMS.sextant.length < BIRD.length
+	BLOSSOMS.halfBlock[0]?.length !== BLOSSOM_WIDTH ||
+	BLOSSOMS.sextant.length < TWINS.length
 ) {
 	throw new Error(
-		"threshold-sparrow: both blossoms must fill the same cells, at least as tall as the bird",
+		"threshold-sparrow: both blossoms must fill the same cells, at least as tall as the birds",
 	);
 }
 
-export const SPARROW_WIDTH = BIRD_WIDTH + BLOSSOM_COLUMNS;
-export const SPARROW_HEIGHT = BLOSSOMS.sextant.length;
-/** The first row of the bird: the blossom rises above it, the identity lines sit beside it. */
-export const SPARROW_BIRD_ROW = SPARROW_HEIGHT - BIRD.length;
+/** Rows the text blossom rises above the birds. */
+export const BLOSSOM_RISE = BLOSSOMS.sextant.length - TWINS.length;
 
 /**
  * Aurelian and iTerm2 paint the sextant block with their own box-drawing code
@@ -227,21 +239,39 @@ function paintRow(cells: readonly Cell[] | undefined, width: number): string {
 	return cells ? cells.map(paint).join("") : " ".repeat(width);
 }
 
-/** SPARROW_HEIGHT terminal rows, each exactly SPARROW_WIDTH columns wide. */
-export function renderThresholdSparrow(
+/** The twin sparrows: one row per terminal row, each exactly TWINS_WIDTH columns wide. */
+export function renderTwinSparrows(): string[] {
+	return TWINS.map((cells) => paintRow(cells, TWINS_WIDTH));
+}
+
+/**
+ * The blossom in text, BLOSSOM_RISE rows taller than the birds, each row
+ * exactly BLOSSOM_WIDTH columns wide.
+ */
+export function renderThresholdBlossom(
 	options: { sextants?: boolean } = {},
 ): string[] {
 	const blossom =
 		(options.sextants ?? drawsSextantsNatively())
 			? BLOSSOMS.sextant
 			: BLOSSOMS.halfBlock;
-	const rows: string[] = [];
-	for (let row = 0; row < SPARROW_HEIGHT; row += 1) {
-		const birdRow = row - SPARROW_BIRD_ROW;
-		rows.push(
-			paintRow(BIRD[birdRow], BIRD_WIDTH) +
-				paintRow(blossom[row], BLOSSOM_COLUMNS),
-		);
-	}
-	return rows;
+	return blossom.map((cells) => paintRow(cells, BLOSSOM_WIDTH));
+}
+
+/** The mark as the start screen draws it. */
+export interface ThresholdMark {
+	/** The twin sparrows, rows of text each exactly TWINS_WIDTH columns wide. */
+	readonly birds: readonly string[];
+	/** The blossom, from the head's first row: rows of text each exactly `width` columns wide. */
+	readonly blossom: Readonly<{ rows: readonly string[]; width: number }>;
+	/** The head row the birds and the identity lines start on: the blossom rises this far above them. */
+	readonly birdRow: number;
+}
+
+export function thresholdMark(): ThresholdMark {
+	return {
+		birds: renderTwinSparrows(),
+		blossom: { rows: renderThresholdBlossom(), width: BLOSSOM_WIDTH },
+		birdRow: BLOSSOM_RISE,
+	};
 }
