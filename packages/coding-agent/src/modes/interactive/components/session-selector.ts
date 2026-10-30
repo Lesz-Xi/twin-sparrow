@@ -39,8 +39,8 @@ function shortenPath(path: string): string {
 	return path;
 }
 
-function formatSessionDate(date: Date): string {
-	const now = new Date();
+/** Compact age: "now", "7m", "3h", "2d", "3w", "4mo", "1y". Future reads as "now". */
+export function formatSessionDate(date: Date, now: Date = new Date()): string {
 	const diffMs = now.getTime() - date.getTime();
 	const diffMins = Math.floor(diffMs / 60000);
 	const diffHours = Math.floor(diffMs / 3600000);

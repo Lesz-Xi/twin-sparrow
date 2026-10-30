@@ -1289,6 +1289,12 @@ export function getSelectListTheme(): SelectListTheme {
 		description: (text: string) => theme.fg("muted", text),
 		scrollInfo: (text: string) => theme.fg("muted", text),
 		noMatch: (text: string) => theme.fg("muted", text),
+		// Ledger lists (the slash menu): ink rows, a selection band, quiet hints.
+		selectedRow: (text: string) => theme.bg("selectedBg", text),
+		selectedPrimary: (text: string) => theme.bold(theme.fg("text", text)),
+		primary: (text: string) => theme.fg("text", text),
+		hint: (text: string, selected: boolean) =>
+			theme.fg(selected ? "text" : "dim", text),
 	};
 }
 
@@ -1314,5 +1320,11 @@ export function getSettingsListTheme(): SettingsListTheme {
 		// Classic arrow selection marker (matches mouse pointer intent)
 		cursor: theme.fg("accent", "▶"),
 		hint: (text: string) => theme.fg("dim", text),
+		// Calibration lists (/settings): ink rows, a selection band, quiet
+		// section headings.
+		selectedRow: (text: string) => theme.bg("selectedBg", text),
+		selectedLabel: (text: string) => theme.bold(theme.fg("text", text)),
+		section: (text: string) => theme.fg("muted", text),
+		title: (text: string) => theme.fg("text", text),
 	};
 }

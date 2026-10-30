@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSession } from "../src/core/agent-session.js";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.js";
 import { KeybindingsManager } from "../src/core/keybindings.js";
-import { cardGeometry } from "../src/modes/interactive/components/composer-card.js";
+import { bandInset } from "../src/modes/interactive/components/composer-card.js";
 import {
 	ContextAperture,
 	type ContextApertureOptions,
@@ -379,10 +379,18 @@ describe("Context Aperture interaction", () => {
 		aperture.sendDraft();
 		expect(send).toHaveBeenCalledOnce();
 	});
-	it("routes mouse only through the actual painted composer and consumes release", () => {
+	it("paints no aperture row at rest; with a source attached it routes only the painted composer", async () => {
 		const { editor, aperture } = fixture();
 		editor.setText("Draft");
+		const idle = editor.render(80);
+		expect(plain(idle)).not.toContain("Add reference");
+		expect(idle).toHaveLength(3);
+		expect(editor.handleContextClick(["Transcript", ...idle], 2, 3, true)).toBe(
+			false,
+		);
+		await attach(aperture);
 		const painted = editor.render(80);
+		expect(plain(painted)).toContain("+ Add reference");
 		const frame = ["Transcript", "+ context · F6", ...painted];
 		expect(editor.handleContextClick(frame, 1, 3, true)).toBe(false);
 		expect(editor.handleContextClick(frame, 3, 3, true)).toBe(true);
@@ -390,25 +398,21 @@ describe("Context Aperture interaction", () => {
 		expect(editor.handleContextClick(frame, 3, 3, false)).toBe(true);
 		expect(aperture.active).toBe(true);
 	});
-	it("routes mouse precisely through the centered card geometry", () => {
+	it("routes mouse precisely through the prompt band's inset", async () => {
 		const { editor, aperture, send } = fixture();
 		editor.setText("Draft");
+		await attach(aperture);
 		const painted = editor.render(80);
-		const geometry = cardGeometry(80);
-		if (!geometry) throw new Error("expected card geometry at width 80");
+		const inset = bandInset(80);
 		const frame = ["Transcript", ...painted];
-		// The rounded top border row is not an action row.
-		expect(editor.handleContextClick(frame, 1, geometry.left + 1, true)).toBe(
-			false,
-		);
+		// The band's quiet top row is not an action row.
+		expect(editor.handleContextClick(frame, 1, inset, true)).toBe(false);
 		// Header row, left action column: opens the aperture.
-		expect(editor.handleContextClick(frame, 2, geometry.left + 1, true)).toBe(
-			true,
-		);
+		expect(editor.handleContextClick(frame, 2, inset, true)).toBe(true);
 		expect(aperture.active).toBe(true);
 		aperture.close();
 		// Header row, right action column: sends the draft.
-		const sendCol = geometry.left + geometry.cardWidth - 2;
+		const sendCol = 80 - inset - 1;
 		expect(editor.handleContextClick(frame, 2, sendCol, true)).toBe(true);
 		expect(send).toHaveBeenCalledOnce();
 	});

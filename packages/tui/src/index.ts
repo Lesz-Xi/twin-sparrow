@@ -36,8 +36,10 @@ export {
 	type SelectListTruncatePrimaryContext,
 } from "./components/select-list.js";
 export {
+	type SettingDisplay,
 	type SettingItem,
 	SettingsList,
+	type SettingsListOptions,
 	type SettingsListTheme,
 } from "./components/settings-list.js";
 export { Spacer } from "./components/spacer.js";

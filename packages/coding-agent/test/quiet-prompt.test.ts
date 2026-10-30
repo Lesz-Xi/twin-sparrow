@@ -1,12 +1,17 @@
 import { writeFileSync } from "node:fs";
-import { CURSOR_MARKER, type TUI, visibleWidth } from "@twin-sparrow/tui";
-import { describe, expect, it, vi } from "vitest";
+import {
+	CURSOR_MARKER,
+	setKeybindings,
+	type TUI,
+	visibleWidth,
+} from "@twin-sparrow/tui";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgentSession } from "../src/core/agent-session.js";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.js";
 import { KeybindingsManager } from "../src/core/keybindings.js";
 import {
-	type CardGeometry,
-	cardGeometry,
+	bandInset,
+	bandRow,
 } from "../src/modes/interactive/components/composer-card.js";
 import { emptyContinuitySnapshot } from "../src/modes/interactive/components/continuity-ribbon.js";
 import { CustomEditor } from "../src/modes/interactive/components/custom-editor.js";
@@ -44,13 +49,10 @@ function fixture(percent: number | null = 39) {
 	return { session, footer, editor };
 }
 
-function expectCardGeometry(width: number): CardGeometry {
-	const geometry = cardGeometry(width);
-	if (!geometry) throw new Error(`expected card geometry at width ${width}`);
-	return geometry;
-}
-
 const captures: Array<{ theme: string; state: string; lines: string[] }> = [];
+// The footer names real bound keys; install the app bindings as the TUI does.
+beforeAll(() => setKeybindings(new KeybindingsManager()));
+
 describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 	it("preserves focus/cursor, draft, resizing, multiline and history", () => {
 		initTheme(name, true);
@@ -58,15 +60,14 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		editor.focused = true;
 		editor.setText("Explain the mechanism.");
 		const focused = editor.render(80);
-		const geometry = expectCardGeometry(80);
-		// Hairline outline: foreground-only border, no surface fill, no hint set.
-		expect(focused[0]).toBe(
-			`${" ".repeat(geometry.left)}${theme.fg("borderMuted", `╭${"─".repeat(geometry.cardWidth - 2)}╮`)}`,
-		);
-		// Card rows must not erase-to-EOL: that would paint the surface across
-		// the right flank beyond the border. The full-bleed fallback keeps it.
+		// One quiet surface row, the prompt, one quiet row: no border, no extras.
+		expect(focused).toHaveLength(3);
+		expect(focused[0]).toBe(bandRow("", 80));
+		expect(focused[2]).toBe(bandRow("", 80));
+		expect(focused.join("")).not.toMatch(/[╭╮╰╯│─]/);
+		// Band rows pad themselves; erase-to-EOL would repaint past the band.
 		expect(focused.join("")).not.toContain("\x1b[K");
-		expect(editor.render(60).join("")).toContain("\x1b[K");
+		expect(editor.render(60).join("")).not.toContain("\x1b[K");
 		expect(focused.join("")).toContain(CURSOR_MARKER);
 		expect(focused.join("")).toContain(theme.fg("accent", "› "));
 		captures.push({
@@ -96,7 +97,7 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		expect(editor.getText()).toBe("previous comman");
 	});
 
-	it("keeps the card border uniform across focus and selectors", () => {
+	it("keeps the band's edge row uniform across focus and selectors", () => {
 		initTheme(name, true);
 		const { editor } = fixture();
 		const quiet = editor.render(80)[0];
@@ -117,33 +118,27 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 			editor.focused = true;
 			expect(visibleWidth(editor.render(width)[0])).toBe(width);
 		}
-		const geometry = expectCardGeometry(80);
-		expect(visibleWidth(editor.render(80)[0])).toBe(
-			geometry.left + geometry.cardWidth,
-		);
+		for (const line of editor.render(80)) expect(visibleWidth(line)).toBe(80);
 	});
 
-	it("centers a rounded card with a muted placeholder and a real shortcut hint", () => {
+	it("paints a minimal full-width band; the reference key lives in the footer", () => {
 		initTheme(name, true);
-		const { editor } = fixture();
-		editor.cardHint = () => "^R reference";
-		const geometry = expectCardGeometry(80);
+		const { editor, footer } = fixture();
+		const inset = bandInset(80);
 		const frame = editor.render(80);
-		const top = stripAnsiForHitTest(frame[0]);
-		expect(top.startsWith(`${" ".repeat(geometry.left)}╭`)).toBe(true);
-		expect(top.trimEnd().endsWith("╮")).toBe(true);
-		expect(top).toContain("^R reference");
+		expect(stripAnsiForHitTest(frame[0])).toBe(" ".repeat(80));
+		expect(frame[0]).toContain(theme.getBgAnsi("editorSurfaceBg"));
+		expect(frame.join("\n")).not.toContain("f6");
+		expect(stripAnsiForHitTest(footer.render(100)[0])).toContain("f6 reference");
 		const inputRow = frame.find((line) => line.includes("›"));
 		if (!inputRow) throw new Error("expected a prompt row in the card frame");
 		expect(inputRow).toContain(
 			theme.fg("muted", "Think with your companion, @mention references, /think-different"),
 		);
-		expect(stripAnsiForHitTest(inputRow).indexOf("›")).toBe(geometry.left + 1);
-		for (const line of frame) {
-			expect(visibleWidth(line)).toBeLessThanOrEqual(
-				geometry.left + geometry.cardWidth,
-			);
-		}
+		expect(stripAnsiForHitTest(inputRow).indexOf("›")).toBe(inset);
+		// Edge to edge: every band row spans the terminal, the last one quiet.
+		for (const line of frame) expect(visibleWidth(line)).toBe(80);
+		expect(stripAnsiForHitTest(frame.at(-1) ?? "")).toBe(" ".repeat(80));
 		editor.focused = true;
 		editor.setText("x");
 		expect(editor.render(80).join("")).not.toContain("Think with your companion");
@@ -151,14 +146,18 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		expect(editor.render(80).join("")).toContain("Think with your companion");
 	});
 
-	it("falls back to the full-bleed hairline composer below the card width", () => {
+	it("keeps the band on narrow terminals with a tighter inset", () => {
 		initTheme(name, true);
 		const { editor } = fixture();
-		expect(cardGeometry(60)).toBeUndefined();
-		expect(stripAnsiForHitTest(editor.render(60)[0])).toBe("─".repeat(60));
+		const frame = editor.render(30);
+		expect(stripAnsiForHitTest(frame[0])).toBe(" ".repeat(30));
+		const inputRow = frame.find((line) => line.includes("›"));
+		expect(stripAnsiForHitTest(inputRow ?? "").indexOf("›")).toBe(
+			bandInset(30),
+		);
 	});
 
-	it("keeps only operational state and right-aligned model configuration", () => {
+	it("keeps operational state, then model configuration, with key hints right-aligned", () => {
 		initTheme(name, true);
 		const { footer } = fixture();
 		footer.setContinuity(
@@ -170,7 +169,9 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 			}),
 		);
 		const line = stripAnsiForHitTest(footer.render(80)[0]);
-		expect(line).toMatch(/^working · plan · 39% ctx\s+test-model · high$/);
+		expect(line).toMatch(
+			/^working · plan · test-model · high · 39% ctx\s+f6 reference · ~ autonomy · \? keys$/,
+		);
 		expect(line.length).toBe(80);
 		for (const width of [0, 1, 8, 16, 24, 48, 80]) {
 			for (const row of footer.render(width))
@@ -178,18 +179,19 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		}
 	});
 
-	it("reflects every keyboard-selectable posture beside readiness", () => {
+	it("names a posture only when it departs from the default", () => {
 		initTheme(name, true);
 		const { footer } = fixture(0);
-		for (const posture of [
-			"default",
-			"plan",
-			"auto",
-			"always-approve",
-		] as const) {
+		footer.setAutonomyPosture("auto");
+		const rest = stripAnsiForHitTest(footer.render(100)[0]);
+		expect(rest).toMatch(
+			/^test-model · high · 0% ctx\s+f6 reference · ~ autonomy · \? keys$/,
+		);
+		expect(rest).not.toContain("ready");
+		for (const posture of ["default", "plan", "always-approve"] as const) {
 			footer.setAutonomyPosture(posture);
 			expect(stripAnsiForHitTest(footer.render(100)[0])).toMatch(
-				new RegExp(`^ready · ${posture} · 0% ctx\\s+test-model`),
+				new RegExp(`^${posture} · test-model · high · 0% ctx`),
 			);
 		}
 	});
@@ -209,7 +211,9 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 		footer.setContinuity(
 			emptyContinuitySnapshot({ artifactGate: { state: "blocked" } }),
 		);
-		expect(stripAnsiForHitTest(footer.render(80)[0])).toMatch(/^ready/);
+		const quiet = stripAnsiForHitTest(footer.render(80)[0]);
+		expect(quiet).toMatch(/^test-model/);
+		expect(quiet).not.toContain("blocked");
 	});
 
 	it.each([null, 0, 70, 70.1, 90, 90.1, Number.NaN])(

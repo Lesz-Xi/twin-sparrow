@@ -16,13 +16,7 @@ export { BashExecutionComponent } from "./bash-execution.js";
 export { BorderedLoader } from "./bordered-loader.js";
 export { BranchSummaryMessageComponent } from "./branch-summary-message.js";
 export { CompactionSummaryMessageComponent } from "./compaction-summary-message.js";
-export {
-	type CardGeometry,
-	cardBottomBorder,
-	cardGeometry,
-	cardRail,
-	cardTopBorder,
-} from "./composer-card.js";
+export { bandInset, bandRow } from "./composer-card.js";
 export {
 	type ContinuityLiveness,
 	type ContinuityPole,

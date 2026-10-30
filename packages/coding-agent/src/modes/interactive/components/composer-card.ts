@@ -1,64 +1,46 @@
-import { visibleWidth } from "@twin-sparrow/tui";
+import { truncateToWidth, visibleWidth } from "@twin-sparrow/tui";
 import { theme } from "../theme/theme.js";
 
 /**
- * Centered composer card geometry and border builders.
- *
- * The card is one tonal surface floating over the transcript: hairline rounded
- * corners and rails in borderMuted with no fill of their own, quiet terminal
- * flanks, surface only inside the rails. CustomEditor paints the top half,
- * FooterComponent the bottom half — both must resolve geometry and rails
- * through these helpers so the halves never drift.
+ * The composer is one full-width band: the prompt sits on the editor surface
+ * from edge to edge, with no border, between one quiet surface row above and
+ * one below. The footer line sits under the band on the terminal's own
+ * background. CustomEditor paints the band and FooterComponent the line under
+ * it; both take their horizontal inset from bandInset so the prompt, the
+ * aperture and the footer text share one left edge.
  */
-export interface CardGeometry {
-	readonly left: number;
-	readonly cardWidth: number;
+
+/** Columns between the terminal edge and band content (Folio's gutter). */
+export function bandInset(width: number): number {
+	if (!Number.isFinite(width) || width < 4) return 0;
+	return width >= 40 ? 2 : 1;
 }
 
-const MIN_CARD_WIDTH = 72;
-const MAX_CARD_WIDTH = 100;
-const CARD_WIDTH_RATIO = 0.62;
-
-/** Narrow terminals keep today's full-bleed composer (undefined geometry). */
-export function cardGeometry(width: number): CardGeometry | undefined {
-	if (!Number.isFinite(width) || width < MIN_CARD_WIDTH) return undefined;
-	const cardWidth = Math.min(
-		MAX_CARD_WIDTH,
-		Math.max(MIN_CARD_WIDTH, Math.floor(width * CARD_WIDTH_RATIO)),
-	);
-	return { left: Math.floor((width - cardWidth) / 2), cardWidth };
+function surface(text: string): string {
+	return theme.bg("editorSurfaceBg", text);
 }
 
-function styleCard(text: string): string {
-	// Hairline outline only: no surface fill on border cells, or the card
-	// reads as a thick tinted frame instead of a thin outline.
-	return theme.fg("borderMuted", text);
+/**
+ * The band is the background of everything inside it: a row that ends its
+ * own fill (a selected list row, a reset) falls back to the band surface,
+ * not to the terminal's default background.
+ */
+function onSurface(line: string): string {
+	const band = theme.getBgAnsi("editorSurfaceBg");
+	return line
+		.replaceAll("\x1b[49m", `\x1b[49m${band}`)
+		.replaceAll("\x1b[0m", `\x1b[0m${band}`);
 }
 
-/** `╭──── hint ────╮` — the hint sits in the top-right quarter, muted. */
-export function cardTopBorder(cardWidth: number, hint = ""): string {
-	const inner = Math.max(0, cardWidth - 2);
-	const label = hint.trim() ? ` ${hint.trim()} ` : "";
-	const labelWidth = visibleWidth(label);
-	if (labelWidth === 0 || inner < labelWidth + 4) {
-		return styleCard(`╭${"─".repeat(inner)}╮`);
-	}
-	const fill = inner - labelWidth;
-	const before = Math.floor(fill / 4);
-	return (
-		styleCard(`╭${"─".repeat(before)}`) +
-		theme.fg("muted", label) +
-		styleCard(`${"─".repeat(fill - before)}╮`)
-	);
-}
-
-/** `│ line padded to card width │` — line may already carry surface styling. */
-export function cardRail(line: string, cardWidth: number): string {
-	const contentWidth = Math.max(0, cardWidth - 2);
-	const pad = " ".repeat(Math.max(0, contentWidth - visibleWidth(line)));
-	return `${styleCard("│")}${theme.bg("editorSurfaceBg", line + pad)}${styleCard("│")}`;
-}
-
-export function cardBottomBorder(cardWidth: number): string {
-	return styleCard(`╰${"─".repeat(Math.max(0, cardWidth - 2))}╯`);
+/** One band row: inset, the line (already on the surface or not), fill to width. */
+export function bandRow(line: string, width: number): string {
+	const columns = Math.max(0, Math.floor(width));
+	if (columns === 0) return "";
+	const inset = bandInset(columns);
+	const inner = Math.max(0, columns - inset * 2);
+	const fitted =
+		visibleWidth(line) > inner ? truncateToWidth(line, inner, "") : line;
+	const fill = " ".repeat(Math.max(0, inner - visibleWidth(fitted)));
+	const pad = surface(" ".repeat(inset));
+	return pad + surface(onSurface(fitted)) + (fill ? surface(fill) : "") + pad;
 }

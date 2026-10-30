@@ -15,6 +15,8 @@ export interface SelectItem {
 	value: string;
 	label: string;
 	description?: string;
+	/** Right-aligned hint (e.g. the command's bound key); shown by ledger lists. */
+	hint?: string;
 }
 
 export interface SelectListTheme {
@@ -23,6 +25,14 @@ export interface SelectListTheme {
 	description: (text: string) => string;
 	scrollInfo: (text: string) => string;
 	noMatch: (text: string) => string;
+	/** Ledger lists: paints the whole selected row (a band across the list). */
+	selectedRow?: (text: string) => string;
+	/** Ledger lists: marker and name on the selected row (falls back to selectedText). */
+	selectedPrimary?: (text: string) => string;
+	/** Ledger lists: the primary text of an unselected row. */
+	primary?: (text: string) => string;
+	/** Ledger lists: the right-aligned hint column. */
+	hint?: (text: string, selected: boolean) => string;
 }
 
 export interface SelectListTruncatePrimaryContext {
@@ -37,7 +47,17 @@ export interface SelectListLayoutOptions {
 	minPrimaryColumnWidth?: number;
 	maxPrimaryColumnWidth?: number;
 	truncatePrimary?: (context: SelectListTruncatePrimaryContext) => string;
+	/**
+	 * Opt-in ledger grammar: a head row with the position on the right
+	 * ("… 1 / 61", optionally "TITLE · 61" on the left) replaces the trailing
+	 * "(n/N)" line, and each row reads marker | name | description | hint,
+	 * with the selected row painted edge to edge.
+	 */
+	ledger?: { title?: string };
 }
+
+const LEDGER_MARKER = "▸ ";
+const LEDGER_HINT_GAP = 2;
 
 export class SelectList implements Component {
 	private items: SelectItem[] = [];
@@ -100,6 +120,7 @@ export class SelectList implements Component {
 	}
 
 	render(width: number): string[] {
+		if (this.layout.ledger) return this.renderLedger(width, this.layout.ledger);
 		const lines: string[] = [];
 
 		// If no items match filter, show message
@@ -111,17 +132,7 @@ export class SelectList implements Component {
 		const primaryColumnWidth = this.getPrimaryColumnWidth();
 
 		// Calculate visible range with scrolling
-		const startIndex = Math.max(
-			0,
-			Math.min(
-				this.selectedIndex - Math.floor(this.maxVisible / 2),
-				this.filteredItems.length - this.maxVisible,
-			),
-		);
-		const endIndex = Math.min(
-			startIndex + this.maxVisible,
-			this.filteredItems.length,
-		);
+		const { start: startIndex, end: endIndex } = this.visibleRange();
 
 		// Render visible items
 		for (let i = startIndex; i < endIndex; i++) {
@@ -186,6 +197,134 @@ export class SelectList implements Component {
 				this.onCancel();
 			}
 		}
+	}
+
+	private visibleRange(): { start: number; end: number } {
+		const start = Math.max(
+			0,
+			Math.min(
+				this.selectedIndex - Math.floor(this.maxVisible / 2),
+				this.filteredItems.length - this.maxVisible,
+			),
+		);
+		return {
+			start,
+			end: Math.min(start + this.maxVisible, this.filteredItems.length),
+		};
+	}
+
+	private renderLedger(width: number, ledger: { title?: string }): string[] {
+		const columns = Math.max(1, Math.floor(width));
+		const total = this.filteredItems.length;
+		const position =
+			total === 0 ? "0 / 0" : `${this.selectedIndex + 1} / ${total}`;
+		// The position always sits on the right; a title, when given, on the left.
+		const title = ledger.title ? `${ledger.title} · ${total}` : "";
+		const headGap = columns - visibleWidth(title) - visibleWidth(position);
+		const head =
+			headGap >= (title ? 2 : 0)
+				? `${title}${" ".repeat(headGap)}${position}`
+				: truncateToWidth(title || position, columns, "");
+		const lines = [this.theme.scrollInfo(head)];
+		if (total === 0) {
+			lines.push(
+				this.theme.noMatch(
+					truncateToWidth("  No matching commands", columns, ""),
+				),
+			);
+			return lines;
+		}
+		const { start, end } = this.visibleRange();
+		const shown = this.filteredItems.slice(start, end);
+		const hintWidth = shown.reduce(
+			(widest, item) => Math.max(widest, visibleWidth(item.hint ?? "")),
+			0,
+		);
+		const markerWidth = visibleWidth(LEDGER_MARKER);
+		const hintColumn = hintWidth > 0 ? hintWidth + LEDGER_HINT_GAP : 0;
+		const primaryColumn = Math.max(
+			1,
+			Math.min(
+				this.getPrimaryColumnWidth(),
+				columns - markerWidth - hintColumn,
+			),
+		);
+		for (let index = start; index < end; index++) {
+			const item = this.filteredItems[index];
+			if (!item) continue;
+			lines.push(
+				this.renderLedgerRow(item, index === this.selectedIndex, columns, {
+					markerWidth,
+					primaryColumn,
+					hintColumn,
+				}),
+			);
+		}
+		return lines;
+	}
+
+	private renderLedgerRow(
+		item: SelectItem,
+		isSelected: boolean,
+		columns: number,
+		widths: { markerWidth: number; primaryColumn: number; hintColumn: number },
+	): string {
+		const { markerWidth, primaryColumn, hintColumn } = widths;
+		const marker = isSelected ? LEDGER_MARKER : " ".repeat(markerWidth);
+		const primary = this.truncatePrimary(
+			item,
+			isSelected,
+			Math.max(1, primaryColumn - PRIMARY_COLUMN_GAP),
+			primaryColumn,
+		);
+		const primaryPad = " ".repeat(
+			Math.max(0, primaryColumn - visibleWidth(primary)),
+		);
+		const descriptionWidth = Math.max(
+			0,
+			columns - markerWidth - primaryColumn - hintColumn,
+		);
+		const description =
+			item.description && descriptionWidth > MIN_DESCRIPTION_WIDTH
+				? truncateToWidth(
+						normalizeToSingleLine(item.description),
+						descriptionWidth,
+						"",
+					)
+				: "";
+		const descriptionPad = " ".repeat(
+			Math.max(0, descriptionWidth - visibleWidth(description)),
+		);
+		const hintText = hintColumn > 0 ? (item.hint ?? "") : "";
+		const hintPad = " ".repeat(
+			Math.max(0, hintColumn - visibleWidth(hintText)),
+		);
+		const hint = hintText
+			? (this.theme.hint?.(hintText, isSelected) ?? hintText)
+			: "";
+		if (isSelected) {
+			const strong = this.theme.selectedPrimary ?? this.theme.selectedText;
+			const row =
+				strong(marker) +
+				strong(primary) +
+				primaryPad +
+				(this.theme.primary?.(description) ?? description) +
+				descriptionPad +
+				hintPad +
+				hint;
+			return truncateToWidth(this.theme.selectedRow?.(row) ?? row, columns, "");
+		}
+		return truncateToWidth(
+			marker +
+				(this.theme.primary?.(primary) ?? primary) +
+				primaryPad +
+				(description ? this.theme.description(description) : "") +
+				descriptionPad +
+				hintPad +
+				hint,
+			columns,
+			"",
+		);
 	}
 
 	private renderItem(

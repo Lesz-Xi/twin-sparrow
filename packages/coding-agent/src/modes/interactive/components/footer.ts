@@ -1,15 +1,19 @@
 import {
 	type Component,
+	getKeybindings,
 	truncateToWidth,
 	visibleWidth,
 } from "@twin-sparrow/tui";
 import type { AgentSession } from "../../../core/agent-session.js";
-import { normalizeAutonomyPosture } from "../../../core/autonomy-posture.js";
+import {
+	DEFAULT_AUTONOMY_POSTURE,
+	normalizeAutonomyPosture,
+} from "../../../core/autonomy-posture.js";
 import { getContextPressureLevel } from "../../../core/context-pressure.js";
 import type { FocusMode } from "../../../core/focus-mode-context.js";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.js";
 import { theme } from "../theme/theme.js";
-import { cardBottomBorder, cardGeometry, cardRail } from "./composer-card.js";
+import { bandInset } from "./composer-card.js";
 import {
 	type ContinuitySnapshot,
 	emptyContinuitySnapshot,
@@ -48,101 +52,118 @@ export class FooterComponent implements Component {
 	dispose(): void {}
 
 	render(width: number): string[] {
-		const geometry = this.composerSurface ? cardGeometry(width) : undefined;
-		if (geometry) {
-			// Bottom half of the centered composer card: rails + rounded base.
-			const contentWidth = Math.max(1, geometry.cardWidth - 2);
-			const leftPad = " ".repeat(geometry.left);
-			return [
-				...this.renderSignals(contentWidth).map(
-					(line) => leftPad + cardRail(line, geometry.cardWidth),
-				),
-				leftPad + cardBottomBorder(geometry.cardWidth),
-			];
-		}
-		const inset = this.composerSurface && width >= 4 ? 1 : 0;
-		const contentWidth = Math.max(0, width - inset * 2);
-		const lines = this.renderSignals(contentWidth);
-		if (!this.composerSurface) return lines;
+		if (!this.composerSurface) return this.renderSignals(width);
+		// The line under the prompt band: the terminal's own background, text
+		// on the band's left edge.
+		const inset = bandInset(width);
 		const pad = " ".repeat(inset);
-		return lines.map((line) =>
-			theme.bg(
-				"editorSurfaceBg",
-				pad +
-					line +
-					" ".repeat(Math.max(0, contentWidth - visibleWidth(line))) +
-					pad,
-			),
+		return this.renderSignals(Math.max(0, width - inset * 2)).map(
+			(line) => pad + line,
 		);
 	}
 
 	private renderSignals(width: number): string[] {
 		const columns = Math.max(0, Math.floor(width));
 		if (columns === 0) return [""];
+		// At rest the line is identity and context only: model · level · ctx.
+		// Anything that is not rest still speaks first — a live state, a stale
+		// gate, a posture other than the default — so quiet never hides a signal.
+		const state = this.continuity.liveness;
+		const exceptional = this.session.isCompacting
+			? "compacting"
+			: this.session.isStreaming || state === "working"
+				? "working"
+				: state === "plan"
+					? "review"
+					: undefined;
+		const signals: string[] = [];
+		if (state === "error") signals.push(theme.fg("error", "error"));
+		else if (exceptional) signals.push(theme.fg("muted", exceptional));
 		// Never infer a global block from one artifact's gate. Its actionable
 		// reason remains on the existing review surface; enforcement is untouched.
-		const state = this.continuity.liveness;
-		const operational =
-			state === "error"
-				? theme.fg("error", "error")
-				: theme.fg(
-						"muted",
-						this.session.isCompacting
-							? "compacting"
-							: this.session.isStreaming
-								? "working"
-								: state === "plan"
-									? "review"
-									: state === "working"
-										? "working"
-										: "ready",
-					);
-		const attention = [
-			operational,
-			theme.fg("muted", normalizeAutonomyPosture(this.continuity.posture)),
-		];
 		if (this.continuity.artifactGate?.state === "stale") {
-			attention.push(theme.fg("warning", "stale"));
+			signals.push(theme.fg("warning", "stale"));
 		}
+		const posture = normalizeAutonomyPosture(this.continuity.posture);
+		if (posture !== DEFAULT_AUTONOMY_POSTURE) {
+			signals.push(theme.fg("muted", posture));
+		}
+		const { model, thinkingLevel } = this.session.state;
+		const clean = (text: string): string => text.replace(/[\r\n\t]/g, " ");
+		// A level is configuration, not a claim that thinking is happening now.
+		const modelLabel = clean(model?.id || "no-model");
+		const level = model?.reasoning ? clean(thinkingLevel || "off") : undefined;
+		const identity = [theme.fg("muted", modelLabel)];
+		if (level) identity.push(theme.fg("muted", level));
 		const percent = this.session.getContextUsage()?.percent;
+		let context: string;
 		if (typeof percent === "number" && Number.isFinite(percent)) {
 			const pressure = getContextPressureLevel(percent);
-			attention.push(
-				theme.fg(
-					pressure === "critical"
-						? "error"
-						: pressure === "warning"
-							? "warning"
-							: "muted",
-					`${Math.round(percent)}% ctx`,
-				),
+			context = theme.fg(
+				pressure === "critical"
+					? "error"
+					: pressure === "warning"
+						? "warning"
+						: "muted",
+				`${Math.round(percent)}% ctx`,
 			);
 		} else {
 			// Unknown usage is not a measured zero.
-			attention.push(theme.fg("muted", "? ctx"));
+			context = theme.fg("muted", "? ctx");
 		}
 		const separator = theme.fg("muted", " · ");
-		const fullAttention = attention.join(separator);
-		// Tight spacing preserves the mode and percentage before identity yields
-		// on narrow terminals (notably the longer always-approve posture).
-		const attentionLine =
-			visibleWidth(fullAttention) <= columns
-				? fullAttention
-				: attention.join(" ");
-		const left = truncateToWidth(attentionLine, columns, "…");
-		const { model, thinkingLevel } = this.session.state;
-		// A level is configuration, not a claim that thinking is happening now.
-		const modelLabel = model?.id || "no-model";
-		const level = model?.reasoning ? thinkingLevel || "off" : undefined;
-		const clean = (text: string): string => text.replace(/[\r\n\t]/g, " ");
-		const identity = `${clean(modelLabel)}${level ? ` · ${clean(level)}` : ""}`;
-		const remaining = columns - visibleWidth(left) - 2;
-		// Keep operational/attention state ahead of model identity at narrow widths.
-		if (remaining < 8) return [left];
-		const right = truncateToWidth(theme.fg("muted", identity), remaining, "…");
-		return [
-			`${left}${" ".repeat(columns - visibleWidth(left) - visibleWidth(right))}${right}`,
+		// Identity yields first on narrow terminals: signals and the context
+		// percentage (which carries pressure colour) must survive truncation.
+		const candidates = [
+			[...signals, ...identity, context].join(separator),
+			[...signals, context].join(separator),
+			[...signals, context].join(" "),
 		];
+		const leftLine =
+			candidates.find((line) => visibleWidth(line) <= columns) ??
+			candidates[candidates.length - 1] ??
+			"";
+		const left = truncateToWidth(leftLine, columns, "…");
+		// Hints yield one at a time, least specific first: the key list, then
+		// the reference key; the posture key is the last to go.
+		const remaining = columns - visibleWidth(left) - 2;
+		const all = this.keyHints();
+		const yieldOrder = [all.hotkeys, all.reference, all.autonomy];
+		let shown = [all.reference, all.autonomy, all.hotkeys].filter(
+			(hint): hint is string => Boolean(hint),
+		);
+		const join = (list: readonly string[]) => list.join(theme.fg("dim", " · "));
+		for (const drop of yieldOrder) {
+			if (visibleWidth(join(shown)) <= remaining) break;
+			shown = shown.filter((hint) => hint !== drop);
+		}
+		const hints = join(shown);
+		if (!hints || visibleWidth(hints) > remaining) return [left];
+		return [
+			`${left}${" ".repeat(columns - visibleWidth(left) - visibleWidth(hints))}${hints}`,
+		];
+	}
+
+	/**
+	 * Real bound keys only: the reference aperture, the posture (shortest
+	 * form), then the key list.
+	 */
+	private keyHints(): {
+		reference?: string;
+		autonomy?: string;
+		hotkeys: string;
+	} {
+		const hint = (key: string, label: string) =>
+			`${theme.fg("text", key)}${theme.fg("dim", ` ${label}`)}`;
+		const reference = getKeybindings().getKeys("app.context.open")[0];
+		const keys = getKeybindings().getKeys("app.autonomy.cycle");
+		const posture = keys.find((candidate) => candidate.length === 1) ?? keys[0];
+		return {
+			...(reference && { reference: hint(reference, "reference") }),
+			...(posture && { autonomy: hint(posture, "autonomy") }),
+			// "?" on an empty prompt opens the key list (InteractiveMode).
+			hotkeys: hint("?", "keys"),
+		};
 	}
 }
 

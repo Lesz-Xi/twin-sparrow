@@ -242,6 +242,8 @@ export interface AutocompleteItem {
 	value: string;
 	label: string;
 	description?: string;
+	/** Right-aligned hint, e.g. the key bound to the same action. */
+	hint?: string;
 }
 
 type Awaitable<T> = T | Promise<T>;
@@ -251,6 +253,8 @@ export interface SlashCommand {
 	/** Display label distinct from the invocation name (falls back to name). */
 	label?: string;
 	description?: string;
+	/** Right-aligned hint in the slash list, e.g. the key bound to the same action. */
+	hint?: string;
 	// Function to get argument completions for this command
 	// Returns null if no argument completion is available
 	getArgumentCompletions?(
@@ -335,6 +339,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 				name: "name" in cmd ? cmd.name : cmd.value,
 				label: "name" in cmd ? cmd.name : cmd.label,
 				description: cmd.description,
+				hint: cmd.hint,
 			}));
 
 			const filtered = fuzzyFilter(
@@ -345,6 +350,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 				value: item.name,
 				label: item.label,
 				...(item.description && { description: item.description }),
+				...(item.hint && { hint: item.hint }),
 			}));
 
 			if (filtered.length === 0) return null;
