@@ -40,13 +40,3 @@ export interface RecentArc {
 	/** The session file to resume; an arc without one is shown, not offered. */
 	readonly path?: string;
 }
-
-/** Compact age: "now", "7m", "3h", "2d". Future timestamps read as "now". */
-export function formatArcAge(modified: Date, now: Date): string {
-	const minutes = Math.floor((now.getTime() - modified.getTime()) / 60000);
-	if (!Number.isFinite(minutes) || minutes < 1) return "now";
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return `${hours}h`;
-	return `${Math.floor(hours / 24)}d`;
-}

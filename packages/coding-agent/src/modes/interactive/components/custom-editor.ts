@@ -38,6 +38,8 @@ export class CustomEditor extends Editor {
 	 * Return true if the key was consumed (e.g. reopen plan aperture).
 	 */
 	public onEmptyEditorKey?: (data: string) => boolean;
+	/** Called whenever the history gains an entry (a prompt sent, a command run). */
+	public onHistoryAdd?: () => void;
 
 	constructor(
 		tui: TUI,
@@ -137,6 +139,11 @@ export class CustomEditor extends Editor {
 			return true;
 		}
 		return false;
+	}
+
+	override addToHistory(text: string): void {
+		super.addToHistory(text);
+		this.onHistoryAdd?.();
 	}
 
 	/**

@@ -22,21 +22,50 @@ const user = (text: string) =>
 		type: "message",
 		message: { role: "user", content: [{ type: "text", text }] },
 	}) as unknown as FileEntry;
-const assistant = (text: string, ...calls: { name: string; path: string }[]) =>
+const assistant = (text: string) =>
 	({
 		type: "message",
-		message: {
-			role: "assistant",
-			content: [
-				{ type: "text", text },
-				...calls.map(({ name, path }) => ({
-					type: "toolCall",
-					name,
-					arguments: { path },
-				})),
-			],
-		},
+		message: { role: "assistant", content: [{ type: "text", text }] },
 	}) as unknown as FileEntry;
+let callId = 0;
+/** An assistant turn with tool calls, each followed by its result. */
+const turn = (
+	text: string,
+	...calls: {
+		name: string;
+		path: string;
+		arg?: "path" | "file_path";
+		failed?: boolean;
+	}[]
+): FileEntry[] => {
+	const ids = calls.map(() => `call-${++callId}`);
+	return [
+		{
+			type: "message",
+			message: {
+				role: "assistant",
+				content: [
+					{ type: "text", text },
+					...calls.map(({ name, path, arg = "path" }, index) => ({
+						type: "toolCall",
+						id: ids[index],
+						name,
+						arguments: { [arg]: path },
+					})),
+				],
+			},
+		},
+		...calls.map(({ failed }, index) => ({
+			type: "message",
+			message: {
+				role: "toolResult",
+				toolCallId: ids[index],
+				isError: Boolean(failed),
+				content: [{ type: "text", text: failed ? "error" : "ok" }],
+			},
+		})),
+	] as unknown as FileEntry[];
+};
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -49,14 +78,14 @@ describe("recalling a thread from its own record", () => {
 	it("takes the goal from the first prompt, then the latest ask, reply and changed files", () => {
 		const recall = buildArcRecall([
 			user("Redesign the TUI start screen\nwith Folio's layout"),
-			assistant("Reading the banner.", { name: "read", path: "/a/banner.ts" }),
-			assistant(
+			...turn("Reading the banner.", { name: "read", path: "/a/banner.ts" }),
+			...turn(
 				"Edited.\nMore detail.",
 				{ name: "edit", path: "/a/footer.ts" },
 				{ name: "write", path: "/a/arc.ts" },
 			),
 			user("Remove the COMMANDS title"),
-			assistant(
+			...turn(
 				"Done — the head now shows the position only.",
 				{ name: "edit", path: "/a/select-list.ts" },
 				{ name: "edit", path: "/a/footer.ts" },
@@ -70,6 +99,19 @@ describe("recalling a thread from its own record", () => {
 			files: ["select-list.ts", "footer.ts", "editor.ts"],
 			prompts: 2,
 		});
+	});
+
+	it("counts only changes that landed, under either argument name", () => {
+		const recall = buildArcRecall([
+			user("Fix the footer and the banner"),
+			...turn(
+				"Editing.",
+				{ name: "edit", path: "/a/footer.ts", arg: "file_path" },
+				{ name: "edit", path: "/a/broken.ts", failed: true },
+				{ name: "write", path: "/a/new.ts" },
+			),
+		]);
+		expect(recall.files).toEqual(["footer.ts", "new.ts"]);
 	});
 
 	it("lets a short opener give way to the first substantive prompt", () => {

@@ -300,7 +300,10 @@ import {
 	shouldCaptureAsPlan,
 } from "./components/plan-aperture.js";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.js";
-import { SessionSelectorComponent } from "./components/session-selector.js";
+import {
+	formatSessionDate,
+	SessionSelectorComponent,
+} from "./components/session-selector.js";
 import { SettingsSelectorComponent } from "./components/settings-selector.js";
 import {
 	parseSgrMouseClick,
@@ -308,7 +311,6 @@ import {
 } from "./components/sgr-mouse.js";
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.js";
 import {
-	formatArcAge,
 	greetingForHour,
 	quoteForDay,
 	type RecentArc,
@@ -1129,7 +1131,8 @@ export class StartupBannerComponent implements Component {
 			const selected = resumable
 				? index === this.selectedArc && Boolean(arc.path)
 				: index === 0;
-			const age = ` ${formatArcAge(arc.modified, now)} ago`;
+			const when = formatSessionDate(arc.modified, now);
+			const age = when === "now" ? " just now" : ` ${when} ago`;
 			const tail = resumable && selected ? visibleWidth(enter) : 0;
 			const titleBudget = Math.max(
 				1,
@@ -5232,7 +5235,12 @@ export class InteractiveMode {
 	 */
 	private tryStartScreenKey(data: string): boolean {
 		const key = parseKey(data);
-		if (key === "?" || key === "shift+/") {
+		// Idle only: while a turn runs, "?" may begin a steering message.
+		if (
+			(key === "?" || key === "shift+/") &&
+			!this.session.isStreaming &&
+			!this.session.isCompacting
+		) {
 			this.handleHotkeysCommand();
 			return true;
 		}
@@ -5265,8 +5273,14 @@ export class InteractiveMode {
 			return true;
 		}
 		if (this.keybindings.matches(data, "tui.input.submit")) {
+			// Attached references belong to a message being written; Enter
+			// must not trade them for another session.
+			if (this.contextAperture && !this.contextAperture.idle) return false;
 			const arc = banner.getSelectedArc();
 			if (!arc?.path) return false;
+			// Step aside first, so a second Enter cannot start a second switch.
+			banner.dismissThreads();
+			this.ui.requestRender();
 			void this.handleResumeSession(arc.path);
 			return true;
 		}
@@ -6442,6 +6456,10 @@ export class InteractiveMode {
 		this.defaultEditor.onEmptyEditorKey = (data) =>
 			this.tryStartScreenKey(data) ||
 			this.tryReopenPlanApertureFromEditorKey(data);
+		// Once anything enters the history (a prompt, a !command), up/down
+		// belong to it: the start screen's threads step aside.
+		this.defaultEditor.onHistoryAdd = () =>
+			this.startupBannerComponent?.dismissThreads();
 
 		this.ui.addInputListener((data) => this.consumeAurelianControlInput(data));
 

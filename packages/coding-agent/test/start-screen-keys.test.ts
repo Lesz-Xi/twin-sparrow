@@ -1,12 +1,17 @@
 import { parseKey } from "@twin-sparrow/tui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { KeybindingsManager } from "../src/core/keybindings.js";
+import { CustomEditor } from "../src/modes/interactive/components/custom-editor.js";
 import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
 import {
 	InteractiveMode,
 	StartupBannerComponent,
 } from "../src/modes/interactive/interactive-mode.js";
-import { initTheme, theme } from "../src/modes/interactive/theme/theme.js";
+import {
+	getEditorTheme,
+	initTheme,
+	theme,
+} from "../src/modes/interactive/theme/theme.js";
 
 const NOW = new Date(2026, 9, 30, 20, 15);
 const ARCS = [
@@ -37,7 +42,10 @@ function banner() {
 	return component;
 }
 
-function mode(onScreen = true) {
+function mode(
+	onScreen = true,
+	state: { streaming?: boolean; referencesAttached?: boolean } = {},
+) {
 	const startupBannerComponent = banner();
 	const children = onScreen ? [startupBannerComponent] : [];
 	const handleHotkeysCommand = vi.fn();
@@ -48,6 +56,10 @@ function mode(onScreen = true) {
 		chatContainer: { children },
 		keybindings: new KeybindingsManager(),
 		ui: { requestRender },
+		runtimeHost: {
+			session: { isStreaming: Boolean(state.streaming), isCompacting: false },
+		},
+		contextAperture: { idle: !state.referencesAttached },
 		handleHotkeysCommand,
 		handleResumeSession,
 	}) as { tryStartScreenKey(data: string): boolean };
@@ -108,6 +120,39 @@ describe("empty-prompt keys", () => {
 		expect(instance.tryStartScreenKey("\x1b[B")).toBe(true);
 		expect(instance.tryStartScreenKey("\r")).toBe(true);
 		expect(handleResumeSession).toHaveBeenCalledWith("/s/b.jsonl");
+	});
+
+	it("starts only one switch, however many times Enter is pressed", () => {
+		const { instance, handleResumeSession } = mode();
+		expect(instance.tryStartScreenKey("\r")).toBe(true);
+		expect(instance.tryStartScreenKey("\r")).toBe(false);
+		expect(handleResumeSession).toHaveBeenCalledOnce();
+	});
+
+	it("never trades attached references for another session", () => {
+		const { instance, handleResumeSession } = mode(true, {
+			referencesAttached: true,
+		});
+		expect(instance.tryStartScreenKey("\r")).toBe(false);
+		expect(handleResumeSession).not.toHaveBeenCalled();
+	});
+
+	it("lets ? begin a message while a turn is running", () => {
+		const { instance, handleHotkeysCommand } = mode(false, { streaming: true });
+		expect(instance.tryStartScreenKey("?")).toBe(false);
+		expect(handleHotkeysCommand).not.toHaveBeenCalled();
+	});
+
+	it("hands up/down back to history once anything enters it", () => {
+		const editor = new CustomEditor(
+			{ terminal: { rows: 24, columns: 80 }, requestRender: () => {} } as never,
+			getEditorTheme(),
+			new KeybindingsManager(),
+		);
+		const onHistoryAdd = vi.fn();
+		editor.onHistoryAdd = onHistoryAdd;
+		editor.addToHistory("!git status");
+		expect(onHistoryAdd).toHaveBeenCalledOnce();
 	});
 
 	it("leaves the arrows and Enter alone once the start screen is gone", () => {

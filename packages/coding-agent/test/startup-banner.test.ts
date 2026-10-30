@@ -1,8 +1,8 @@
 import { visibleWidth } from "@twin-sparrow/tui";
 import stripAnsi from "strip-ansi";
 import { describe, expect, it } from "vitest";
+import { formatSessionDate } from "../src/modes/interactive/components/session-selector.js";
 import {
-	formatArcAge,
 	greetingForHour,
 	quoteForDay,
 	THRESHOLD_QUOTES,
@@ -186,14 +186,26 @@ describe("threshold content", () => {
 		);
 	});
 
-	it("formats arc ages compactly", () => {
+	it("dates threads with the same helper as /resume, and says just now", () => {
 		const now = new Date(2026, 9, 30, 12);
-		const ago = (ms: number) => formatArcAge(new Date(now.getTime() - ms), now);
+		const ago = (ms: number) =>
+			formatSessionDate(new Date(now.getTime() - ms), now);
 		expect(ago(10_000)).toBe("now");
 		expect(ago(-60_000)).toBe("now");
 		expect(ago(7 * 60_000)).toBe("7m");
 		expect(ago(3 * 3_600_000)).toBe("3h");
 		expect(ago(2 * 86_400_000)).toBe("2d");
+		expect(ago(400 * 86_400_000)).toBe("1y");
+		initTheme("light");
+		const component = new StartupBannerComponent({
+			cwd: "/tmp",
+			version: "4.12",
+			now: () => now,
+		});
+		component.setRecentArcs([{ title: "Fresh", modified: now }]);
+		const text = stripAnsi(component.render(100).join("\n"));
+		expect(text).toContain("Fresh just now");
+		expect(text).not.toContain("now ago");
 	});
 
 	it("draws the sparrow as text in a fixed box", () => {

@@ -18,7 +18,7 @@ export interface ArcRecall {
 	readonly lastAsk?: string;
 	/** The first line of the latest reply. */
 	readonly lastReply?: string;
-	/** Files the thread changed, most recent last (at most three). */
+	/** Files the thread changed, most recent last (at most three); failed edits don't count. */
 	readonly files: readonly string[];
 	readonly prompts: number;
 }
@@ -68,6 +68,8 @@ export function buildArcRecall(entries: readonly FileEntry[]): ArcRecall {
 	let openingCommand: string | undefined;
 	let prompts = 0;
 	const files: string[] = [];
+	// An edit or write counts once its result comes back without an error.
+	const pendingChanges = new Map<string, string>();
 
 	for (const entry of entries) {
 		if (entry.type === "compaction") {
@@ -93,18 +95,27 @@ export function buildArcRecall(entries: readonly FileEntry[]): ArcRecall {
 			if (!Array.isArray(message.content)) continue;
 			for (const part of message.content as {
 				type?: string;
+				id?: string;
 				name?: string;
-				arguments?: { path?: unknown };
+				arguments?: { path?: unknown; file_path?: unknown };
 			}[]) {
 				if (part.type !== "toolCall" || !CHANGE_TOOLS.has(part.name ?? ""))
 					continue;
-				const path = part.arguments?.path;
-				if (typeof path !== "string" || !path) continue;
-				const name = basename(path);
-				const seen = files.indexOf(name);
-				if (seen >= 0) files.splice(seen, 1);
-				files.push(name);
+				// The edit and write tools accept either argument name.
+				const path = part.arguments?.file_path ?? part.arguments?.path;
+				if (typeof path !== "string" || !path || !part.id) continue;
+				pendingChanges.set(part.id, path);
 			}
+		} else if (message.role === "toolResult") {
+			const result = message as { toolCallId?: string; isError?: boolean };
+			const path = result.toolCallId
+				? pendingChanges.get(result.toolCallId)
+				: undefined;
+			if (!path || result.isError) continue;
+			const name = basename(path);
+			const seen = files.indexOf(name);
+			if (seen >= 0) files.splice(seen, 1);
+			files.push(name);
 		}
 	}
 
