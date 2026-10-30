@@ -47,6 +47,7 @@ export interface AppKeybindings {
 	"app.session.rename": true;
 	"app.session.delete": true;
 	"app.session.deleteNoninvasive": true;
+	"app.session.undoRemove": true;
 }
 
 export type AppKeybinding = keyof AppKeybindings;
@@ -194,6 +195,10 @@ export const KEYBINDINGS = {
 	"app.session.deleteNoninvasive": {
 		defaultKeys: "ctrl+backspace",
 		description: "Delete session when query is empty",
+	},
+	"app.session.undoRemove": {
+		defaultKeys: "ctrl+z",
+		description: "Undo the last session removal",
 	},
 } as const satisfies KeybindingDefinitions;
 
