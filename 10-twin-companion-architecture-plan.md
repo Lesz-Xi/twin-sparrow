@@ -6,7 +6,8 @@
 - Phase 1 is implemented and committed (§7).
 - Phase 2 is implemented and committed: the runtime here, and the plugin as `twin-sparrow` 0.0.14 (2b).
 - Phases 3 and 4 are implemented and committed; Phase 4's 20-turn test is Chief's to run.
-- Phases 5–6 are not started.
+- Phase 6 (doctrine sync) is done, in `~/.twin-sparrow/agent/` (outside the repo).
+- Phase 5 is not started.
 
 **Lenses:**
 - think-different (the product decision);
@@ -777,6 +778,30 @@ That is +136 to +213 tokens a turn. A test holds each section at 320 or fewer.
 - SOUL, AGENT and SYSTEM gain one paragraph on lead and witness.
 - The book-derived guards (§6.5) enter as ledger entries (§9) once Chief approves them.
 
+
+**Done (2026-10-31), with Chief's choices: ambiguity follows option A, and the *AI 2041* guards are in.** These files are in `~/.twin-sparrow/agent/`, outside version control; each was backed up first as `<file>.bak-2026-10-31`.
+
+**`APPEND_SYSTEM.md`:**
+- The label line shows the real rings: `◌ Solaris` / `◉ Atoman`, or `◌◉ Twin-Sparrow` on a shared turn.
+- The "we" rule now applies to a **shared** turn (`/twin`).
+- Detection: the 0.0–1.0 spectrum is replaced by "each turn has a lead, decided once; never neither; a near-even mix keeps the lead or goes to the focus mode's; how far a turn leans is internal".
+- §4 gains three lines on the lead and the witness.
+- Voice Embodiment gains the two guards: no secret persona tuning (p.116), and no targets or expectations for Chief (p.96).
+- The per-turn persona contract is unchanged: `parsePersonaSection` gives the same 8 rules.
+
+**`SOUL.md`:**
+- A "Lead and witness" section.
+- "Ambiguity without urgency: the focus mode's companion leads (Solaris in craft, reading and curious; Atoman in ship and review); with no mode, Solaris leads first." This reconciles SOUL with the routing spec.
+
+**`SYSTEM.md`:** "When neither list decides, the focus mode's companion leads; every turn has a lead and a witness."
+
+**Cost:** +314 tokens a turn (`APPEND_SYSTEM.md` +283, `SYSTEM.md` +31). `SOUL.md` adds +82, at wake-up only.
+
+**Not done:**
+- `AGENT.md`, which nothing loads.
+- Recording the guards in the Skill Doctrine ledger. The ledger is built for promoting rules into skills; these are doctrine lines with their book source cited inline.
+
+**Takes effect** when a session starts: the resource loader reads these files at launch.
 ---
 
 ## 8. Decisions (Chief, 2026-10-31)
