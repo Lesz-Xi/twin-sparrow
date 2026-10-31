@@ -1,46 +1,43 @@
 import { theme } from "../theme/theme.js";
-import {
-	type BirdPose,
-	TWINS_AT_REST,
-	type TwinsPose,
-} from "./threshold-motion.js";
+import { BIRD_AT_REST, type BirdPose } from "./threshold-motion.js";
 
 /**
- * The start screen's marks: two sparrows facing each other in the top-left
- * corner beside the identity lines, and a blossom in the greeting's margin,
- * like a printer's ornament beside an epigraph. Both marks are text, so
- * they render in every terminal without an image payload.
+ * The start screen's marks: the sparrow in the top-left corner beside the
+ * identity lines, and a blossom in the greeting's margin, like a printer's
+ * ornament beside an epigraph. Both marks are text, so they render in every
+ * terminal without an image payload.
  *
- * Every part is a grid of pixels: B ink, W wing, K beak and petal, G leaf,
- * "." clear (the birds' eyes are clear on purpose, so they read in the
+ * Every part is a grid of pixels: B ink, W wing, S beak (sage), K petal,
+ * G leaf, "." clear (the bird's eye is clear on purpose, so it reads in the
  * terminal's own background). A cell shape packs pixels into one terminal
  * cell, and a cell carries at most two colours (foreground and background).
  *
- * The birds are half-block pixels, two to a terminal row.
+ * The sparrow is half-block pixels, two to a terminal row.
  */
 
 /**
- * One sparrow of Paper concept 10 · A, "Dialogue": crown, eye notch, beak,
- * wing bar, dropped tail and two legs, looking right.
+ * One sparrow as Paper concept 09, "Folio, quiet", draws it, pixel for
+ * pixel: a rounded crown, a clear eye, the sage beak, a grey wing patch, a
+ * tail that steps down behind and two legs, looking right.
  */
 const SPARROW_GRID = [
-	"....BBB.",
-	"...BB.BK",
-	"..BBBBB.",
-	".BBWWWB.",
-	"B..BBBB.",
-	"....B.B.",
+	"......BBBB....",
+	".....BBBBBB...",
+	"....BBB.BBBBSS",
+	"...BBBBBBBBB..",
+	"..BBWWWWBBBB..",
+	".BBBWWWWWBBB..",
+	"BBBBWWWWBBB...",
+	"BB..BBBBBB....",
+	"B.....B..B....",
+	".....BB.BB....",
 ] as const;
 
 /** The clear pixel that is the sparrow's eye; a blink fills it. */
-const SPARROW_EYE = { row: 1, column: 5 } as const;
+const SPARROW_EYE = { row: 2, column: 7 } as const;
 if (SPARROW_GRID[SPARROW_EYE.row]?.[SPARROW_EYE.column] !== ".") {
 	throw new Error("threshold-sparrow: the sparrow's eye must be a clear pixel");
 }
-
-const mirror = (row: string) => [...row].reverse().join("");
-/** Its twin is its mirror image, so the two beaks face each other across a two-pixel gap. */
-const TWINS_GRID = SPARROW_GRID.map((row) => `${row}..${mirror(row)}`);
 
 /**
  * The blossom from the Folio twins (concept 12), sampled from its geometry:
@@ -80,7 +77,7 @@ const BLOSSOM_HALF_BLOCK = [
 	"...B...",
 ] as const;
 
-type Ink = "B" | "W" | "K" | "G";
+type Ink = "B" | "W" | "S" | "K" | "G";
 
 /** How pixels pack into a terminal cell, and the glyph for a set of them. */
 interface CellShape {
@@ -170,7 +167,7 @@ function toCell(
 ): Cell {
 	const inks = [...new Set(pixels.filter((pixel) => pixel !== "."))];
 	for (const ink of inks) {
-		if (!"BWKG".includes(ink)) {
+		if (!"BWSKG".includes(ink)) {
 			throw new Error(
 				`threshold-sparrow: ${name} has an unknown pixel "${ink}"`,
 			);
@@ -190,37 +187,37 @@ function toCell(
 	return { glyph: shape.glyph(bits), fg, bg };
 }
 
-/** The pair's width in terminal columns. */
-export const TWINS_WIDTH = TWINS_GRID[0]?.length ?? 0;
-/** The pair's height in terminal rows. */
-export const TWINS_HEIGHT = TWINS_GRID.length / HALF_BLOCK.rows;
-/**
- * Rows above the birds a hop reaches: the start screen's blank top line, so a
- * bird in the air moves nothing else.
- */
-export const TWINS_HEADROOM = 1;
-toCells("twin sparrows", TWINS_GRID, HALF_BLOCK);
+/** The sparrow's size in its own pixels. */
+const SPARROW_PIXELS = {
+	width: SPARROW_GRID[0].length,
+	height: SPARROW_GRID.length,
+} as const;
+/** In text the sparrow is half-block pixels: this many terminal rows. */
+export const SPARROW_TEXT_ROWS = SPARROW_PIXELS.height / HALF_BLOCK.rows;
+toCells("sparrow", SPARROW_GRID, HALF_BLOCK);
 
-/** Draws one sparrow of the pair, in its pose, into the pixel grid. */
-function placeSparrow(
-	grid: string[][],
-	sparrow: readonly string[],
-	column: number,
-	eyeColumn: number,
-	pose: BirdPose,
-): void {
-	const top =
-		TWINS_HEADROOM * HALF_BLOCK.rows + pose.dy + (pose.crouch ? 1 : 0);
-	sparrow.forEach((line, row) => {
-		// Crouched, the legs fold under the lowered body.
-		if (pose.crouch && row === sparrow.length - 1) return;
+/**
+ * The sparrow in a pose, as a pixel grid with `headroom` clear rows above it
+ * that a hop reaches: a blink fills the eye, a crouch lowers the body a pixel
+ * and folds the legs under, a hop lifts it a pixel.
+ */
+export function posedSparrow(pose: BirdPose, headroom: number): string[] {
+	const grid = Array.from({ length: headroom + SPARROW_PIXELS.height }, () => [
+		...".".repeat(SPARROW_PIXELS.width),
+	]);
+	const top = headroom + pose.dy + (pose.crouch ? 1 : 0);
+	SPARROW_GRID.forEach((line, row) => {
+		if (pose.crouch && row === SPARROW_PIXELS.height - 1) return;
 		[...line].forEach((pixel, x) => {
 			const ink =
-				pose.blink && row === SPARROW_EYE.row && x === eyeColumn ? "B" : pixel;
+				pose.blink && row === SPARROW_EYE.row && x === SPARROW_EYE.column
+					? "B"
+					: pixel;
 			const cells = grid[top + row];
-			if (ink !== "." && cells) cells[column + x] = ink;
+			if (ink !== "." && cells) cells[x] = ink;
 		});
 	});
+	return grid.map((row) => row.join(""));
 }
 
 /**
@@ -298,8 +295,36 @@ export function drawsSextantsNatively(
 	);
 }
 
+/** An sRGB colour, a byte a channel. */
+type RGB = readonly [number, number, number];
+
+/** A truecolor foreground SGR as its RGB, or undefined for any other form. */
+function rgbOf(sgr: string): RGB | undefined {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: match a truecolor SGR only
+	const match = sgr.match(/^\x1b\[38;2;(\d+);(\d+);(\d+)m$/u);
+	return match
+		? [Number(match[1]), Number(match[2]), Number(match[3])]
+		: undefined;
+}
+
+/**
+ * The Folio beak's sage: halfway between the theme's leaf green and its dim
+ * ink (#697d62 on the light theme, beside Paper's #707a68), so it follows the
+ * theme. Where the theme is not truecolor there is nothing to mix: dim.
+ */
+export function sageFgAnsi(): string {
+	const leaf = rgbOf(theme.getFgAnsi("success"));
+	const dim = rgbOf(theme.getFgAnsi("dim"));
+	if (!leaf || !dim) return theme.getFgAnsi("dim");
+	const mix = leaf.map((value, i) =>
+		Math.round((value + (dim[i] ?? value)) / 2),
+	);
+	return `\x1b[38;2;${mix.join(";")}m`;
+}
+
 function inkFg(ink: Ink): string {
 	if (ink === "W") return theme.getFgAnsi("dim");
+	if (ink === "S") return sageFgAnsi();
 	if (ink === "K") return theme.getFgAnsi("muted");
 	if (ink === "G") return theme.getFgAnsi("success");
 	return theme.getFgAnsi("text");
@@ -321,29 +346,33 @@ function paintRow(cells: readonly Cell[] | undefined, width: number): string {
 }
 
 /**
- * The twin sparrows in a pose: TWINS_HEADROOM + TWINS_HEIGHT rows, each
- * exactly TWINS_WIDTH columns wide, the headroom first (blank unless a bird
- * is in the air).
+ * The sparrow in text, in a pose: a headroom row (blank unless the bird is in
+ * the air) and then SPARROW_TEXT_ROWS rows, each SPARROW_PIXELS.width
+ * columns wide.
  */
-export function renderTwinSparrows(pose: TwinsPose = TWINS_AT_REST): string[] {
-	const grid = Array.from(
-		{ length: (TWINS_HEADROOM + TWINS_HEIGHT) * HALF_BLOCK.rows },
-		() => [...".".repeat(TWINS_WIDTH)],
-	);
-	const width = SPARROW_GRID[0].length;
-	placeSparrow(grid, SPARROW_GRID, 0, SPARROW_EYE.column, pose.left);
-	placeSparrow(
-		grid,
-		SPARROW_GRID.map(mirror),
-		TWINS_WIDTH - width,
-		width - 1 - SPARROW_EYE.column,
-		pose.right,
-	);
+export function renderSparrow(pose: BirdPose = BIRD_AT_REST): string[] {
 	return toCells(
-		"twin sparrows",
-		grid.map((row) => row.join("")),
+		"sparrow",
+		posedSparrow(pose, HALF_BLOCK.rows),
 		HALF_BLOCK,
-	).map((cells) => paintRow(cells, TWINS_WIDTH));
+	).map((cells) => paintRow(cells, SPARROW_PIXELS.width));
+}
+
+/** The sparrow as the start screen draws it. */
+export interface ThresholdSparrow {
+	/** The row above the sparrow its hop reaches: the banner's blank top line. */
+	readonly headroom: string;
+	/** The sparrow's own rows. Rows are each exactly `width` columns wide. */
+	readonly rows: readonly string[];
+	readonly width: number;
+}
+
+/** The sparrow in a pose: half-block text, SPARROW_TEXT_ROWS rows under its headroom. */
+export function thresholdSparrow(
+	pose: BirdPose = BIRD_AT_REST,
+): ThresholdSparrow {
+	const [headroom = "", ...rows] = renderSparrow(pose);
+	return { headroom, rows, width: SPARROW_PIXELS.width };
 }
 
 /**

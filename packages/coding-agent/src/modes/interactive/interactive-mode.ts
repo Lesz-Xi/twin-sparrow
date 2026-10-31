@@ -318,19 +318,18 @@ import {
 	type ThresholdQuote,
 } from "./components/threshold-content.js";
 import {
+	BIRD_AT_REST,
+	type BirdPose,
 	BREEZE_MS,
 	BREEZE_TURN_MS,
 	breezeLean,
-	TWINS_AT_REST,
-	TWINS_GREETING_MS,
-	type TwinsPose,
-	twinsGreeting,
+	SPARROW_GREETING_MS,
+	sparrowGreeting,
 } from "./components/threshold-motion.js";
 import {
-	renderTwinSparrows,
+	type ThresholdSparrow,
 	thresholdBlossom,
-	TWINS_HEIGHT,
-	TWINS_WIDTH,
+	thresholdSparrow,
 } from "./components/threshold-sparrow.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
 import {
@@ -921,8 +920,8 @@ export interface StartupBannerOptions {
 	now?: () => Date;
 }
 
-/** The start screen's two marks a click plays: the twin sparrows and the flower. */
-export type StartScreenMark = "twins" | "blossom";
+/** The start screen's two marks a click plays: the sparrow and the flower. */
+export type StartScreenMark = "sparrow" | "blossom";
 
 /** Where a mark is painted in the banner's own lines: rows and columns, end exclusive. */
 interface MarkBox {
@@ -985,8 +984,8 @@ export class StartupBannerComponent implements Component {
 	private readonly now: () => Date;
 	/** Chosen when the start screen opens; only a click on the flower turns it. */
 	private quote: ThresholdQuote;
-	/** The twins' greeting, playing since `start` (ms). */
-	private twinsGreeting: { readonly start: number } | undefined;
+	/** The sparrow's greeting, playing since `start` (ms). */
+	private greeting: { readonly start: number } | undefined;
 	/** The breeze, playing since `start`; the quote it turns from shows until the turn. */
 	private breeze:
 		| { readonly start: number; readonly from: ThresholdQuote }
@@ -1085,17 +1084,17 @@ export class StartupBannerComponent implements Component {
 	}
 
 	/**
-	 * A click on a mark plays its gesture: the twins blink and then call and
-	 * answer, or a breeze sways the flower and turns the quote to the next one.
+	 * A click on a mark plays its gesture: the sparrow blinks and then hops,
+	 * or a breeze sways the flower and turns the quote to the next one.
 	 * Once per click: false while that gesture is playing, and once the
 	 * conversation has begun, so the line a session opened with stays put.
 	 */
 	play(mark: StartScreenMark): boolean {
 		if (this.threadsDismissed) return false;
 		const at = this.now().getTime();
-		if (mark === "twins") {
-			if (this.playing(this.twinsGreeting, TWINS_GREETING_MS, at)) return false;
-			this.twinsGreeting = { start: at };
+		if (mark === "sparrow") {
+			if (this.playing(this.greeting, SPARROW_GREETING_MS, at)) return false;
+			this.greeting = { start: at };
 			return true;
 		}
 		if (this.playing(this.breeze, BREEZE_MS, at)) return false;
@@ -1109,7 +1108,7 @@ export class StartupBannerComponent implements Component {
 	isMoving(): boolean {
 		const at = this.now().getTime();
 		return (
-			this.playing(this.twinsGreeting, TWINS_GREETING_MS, at) ||
+			this.playing(this.greeting, SPARROW_GREETING_MS, at) ||
 			this.playing(this.breeze, BREEZE_MS, at)
 		);
 	}
@@ -1186,26 +1185,29 @@ export class StartupBannerComponent implements Component {
 	}
 
 	/**
-	 * Top left: the twin sparrows in their pose, then name and version, model
-	 * and cwd beside them. The birds' headroom row, where a hop lands, is the
-	 * banner's blank top line.
+	 * Top left: the sparrow in its pose, then name and version, model and cwd
+	 * beside it, centred on the bird. Its headroom row, where a hop lands, is
+	 * the banner's blank top line. Returns the sparrow too, so render() knows
+	 * where a click lands.
 	 */
 	private head(
 		width: number,
-		pose: TwinsPose,
-	): { lines: string[]; headroom?: string } {
+		pose: BirdPose,
+	): { lines: string[]; sparrow?: ThresholdSparrow } {
 		const gap = " ".repeat(StartupBannerComponent.MARK_GAP);
-		const textColumn = TWINS_WIDTH + gap.length;
+		const sparrow = thresholdSparrow(pose);
+		const textColumn = sparrow.width + gap.length;
 		if (width < textColumn + 12) return { lines: this.identityLines(width) };
-		const [headroom = "", ...birds] = renderTwinSparrows(pose);
+		const bird = sparrow.rows;
 		const text = this.identityLines(width - textColumn);
-		const rows = Math.max(birds.length, text.length);
+		const rows = Math.max(bird.length, text.length);
+		const top = Math.max(0, Math.floor((bird.length - text.length) / 2));
 		return {
-			headroom,
+			sparrow,
 			lines: Array.from(
 				{ length: rows },
 				(_, row) =>
-					`${birds[row] ?? " ".repeat(TWINS_WIDTH)}${gap}${text[row] ?? ""}`,
+					`${bird[row] ?? " ".repeat(sparrow.width)}${gap}${text[row - top] ?? ""}`,
 			),
 		};
 	}
@@ -1354,9 +1356,9 @@ export class StartupBannerComponent implements Component {
 		);
 		// A gesture in play draws its frame for now; at rest these are the still marks.
 		const at = this.now().getTime();
-		const greeting = this.twinsGreeting;
+		const greeting = this.greeting;
 		const breeze = this.breeze;
-		const pose = greeting ? twinsGreeting(at - greeting.start) : TWINS_AT_REST;
+		const pose = greeting ? sparrowGreeting(at - greeting.start) : BIRD_AT_REST;
 		const lean = breeze ? breezeLean(at - breeze.start) : 0;
 		const quote =
 			breeze && at - breeze.start < BREEZE_TURN_MS ? breeze.from : this.quote;
@@ -1371,10 +1373,11 @@ export class StartupBannerComponent implements Component {
 		const blossom = front.blossom;
 		const firstBlossomRow =
 			head.lines.length + gap.length + (blossom?.firstRow ?? 0);
+		const sparrow = head.sparrow;
 		const lines = [
 			// Blank but for a bird in the air.
-			head.headroom?.trim()
-				? truncateToWidth(pad + head.headroom, lineWidth, "…")
+			sparrow?.headroom.trim()
+				? truncateToWidth(pad + sparrow.headroom, lineWidth, "…")
 				: "",
 			...body.map((line) =>
 				line ? truncateToWidth(pad + line, lineWidth, "…") : line,
@@ -1383,12 +1386,12 @@ export class StartupBannerComponent implements Component {
 		];
 		// Rows in `lines`: the top line comes first, so the body starts at 1.
 		const marks = new Map<StartScreenMark, MarkBox>();
-		if (head.headroom !== undefined)
-			marks.set("twins", {
+		if (sparrow)
+			marks.set("sparrow", {
 				top: 1,
-				bottom: 1 + TWINS_HEIGHT,
+				bottom: 1 + sparrow.rows.length,
 				left: inset,
-				right: inset + TWINS_WIDTH,
+				right: inset + sparrow.width,
 			});
 		if (blossom)
 			marks.set("blossom", {
@@ -5450,7 +5453,7 @@ export class InteractiveMode {
 	}
 
 	/**
-	 * A left click on the start screen's twins or flower plays its gesture and
+	 * A left click on the start screen's sparrow or flower plays its gesture and
 	 * is consumed; any other click passes on to the transcript. Hosts send a
 	 * press and a release, or only one of them: the press plays, a release
 	 * only when no press came before it.

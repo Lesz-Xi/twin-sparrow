@@ -16,20 +16,20 @@ import {
 	BREEZE_FRAME_MS,
 	BREEZE_MS,
 	BREEZE_TURN_MS,
+	BIRD_AT_REST,
 	breezeLean,
-	TWINS_AT_REST,
-	TWINS_GREETING_MS,
-	twinsGreeting,
+	SPARROW_GREETING_MS,
+	sparrowGreeting,
 } from "../src/modes/interactive/components/threshold-motion.js";
 import {
 	BLOSSOM_HEIGHT,
 	BLOSSOM_WIDTH,
 	drawsSextantsNatively,
 	foregroundToBackground,
+	renderSparrow,
 	renderThresholdBlossom,
-	renderTwinSparrows,
-	TWINS_HEADROOM,
-	TWINS_WIDTH,
+	SPARROW_TEXT_ROWS,
+	sageFgAnsi,
 } from "../src/modes/interactive/components/threshold-sparrow.js";
 import {
 	StartupBannerComponent,
@@ -48,6 +48,24 @@ const SEXTANT_RANGE = "\\u{1fb00}-\\u{1fb3b}";
 /** The mark's glyphs: a space, the block elements, and sextants for the blossom. */
 const MARK_GLYPHS = new RegExp(`^[ ▀▄█▌▐${SEXTANT_RANGE}]+$`, "u");
 const MARK_INK = new RegExp(`[▀▄█▌▐${SEXTANT_RANGE}]`, "u");
+/**
+ * Paper concept 09, "Folio, quiet": the sparrow, one letter a pixel. B ink,
+ * W the wing (dim), S the beak (sage), "." clear.
+ */
+const FOLIO = [
+	"......BBBB....",
+	".....BBBBBB...",
+	"....BBB.BBBBSS",
+	"...BBBBBBBBB..",
+	"..BBWWWWBBBB..",
+	".BBBWWWWWBBB..",
+	"BBBBWWWWBBB...",
+	"BB..BBBBBB....",
+	"B.....B..B....",
+	".....BB.BB....",
+];
+/** The text sparrow's width: a half-block cell per pixel column. */
+const SPARROW_WIDTH = FOLIO[0]?.length ?? 0;
 
 /**
  * Terminal columns, counted in code points: the blossom's sextants are astral,
@@ -113,23 +131,26 @@ describe("startup banner (threshold)", () => {
 		expect(output).not.toContain("[Image:");
 	});
 
-	it("sits top left: the birds at the band inset, the identity lines beside them, and nothing after", () => {
+	it("sits top left: the sparrow at the band inset, the identity lines centred beside it, and nothing after", () => {
 		initTheme("light");
 		const lines = banner({ identity: () => MODEL_LINE })
 			.render(120)
 			.map((line) => stripAnsi(line));
-		const textCol = 2 + TWINS_WIDTH + 2;
-		const head = lines.slice(1, 4);
-		expect(columnOf(head[0], "Twin-Sparrow 4.12")).toBe(textCol);
-		expect(columnOf(head[1], MODEL_LINE)).toBe(textCol);
-		expect(columnOf(head[2], "/tmp/Twin-Sparrow")).toBe(textCol);
-		for (const row of head) {
+		const textCol = 2 + SPARROW_WIDTH + 2;
+		const bird = lines.slice(1, 1 + SPARROW_TEXT_ROWS);
+		// Three lines on five rows of sparrow: beside its second to fourth rows.
+		expect(columnOf(bird[1], "Twin-Sparrow 4.12")).toBe(textCol);
+		expect(columnOf(bird[2], MODEL_LINE)).toBe(textCol);
+		expect(columnOf(bird[3], "/tmp/Twin-Sparrow")).toBe(textCol);
+		expect(columns(bird[0] ?? "", textCol).trim()).toBe("");
+		expect(columns(bird[SPARROW_TEXT_ROWS - 1] ?? "", textCol).trim()).toBe("");
+		for (const row of bird) {
 			expect(row.startsWith("  ")).toBe(true);
-			expect(columns(row, 2, 2 + TWINS_WIDTH)).toMatch(/^[ ▀▄█]+$/);
+			expect(columns(row, 2, 2 + SPARROW_WIDTH)).toMatch(/^[ ▀▄█]+$/);
 		}
-		// The birds and the lines are the whole header: nothing after the lines, no rule under them.
-		expect(columns(head[1] ?? "", textCol + MODEL_LINE.length).trim()).toBe("");
-		expect(lines[4]?.trim()).toBe("");
+		// The sparrow and the lines are the whole header: nothing after the lines, no rule under them.
+		expect(columns(bird[2] ?? "", textCol + MODEL_LINE.length).trim()).toBe("");
+		expect(lines[1 + SPARROW_TEXT_ROWS]?.trim()).toBe("");
 		expect(lines.join("\n")).not.toContain("─");
 	});
 
@@ -204,16 +225,17 @@ describe("startup banner (threshold)", () => {
 			{ title: "Start-screen redesign", modified: EVENING },
 		]);
 		const lines = component.render(120).map((line) => stripAnsi(line));
-		const cwd = lines.findIndex((line) => line.includes("/tmp/Twin-Sparrow"));
+		// The head ends with the sparrow's last row (the top line comes first).
+		const headEnd = SPARROW_TEXT_ROWS;
 		const greeting = lines.findIndex((line) => line.includes("Good evening"));
 		const author = lines.findIndex((line) =>
 			line.includes(`— ${QUOTE.author}`),
 		);
 		const thread = lines.findIndex((line) => line.includes("Start-screen"));
-		expect(greeting - cwd - 1).toBe(7);
+		expect(greeting - headEnd - 1).toBe(7);
 		expect(thread - author - 1).toBe(9);
 		for (const row of [
-			...lines.slice(cwd + 1, greeting),
+			...lines.slice(headEnd + 1, greeting),
 			...lines.slice(author + 1, thread),
 		])
 			expect(row.trim()).toBe("");
@@ -228,24 +250,24 @@ describe("startup banner (threshold)", () => {
 		expect(lines.join("\n")).not.toMatch(MARK_INK);
 	});
 
-	it("brings the birds in exactly where they and a short line fit", () => {
+	it("brings the sparrow in exactly where it and a short line fit", () => {
 		initTheme("light");
-		// The name's row: beside the birds' crowns once they are in.
+		// The name's row: beside the sparrow's crown once it is in.
 		const head = (width: number) =>
 			stripAnsi(
 				banner()
 					.render(width)
 					.find((line) => line.includes("Twin-Sparrow")) ?? "",
 			);
-		const hasBirds = (width: number) => /[▀▄█]/.test(head(width));
-		const first = Array.from({ length: 80 }, (_, i) => 20 + i).find(hasBirds);
+		const hasBird = (width: number) => /[▀▄█]/.test(head(width));
+		const first = Array.from({ length: 80 }, (_, i) => 20 + i).find(hasBird);
 		expect(first).toBeDefined();
 		const width = first ?? 0;
-		expect(hasBirds(width - 1)).toBe(false);
-		// Within the band inset, the head needs the birds, their two-column gap
+		expect(hasBird(width - 1)).toBe(false);
+		// Within the band inset, the head needs the sparrow, its two-column gap
 		// and twelve columns of text.
-		const inset = columnOf(head(width), "Twin-Sparrow") - TWINS_WIDTH - 2;
-		expect(width - inset * 2).toBe(TWINS_WIDTH + 2 + 12);
+		const inset = columnOf(head(width), "Twin-Sparrow") - SPARROW_WIDTH - 2;
+		expect(width - inset * 2).toBe(SPARROW_WIDTH + 2 + 12);
 	});
 
 	it("drops the old splash: no tips, no session tree, no user@host", () => {
@@ -419,14 +441,15 @@ describe("threshold content", () => {
 	});
 
 	it.each([true, false])(
-		"draws the birds and the blossom as text in fixed boxes (sextants: %s)",
+		"draws the sparrow and the blossom as text in fixed boxes (sextants: %s)",
 		(sextants) => {
 			initTheme("light");
-			const birds = renderTwinSparrows();
+			const bird = renderSparrow();
 			const blossom = renderThresholdBlossom({ sextants });
+			expect(bird).toHaveLength(1 + SPARROW_TEXT_ROWS);
 			expect(blossom).toHaveLength(BLOSSOM_HEIGHT);
-			for (const row of birds) {
-				expect(visibleWidth(row)).toBe(TWINS_WIDTH);
+			for (const row of bird) {
+				expect(visibleWidth(row)).toBe(SPARROW_WIDTH);
 				expect(stripAnsi(row)).toMatch(/^[ ▀▄█]+$/);
 			}
 			for (const row of blossom) {
@@ -479,6 +502,7 @@ describe("threshold content", () => {
 		const ink = (sgr: string | undefined) => {
 			const fg = sgr?.replace("[48;", "[38;");
 			if (fg === theme.getFgAnsi("text")) return "t";
+			if (fg === sageFgAnsi()) return "s";
 			if (fg === theme.getFgAnsi("dim")) return "d";
 			if (fg === theme.getFgAnsi("muted")) return "m";
 			if (fg === theme.getFgAnsi("success")) return "g";
@@ -506,25 +530,15 @@ describe("threshold content", () => {
 		return lines;
 	}
 
-	it("draws the Dialogue pair pixel for pixel: ink, wing in dim, beaks in muted", () => {
+	it("draws the Folio sparrow pixel for pixel: ink, wing in dim, beak in sage", () => {
 		initTheme("light");
-		/** Paper concept 10 · A, "Dialogue", as its artboard prints it. */
-		const DIALOGUE = [
-			"....BBB....BBB....",
-			"...BB.BK..KB.BB...",
-			"..BBBBB....BBBBB..",
-			".BBWWWB....BWWWBB.",
-			"B..BBBB....BBBB..B",
-			"....B.B....B.B....",
-		];
-		const pixels = cellPixels(renderTwinSparrows(), HALF);
-		// The headroom above them, where a hop lands, is clear at rest.
-		const headroom = TWINS_HEADROOM * HALF.rows;
-		for (const line of pixels.slice(0, headroom))
-			expect(line).toBe(".".repeat(TWINS_WIDTH));
-		expect(pixels.slice(headroom)).toEqual(
-			DIALOGUE.map((row) =>
-				row.replace(/B/g, "t").replace(/W/g, "d").replace(/K/g, "m"),
+		const pixels = cellPixels(renderSparrow(), HALF);
+		// The headroom above it, where a hop lands, is clear at rest.
+		for (const line of pixels.slice(0, HALF.rows))
+			expect(line).toBe(".".repeat(SPARROW_WIDTH));
+		expect(pixels.slice(HALF.rows)).toEqual(
+			FOLIO.map((row) =>
+				row.replace(/B/g, "t").replace(/W/g, "d").replace(/S/g, "s"),
 			),
 		);
 	});
@@ -574,13 +588,11 @@ describe("threshold content", () => {
 });
 
 describe("the marks' gestures", () => {
-	type Beat = "blink" | "crouch" | "air";
-	/** Each bird's beats in order, with the time (ms) each one starts. */
-	function beats(side: "left" | "right"): [Beat, number][] {
-		const out: [Beat, number][] = [];
+	it("greets with a blink, then a hop, and is at rest outside it", () => {
+		const beats: [string, number][] = [];
 		let last = "rest";
-		for (let t = 0; t < TWINS_GREETING_MS; t += 5) {
-			const pose = twinsGreeting(t)[side];
+		for (let t = 0; t < SPARROW_GREETING_MS; t += 5) {
+			const pose = sparrowGreeting(t);
 			const beat = pose.blink
 				? "blink"
 				: pose.crouch
@@ -588,26 +600,20 @@ describe("the marks' gestures", () => {
 					: pose.dy
 						? "air"
 						: "rest";
-			if (beat !== last && beat !== "rest") out.push([beat, t]);
+			if (beat !== last) beats.push([beat, t]);
 			last = beat;
 		}
-		return out;
-	}
-
-	it("greets in order: a blink each, left then right, then the call and the answer", () => {
-		const left = beats("left");
-		const right = beats("right");
-		expect(left.map(([beat]) => beat)).toEqual(["blink", "crouch", "air"]);
-		expect(right.map(([beat]) => beat)).toEqual(["blink", "crouch", "air"]);
-		const start = (side: [Beat, number][], beat: Beat) =>
-			side.find(([b]) => b === beat)?.[1] ?? Number.NaN;
-		expect(start(left, "blink")).toBeLessThan(start(right, "blink"));
-		// Both have blinked before either hops; the left calls, the right answers.
-		expect(start(right, "blink")).toBeLessThan(start(left, "crouch"));
-		expect(start(left, "air")).toBeLessThan(start(right, "crouch"));
-		expect(twinsGreeting(-1)).toBe(TWINS_AT_REST);
-		expect(twinsGreeting(TWINS_GREETING_MS)).toBe(TWINS_AT_REST);
-		expect(TWINS_GREETING_MS).toBeLessThanOrEqual(1000);
+		// The eye opens again before the hop: a beat of rest between them.
+		expect(beats.map(([beat]) => beat)).toEqual([
+			"blink",
+			"rest",
+			"crouch",
+			"air",
+			"rest",
+		]);
+		expect(sparrowGreeting(-1)).toBe(BIRD_AT_REST);
+		expect(sparrowGreeting(SPARROW_GREETING_MS)).toBe(BIRD_AT_REST);
+		expect(SPARROW_GREETING_MS).toBeLessThanOrEqual(1000);
 	});
 
 	it("sways toward the greeting first, back once, damped to rest, fifteen frames a second", () => {
@@ -623,34 +629,35 @@ describe("the marks' gestures", () => {
 		expect(breezeLean(BREEZE_MS)).toBe(0);
 	});
 
-	it("plays the twins once per click, moving only the birds, and ends where it began", () => {
+	it("plays the sparrow once per click, moving only the bird, and ends where it began", () => {
 		initTheme("light");
 		let now = EVENING;
 		const component = banner({ identity: () => MODEL_LINE, now: () => now });
 		const rest = component.render(120);
 		expect(component.isMoving()).toBe(false);
-		expect(component.play("twins")).toBe(true);
-		expect(component.play("twins")).toBe(false);
+		expect(component.play("sparrow")).toBe(true);
+		expect(component.play("sparrow")).toBe(false);
 		expect(component.isMoving()).toBe(true);
-		// The left bird blinks first.
+		// It blinks first.
 		now = new Date(EVENING.getTime() + 50);
-		expect(component.render(120)[1]).not.toBe(rest[1]);
-		// In the air, it rises into the blank top line; only the birds' cells change.
+		const birdRows = (lines: string[]) => lines.slice(1, 1 + SPARROW_TEXT_ROWS);
+		expect(birdRows(component.render(120))).not.toEqual(birdRows(rest));
+		// In the air, it rises into the blank top line; only the bird's cells change.
 		now = new Date(EVENING.getTime() + 550);
 		const air = component.render(120);
 		expect(stripAnsi(air[0] ?? "")).toMatch(/[▀▄█]/);
-		const besideBirds = 2 + TWINS_WIDTH;
+		const besideBird = 2 + SPARROW_WIDTH;
 		air.forEach((line, row) => {
-			if (row > 3) expect(line).toBe(rest[row]);
+			if (row > SPARROW_TEXT_ROWS) expect(line).toBe(rest[row]);
 			else
-				expect(columns(stripAnsi(line), besideBirds)).toBe(
-					columns(stripAnsi(rest[row] ?? ""), besideBirds),
+				expect(columns(stripAnsi(line), besideBird)).toBe(
+					columns(stripAnsi(rest[row] ?? ""), besideBird),
 				);
 		});
-		now = new Date(EVENING.getTime() + TWINS_GREETING_MS);
+		now = new Date(EVENING.getTime() + SPARROW_GREETING_MS);
 		expect(component.isMoving()).toBe(false);
 		expect(component.render(120)).toEqual(rest);
-		expect(component.play("twins")).toBe(true);
+		expect(component.play("sparrow")).toBe(true);
 	});
 
 	it("sways the flower and turns the quote at the first lean, moving nothing else", () => {
@@ -698,7 +705,7 @@ describe("the marks' gestures", () => {
 		const component = banner();
 		component.render(120);
 		component.dismissThreads();
-		expect(component.play("twins")).toBe(false);
+		expect(component.play("sparrow")).toBe(false);
 		expect(component.play("blossom")).toBe(false);
 	});
 
@@ -712,10 +719,12 @@ describe("the marks' gestures", () => {
 		const at = (row: number, column: number) =>
 			component.markAt(frame, 2 + row, column);
 		const name = plain.findIndex((line) => line.includes("Twin-Sparrow"));
-		expect(at(name, 2)).toBe("twins");
-		expect(at(name + 2, 2 + TWINS_WIDTH - 1)).toBe("twins");
-		expect(at(name, 2 + TWINS_WIDTH + 2)).toBeUndefined();
-		expect(at(name - 1, 5)).toBeUndefined();
+		expect(at(name, 2)).toBe("sparrow");
+		expect(at(name + 2, 2 + SPARROW_WIDTH - 1)).toBe("sparrow");
+		expect(at(name, 2 + SPARROW_WIDTH + 2)).toBeUndefined();
+		// The headroom above the sparrow and the row below it are not the mark.
+		expect(at(0, 5)).toBeUndefined();
+		expect(at(1 + SPARROW_TEXT_ROWS, 5)).toBeUndefined();
 		const greeting = plain.findIndex((line) => line.includes("Good evening"));
 		const textCol = columnOf(plain[greeting], "Good evening");
 		for (let row = 0; row < BLOSSOM_HEIGHT; row += 1)

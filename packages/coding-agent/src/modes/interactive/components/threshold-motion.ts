@@ -4,7 +4,7 @@
  * moves nothing but its own mark.
  */
 
-/** One sparrow's pose, in whole pixels: a pixel is half a terminal row. */
+/** The sparrow's pose, in its own whole pixels. */
 export interface BirdPose {
 	/** -1 while the bird is in the air, a pixel above its perch. */
 	readonly dy: -1 | 0;
@@ -14,16 +14,7 @@ export interface BirdPose {
 	readonly blink: boolean;
 }
 
-export interface TwinsPose {
-	readonly left: BirdPose;
-	readonly right: BirdPose;
-}
-
 export const BIRD_AT_REST: BirdPose = { dy: 0, crouch: false, blink: false };
-export const TWINS_AT_REST: TwinsPose = {
-	left: BIRD_AT_REST,
-	right: BIRD_AT_REST,
-};
 
 const BLINK: BirdPose = { ...BIRD_AT_REST, blink: true };
 const CROUCH: BirdPose = { ...BIRD_AT_REST, crouch: true };
@@ -32,29 +23,20 @@ const AIR: BirdPose = { ...BIRD_AT_REST, dy: -1 };
 /** [from, to) in ms, and the pose held in between. */
 type Beat = readonly [number, number, BirdPose];
 
-/**
- * The twins' greeting: each blinks, the left then the right, and then the
- * call and the answer, a hop each, the left first.
- */
-const LEFT_BEATS: readonly Beat[] = [
+/** The sparrow's greeting: a blink, then a hop. */
+const GREETING_BEATS: readonly Beat[] = [
 	[0, 110, BLINK],
 	[400, 490, CROUCH],
 	[490, 630, AIR],
 ];
-const RIGHT_BEATS: readonly Beat[] = [
-	[170, 280, BLINK],
-	[700, 790, CROUCH],
-	[790, 930, AIR],
-];
-export const TWINS_GREETING_MS = 960;
+export const SPARROW_GREETING_MS = 660;
 
-function poseAt(beats: readonly Beat[], t: number): BirdPose {
-	return beats.find(([from, to]) => t >= from && t < to)?.[2] ?? BIRD_AT_REST;
-}
-
-export function twinsGreeting(t: number): TwinsPose {
-	if (!(t >= 0 && t < TWINS_GREETING_MS)) return TWINS_AT_REST;
-	return { left: poseAt(LEFT_BEATS, t), right: poseAt(RIGHT_BEATS, t) };
+export function sparrowGreeting(t: number): BirdPose {
+	if (!(t >= 0 && t < SPARROW_GREETING_MS)) return BIRD_AT_REST;
+	return (
+		GREETING_BEATS.find(([from, to]) => t >= from && t < to)?.[2] ??
+		BIRD_AT_REST
+	);
 }
 
 /** The flower is repainted fifteen times a second, as the terminal can afford its image strips. */

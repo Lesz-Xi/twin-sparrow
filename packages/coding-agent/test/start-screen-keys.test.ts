@@ -5,7 +5,7 @@ import { CustomEditor } from "../src/modes/interactive/components/custom-editor.
 import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
 import {
 	BREEZE_MS,
-	TWINS_GREETING_MS,
+	SPARROW_GREETING_MS,
 } from "../src/modes/interactive/components/threshold-motion.js";
 import {
 	InteractiveMode,
@@ -221,7 +221,7 @@ describe("clicks on the start screen's marks", () => {
 		const textColumn = (plain[greeting] ?? "").indexOf("Good evening");
 		// Terminal rows and columns are 1-based.
 		const marks = {
-			twins: { column: 3, row: name + 1 },
+			sparrow: { column: 3, row: name + 1 },
 			blossom: { column: textColumn - 2, row: greeting + 1 },
 			name: { column: textColumn + 1, row: name + 1 },
 		};
@@ -230,17 +230,17 @@ describe("clicks on the start screen's marks", () => {
 		return { banner, click, marks, requestRender, lines: () => lines };
 	}
 
-	it("plays the twins on a press, takes its release without playing again, then stops at rest", () => {
+	it("plays the sparrow on a press, takes its release without playing again, then stops at rest", () => {
 		const { banner, click, marks, requestRender } = clickMode();
 		const play = vi.spyOn(banner, "play");
-		expect(click(marks.twins)).toEqual({ consume: true });
-		expect(click(marks.twins, false)).toEqual({ consume: true });
+		expect(click(marks.sparrow)).toEqual({ consume: true });
+		expect(click(marks.sparrow, false)).toEqual({ consume: true });
 		expect(play).toHaveBeenCalledTimes(1);
-		expect(play).toHaveBeenCalledWith("twins");
+		expect(play).toHaveBeenCalledWith("sparrow");
 		expect(banner.isMoving()).toBe(true);
-		vi.advanceTimersByTime(TWINS_GREETING_MS + 100);
+		vi.advanceTimersByTime(SPARROW_GREETING_MS + 100);
 		expect(banner.isMoving()).toBe(false);
-		// The frame clock stopped once the twins were at rest.
+		// The frame clock stopped once the sparrow was at rest.
 		expect(vi.getTimerCount()).toBe(0);
 		expect(requestRender.mock.calls.length).toBeGreaterThan(20);
 	});
@@ -248,8 +248,8 @@ describe("clicks on the start screen's marks", () => {
 	it("plays on a release where the host sends no press", () => {
 		const { banner, click, marks } = clickMode();
 		const play = vi.spyOn(banner, "play");
-		expect(click(marks.twins, false)).toEqual({ consume: true });
-		expect(play).toHaveBeenCalledWith("twins");
+		expect(click(marks.sparrow, false)).toEqual({ consume: true });
+		expect(play).toHaveBeenCalledWith("sparrow");
 	});
 
 	it("sways the flower and turns the quote on a click", () => {
@@ -276,7 +276,7 @@ describe("clicks on the start screen's marks", () => {
 	it("leaves clicks to an exclusive overlay", () => {
 		const { banner, click, marks } = clickMode(true);
 		const play = vi.spyOn(banner, "play");
-		expect(click(marks.twins)).toBeUndefined();
+		expect(click(marks.sparrow)).toBeUndefined();
 		expect(play).not.toHaveBeenCalled();
 	});
 });
