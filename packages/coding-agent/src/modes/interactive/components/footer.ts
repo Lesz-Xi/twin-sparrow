@@ -18,11 +18,17 @@ import {
 	type ContinuitySnapshot,
 	emptyContinuitySnapshot,
 } from "./continuity-ribbon.js";
+import { stripAnsiForHitTest } from "./sgr-mouse.js";
 
 /** A runtime line, not a second session panel. Metadata remains in /session. */
 export class FooterComponent implements Component {
 	private continuity: ContinuitySnapshot = emptyContinuitySnapshot();
 	private composerSurface = false;
+	/** Where the focus item was last drawn: its line and columns, for a click to find it. */
+	private focusTarget:
+		| { readonly line: string; readonly start: number; readonly end: number }
+		| undefined;
+	private focusSpan: { start: number; end: number } | undefined;
 	setComposerSurface(enabled: boolean): void {
 		this.composerSurface = enabled;
 	}
@@ -52,17 +58,40 @@ export class FooterComponent implements Component {
 	dispose(): void {}
 
 	render(width: number): string[] {
-		if (!this.composerSurface) return this.renderSignals(width);
 		// The line under the prompt band: the terminal's own background, text
 		// on the band's left edge.
-		const inset = bandInset(width);
+		const inset = this.composerSurface ? bandInset(width) : 0;
 		const pad = " ".repeat(inset);
-		return this.renderSignals(Math.max(0, width - inset * 2)).map(
+		const lines = this.renderSignals(Math.max(0, width - inset * 2)).map(
 			(line) => pad + line,
+		);
+		const span = this.focusSpan;
+		this.focusTarget = span
+			? {
+					line: stripAnsiForHitTest(lines[0] ?? "").trimEnd(),
+					start: span.start + inset,
+					end: span.end + inset,
+				}
+			: undefined;
+		return lines;
+	}
+
+	/**
+	 * True when `column` (0-based) of a painted line falls on the focus item:
+	 * the line must be the footer's own, as last rendered.
+	 */
+	isFocusItemAt(paintedLine: string | undefined, column: number): boolean {
+		const target = this.focusTarget;
+		if (!target || paintedLine === undefined) return false;
+		return (
+			stripAnsiForHitTest(paintedLine).trimEnd() === target.line &&
+			column >= target.start &&
+			column < target.end
 		);
 	}
 
 	private renderSignals(width: number): string[] {
+		this.focusSpan = undefined;
 		const columns = Math.max(0, Math.floor(width));
 		if (columns === 0) return [""];
 		// At rest the line is identity and context only: model · level · ctx.
@@ -125,11 +154,12 @@ export class FooterComponent implements Component {
 			"";
 		const left = truncateToWidth(leftLine, columns, "…");
 		// Hints yield one at a time, least specific first: the key list, then
-		// the reference key; the posture key is the last to go.
+		// the reference key, then the posture key; the focus item is the last
+		// to go, since it says what the companion is working in.
 		const remaining = columns - visibleWidth(left) - 2;
 		const all = this.keyHints();
-		const yieldOrder = [all.hotkeys, all.reference, all.autonomy];
-		let shown = [all.reference, all.autonomy, all.hotkeys].filter(
+		const yieldOrder = [all.hotkeys, all.reference, all.autonomy, all.focus];
+		let shown = [all.focus, all.reference, all.autonomy, all.hotkeys].filter(
 			(hint): hint is string => Boolean(hint),
 		);
 		const join = (list: readonly string[]) => list.join(theme.fg("dim", " · "));
@@ -139,6 +169,10 @@ export class FooterComponent implements Component {
 		}
 		const hints = join(shown);
 		if (!hints || visibleWidth(hints) > remaining) return [left];
+		if (all.focus && shown[0] === all.focus) {
+			const start = columns - visibleWidth(hints);
+			this.focusSpan = { start, end: start + visibleWidth(all.focus) };
+		}
 		return [
 			`${left}${" ".repeat(columns - visibleWidth(left) - visibleWidth(hints))}${hints}`,
 		];
@@ -149,6 +183,7 @@ export class FooterComponent implements Component {
 	 * form), then the key list.
 	 */
 	private keyHints(): {
+		focus?: string;
 		reference?: string;
 		autonomy?: string;
 		hotkeys: string;
@@ -158,12 +193,30 @@ export class FooterComponent implements Component {
 		const reference = getKeybindings().getKeys("app.context.open")[0];
 		const keys = getKeybindings().getKeys("app.autonomy.cycle");
 		const posture = keys.find((candidate) => candidate.length === 1) ?? keys[0];
+		const focus = this.focusItem();
 		return {
+			...(focus && { focus }),
 			...(reference && { reference: hint(reference, "reference") }),
 			...(posture && { autonomy: hint(posture, "autonomy") }),
 			// "?" on an empty prompt opens the key list (InteractiveMode).
 			hotkeys: hint("?", "keys"),
 		};
+	}
+
+	/**
+	 * The current focus mode, which a click opens the picker on (plan 10):
+	 * `ship focus`; `→ review focus` just after a change, until Chief's next
+	 * prompt, so no change is silent; and `ship → review? ⏎` while a proposed
+	 * next mode waits for an empty Enter. No companion ring: the transcript
+	 * header carries identity, not the footer.
+	 */
+	private focusItem(): string | undefined {
+		const { focus, focusChanged, proposal } = this.continuity;
+		if (!focus) return undefined;
+		if (proposal) return theme.fg("accent", `${focus} → ${proposal}? ⏎`);
+		if (focusChanged)
+			return `${theme.fg("accent", `→ ${focus}`)}${theme.fg("dim", " focus")}`;
+		return `${theme.fg("text", focus)}${theme.fg("dim", " focus")}`;
 	}
 }
 

@@ -3,7 +3,7 @@ import { type FocusMode, isFocusMode } from "./focus-mode-context.js";
 /**
  * Next-mode proposals (plan 10, Phase 5). When a mode's work is done and the
  * next kind of work is clear, a reply ends with `<next-mode>MODE</next-mode>`.
- * The tag is never shown: the TUI offers the mode on the continuity ribbon,
+ * The tag is never shown: the TUI offers the mode in the footer's focus item,
  * and Chief confirms with Enter; anything else keeps the mode (decision D3).
  */
 export const NEXT_MODE_TAG = {

@@ -169,8 +169,9 @@ describe.each(["dark", "light"] as const)("Quiet Instrument %s", (name) => {
 			}),
 		);
 		const line = stripAnsiForHitTest(footer.render(80)[0]);
+		// The focus item is the last hint to yield, the posture key next to last.
 		expect(line).toMatch(
-			/^working · plan · test-model · high · 39% ctx\s+f6 reference · ~ autonomy · \? keys$/,
+			/^working · plan · test-model · high · 39% ctx\s+curious focus · ~ autonomy$/,
 		);
 		expect(line.length).toBe(80);
 		for (const width of [0, 1, 8, 16, 24, 48, 80]) {

@@ -7,9 +7,11 @@ import {
 	fauxAssistantMessage,
 	fauxText,
 } from "@twin-sparrow/ai";
+import { setKeybindings } from "@twin-sparrow/tui";
 import stripAnsi from "strip-ansi";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ENV_AGENT_DIR } from "../src/config.js";
+import type { AgentSession } from "../src/core/agent-session.js";
 import type { FocusMode } from "../src/core/focus-mode-context.js";
 import {
 	formatFocusModePromptSection,
@@ -20,12 +22,12 @@ import {
 	FocusModeProposals,
 	stripNextModeTags,
 } from "../src/core/focus-mode-proposal.js";
+import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.js";
+import { KeybindingsManager } from "../src/core/keybindings.js";
 import { SettingsManager } from "../src/core/settings-manager.js";
 import { AssistantMessageComponent } from "../src/modes/interactive/components/assistant-message.js";
-import {
-	emptyContinuitySnapshot,
-	formatContinuityRibbon,
-} from "../src/modes/interactive/components/continuity-ribbon.js";
+import { emptyContinuitySnapshot } from "../src/modes/interactive/components/continuity-ribbon.js";
+import { FooterComponent } from "../src/modes/interactive/components/footer.js";
 import { setTranscriptFocusMode } from "../src/modes/interactive/components/message-rhythm.js";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.js";
 import { initTheme } from "../src/modes/interactive/theme/theme.js";
@@ -165,48 +167,75 @@ describe("the mode section", () => {
 	});
 });
 
-describe("the continuity ribbon", () => {
-	it("shows the lead's ring beside a non-default mode, and stays empty by default", () => {
-		const ribbon = (partial: Parameters<typeof emptyContinuitySnapshot>[0]) =>
-			stripAnsi(
-				formatContinuityRibbon(
-					emptyContinuitySnapshot({ posture: "default", ...partial }),
-					120,
-				),
-			);
-		expect(ribbon({ pole: "solaris", focus: "craft" })).toBe("◌ craft");
-		expect(ribbon({ pole: "atoman", focus: "review" })).toBe("◉ review");
-		expect(ribbon({ pole: "none", focus: "reading" })).toBe("reading");
-		expect(ribbon({ pole: "atoman", focus: "ship" })).toBe("");
+describe("the footer's focus item", () => {
+	/** The footer as the TUI renders it, with the app's keys and a stand-in session. */
+	function footer(
+		partial: Parameters<typeof emptyContinuitySnapshot>[0] = {},
+	): FooterComponent {
+		const component = new FooterComponent(
+			{
+				state: {
+					model: { id: "test-model", reasoning: true },
+					thinkingLevel: "high",
+				},
+				getContextUsage: () => ({ percent: 16 }),
+			} as unknown as AgentSession,
+			{} as ReadonlyFooterDataProvider,
+		);
+		component.setContinuity(
+			emptyContinuitySnapshot({ posture: "auto", ...partial }),
+		);
+		return component;
+	}
+	const line = (component: FooterComponent, width = 120) =>
+		stripAnsi(component.render(width)[0] ?? "");
+
+	beforeAll(() => {
+		setKeybindings(new KeybindingsManager());
 	});
 
-	it("marks a mode change, even back to ship, and a waiting proposal", () => {
+	it("shows the current mode first among the key hints, and no companion ring", () => {
+		expect(line(footer({ focus: "ship", pole: "atoman" }))).toMatch(
+			/16% ctx\s+ship focus · f6 reference · ~ autonomy · \? keys$/,
+		);
+		expect(line(footer({ focus: "craft", pole: "solaris" }))).toContain(
+			"craft focus · f6 reference",
+		);
+		expect(line(footer({ focus: "review", pole: "none" }))).toMatch(
+			/\s+review focus · f6 reference/,
+		);
+		// No mode known, no item: the line is as it was.
+		expect(line(footer())).toMatch(/16% ctx\s+f6 reference/);
+	});
+
+	it("says a mode just changed, even back to ship, and a proposal waiting for Enter", () => {
 		expect(
-			stripAnsi(
-				formatContinuityRibbon(
-					emptyContinuitySnapshot({
-						posture: "default",
-						pole: "atoman",
-						focus: "ship",
-						focusChanged: true,
-					}),
-					120,
-				),
-			),
-		).toBe("→ ship");
+			line(footer({ focus: "ship", pole: "atoman", focusChanged: true })),
+		).toContain("→ ship focus · f6 reference");
 		expect(
-			stripAnsi(
-				formatContinuityRibbon(
-					emptyContinuitySnapshot({
-						posture: "default",
-						pole: "atoman",
-						focus: "ship",
-						proposal: "review",
-					}),
-					120,
-				),
-			),
-		).toBe("switch to review? ⏎");
+			line(footer({ focus: "ship", pole: "atoman", proposal: "review" })),
+		).toContain("ship → review? ⏎ · f6 reference");
+	});
+
+	it("is the last hint to go on a narrow line", () => {
+		expect(line(footer({ focus: "ship", pole: "atoman" }), 48)).toMatch(
+			/16% ctx\s+ship focus$/,
+		);
+	});
+
+	it("knows where it was drawn: a click on it, and only on it, finds it", () => {
+		const component = footer({ focus: "ship", pole: "atoman" });
+		const painted = component.render(120)[0] ?? "";
+		const plain = stripAnsi(painted);
+		const start = plain.indexOf("ship focus");
+		expect(component.isFocusItemAt(painted, start)).toBe(true);
+		expect(
+			component.isFocusItemAt(painted, start + "ship focus".length - 1),
+		).toBe(true);
+		expect(component.isFocusItemAt(painted, start - 2)).toBe(false);
+		expect(component.isFocusItemAt(painted, plain.indexOf("f6"))).toBe(false);
+		expect(component.isFocusItemAt("another line", start)).toBe(false);
+		expect(component.isFocusItemAt(undefined, start)).toBe(false);
 	});
 });
 
@@ -333,6 +362,95 @@ describe("in the TUI", () => {
 			askedFor: true,
 		});
 		expect(children).toHaveLength(2);
+	});
+
+	it("opens the picker on a click on the footer's focus item, and only there", () => {
+		const { mode } = tui("ship");
+		const footerComponent = new FooterComponent(
+			{
+				state: { model: { id: "m", reasoning: false } },
+				getContextUsage: () => ({ percent: 1 }),
+			} as unknown as AgentSession,
+			{} as ReadonlyFooterDataProvider,
+		);
+		footerComponent.setContinuity(
+			emptyContinuitySnapshot({
+				posture: "default",
+				focus: "ship",
+				pole: "atoman",
+			}),
+		);
+		const painted = footerComponent.render(100)[0] ?? "";
+		const column = stripAnsi(painted).indexOf("ship focus") + 1;
+		let overlay = false;
+		const clicks = Object.assign(mode, {
+			footer: footerComponent,
+			ui: {
+				hasVisibleExclusiveOverlay: () => overlay,
+				getPaintedContentFrame: () => ({
+					lines: ["a transcript line", painted],
+					viewportTop: 0,
+					contentWidth: 100,
+					height: 2,
+				}),
+			},
+			showFocusModeSelector: vi.fn(),
+		}) as unknown as {
+			handleFooterFocusClick(data: string): { consume: true } | undefined;
+			showFocusModeSelector: ReturnType<typeof vi.fn>;
+		};
+		const sgr = (col: number, row: number, press = true) =>
+			`\x1b[<0;${col};${row}${press ? "M" : "m"}`;
+		expect(clicks.handleFooterFocusClick(sgr(column, 2))).toEqual({
+			consume: true,
+		});
+		expect(clicks.showFocusModeSelector).toHaveBeenCalledTimes(1);
+		// Its release lands wherever the picker moved things: still consumed, not reopened.
+		expect(clicks.handleFooterFocusClick(sgr(5, 1, false))).toEqual({
+			consume: true,
+		});
+		expect(clicks.showFocusModeSelector).toHaveBeenCalledTimes(1);
+		// Elsewhere on the footer, or on the transcript: not ours.
+		expect(clicks.handleFooterFocusClick(sgr(2, 2))).toBeUndefined();
+		expect(clicks.handleFooterFocusClick(sgr(column, 1))).toBeUndefined();
+		overlay = true;
+		expect(clicks.handleFooterFocusClick(sgr(column, 2))).toBeUndefined();
+		expect(clicks.showFocusModeSelector).toHaveBeenCalledTimes(1);
+	});
+
+	it("offers each mode in the picker with its doctrine's first sentence, and records the choice", () => {
+		const { mode, entries } = tui("ship");
+		let picker:
+			| {
+					getSelectList(): {
+						onSelect?: (item: { value: string; label: string }) => void;
+					};
+			  }
+			| undefined;
+		const descriptions: string[] = [];
+		const picking = Object.assign(mode, {
+			showSelector: (
+				create: (done: () => void) => { component: unknown; focus: unknown },
+			) => {
+				picker = create(() => {}).component as typeof picker;
+			},
+		}) as unknown as { showFocusModeSelector(): void };
+		picking.showFocusModeSelector();
+		const list = picker?.getSelectList() as unknown as {
+			items: { value: string; description?: string }[];
+		};
+		for (const item of list.items)
+			descriptions.push(`${item.value}: ${item.description}`);
+		expect(descriptions).toContain(
+			"ship: Ship is Atoman's mode: the shape is settled, and the move is the work.",
+		);
+		expect(descriptions).toHaveLength(5);
+		picker?.getSelectList().onSelect?.({ value: "craft", label: "craft" });
+		expect(mode.settingsManager.getFocusMode()).toBe("craft");
+		expect(entries.at(-1)).toEqual([
+			"focus-mode-change",
+			{ from: "ship", to: "craft", via: "picker" },
+		]);
 	});
 
 	it("answers /focus-mode with where the doctrine comes from, as an answer Chief asked for", () => {

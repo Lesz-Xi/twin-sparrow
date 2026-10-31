@@ -285,6 +285,7 @@ import { DynamicBorder } from "./components/dynamic-border.js";
 import { ExtensionEditorComponent } from "./components/extension-editor.js";
 import { ExtensionInputComponent } from "./components/extension-input.js";
 import { ExtensionSelectorComponent } from "./components/extension-selector.js";
+import { FocusModeSelectorComponent } from "./components/focus-mode-selector.js";
 import { FooterComponent } from "./components/footer.js";
 import { HelpCardComponent } from "./components/help-card.js";
 import type { HelpSection } from "./components/help-instrument.js";
@@ -2442,10 +2443,12 @@ export class InteractiveMode {
 	private lastStatusText: Text | undefined = undefined;
 	/** The next mode a reply proposed, waiting for Chief (plan 10, Phase 5). */
 	private readonly focusModeProposals = new FocusModeProposals();
-	/** The focus mode changed since Chief's last prompt: marked on the ribbon. */
+	/** The focus mode changed since Chief's last prompt: marked in the footer's focus item. */
 	private focusModeChanged = false;
 	/** Replies that ended a turn this session: the clock for not re-offering a declined mode. */
 	private finalReplies = 0;
+	/** A press on the footer's focus item opened the picker; its release is consumed too. */
+	private footerFocusPressed = false;
 
 	// Streaming message tracking
 	private streamingComponent: AssistantMessageComponent | undefined = undefined;
@@ -3060,6 +3063,7 @@ export class InteractiveMode {
 		// First: a click on the start screen's marks is theirs, before the
 		// transcript's handler, which takes every left click.
 		this.ui.addInputListener((data) => this.handleStartScreenMarkClick(data));
+		this.ui.addInputListener((data) => this.handleFooterFocusClick(data));
 		this.setupOperationRailInputHandler();
 		this.setupToolRowClickHandler();
 
@@ -4938,12 +4942,12 @@ export class InteractiveMode {
 
 	/**
 	 * Changes the focus mode. No change is silent (plan 10, Phase 5): it is
-	 * marked on the continuity ribbon until Chief's next prompt (A1: the ribbon
-	 * owns orientation) and recorded in the session, with how it came about.
+	 * marked in the footer's focus item until Chief's next prompt (A1: no chat
+	 * toast) and recorded in the session, with how it came about.
 	 */
 	private applyFocusMode(
 		mode: FocusMode,
-		via: "key" | "command" | "proposal" = "command",
+		via: "key" | "command" | "picker" | "proposal" = "command",
 	): void {
 		const from = this.settingsManager.getFocusMode();
 		if (mode === from) return;
@@ -4989,7 +4993,7 @@ export class InteractiveMode {
 	/**
 	 * After a reply that ends a turn, offers the next mode it proposes, when
 	 * the current mode's doctrine names it as next and Chief has not just
-	 * declined it. The proposal waits on the ribbon.
+	 * declined it. The proposal waits in the footer's focus item.
 	 */
 	private offerFocusModeProposal(message: AssistantMessage): void {
 		if (message.stopReason !== "stop") return;
@@ -5018,13 +5022,59 @@ export class InteractiveMode {
 
 	/**
 	 * Chief's next prompt keeps the mode: a waiting proposal is declined, and
-	 * a mode change's mark on the ribbon settles.
+	 * a mode change's mark in the footer settles.
 	 */
 	private onChiefPrompt(): void {
 		const declined = this.settleFocusModeProposal("declined");
 		const settled = this.focusModeChanged;
 		this.focusModeChanged = false;
 		if (declined || settled) this.refreshContinuityRibbon();
+	}
+
+	/**
+	 * A left click on the footer's focus item opens the focus-mode picker.
+	 * Hosts send a press and a release, or only one: the press opens it, a
+	 * release only when no press came first; the release after a press is
+	 * consumed wherever it lands, since the picker has moved the footer.
+	 */
+	private handleFooterFocusClick(data: string): { consume: true } | undefined {
+		const click = parseSgrMouseClick(data);
+		if (!click) return undefined;
+		if (!click.press && this.footerFocusPressed) {
+			this.footerFocusPressed = false;
+			return { consume: true };
+		}
+		if (this.ui.hasVisibleExclusiveOverlay()) return undefined;
+		const frame = this.ui.getPaintedContentFrame();
+		const line = frame?.lines[frame.viewportTop + click.row - 1];
+		if (!frame || !this.footer.isFocusItemAt(line, click.col - 1))
+			return undefined;
+		this.footerFocusPressed = click.press;
+		this.showFocusModeSelector();
+		return { consume: true };
+	}
+
+	/** The five modes, each described by its doctrine's first sentence; choosing one changes the mode. */
+	private showFocusModeSelector(): void {
+		const modes = FOCUS_MODES.map((mode) => {
+			const { body } = this.focusModeDoctrine(mode).doctrine;
+			return {
+				mode,
+				description: body.match(/^[^.!?]*[.!?]/)?.[0] ?? body,
+			};
+		});
+		this.showSelector((done) => {
+			const selector = new FocusModeSelectorComponent(
+				this.settingsManager.getFocusMode(),
+				modes,
+				(mode) => {
+					done();
+					this.applyFocusMode(mode, "picker");
+				},
+				done,
+			);
+			return { component: selector, focus: selector.getSelectList() };
+		});
 	}
 
 	private settleFocusModeProposal(

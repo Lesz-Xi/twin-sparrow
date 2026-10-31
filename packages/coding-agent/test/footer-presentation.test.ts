@@ -83,9 +83,17 @@ describe("footer presentation boundaries", () => {
 				.join("\n");
 			for (const label of ["Solaris", "Atoman", "blocked"])
 				expect(rendered).not.toContain(label);
-			for (const value of ["curious", "/tmp/workspace", "main", "ready"])
+			for (const value of ["/tmp/workspace", "main", "ready"])
 				expect(rendered).not.toContain(value);
-			for (const value of ["39% ctx", "test-model", "high", "~ autonomy"])
+			// The focus mode is shown and clickable, at Chief's request (2026-10-31);
+			// the companion's identity stays in the transcript.
+			for (const value of [
+				"39% ctx",
+				"test-model",
+				"high",
+				"curious focus",
+				"~ autonomy",
+			])
 				expect(rendered).toContain(value);
 			// The default posture is rest; it is not repeated on the line.
 			expect(rendered).not.toMatch(/·\s*auto\s*·/);

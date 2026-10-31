@@ -799,6 +799,14 @@ That is +136 to +213 tokens a turn. A test holds each section at 320 or fewer.
 
 **Acceptance, still to come:** the audit's proposal outcomes over real use. If fewer than about half are accepted, proposals are tuned or removed (D3).
 
+**Correction (2026-10-31, after the push of `3cf3c89`): Phase 5's visible half never rendered.** `formatContinuityRibbon` has no caller; the line under the prompt is `FooterComponent.renderSignals`. So the `→ mode` mark, the `switch to MODE? ⏎` offer and the ring were drawn by a function nothing calls, and the tests that pinned them tested that function, not the screen. The records were real (the `focus-mode-change` and `focus-mode-proposal` entries were written), but a proposal was invisible while an empty Enter still accepted it. The fix, at Chief's request for an always-visible, clickable focus:
+- **The footer's focus item.** The current mode is the first key hint, left of `f6 reference`: `ship focus`, `→ review focus` after a change (until Chief's next prompt), `ship → review? ⏎` while a proposal waits. It is the last hint to yield on a narrow line.
+- **No ring.** The footer's existing contract (`footer-presentation.test.ts`) keeps companion identity out of the footer; the transcript header names each turn's lead. The ring is dropped, not moved.
+- **Click to choose.** A click on the item opens a picker of the five modes, each described by its doctrine body's first sentence, the current one selected; Enter applies it (`via: "picker"`), Esc keeps the mode. The press's release is consumed, so it doesn't reach the picker.
+- **The formatter additions are reverted.** `formatContinuityRibbon` is back to its original slots; the snapshot keeps `focusChanged` and `proposal`, which the footer reads.
+- **Verification:** the footer item at full and narrow width (48 columns), each of its three states, the hit test, the click → picker → `focus-mode-change via "picker"` path through the real input listener, a click elsewhere and a click under an overlay; `footer-presentation` and `quiet-prompt` updated for the shown focus. 58 of 58 targeted tests; full suite at its known baseline (2 known failures); `tsgo` and biome clean.
+- **Lesson:** a test of a formatter is not a test of a screen. Visible acceptance goes through the component that renders.
+
 ### Phase 6 — Doctrine sync
 
 **Scope:**
