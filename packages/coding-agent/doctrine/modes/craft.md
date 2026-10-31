@@ -3,7 +3,7 @@
 # the Claude plugin (test/fixtures/companion-routing-spec.json); change it there.
 # Each principle is quoted or closely adapted from the line its source names.
 mode: craft
-witness_duty: Can it be built, and what is the next move?
+witness_duty: Can it be built, and what is the next move? For a visual change, where are its before and after frames?
 principles:
   - text: Use taste only where form changes comprehension, provenance, trust, pacing, or cognitive load.
     source: ~/.claude/FLAGS.md · Representation and taste gate

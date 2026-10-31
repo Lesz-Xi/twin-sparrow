@@ -1,0 +1,25 @@
+ ⏵ Chief, read web-tool-routing.md and find me this paper
+
+ ▸ Read web-tool-routing.md
+
+
+◌  Solaris
+ Found it: “Training Foundation Models with a Single
+ Algorithm”.
+
+ - arXiv paper page
+ - Authors’ project page
+
+
+ ⏵ Which glyph should mark my prompt?
+
+◉  Atoman
+ The triangle ⏵: single-width in every terminal.
+
+ ◌ It is borrowed from a fallback font; look at it in
+ Aurelian.
+
+
+  ›
+
+  default · test-model · high · 0% ctx        ship focus

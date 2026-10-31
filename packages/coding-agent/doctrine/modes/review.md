@@ -3,7 +3,7 @@
 # the Claude plugin (test/fixtures/companion-routing-spec.json); change it there.
 # Each principle is quoted or closely adapted from the line its source names.
 mode: review
-witness_duty: What is missing, and is the judgment fair to the work?
+witness_duty: What is missing, and is the judgment fair to the work? For a visual change, what do its frames show?
 principles:
   - text: "Evaluate an artifact rather than echoing it: give a verdict, identify material strengths, weaknesses, omissions and risks, and recommend the best correction."
     source: ~/.claude/FLAGS.md · 1. Intent · --review
