@@ -834,7 +834,7 @@ class PromptInputSpacer implements Component {
 	}
 }
 
-class ViewportBottomSpacer implements Component {
+export class ViewportBottomSpacer implements Component {
 	constructor(
 		private readonly tui: TUI,
 		private readonly getTopComponents: () => Component[],
@@ -847,12 +847,15 @@ class ViewportBottomSpacer implements Component {
 	}
 
 	render(width: number): string[] {
+		const heightOf = (component: Component) =>
+			component.render(this.tui.getComponentRenderWidth(component, width))
+				.length;
 		const topHeight = this.getTopComponents().reduce(
-			(sum, component) => sum + component.render(width).length,
+			(sum, component) => sum + heightOf(component),
 			0,
 		);
 		const bottomHeight = this.getBottomComponents().reduce(
-			(sum, component) => sum + component.render(width).length,
+			(sum, component) => sum + heightOf(component),
 			0,
 		);
 		const availableFillerHeight = Math.max(
@@ -3050,11 +3053,14 @@ export class InteractiveMode {
 		this.renderWidgets(); // Initialize with default spacer
 		this.ui.addChild(this.widgetContainerAbove);
 		this.ui.addChild(this.viewportBottomSpacer);
-		this.ui.addChild(this.operationDockContainer);
-		this.ui.addChild(this.promptInputSpacer);
-		this.ui.addChild(this.editorContainer);
-		this.ui.addChild(this.widgetContainerBelow);
-		this.ui.addChild(this.footer);
+		// Composer controls own the full terminal width, not the transcript's
+		// narrower navigation lane. Register containers so replacement editors,
+		// selectors and extension widgets inherit the same width contract.
+		this.ui.addChild(this.operationDockContainer, { fullWidth: true });
+		this.ui.addChild(this.promptInputSpacer, { fullWidth: true });
+		this.ui.addChild(this.editorContainer, { fullWidth: true });
+		this.ui.addChild(this.widgetContainerBelow, { fullWidth: true });
+		this.ui.addChild(this.footer, { fullWidth: true });
 		this.ui.setFocus(this.editor);
 
 		this.setupKeyHandlers();
@@ -6368,11 +6374,11 @@ export class InteractiveMode {
 		if (factory) {
 			// Create and add custom footer, passing the data provider
 			this.customFooter = factory(this.ui, theme, this.footerDataProvider);
-			this.ui.addChild(this.customFooter);
+			this.ui.addChild(this.customFooter, { fullWidth: true });
 		} else {
 			// Restore built-in footer
 			this.customFooter = undefined;
-			this.ui.addChild(this.footer);
+			this.ui.addChild(this.footer, { fullWidth: true });
 		}
 
 		this.ui.requestRender();

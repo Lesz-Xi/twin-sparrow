@@ -557,6 +557,10 @@ export class Container implements Component {
 		}
 	}
 
+	protected renderChild(component: Component, width: number): string[] {
+		return component.render(width);
+	}
+
 	render(width: number): string[] {
 		const childArrays: string[][] = [];
 		let cacheHit =
@@ -564,7 +568,7 @@ export class Container implements Component {
 			this.renderCache.width === width &&
 			this.renderCache.childArrays.length === this.children.length;
 		for (let i = 0; i < this.children.length; i++) {
-			const childLines = this.children[i]!.render(width);
+			const childLines = this.renderChild(this.children[i]!, width);
 			childArrays.push(childLines);
 			if (cacheHit && childLines !== this.renderCache!.childArrays[i]) {
 				cacheHit = false;
@@ -589,6 +593,62 @@ export class Container implements Component {
  */
 export class TUI extends Container {
 	public terminal: Terminal;
+	// Width is allocated at the root: transcript children keep the navigation
+	// gutter; explicitly opted-in controls receive the whole terminal width.
+	private readonly fullWidthComponents = new Set<Component>();
+	private fullWidthLineRanges: { start: number; end: number }[] = [];
+	private renderedChildLineCount = 0;
+
+	override addChild(
+		component: Component,
+		options?: { readonly fullWidth?: boolean },
+	): void {
+		if (options?.fullWidth) this.fullWidthComponents.add(component);
+		super.addChild(component);
+	}
+
+	override removeChild(component: Component): void {
+		super.removeChild(component);
+		if (!this.children.includes(component))
+			this.fullWidthComponents.delete(component);
+	}
+
+	override clear(): void {
+		super.clear();
+		this.fullWidthComponents.clear();
+	}
+
+	/** Use the same width for control-height measurement and actual painting. */
+	getComponentRenderWidth(component: Component, contentWidth: number): number {
+		return this.fullWidthComponents.has(component)
+			? Math.max(1, this.terminal.columns)
+			: contentWidth;
+	}
+
+	protected override renderChild(
+		component: Component,
+		width: number,
+	): string[] {
+		const lines = component.render(
+			this.getComponentRenderWidth(component, width),
+		);
+		const start = this.renderedChildLineCount;
+		this.renderedChildLineCount += lines.length;
+		if (this.fullWidthComponents.has(component) && lines.length > 0) {
+			this.fullWidthLineRanges.push({
+				start,
+				end: this.renderedChildLineCount,
+			});
+		}
+		return lines;
+	}
+
+	override render(width: number): string[] {
+		this.fullWidthLineRanges = [];
+		this.renderedChildLineCount = 0;
+		return super.render(width);
+	}
+
 	private previousLines: string[] = [];
 	/**
 	 * Stable hit-test snapshot of the last fully painted *logical* content frame.
@@ -657,6 +717,10 @@ export class TUI extends Container {
 				height: number;
 				contentWidth: number;
 				lines: string[];
+				fullWidthLineRanges: readonly {
+					readonly start: number;
+					readonly end: number;
+				}[];
 				scrollbarReserved: boolean;
 		  }
 		| undefined;
@@ -786,7 +850,8 @@ export class TUI extends Container {
 
 	/**
 	 * Last fully painted content frame — use for mouse hit-testing so width and
-	 * line indices match what the user sees (including scrollbar-reserved width).
+	 * line indices match what the user sees. contentWidth is the transcript budget;
+	 * full-width control rows may extend beyond it, up to the terminal width.
 	 *
 	 * Always returns FULL logical content lines. `viewportTop` is a full-content
 	 * coordinate (metrics.top), so callers compute `viewportTop + screenRow` as a
@@ -1399,7 +1464,7 @@ export class TUI extends Container {
 		this.requestRender({ force: true, preserveViewport: true });
 	}
 
-	/** Width last used to render content lines (excludes the scrollbar gutter). */
+	/** Transcript width, excluding navigation. Controls use getComponentRenderWidth. */
 	get contentRenderWidth(): number {
 		const cached = this.cachedViewportContent;
 		if (cached) {
@@ -1499,24 +1564,32 @@ export class TUI extends Container {
 		width: number,
 	): { start: number; end: number } | undefined {
 		let found: { start: number; end: number } | undefined;
-		const visit = (container: Container, start: number): number => {
+		const visit = (
+			container: Container,
+			start: number,
+			containerWidth: number,
+		): number => {
 			let cursor = start;
 			for (const child of container.children) {
-				const childLines = child.render(width);
+				const childWidth =
+					container === this
+						? this.getComponentRenderWidth(child, containerWidth)
+						: containerWidth;
+				const childLines = child.render(childWidth);
 				const end = cursor + childLines.length;
 				if (child === target) {
 					found = { start: cursor, end };
 					return end;
 				}
 				if (child instanceof Container) {
-					visit(child, cursor);
+					visit(child, cursor, childWidth);
 					if (found) return end;
 				}
 				cursor = end;
 			}
 			return cursor;
 		};
-		visit(this, 0);
+		visit(this, 0, width);
 		return found;
 	}
 
@@ -1975,6 +2048,7 @@ export class TUI extends Container {
 		lines: string[],
 		termWidth: number,
 		termHeight: number,
+		paintWidth = termWidth,
 	): string[] {
 		if (this.overlayStack.length === 0) return lines;
 
@@ -2084,7 +2158,7 @@ export class TUI extends Container {
 						truncatedOverlayLine,
 						col,
 						w,
-						termWidth,
+						paintWidth,
 					);
 				}
 			}
@@ -2297,6 +2371,14 @@ export class TUI extends Container {
 			: this.limitViewportRidgeMarkers(markers, configuredLimit);
 	}
 
+	private isFullWidthContentLine(line: number): boolean {
+		return (
+			this.cachedViewportContent?.fullWidthLineRanges.some(
+				(range) => line >= range.start && line < range.end,
+			) ?? false
+		);
+	}
+
 	private renderViewportScrollbar(
 		lines: string[],
 		metrics: ViewportMetrics,
@@ -2328,7 +2410,12 @@ export class TUI extends Container {
 		const visibleOffset = Math.max(0, lines.length - metrics.height);
 		return lines.map((line, index) => {
 			const screenRow = index - visibleOffset;
-			if (screenRow < 0 || screenRow >= trackHeight) return line;
+			if (
+				screenRow < 0 ||
+				screenRow >= trackHeight ||
+				this.isFullWidthContentLine(metrics.top + screenRow)
+			)
+				return line;
 			const cell =
 				screenRow >= thumbTop && screenRow < thumbTop + thumbHeight
 					? TUI.VIEWPORT_SCROLLBAR_THUMB
@@ -2380,9 +2467,24 @@ export class TUI extends Container {
 		visibleOffset: number,
 		trackHeight: number,
 		width: number,
+		viewportTop: number,
 	): string[] {
 		const model = this.viewportRidgeModel;
-		if (!model || trackHeight < 3) return lines;
+		// A preview may cover transcript rows, never a full-width input/control.
+		let firstRow = markerRow;
+		let endRow = markerRow + 1;
+		while (
+			firstRow > 0 &&
+			!this.isFullWidthContentLine(viewportTop + firstRow - 1)
+		)
+			firstRow--;
+		while (
+			endRow < trackHeight &&
+			!this.isFullWidthContentLine(viewportTop + endRow)
+		)
+			endRow++;
+		const previewHeight = endRow - firstRow;
+		if (!model || previewHeight < 3) return lines;
 		const previewWidth = Math.min(
 			TUI.VIEWPORT_RIDGE_PREVIEW_MAX_WIDTH,
 			width - TUI.VIEWPORT_RIDGE_RESERVED_COLS - 4,
@@ -2393,15 +2495,12 @@ export class TUI extends Container {
 		const innerWidth = previewWidth - 4;
 		const body = this.viewportPreviewBody(marker, innerWidth).slice(
 			0,
-			Math.max(1, trackHeight - 2),
+			Math.max(1, previewHeight - 2),
 		);
 		const cardHeight = body.length + 2;
 		const top = Math.max(
-			0,
-			Math.min(
-				trackHeight - cardHeight,
-				markerRow - Math.floor(cardHeight / 2),
-			),
+			firstRow,
+			Math.min(endRow - cardHeight, markerRow - Math.floor(cardHeight / 2)),
 		);
 		const border = model.styles.previewBorder;
 		const card = [
@@ -2465,7 +2564,16 @@ export class TUI extends Container {
 				: [VIEWPORT_RETURN_GLYPH];
 		const controlWidth = visibleWidth(control[0] ?? VIEWPORT_RETURN_GLYPH);
 		const startCol = Math.max(0, Math.floor((width - controlWidth) / 2));
-		const startScreenRow = Math.max(0, metrics.height - control.length);
+		let startScreenRow = Math.max(0, metrics.height - control.length);
+		while (
+			startScreenRow >= 0 &&
+			control.some((_, row) =>
+				this.isFullWidthContentLine(metrics.top + startScreenRow + row),
+			)
+		) {
+			startScreenRow--;
+		}
+		if (startScreenRow < 0) return lines;
 		const style = this.viewportReturnControlHovered
 			? this.viewportRidgeModel.styles.active
 			: this.pendingViewportUpdateCount > 0
@@ -2498,9 +2606,17 @@ export class TUI extends Container {
 		const model = this.viewportRidgeModel;
 		let result = [...lines];
 		const trackHeight = Math.max(1, Math.min(metrics.height, result.length));
-		const edgeInset = trackHeight >= 7 ? 2 : 0;
+		const transcriptRows = Array.from(
+			{ length: trackHeight },
+			(_, row) => row,
+		).filter((row) => !this.isFullWidthContentLine(metrics.top + row));
+		if (transcriptRows.length === 0) {
+			this.paintedViewportRidge = undefined;
+			return this.renderViewportReturnControl(lines, metrics, width);
+		}
+		const edgeInset = transcriptRows.length >= 7 ? 2 : 0;
 		const firstSlot = edgeInset;
-		const lastSlot = Math.max(firstSlot, trackHeight - edgeInset - 1);
+		const lastSlot = Math.max(firstSlot, transcriptRows.length - edgeInset - 1);
 		const markerCapacity = lastSlot - firstSlot + 1;
 		const markers = this.limitViewportRidgeMarkers(
 			this.viewportRidgeMarkers(),
@@ -2512,7 +2628,7 @@ export class TUI extends Container {
 		}
 
 		const visibleOffset = Math.max(0, result.length - metrics.height);
-		const centerSlot = Math.floor((trackHeight - 1) / 2);
+		const centerSlot = Math.floor((transcriptRows.length - 1) / 2);
 		const upwardCapacity = centerSlot - firstSlot + 1;
 		// Early checkpoints grow upward without moving the latest target. Once that
 		// half is full, later prompts continue downward until physical capacity.
@@ -2526,14 +2642,15 @@ export class TUI extends Container {
 
 		for (let index = 0; index < markers.length; index += 1) {
 			const marker = markers[index]!;
-			const row = markerTop + index;
+			const row = transcriptRows[markerTop + index];
+			if (row === undefined) continue;
 			rowIds.set(row + 1, marker.id);
 			markerRows.set(marker.id, row);
 		}
 
 		const activeId = this.viewportRidgeHoverId ?? this.viewportRidgeSelectedId;
 		const activeRow = activeId ? markerRows.get(activeId) : undefined;
-		for (let row = markerTop; row < markerTop + markers.length; row += 1) {
+		for (const row of markerRows.values()) {
 			const markerId = rowIds.get(row + 1);
 			const marker = markerId
 				? markers.find((candidate) => candidate.id === markerId)
@@ -2590,6 +2707,7 @@ export class TUI extends Container {
 				visibleOffset,
 				trackHeight,
 				width,
+				metrics.top,
 			);
 		}
 		return this.renderViewportReturnControl(result, metrics, width);
@@ -2615,7 +2733,12 @@ export class TUI extends Container {
 	private renderContentLines(width: number, height: number): string[] {
 		let lines = this.render(width);
 		if (this.overlayStack.length > 0) {
-			lines = this.compositeOverlays(lines, width, height);
+			lines = this.compositeOverlays(
+				lines,
+				width,
+				height,
+				this.terminal.columns,
+			);
 		}
 		return lines;
 	}
@@ -3198,6 +3321,7 @@ export class TUI extends Container {
 			// mascot PNG. The renderer already strips image payloads that are above the visible
 			// viewport, so retaining them here does not make the mascot a sticky overlay.
 			lines: stripImagePayloadsForViewportCache(newLines),
+			fullWidthLineRanges: this.fullWidthLineRanges,
 			scrollbarReserved: viewportContent.scrollbarReserved,
 		};
 		const manualViewportActive = this.viewportFollowState === "reading";
