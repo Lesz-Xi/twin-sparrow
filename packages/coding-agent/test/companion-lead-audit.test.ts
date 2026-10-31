@@ -55,4 +55,45 @@ describe("the companion lead audit", () => {
 			{ lead: "atoman", line: "The migration has no down step." },
 		]);
 	});
+
+	it("counts focus-mode changes and what became of next-mode proposals", () => {
+		const custom = (customType: string, data: object) =>
+			JSON.stringify({ type: "custom", customType, data });
+		const jsonl = [
+			custom("focus-mode-proposal", {
+				from: "ship",
+				to: "review",
+				outcome: "accepted",
+			}),
+			custom("focus-mode-change", {
+				from: "ship",
+				to: "review",
+				via: "proposal",
+			}),
+			custom("focus-mode-proposal", {
+				from: "review",
+				to: "ship",
+				outcome: "declined",
+			}),
+			custom("focus-mode-proposal", {
+				from: "review",
+				to: "curious",
+				outcome: "superseded",
+			}),
+			custom("focus-mode-change", {
+				from: "review",
+				to: "reading",
+				via: "key",
+			}),
+			custom("reviewable-artifact", {}),
+		].join("\n");
+		const audit = auditCompanionLeads(jsonl);
+		expect(audit.modeChanges).toBe(2);
+		expect(audit.proposals).toEqual({
+			accepted: 1,
+			declined: 1,
+			superseded: 1,
+		});
+		expect(audit.assistantTurns).toBe(0);
+	});
 });

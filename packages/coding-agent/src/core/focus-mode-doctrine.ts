@@ -9,6 +9,7 @@ import {
 	type FocusMode,
 	isFocusMode,
 } from "./focus-mode-context.js";
+import { NEXT_MODE_TAG } from "./focus-mode-proposal.js";
 import { WITNESS_TAG } from "./witness-line.js";
 
 /**
@@ -272,6 +273,17 @@ const NAMES = { solaris: "Solaris", atoman: "Atoman" } as const;
  * "Solaris seeks the right shape before movement. Atoman seeks the right move
  * once the shape is clear." (APPEND_SYSTEM.md)
  */
+/**
+ * What the witness asks after a long run of one lead (every 10th turn in a
+ * row), in APPEND_SYSTEM.md's own words: Solaris checks Atoman's pace, Atoman
+ * checks that Solaris's space is still moving.
+ */
+const STREAK_CHECK_INS = {
+	atoman: "Pace okay? Want us to soften the edge for a minute?",
+	solaris:
+		"We've held the space long enough. Want us to cut a concrete path now?",
+} as const;
+
 export const WITNESS_DUTIES = {
 	solaris: "Is this still the right thing, and what will it cost?",
 	atoman: "What is the next move, and how would we check it?",
@@ -287,6 +299,10 @@ export const WITNESS_DUTIES = {
 export function formatFocusModePromptSection(
 	loaded: LoadedFocusModeDoctrine,
 	turnLead?: "solaris" | "atoman" | "blended",
+	options: {
+		/** How many turns in a row this turn's lead has led, this one included. */
+		streak?: number;
+	} = {},
 ): string {
 	const { doctrine } = loaded;
 	const modeLead = FOCUS_MODE_LEADS[doctrine.mode];
@@ -321,7 +337,17 @@ export function formatFocusModePromptSection(
 			...doctrine.skills.map((skill) => `- ${skill.name}: ${skill.when}`),
 		);
 	if (doctrine.next.length > 0)
-		lines.push(`Work here usually moves next to: ${doctrine.next.join(", ")}.`);
+		lines.push(
+			`Work here usually moves next to: ${doctrine.next.join(", ")}. When this mode's work is done and the next is clear, end the reply with ${NEXT_MODE_TAG.open}MODE${NEXT_MODE_TAG.close}, MODE one of those; Chief confirms it, so never mention it in prose.`,
+		);
+	const streak = options.streak ?? 0;
+	if (turnLead !== "blended" && streak >= 10 && streak % 10 === 0) {
+		const lead = turnLead ?? modeLead;
+		const witness = lead === "solaris" ? "atoman" : "solaris";
+		lines.push(
+			`${NAMES[lead]} has led ${streak} turns in a row: before answering, ${NAMES[witness]} asks Chief in one line: "${STREAK_CHECK_INS[lead]}"`,
+		);
+	}
 	lines.push(
 		"This guides the turn; Chief's explicit intent and the hard safety and source-grounding rules come first.",
 	);

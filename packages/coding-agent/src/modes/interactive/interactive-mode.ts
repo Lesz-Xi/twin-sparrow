@@ -156,6 +156,10 @@ import {
 	loadFocusModeDoctrine,
 } from "../../core/focus-mode-doctrine.js";
 import {
+	extractNextMode,
+	FocusModeProposals,
+} from "../../core/focus-mode-proposal.js";
+import {
 	FooterDataProvider,
 	type ReadonlyFooterDataProvider,
 } from "../../core/footer-data-provider.js";
@@ -2436,6 +2440,12 @@ export class InteractiveMode {
 	// Status line tracking (for mutating immediately-sequential status updates)
 	private lastStatusSpacer: Spacer | undefined = undefined;
 	private lastStatusText: Text | undefined = undefined;
+	/** The next mode a reply proposed, waiting for Chief (plan 10, Phase 5). */
+	private readonly focusModeProposals = new FocusModeProposals();
+	/** The focus mode changed since Chief's last prompt: marked on the ribbon. */
+	private focusModeChanged = false;
+	/** Replies that ended a turn this session: the clock for not re-offering a declined mode. */
+	private finalReplies = 0;
 
 	// Streaming message tracking
 	private streamingComponent: AssistantMessageComponent | undefined = undefined;
@@ -4926,7 +4936,24 @@ export class InteractiveMode {
 		this.renderMainSurfaceContainer();
 	}
 
-	private applyFocusMode(mode: FocusMode): void {
+	/**
+	 * Changes the focus mode. No change is silent (plan 10, Phase 5): it is
+	 * marked on the continuity ribbon until Chief's next prompt (A1: the ribbon
+	 * owns orientation) and recorded in the session, with how it came about.
+	 */
+	private applyFocusMode(
+		mode: FocusMode,
+		via: "key" | "command" | "proposal" = "command",
+	): void {
+		const from = this.settingsManager.getFocusMode();
+		if (mode === from) return;
+		if (via !== "proposal") this.settleFocusModeProposal("superseded");
+		this.sessionManager.appendCustomEntry("focus-mode-change", {
+			from,
+			to: mode,
+			via,
+		});
+		this.focusModeChanged = true;
 		this.settingsManager.setFocusMode(mode);
 		setTranscriptFocusMode(mode);
 		this.rebuildChatFromMessages();
@@ -4953,7 +4980,60 @@ export class InteractiveMode {
 	}
 
 	private cycleFocusMode(): void {
-		this.applyFocusMode(getNextFocusMode(this.settingsManager.getFocusMode()));
+		this.applyFocusMode(
+			getNextFocusMode(this.settingsManager.getFocusMode()),
+			"key",
+		);
+	}
+
+	/**
+	 * After a reply that ends a turn, offers the next mode it proposes, when
+	 * the current mode's doctrine names it as next and Chief has not just
+	 * declined it. The proposal waits on the ribbon.
+	 */
+	private offerFocusModeProposal(message: AssistantMessage): void {
+		if (message.stopReason !== "stop") return;
+		this.finalReplies += 1;
+		const text = message.content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("\n");
+		const { nextMode } = extractNextMode(text);
+		const from = this.settingsManager.getFocusMode();
+		const offered = this.focusModeProposals.offer(
+			from,
+			nextMode,
+			this.focusModeDoctrine(from).doctrine.next,
+			this.finalReplies,
+		);
+		if (offered) this.refreshContinuityRibbon();
+	}
+
+	/** An empty Enter takes a waiting proposal (decision D3). True when one was taken. */
+	private acceptFocusModeProposal(): boolean {
+		const record = this.settleFocusModeProposal("accepted");
+		if (!record) return false;
+		this.applyFocusMode(record.to, "proposal");
+		return true;
+	}
+
+	/**
+	 * Chief's next prompt keeps the mode: a waiting proposal is declined, and
+	 * a mode change's mark on the ribbon settles.
+	 */
+	private onChiefPrompt(): void {
+		const declined = this.settleFocusModeProposal("declined");
+		const settled = this.focusModeChanged;
+		this.focusModeChanged = false;
+		if (declined || settled) this.refreshContinuityRibbon();
+	}
+
+	private settleFocusModeProposal(
+		outcome: "accepted" | "declined" | "superseded",
+	) {
+		const record = this.focusModeProposals.settle(outcome, this.finalReplies);
+		if (record)
+			this.sessionManager.appendCustomEntry("focus-mode-proposal", record);
+		return record;
 	}
 
 	private applyAutonomyPosture(posture: AutonomyPosture): void {
@@ -5004,6 +5084,8 @@ export class InteractiveMode {
 				this.settingsManager.getAutonomyPosture(),
 			),
 			focus: this.settingsManager.getFocusMode(),
+			focusChanged: this.focusModeChanged,
+			proposal: this.focusModeProposals.pending?.to,
 			liveness,
 			nextHint: nextHint?.trim() || undefined,
 			artifactGate: this.currentArtifactGateSignal
@@ -5599,6 +5681,7 @@ export class InteractiveMode {
 				: path;
 			this.showStatus(
 				`${formatTranscriptFocusModeStatus()} · doctrine ${shown}`,
+				{ askedFor: true },
 			);
 			if (problems.length > 0) this.showWarning(problems.join("\n"));
 			return;
@@ -5609,7 +5692,7 @@ export class InteractiveMode {
 			return;
 		}
 
-		this.applyFocusMode(rawArg);
+		this.applyFocusMode(rawArg, "command");
 	}
 
 	private handleVoiceCommand(text: string): void {
@@ -7302,7 +7385,11 @@ export class InteractiveMode {
 	private setupEditorSubmitHandler(): void {
 		this.defaultEditor.onSubmit = async (text: string) => {
 			text = text.trim();
-			if (!text) return;
+			if (!text) {
+				this.acceptFocusModeProposal();
+				return;
+			}
+			this.onChiefPrompt();
 			if (this.contextAperture && !this.contextAperture.canSubmit(text)) return;
 
 			if (text.startsWith("/") && !containsImageLikeReference(text)) {
@@ -8076,6 +8163,7 @@ export class InteractiveMode {
 						);
 					}
 					this.reconcilePendingAdmissionCommandArtifacts(this.streamingMessage);
+					this.offerFocusModeProposal(this.streamingMessage);
 
 					// Plan posture / /plan skill: isolate plan body into Plan Aperture (not main transcript)
 					let capturedPlan = false;
@@ -8512,9 +8600,19 @@ export class InteractiveMode {
 	 * If multiple status messages are emitted back-to-back (without anything else being added to the chat),
 	 * we update the previous status line instead of appending new ones to avoid log spam.
 	 */
-	private showStatus(message: string): void {
+	private showStatus(
+		message: string,
+		options: {
+			/** Chief asked for it (/focus-mode status): an answer, not an orientation toast. */
+			askedFor?: boolean;
+		} = {},
+	): void {
 		// A1: pure orientation theater belongs on the continuity ribbon, not chat
-		if (!ABSENCE.allowOrientationToast && isOrientationStatusMessage(message)) {
+		if (
+			!options.askedFor &&
+			!ABSENCE.allowOrientationToast &&
+			isOrientationStatusMessage(message)
+		) {
 			this.refreshContinuityRibbon();
 			requestSoftUiRender(this.ui);
 			return;

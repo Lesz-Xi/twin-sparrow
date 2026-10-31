@@ -7,7 +7,7 @@
 - Phase 2 is implemented and committed: the runtime here, and the plugin as `twin-sparrow` 0.0.14 (2b).
 - Phases 3 and 4 are implemented and committed; Phase 4's 20-turn test is Chief's to run.
 - Phase 6 (doctrine sync) is done, in `~/.twin-sparrow/agent/` (outside the repo).
-- Phase 5 is not started.
+- Phase 5 is implemented and committed; its acceptance waits on real use.
 
 **Lenses:**
 - think-different (the product decision);
@@ -769,6 +769,35 @@ That is +136 to +213 tokens a turn. A test holds each section at 320 or fewer.
 **Acceptance:**
 - No silent mode change, by transcript audit.
 - The proposal acceptance rate is recorded. If it stays below about half, proposals are tuned or removed (decision D3).
+
+**Done (2026-10-31). It was built inside the Absence Law, which is Chief's own TUI doctrine.** A1 says "No orientation toast — Continuity ribbon owns pole/posture/liveness", and the ribbon's tests pin that its default state stays empty. So the ribbon carries what this plan had put in chat lines:
+- **Mode changes are never silent.**
+  - `applyFocusMode` records a `focus-mode-change` entry (`from`, `to`, `via`: key, command or proposal).
+  - The ribbon shows `→ mode` in the accent colour until Chief's next prompt, including a change back to ship, which the ribbon otherwise hides.
+  - No chat line, per A1.
+- **Proposals** (`core/focus-mode-proposal.ts`).
+  - The mode section asks for `<next-mode>MODE</next-mode>` (one of the doctrine's `next` modes) when the mode's work is done.
+  - The tag is never shown: the TUI peels it, and plain-text surfaces strip it.
+  - The ribbon offers `switch to MODE? ⏎` in its own slot, priority 1.5, so it survives narrow widths.
+  - An empty Enter takes it; Chief's next prompt declines it; another mode change supersedes it.
+  - A declined mode is not offered again for 5 replies.
+  - Each outcome is recorded as `focus-mode-proposal`.
+  - The model raises proposals, judging when the work is done, rather than keyword heuristics guessing the arc's phase.
+- **The ribbon's ring:** a non-default mode shows the current lead's ring (`◌ craft`, `◉ review`). The default footer stays empty: the transcript header already names each turn's lead.
+- **The streak check-in is now in the runtime.** `AgentSession._leadStreak` counts the replies in a row led by this turn's lead. On every 10th, the witness asks Chief first, in `APPEND_SYSTEM.md`'s own check-in words. It is phrased as the witness asking, not as a meter.
+- **A Phase 3 bug, fixed.** Bare `/focus-mode` was meant to show where the doctrine comes from, but A1's filter swallowed any status starting "focus:". `showStatus` now takes `{ askedFor: true }` for an answer Chief asked for.
+- **Cost:** the mode section is 322–382 tokens (+42 for the proposal line). The test budget is now 400.
+
+**Verification:**
+- `test/focus-mode-proposal.test.ts`, 16 tests: the tag; the offer rules; the prompt lines; a 10-prompt session whose 10th system prompt carries the check-in; the ribbon; the TUI wiring with stand-ins (accept, decline, supersede, an unnamed mode, an empty Enter through the real submit handler); and the status bypass.
+- The audit's counts are tested.
+- 12 of 12 mutants were killed.
+- `tsgo` is clean, and biome is clean on the changed files.
+- The full suite is at its known baseline.
+
+**Not covered by a test:** the one-line call from the TUI's `message_end` handler into `offerFocusModeProposal`.
+
+**Acceptance, still to come:** the audit's proposal outcomes over real use. If fewer than about half are accepted, proposals are tuned or removed (D3).
 
 ### Phase 6 — Doctrine sync
 

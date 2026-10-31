@@ -69,8 +69,9 @@ describe("focus-mode doctrine", () => {
 				expect(section).toContain(`- ${skill.name}: ${skill.when}`);
 			// The old tags no code read are gone.
 			expect(section).not.toMatch(/biases|soft behavioral signal|-eligible/);
-			// The relation and the witness protocol included (plan 10, Phases 3 and 4).
-			expect(countTextTokens(section).tokens).toBeLessThanOrEqual(360);
+			// The relation, the witness protocol and the next-mode protocol included
+			// (plan 10, Phases 3 to 5): 322 to 382 tokens on 2026-10-31.
+			expect(countTextTokens(section).tokens).toBeLessThanOrEqual(400);
 		},
 	);
 

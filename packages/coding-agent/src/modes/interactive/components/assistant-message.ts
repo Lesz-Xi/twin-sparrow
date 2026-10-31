@@ -7,6 +7,7 @@ import {
 	Text,
 } from "@twin-sparrow/tui";
 import { marked } from "marked";
+import { extractNextMode } from "../../../core/focus-mode-proposal.js";
 import { extractWitnessLine } from "../../../core/witness-line.js";
 import { getMarkdownTheme, theme } from "../theme/theme.js";
 import { assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
@@ -851,7 +852,10 @@ export class AssistantMessageComponent extends Container {
 				// Peel protocol/role acknowledgment lines out of prose (skill reads already
 				// prove load — gate chrome is redundant costume, so do not re-render it).
 				const { remainder } = extractSkillGateFromText(content.text);
-				const { remainder: prose, witness } = extractWitnessLine(remainder);
+				const { remainder: withoutWitness, witness } =
+					extractWitnessLine(remainder);
+				// A next-mode proposal is offered on the ribbon, never shown in prose.
+				const { remainder: prose } = extractNextMode(withoutWitness);
 				const bodyText = prose.trim();
 				const witnessLine =
 					witness && shouldRenderWitnessLine()

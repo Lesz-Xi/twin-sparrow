@@ -10,7 +10,9 @@ import { parseArgs } from "node:util";
  * "shared" (blended) should come only from a turn the two share on purpose,
  * such as /twin, and "unstamped" not at all. It also counts the witness lines
  * replies carried: Phase 4 of plan 10 asks that they come on at most a third
- * of replies, each one earning its line (`--witness` lists them).
+ * of replies, each one earning its line (`--witness` lists them). And it
+ * counts focus-mode changes and what became of next-mode proposals (Phase 5:
+ * if fewer than about half are accepted, proposals are tuned or removed).
  */
 export interface CompanionLeadAudit {
 	readonly assistantTurns: number;
@@ -25,6 +27,17 @@ export interface CompanionLeadAudit {
 		readonly lead: string;
 		readonly line: string;
 	}[];
+	/** Focus-mode changes recorded in the session (plan 10, Phase 5). */
+	readonly modeChanges: number;
+	/**
+	 * What became of next-mode proposals: Enter took them, a prompt declined
+	 * them, or another mode change superseded them.
+	 */
+	readonly proposals: {
+		readonly accepted: number;
+		readonly declined: number;
+		readonly superseded: number;
+	};
 }
 
 /** The last complete witness line in a reply's text (see assistant-message.ts). */
@@ -54,12 +67,31 @@ export function auditCompanionLeads(jsonl: string): CompanionLeadAudit {
 		unstamped: 0,
 		replies: 0,
 		witnessLines: [] as { lead: string; line: string }[],
+		modeChanges: 0,
+		proposals: { accepted: 0, declined: 0, superseded: 0 },
 	};
 	for (const line of jsonl.split("\n")) {
 		let entry: unknown;
 		try {
 			entry = JSON.parse(line);
 		} catch {
+			continue;
+		}
+		const custom = entry as {
+			type?: unknown;
+			customType?: unknown;
+			data?: { outcome?: unknown };
+		};
+		if (custom?.type === "custom") {
+			if (custom.customType === "focus-mode-change") audit.modeChanges += 1;
+			const outcome = custom.data?.outcome;
+			if (
+				custom.customType === "focus-mode-proposal" &&
+				(outcome === "accepted" ||
+					outcome === "declined" ||
+					outcome === "superseded")
+			)
+				audit.proposals[outcome] += 1;
 			continue;
 		}
 		const message = (
@@ -115,8 +147,13 @@ function main(): void {
 	let withoutLead = 0;
 	let replies = 0;
 	let witnessed = 0;
+	let modeChanges = 0;
+	const proposals = { accepted: 0, declined: 0, superseded: 0 };
 	for (const file of files) {
 		const audit = auditCompanionLeads(readFileSync(file, "utf8"));
+		modeChanges += audit.modeChanges;
+		for (const outcome of ["accepted", "declined", "superseded"] as const)
+			proposals[outcome] += audit.proposals[outcome];
 		if (audit.assistantTurns === 0) continue;
 		withoutLead += audit.shared + audit.unstamped;
 		replies += audit.replies;
@@ -130,6 +167,9 @@ function main(): void {
 	}
 	process.stdout.write(
 		`${files.length} session files; ${withoutLead} turns without a lead (shared or unstamped); witness lines on ${witnessed} of ${replies} replies.\n`,
+	);
+	process.stdout.write(
+		`${modeChanges} focus-mode changes; next-mode proposals: ${proposals.accepted} accepted, ${proposals.declined} declined, ${proposals.superseded} superseded.\n`,
 	);
 }
 

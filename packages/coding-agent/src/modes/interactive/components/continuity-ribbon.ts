@@ -25,13 +25,26 @@ export type ContinuityPole = "solaris" | "atoman" | "blended" | "none";
 export type ContinuityLiveness = "idle" | "working" | "plan" | "error";
 
 export type ContinuitySnapshot = {
-	/** Routing metadata retained for compatibility; not displayed in the footer. */
+	/**
+	 * The current lead. Its ring shows beside a non-default focus mode only:
+	 * the transcript header already names each turn's lead.
+	 */
 	pole: ContinuityPole;
 	/** Optional short task/goal label (omit in v1 if noisy) */
 	arc?: string;
 	posture: AutonomyPosture;
-	/** Only shown when non-default focus */
+	/**
+	 * Shown when non-default, with the lead's ring beside it (plan 10, Phase 5):
+	 * the ribbon owns orientation (Absence Law A1).
+	 */
 	focus?: FocusMode;
+	/**
+	 * The focus mode just changed: shown as `→ mode`, even the default, until
+	 * Chief's next prompt, so no change of mode is silent.
+	 */
+	focusChanged?: boolean;
+	/** A proposed next mode, waiting for Chief: Enter takes it, anything else keeps the mode. */
+	proposal?: FocusMode;
 	liveness: ContinuityLiveness;
 	/** ≤ ~40 chars when present */
 	nextHint?: string;
@@ -77,11 +90,31 @@ function formatPostureSlot(posture: AutonomyPosture): string | undefined {
 	return theme.fg("muted", `${glyph} ${normalized}`);
 }
 
-function formatFocusSlot(focus: FocusMode | undefined): string | undefined {
-	if (!focus || focus === DEFAULT_FOCUS_MODE) {
-		return undefined;
-	}
-	return theme.fg("muted", focus);
+const POLE_RINGS: Readonly<Record<ContinuityPole, string>> = {
+	solaris: "◌",
+	atoman: "◉",
+	blended: "◌◉",
+	none: "",
+};
+
+function formatFocusSlot(
+	focus: FocusMode | undefined,
+	pole: ContinuityPole,
+	changed?: boolean,
+): string | undefined {
+	if (!focus) return undefined;
+	if (changed) return theme.fg("accent", `→ ${focus}`);
+	if (focus === DEFAULT_FOCUS_MODE) return undefined;
+	const ring = POLE_RINGS[pole];
+	return ring
+		? `${theme.fg("dim", ring)} ${theme.fg("muted", focus)}`
+		: theme.fg("muted", focus);
+}
+
+function formatProposalSlot(
+	proposal: FocusMode | undefined,
+): string | undefined {
+	return proposal ? theme.fg("accent", `switch to ${proposal}? ⏎`) : undefined;
 }
 
 function formatLivenessSlot(liveness: ContinuityLiveness): string | undefined {
@@ -134,7 +167,14 @@ export function formatContinuityRibbon(
 	const posture = formatPostureSlot(snapshot.posture);
 	if (posture) slots.push({ id: "posture", priority: 3, text: posture });
 
-	const focus = formatFocusSlot(snapshot.focus);
+	const proposal = formatProposalSlot(snapshot.proposal);
+	if (proposal) slots.push({ id: "proposal", priority: 1.5, text: proposal });
+
+	const focus = formatFocusSlot(
+		snapshot.focus,
+		snapshot.pole,
+		snapshot.focusChanged,
+	);
 	if (focus) slots.push({ id: "focus", priority: 4, text: focus });
 
 	const arc = formatArcSlot(snapshot.arc);

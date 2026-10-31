@@ -126,6 +126,7 @@ import {
 	formatFocusModePromptSection,
 	loadFocusModeDoctrine,
 } from "./focus-mode-doctrine.js";
+import { stripNextModeTags } from "./focus-mode-proposal.js";
 import type { BashExecutionMessage, CustomMessage } from "./messages.js";
 import type { ModelRegistry } from "./model-registry.js";
 import {
@@ -913,6 +914,25 @@ export class AgentSession {
 		});
 	}
 
+	/**
+	 * How many turns in a row `lead` has led, this one included: the replies
+	 * that ended earlier turns (stopReason "stop"), counted back from the
+	 * latest until one was led by someone else.
+	 */
+	private _leadStreak(lead: AssistantCompanion): number {
+		if (lead === "blended") return 0;
+		let streak = 1;
+		for (let i = this.agent.state.messages.length - 1; i >= 0; i--) {
+			const message = this.agent.state.messages[i];
+			if (message.role !== "assistant") continue;
+			const reply = message as AssistantMessage;
+			if (reply.stopReason !== "stop") continue;
+			if (reply.companion !== lead) break;
+			streak++;
+		}
+		return streak;
+	}
+
 	private _appendRuntimeContextToSystemPrompt(prompt: string): string {
 		const sections = [
 			formatFocusModePromptSection(
@@ -922,6 +942,7 @@ export class AgentSession {
 					),
 				}),
 				this.turnCompanion.orientation,
+				{ streak: this._leadStreak(this.turnCompanion.orientation) },
 			),
 		];
 		const autonomySection = formatAutonomyPosturePromptSection(
@@ -5422,7 +5443,7 @@ export class AgentSession {
 			}
 		}
 		// Voice and copy read plain text: the witness's line is its sentence, not a tag.
-		text = unwrapWitnessTags(text);
+		text = stripNextModeTags(unwrapWitnessTags(text));
 
 		return text.trim() || undefined;
 	}

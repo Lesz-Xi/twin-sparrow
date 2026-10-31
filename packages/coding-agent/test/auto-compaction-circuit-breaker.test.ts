@@ -222,10 +222,11 @@ describe("auto-compaction context-pressure circuit breaker", () => {
 				{
 					id: "tiny-context",
 					// Big enough for the run to finish after the failed compaction, small
-					// enough for the tool result to cross the red threshold: 1,800 to 1,900
-					// pass (2026-10-31). The band moves with the system prompt's size, the
-					// focus mode's section included.
-					contextWindow: 1_850,
+					// enough for the tool result to cross the red threshold. The band moves
+					// with the system prompt's size, the focus mode's section included: on
+					// 2026-10-31, 1,900 to 2,050+ passed on the committed tree and 1,850 to
+					// 2,000 on a working copy with other in-flight work; 1,950 is in both.
+					contextWindow: 1_950,
 					maxTokens: 10,
 				},
 			],
@@ -278,10 +279,11 @@ describe("auto-compaction context-pressure circuit breaker", () => {
 				{
 					id: "tiny-context",
 					// Big enough for the run to finish after the failed compaction, small
-					// enough for the tool result to cross the red threshold: 1,800 to 1,900
-					// pass (2026-10-31). The band moves with the system prompt's size, the
-					// focus mode's section included.
-					contextWindow: 1_850,
+					// enough for the tool result to cross the red threshold. The band moves
+					// with the system prompt's size, the focus mode's section included: on
+					// 2026-10-31, 1,900 to 2,050+ passed on the committed tree and 1,850 to
+					// 2,000 on a working copy with other in-flight work; 1,950 is in both.
+					contextWindow: 1_950,
 					maxTokens: 10,
 				},
 			],
