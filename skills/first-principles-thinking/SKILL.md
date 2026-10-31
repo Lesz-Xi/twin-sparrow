@@ -2,6 +2,7 @@
 name: first-principles-thinking
 description: >
   Use first-principles reasoning to decompose problems to fundamentals, challenge assumptions, and rebuild solutions from constraints.
+  Use when the user runs /first-principles-thinking, @first-principles-thinking, or first principles, FPT, decompose to fundamentals, challenge assumptions.
 ---
 
 # FPT-SKILL.md — First-Principles Thinking Skill
