@@ -1,5 +1,7 @@
 import { resetCapabilitiesCache } from "@twin-sparrow/tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
+import { looksLikeToolHeaderLine } from "../src/modes/interactive/components/tool-row-hit-test.js";
 import {
 	formatImageChipLabel,
 	formatVisibleUserMessageText,
@@ -96,5 +98,21 @@ describe("user message attachment-only rendering", () => {
 		expect(
 			getUserMessageImageBlocks([{ type: "text", text: "see this" }, image]),
 		).toEqual([image]);
+	});
+});
+
+describe("Chief's mark", () => {
+	it("starts Chief's message with ●, the rings' centre, not the › caret", () => {
+		const [first = ""] = new UserMessageComponent("find me this paper").render(
+			80,
+		);
+		const line = stripAnsiForHitTest(first).trimStart();
+		expect(line.startsWith("● find me this paper")).toBe(true);
+		expect(line).not.toContain("›");
+	});
+
+	it("is not taken for a tool row's header, as › was", () => {
+		expect(looksLikeToolHeaderLine("● find me this paper")).toBe(false);
+		expect(looksLikeToolHeaderLine("› find me this paper")).toBe(true);
 	});
 });
