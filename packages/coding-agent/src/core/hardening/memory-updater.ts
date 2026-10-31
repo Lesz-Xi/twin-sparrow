@@ -10,12 +10,11 @@
  * - No I/O, no side effects.
  */
 
-import { routeAssistantCompanion } from "../companion/companion-routing.js";
+import type { CompanionRoutingDecision } from "../companion/companion-routing.js";
 import { createCheckpointArtifact } from "../memory/memory-checkpoints.js";
 import { isContinuitySensitiveMetaQuestion } from "../working-state.js";
 import {
 	evict,
-	formatCompanionOrientation,
 	MAX_CHECKPOINTS,
 	MAX_COMPANION_RATIONALE_CHARS,
 	MAX_COMPLETED_STEPS,
@@ -438,7 +437,7 @@ function buildCheckpointArtifact(
  * @returns A new TaskMemory candidate (does not mutate input).
  */
 function buildCompanionUpdate(
-	assistantText: string,
+	companion: CompanionRoutingDecision | undefined,
 	current: TaskMemory,
 ): Pick<
 	TaskMemory,
@@ -448,8 +447,10 @@ function buildCompanionUpdate(
 	| "companionCertainty"
 	| "companionPreservedContinuity"
 > {
-	const normalized = assistantText.trim();
-	if (!normalized) {
+	// The session decided the turn's companion from Chief's prompt; memory
+	// records that decision. Re-scoring the assistant's own prose would give one
+	// turn two companions.
+	if (!companion) {
 		return {
 			companionOrientation: current.companionOrientation,
 			companionRationale: current.companionRationale,
@@ -458,28 +459,15 @@ function buildCompanionUpdate(
 			companionPreservedContinuity: current.companionPreservedContinuity,
 		};
 	}
-
-	const decision = routeAssistantCompanion(
-		normalized,
-		current.companionOrientation,
-	);
-	const companionName = formatCompanionOrientation(decision.orientation);
-	const companionRationale = truncateField(
-		decision.preservedContinuity
-			? decision.orientation === "blended"
-				? "The latest assistant turn is low-signal, so the active continuity lens stays blended."
-				: `The latest assistant turn is low-signal, so the active continuity lens stays with ${companionName}.`
-			: decision.orientation === "blended"
-				? "The latest assistant turn carries both reflective and executional signals, so the active continuity lens stays blended."
-				: `The latest assistant turn leans ${companionName}, so the active continuity lens now tracks ${companionName}.`,
-		MAX_COMPANION_RATIONALE_CHARS,
-	);
 	return {
-		companionOrientation: decision.orientation,
-		companionRationale,
-		companionSignal: decision.signal,
-		companionCertainty: decision.certainty,
-		companionPreservedContinuity: decision.preservedContinuity,
+		companionOrientation: companion.orientation,
+		companionRationale: truncateField(
+			companion.rationale,
+			MAX_COMPANION_RATIONALE_CHARS,
+		),
+		companionSignal: companion.signal,
+		companionCertainty: companion.certainty,
+		companionPreservedContinuity: companion.preservedContinuity,
 	};
 }
 
@@ -520,7 +508,7 @@ export function updateMemory(memory: TaskMemory, turn: TurnOutput): TaskMemory {
 		memory.touchedFiles,
 	);
 	const taskPhase = inferPhase(turn.assistantText, memory.taskPhase);
-	const companionUpdate = buildCompanionUpdate(turn.assistantText, memory);
+	const companionUpdate = buildCompanionUpdate(turn.companion, memory);
 	const newObjective = deriveObjective(
 		memory,
 		touchedFiles,

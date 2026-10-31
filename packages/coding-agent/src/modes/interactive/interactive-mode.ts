@@ -4377,6 +4377,7 @@ export class InteractiveMode {
 			getWorkingStatePromptSection: () =>
 				this.session.getWorkingStatePromptSection(),
 			getFocusMode: () => this.settingsManager.getFocusMode(),
+			getTurnCompanion: () => this.session.turnCompanion,
 			runCruciblePass: (task) => this.session.runCruciblePass(task),
 			getCrucible: () => this.session.crucible,
 		});

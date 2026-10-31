@@ -72,6 +72,19 @@ function displayNameForOrientation(
 export function inferCompanionSummaryFrame(
 	messages: AgentMessage[],
 ): CompanionSummaryFrame {
+	// Each turn was stamped with the companion that led it: the summary is
+	// written through the one that led the latest summarized turn. Routing the
+	// text again is only for histories from before turns were stamped.
+	for (let index = messages.length - 1; index >= 0; index -= 1) {
+		const message = messages[index];
+		if (message.role === "assistant" && message.companion) {
+			return createFrame(
+				message.companion,
+				"companion that led the latest summarized turn",
+			);
+		}
+	}
+
 	let sawContinuationOnlyTurn = false;
 	for (let index = messages.length - 1; index >= 0; index -= 1) {
 		const message = messages[index];
@@ -107,8 +120,8 @@ export function inferCompanionSummaryFrame(
 	}
 
 	return createFrame(
-		"blended",
-		"lack of a clear routing signal in the summarized history",
+		"solaris",
+		"default when the summarized history carries no routing signal (Solaris leads first)",
 	);
 }
 

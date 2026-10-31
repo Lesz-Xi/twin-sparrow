@@ -4,7 +4,8 @@
 **Status:**
 - Chief answered D1–D3 on 2026-10-31 (§8).
 - Phase 1 is implemented and committed (§7).
-- Phases 2–6 are not started.
+- Phase 2's runtime half is implemented and committed. Chief approved its plugin half (2b) and the publish step on 2026-10-31.
+- Phases 3–6 are not started.
 
 **Lenses:**
 - think-different (the product decision);
@@ -599,6 +600,42 @@ Chief confirms §5 and answers the open decisions (§8). Nothing below starts be
 **Acceptance:** in a test turn and in a week's audit, the stamp, the task-memory companion and the capsule agree in 100% of turns.
 
 **Risk:** medium. Several subsystems change and the plugin is a separate repo. Ship the runtime first, then the plugin.
+
+**Runtime done (2026-10-31):**
+- **One decision per turn.** `AgentSession.turnCompanion` (`core/agent-session.ts`):
+  - It is the routing decision made when the prompt arrives (`:2853`, before `before_agent_start`).
+  - A command's response companion (`/twin`) takes precedence while it runs.
+  - The turn's stamp reads it.
+  - Extensions read it through the optional `ctx.getTurnCompanion?.()` (`core/extensions/types.ts`, `runner.ts`, and the TUI's re-binding in `interactive-mode.ts`).
+- **The re-routers now read it:**
+  - Hardening's continuity packet: `resolveCompanionOrientationFromMessages` is removed.
+  - Task memory, at the prompt and when restored after a reload (`initTaskMemory`'s new `companion` argument).
+  - `memory-updater`: it no longer routes the assistant's text (G4); `TurnOutput.companion`.
+  - The cognitive snapshot follows task memory.
+  - Compaction writes its summary through the last summarized turn's stamp, and routes text only for histories from before stamps.
+  - Wake-up gives Solaris when the journal anchor is empty, not neither.
+- **Deviation from §6.1.** There is no new `TurnRelation` type yet. `CompanionRoutingDecision` is the turn's decision; the witness field arrives with Phase 4, where it has a use.
+- **G3 is now a fact, not an inference.** An end-to-end test runs a ship-mode session with the real hardening extension (agent folder in a temp directory).
+  - Against `HEAD`'s code, the turn is stamped Atoman while the model receives "Companion: Solaris" (task memory) and "Primary companion orientation is solaris" (cognitive snapshot).
+  - With this change, all of them say Atoman, across two turns, despite Solaris-leaning prose between them.
+- **The spec.** `packages/coding-agent/test/fixtures/companion-routing-spec.json` has 12 cases; the runtime passes all 12.
+
+**Verification:**
+- `test/companion-turn-decision.test.ts` (4 tests, including the end-to-end).
+- The spec cases in `test/companion-routing.test.ts`.
+- 4 of 4 mutants killed: `HEAD`'s hardening, `HEAD`'s memory-updater, task memory ignoring the decision, and compaction ignoring stamps.
+- `tsgo` is clean. Biome reports nothing new.
+- The full suite is at its known baseline (`grinding-image` gutter padding, `research-skills-candidates`).
+
+**Phase 2b, the Claude plugin: approved by Chief, 2026-10-31.**
+- The installed plugin router (0.0.13) agrees with the spec on 9 of 12 cases.
+- All three differences come from its Atoman default, where `SOUL.md` has Solaris lead first.
+- It has no focus modes, so its two ship and review agreements come from that default, not the mode.
+- The fix:
+  - default Solaris;
+  - the mode's lead for blends and ambiguity, reading `focusMode` from `~/.twin-sparrow/agent/settings.json`;
+  - run this spec file in the adapter's tests.
+- Shipping it means the adapter's version bump, commit, push to `companion-stuff` and `claude plugin update`.
 
 ### Phase 3 — Modes as relational doctrine manifests
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { AssistantCompanion } from "@twin-sparrow/ai";
 import { describe, expect, it } from "vitest";
 import { routeAssistantCompanion } from "../src/core/companion/companion-routing.js";
@@ -90,5 +91,31 @@ describe("companion routing: every turn has a lead", () => {
 		expect(routeAssistantCompanion("ship it now", "solaris").signal).toBe(
 			"urgency",
 		);
+	});
+});
+
+/** The contract every router runs: the runtime here, the Claude plugin's capsule next. */
+const SPEC = JSON.parse(
+	readFileSync(
+		new URL("./fixtures/companion-routing-spec.json", import.meta.url),
+		"utf8",
+	),
+) as {
+	cases: {
+		prompt: string;
+		current: AssistantCompanion | null;
+		mode: FocusMode | null;
+		lead: "solaris" | "atoman";
+		why: string;
+	}[];
+};
+
+describe("the companion routing spec", () => {
+	it.each(SPEC.cases)("$why: $lead", ({ prompt, current, mode, lead }) => {
+		expect(
+			routeAssistantCompanion(prompt, current ?? undefined, {
+				focusMode: mode ?? undefined,
+			}).orientation,
+		).toBe(lead);
 	});
 });

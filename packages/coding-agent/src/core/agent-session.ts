@@ -78,7 +78,10 @@ import {
 	prepareCompaction,
 	shouldCompact,
 } from "./compaction/index.js";
-import { routeAssistantCompanion } from "./companion/companion-routing.js";
+import {
+	type CompanionRoutingDecision,
+	routeAssistantCompanion,
+} from "./companion/companion-routing.js";
 import {
 	CONVERSATION_KERNEL_SHADOW_LEDGER_CUSTOM_TYPE,
 	createPersistedConversationKernelShadowLedger,
@@ -552,6 +555,9 @@ export class AgentSession {
 	private _runtimeClaimStore = new RuntimeClaimStore();
 	private _reviewableArtifactLedger = new ReviewableArtifactLedger();
 	private _activeCompanion: AssistantCompanion | undefined = undefined;
+	/** The routing decision behind `_activeCompanion`, made when Chief's prompt arrived. */
+	private _activeCompanionDecision: CompanionRoutingDecision | undefined =
+		undefined;
 	private _responseCompanionOverride: AssistantCompanion | undefined =
 		undefined;
 	private _latestConversationKernelShadowRecorder:
@@ -669,6 +675,35 @@ export class AgentSession {
 
 	get activeCompanion(): AssistantCompanion | undefined {
 		return this._activeCompanion;
+	}
+
+	/**
+	 * This turn's companion: decided once, when Chief's prompt arrives, and read
+	 * by everything that needs it (the turn's stamp, hardening, task memory)
+	 * rather than routed again. A command's response companion (/twin) takes
+	 * precedence while it runs; with no decision yet, continuity carries the
+	 * session's companion, and Solaris leads a session that has none.
+	 */
+	get turnCompanion(): CompanionRoutingDecision {
+		if (this._responseCompanionOverride) {
+			return {
+				orientation: this._responseCompanionOverride,
+				certainty: "high",
+				signal: "explicit_override",
+				preservedContinuity: false,
+				rationale: "A command sets the companion for this response.",
+			};
+		}
+		const orientation = this._activeCompanion ?? "solaris";
+		const decision = this._activeCompanionDecision;
+		if (decision?.orientation === orientation) return decision;
+		return {
+			orientation,
+			certainty: "low",
+			signal: "weak_continuity",
+			preservedContinuity: true,
+			rationale: "Continuity carries the session's companion into this turn.",
+		};
 	}
 
 	get conversationKernelShadowError(): string | undefined {
@@ -1167,13 +1202,11 @@ export class AgentSession {
 			return;
 		}
 
-		this._activeCompanion = routeAssistantCompanion(
-			text,
-			this._activeCompanion,
-			{
-				focusMode: this.settingsManager.getFocusMode(),
-			},
-		).orientation;
+		const decision = routeAssistantCompanion(text, this._activeCompanion, {
+			focusMode: this.settingsManager.getFocusMode(),
+		});
+		this._activeCompanionDecision = decision;
+		this._activeCompanion = decision.orientation;
 	}
 
 	private _applyActiveCompanion(message: Message): void {
@@ -1181,14 +1214,9 @@ export class AgentSession {
 			return;
 		}
 
-		if (this._responseCompanionOverride) {
-			message.companion = this._responseCompanionOverride;
-			return;
-		}
-
-		// Always stamp the turn pole so the TUI never re-scores streaming prose for chrome.
-		// Prefer sticky active companion; fall back to solaris only when the session has none.
-		message.companion = this._activeCompanion ?? "solaris";
+		// Always stamp the turn's companion so the TUI never re-scores streaming
+		// prose for chrome: the same decision hardening and task memory read.
+		message.companion = this.turnCompanion.orientation;
 	}
 
 	private _updateWorkingStateFromToolExecution(event: AgentEvent): void {
@@ -4392,6 +4420,7 @@ export class AgentSession {
 				getRuntimeClaims: () => this.getRuntimeClaims(),
 				getWorkingStatePromptSection: () => this.getWorkingStatePromptSection(),
 				getFocusMode: () => this.settingsManager.getFocusMode(),
+				getTurnCompanion: () => this.turnCompanion,
 				runCruciblePass: (task) => this.runCruciblePass(task),
 				getCrucible: () => this.crucible,
 			},
