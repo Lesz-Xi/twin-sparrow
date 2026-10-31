@@ -4281,6 +4281,22 @@ export class InteractiveMode {
 		);
 	}
 
+	/**
+	 * Chief's prompt is the last thing the transcript shows: a tool-only
+	 * reply's message, which draws nothing, aside. (A skill invoked with no
+	 * words ends in its own blank row.)
+	 */
+	private chiefPromptEndsTranscript(): boolean {
+		const children = this.chatContainer.children;
+		const last = children.at(-1);
+		const beforeReply =
+			last instanceof AssistantMessageComponent &&
+			!this.currentAssistantMessageHasVisibleContent()
+				? children.at(-2)
+				: last;
+		return beforeReply instanceof UserMessageComponent;
+	}
+
 	private ensureToolTraceCardForCurrentTrace(): ToolTraceCardComponent {
 		const shouldExtendPreviousTurnTrace = this.shouldExtendPreviousToolTrace();
 		let traceCard = shouldExtendPreviousTurnTrace
@@ -4294,6 +4310,12 @@ export class InteractiveMode {
 			traceCard = new ToolTraceCardComponent();
 			// Stream mode: inline collapsible rows (never RAIL dock).
 			traceCard.setToolOutputViewMode("compact");
+			if (this.chiefPromptEndsTranscript()) {
+				// Tool rows keep one breath from Chief's prompt, as prose does.
+				this.chatContainer.addChild(
+					new Spacer(MESSAGE_RHYTHM.assistant.visibleLeadingRows),
+				);
+			}
 			this.chatContainer.addChild(traceCard);
 			this.turnHadToolTraceCard = true;
 		}
