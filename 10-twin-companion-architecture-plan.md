@@ -4,7 +4,7 @@
 **Status:**
 - Chief answered D1–D3 on 2026-10-31 (§8).
 - Phase 1 is implemented and committed (§7).
-- Phase 2's runtime half is implemented and committed. Chief approved its plugin half (2b) and the publish step on 2026-10-31.
+- Phase 2 is implemented and committed: the runtime here, and the plugin as `twin-sparrow` 0.0.14 (2b).
 - Phases 3–6 are not started.
 
 **Lenses:**
@@ -627,15 +627,27 @@ Chief confirms §5 and answers the open decisions (§8). Nothing below starts be
 - `tsgo` is clean. Biome reports nothing new.
 - The full suite is at its known baseline (`grinding-image` gutter padding, `research-skills-candidates`).
 
-**Phase 2b, the Claude plugin: approved by Chief, 2026-10-31.**
-- The installed plugin router (0.0.13) agrees with the spec on 9 of 12 cases.
-- All three differences come from its Atoman default, where `SOUL.md` has Solaris lead first.
-- It has no focus modes, so its two ship and review agreements come from that default, not the mode.
-- The fix:
-  - default Solaris;
-  - the mode's lead for blends and ambiguity, reading `focusMode` from `~/.twin-sparrow/agent/settings.json`;
-  - run this spec file in the adapter's tests.
-- Shipping it means the adapter's version bump, commit, push to `companion-stuff` and `claude plugin update`.
+**Phase 2b, the Claude plugin: shipped as `twin-sparrow` 0.0.14 (2026-10-31, with Chief's approval).**
+- **Adapter commit `157c237`**, pushed to `companion-stuff` `main` and installed with `claude plugin update`.
+- **What changed in the plugin's router** (`src/routing/companion-router.ts`):
+  - A fresh session has no lead yet; it no longer starts with an Atoman placeholder.
+  - An ambiguous turn, or a near-even blend outside the current arc, takes the focus mode's companion. The rule is `focusModeLead` in `src/routing/focus-mode.ts`, the same as the runtime's.
+  - The hook's entry point reads `focusMode`, read-only, from Twin-Sparrow's `settings.json`.
+- **Tests: 132 pass (117 before).** They include:
+  - the spec;
+  - the settings reader, against a temp folder;
+  - a fresh-session lead test.
+
+  `twin-status.test.ts` now expects Solaris for a cue-less first turn with no mode.
+- **The spec.** Both copies are byte-identical (`packages/coding-agent/test/fixtures/` and the adapter's `tests/fixtures/`), with 13 cases. Two changes during 2b:
+  - The blend case's prompt became "Help me understand the design, then implement it". The old prompt tested cue lists, not the lead rule.
+  - A two-to-one blend case was added; it is the only case that catches a missing mixed rule.
+- **Results.**
+  - The runtime passes 13 of 13.
+  - The installed 0.0.14 router passes 13 of 13, up from 9 of 12 at 0.0.13.
+  - 6 of 6 plugin mutants were killed.
+- **Still different on purpose: the cue lists.** The plugin reads "why" next to a failure word ("why does this fail") as debugging, so Atoman; the runtime counts every "why" as Solaris. The plugin's reading is the candidate to port into the runtime; until then, the spec pins the lead rules, not the cues.
+- **Phase 2 acceptance.** The stamp, the task memory and the capsule lead with one companion: the runtime's stamp and task memory by the end-to-end test, the capsule by the spec. The week-long audit is still open.
 
 ### Phase 3 — Modes as relational doctrine manifests
 

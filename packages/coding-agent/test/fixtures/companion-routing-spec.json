@@ -30,18 +30,25 @@
 			"why": "ship leads ambiguous turns with Atoman"
 		},
 		{
-			"prompt": "Explain why the test fails, then fix it",
+			"prompt": "Help me understand the design, then implement it",
 			"current": null,
 			"mode": null,
 			"lead": "solaris",
 			"why": "both poles' cues: Solaris leads first"
 		},
 		{
-			"prompt": "Explain why the test fails, then fix it",
+			"prompt": "Help me understand the design, then implement it",
 			"current": null,
 			"mode": "review",
 			"lead": "atoman",
 			"why": "both poles' cues: the mode's lead"
+		},
+		{
+			"prompt": "Help me understand and reflect on the design, then implement it",
+			"current": null,
+			"mode": "ship",
+			"lead": "atoman",
+			"why": "a near-even blend (two cues to one) is still the mode's lead"
 		},
 		{
 			"prompt": "Solaris mode",
