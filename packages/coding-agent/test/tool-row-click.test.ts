@@ -4,6 +4,7 @@ import {
 	isSgrMouseEvent,
 	parseSgrMouseClick,
 } from "../src/modes/interactive/components/sgr-mouse.js";
+import { formatThoughtAperture } from "../src/modes/interactive/components/thought-aperture.js";
 import { ThoughtRowComponent } from "../src/modes/interactive/components/thought-row.js";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.js";
 import {
@@ -513,7 +514,16 @@ describe("cross-card accordion", () => {
 	});
 });
 
-describe("clickable ⬡ thought rows", () => {
+// Codex sends a bold heading per step and nothing more.
+const CODEX_THOUGHT = "**Reading Tinyfish skill**";
+// A heading over reasoning the heading doesn't already say.
+const REASONED_THOUGHT = [
+	"Map the render paths",
+	"Inspect the diff writer, which skips rows whose width changed, so the cursor drifts by one",
+	"Verify cursor bookkeeping",
+].join("\n");
+
+describe("thought rows with reasoning behind them", () => {
 	function thoughtStack(): {
 		root: Container;
 		card: ToolTraceCardComponent;
@@ -521,24 +531,22 @@ describe("clickable ⬡ thought rows", () => {
 		painted: string[];
 	} {
 		const card = new ToolTraceCardComponent();
-		card.setTraceSummary(
-			"Map the render paths\nInspect the diff writer\nVerify cursor bookkeeping",
-		);
+		card.setTraceSummary(REASONED_THOUGHT);
 		const tool = makeReadTool("t", "/tmp/render/paths.md", "# Paths\nbody\n");
 		card.addTool(tool);
 		const root = new Container();
 		root.addChild(card);
 		const thought = requiredThoughtRow(card);
-		const item = required(thought.getOperationDockItem(), "thought dock item");
 		const painted = [
-			`⬡  ${item.summary}`,
-			`❯  ${required(tool.getOperationDockItem()).summary}  read`,
+			stripAnsi(thought.render(120)[0] ?? ""),
+			stripAnsi(tool.render(120)[0] ?? ""),
 		];
 		return { root, card, tool, painted };
 	}
 
-	it("⬡ header resolves to the thought row via the painted frame", () => {
+	it("resolves from its painted ▸ heading", () => {
 		const { root, card, painted } = thoughtStack();
+		expect(painted[0]).toMatch(/^\s*▸ Mapping the render paths/);
 		const hit = findToolFromPaintedFrame(root, painted, 0);
 		expect(hit?.tool).toBe(card.getToolsForHitTest()[0]);
 		expect(hit?.localRow).toBe(0);
@@ -562,13 +570,16 @@ describe("clickable ⬡ thought rows", () => {
 		expect(tool.isExpanded()).toBe(false);
 	});
 
-	it("expanded thought row renders a quiet rail without a selection slab", () => {
+	it("opens on a quiet rail of the reasoning, without a selection slab", () => {
 		const { card } = thoughtStack();
 		const thought = requiredThoughtRow(card);
 		thought.setExpanded(true);
-		const lines = thought.render(80);
-		const joined = lines.join("\n");
-		expect(joined).toContain("│");
+		const lines = thought.render(120);
+		const plain = lines.map(stripAnsi);
+		expect(plain[0]).toMatch(/^\s*▾ Mapping the render paths/);
+		expect(plain[1]).toMatch(
+			/^\s+│ {2}Inspect the diff writer, which skips rows/,
+		);
 		expect(lines.some((line) => line.includes("\x1b[48;"))).toBe(false);
 	});
 
@@ -581,44 +592,36 @@ describe("clickable ⬡ thought rows", () => {
 	});
 });
 
-describe("⬡ thought row: expansion omits header-redundant lines", () => {
-	function stripAnsi(s: string): string {
-		// biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI strip
-		return s.replace(/\x1b\[[0-9;]*m/g, "");
-	}
-	// Build a thought row via a trace card so title derives from the real header.
-	function thought(summary: string): {
-		render(width: number): string[];
-		setExpanded(v: boolean): void;
-	} {
-		const card = new ToolTraceCardComponent();
-		card.setTraceSummary(summary);
-		return requiredThoughtRow(card);
+describe("thought row: the body is what the heading doesn't already say", () => {
+	function thought(summary: string): ThoughtRowComponent {
+		const row = new ThoughtRowComponent(1);
+		row.setContent(formatThoughtAperture(summary), summary);
+		return row;
 	}
 
-	it("drops the body line that just repeats the ⬡ title (exact echo)", () => {
-		const row = thought("Prioritizing architecture review skill");
-		row.setExpanded(true);
-		const body = row
-			.render(80)
-			.map(stripAnsi)
-			.map((l) => l.replace(/[│\s]/g, ""))
-			.filter(Boolean);
-		// The title appears once (header); no second "Prioritizing..." echo line.
-		const echoes = body.filter(
-			(l) => l === "Prioritizingarchitecturereviewskill",
-		);
-		expect(echoes.length).toBeLessThanOrEqual(1);
+	it("has nothing to open when the heading says it all", () => {
+		for (const summary of [
+			CODEX_THOUGHT,
+			"Prioritizing architecture review skill",
+			"**Clarifying search scope**\n\nAwaiting search approval",
+			"Map the render paths\nInspect the diff writer\nVerify cursor bookkeeping",
+		]) {
+			const row = thought(summary);
+			expect(row.isExpandable(), summary).toBe(false);
+			row.setExpanded(true);
+			expect(row.isExpanded(), summary).toBe(false);
+			expect(row.render(120)).toHaveLength(1);
+		}
 	});
 
 	it("strips raw '- ' list markers from the peek body", () => {
 		const row = thought(
-			"Map the plan\n- inspect the render engine deeply\n- verify cursor math",
+			"Map the plan\n- inspect the render engine deeply, starting where the diff writer moves the cursor\n- verify cursor math",
 		);
 		row.setExpanded(true);
-		const joined = row.render(80).map(stripAnsi).join("\n");
+		const joined = row.render(120).map(stripAnsi).join("\n");
 		expect(joined).not.toMatch(/│\s+- /); // no markdown bullet after the rail
-		expect(joined).toContain("Inspect the render engine deeply");
+		expect(joined).toContain("Inspect the render engine deeply, starting");
 	});
 
 	it("keeps a genuinely fuller first line (title truncated with …)", () => {
@@ -668,36 +671,55 @@ describe("disclosure chevron flip (▸ collapsed → ▾ expanded)", () => {
 	});
 });
 
-describe("⬡ thought row: rotating disclosure lead", () => {
-	function stripAnsi2(s: string): string {
-		// biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI strip
-		return s.replace(/\x1b\[[0-9;]*m/g, "");
-	}
-	function thoughtRow(summary: string) {
+describe("thought row lead: a mark only when it opens", () => {
+	it("a heading alone is one quiet line in the text column: no mark, no target", () => {
 		const card = new ToolTraceCardComponent();
-		card.setTraceSummary(summary);
-		const row = requiredThoughtRow(card);
-		return { row, card };
-	}
-
-	it("leads with ❯ collapsed, ▾ when expanded, keeping the ⬡ marker", () => {
-		const { row } = thoughtRow("Prioritizing architecture review skill");
-		const collapsed = stripAnsi2(row.render(80)[0] ?? "");
-		expect(collapsed).toMatch(/❯\s+⬡/);
-		row.setExpanded(true);
-		const expanded = stripAnsi2(row.render(80)[0] ?? "");
-		expect(expanded).toMatch(/▾\s+⬡/);
-		expect(expanded).not.toContain("❯");
+		card.setTraceSummary(CODEX_THOUGHT);
+		const tool = makeReadTool("q", "/tmp/routing/web-tool-routing.md", "# R\n");
+		card.addTool(tool);
+		const lines = card.render(120).map((line) => stripAnsi(line).trimEnd());
+		// The thought's text starts where the tool row's text does.
+		expect(lines[0]).toBe("   Reading Tinyfish skill");
+		expect(lines[1]?.indexOf("Read")).toBe(lines[0]?.indexOf("Reading"));
+		expect(lines[0]).not.toMatch(/[▸▾❯⬡]/);
+		// Not a click target, by any path.
+		expect(card.getToolsForHitTest()).toEqual([tool]);
+		for (let line = 0; line < lines.length; line += 1) {
+			expect(card.hitTestLocalLine(120, line)?.tool).not.toBeInstanceOf(
+				ThoughtRowComponent,
+			);
+		}
 	});
 
-	it("the ❯ ⬡ header still resolves to its thought row (clickable)", () => {
-		const { row, card } = thoughtRow("Mapping the render engine");
+	it("with reasoning behind it, ▸ leads it closed and ▾ open", () => {
+		const row = new ThoughtRowComponent(1);
+		row.setContent(formatThoughtAperture(REASONED_THOUGHT), REASONED_THOUGHT);
+		expect(stripAnsi(row.render(120)[0] ?? "")).toMatch(/^ ▸ Mapping/);
+		row.setExpanded(true);
+		const expanded = stripAnsi(row.render(120)[0] ?? "");
+		expect(expanded).toMatch(/^ ▾ Mapping/);
+		expect(expanded).not.toMatch(/[❯⬡]/);
+	});
+
+	it("a quiet heading under a collapsed tool row is not that row's body", () => {
+		const above = new ToolTraceCardComponent();
+		above.addTool(makeReadTool("a", "/tmp/one/a.md", "# A\nbody\n"));
+		const below = new ToolTraceCardComponent();
+		below.setTraceSummary(CODEX_THOUGHT, { mode: "phase" });
+		below.addTool(makeReadTool("b", "/tmp/two/b.md", "# B\nbody\n"));
 		const root = new Container();
-		root.addChild(card);
-		const header = stripAnsi2(row.render(80)[0] ?? "");
-		expect(looksLikeToolHeaderLine(header)).toBe(true);
-		const hit = findToolFromPaintedFrame(root, [header], 0);
-		expect(hit?.tool).toBe(card.getToolsForHitTest()[0]);
+		root.addChild(above);
+		root.addChild(below);
+		const painted = root.render(120);
+		const quiet = painted.findIndex((line) =>
+			stripAnsi(line).includes("Reading Tinyfish skill"),
+		);
+		// One blank row separates it from the tool row above: the reach of a peek.
+		expect(stripAnsi(painted[quiet - 1] ?? "").trim()).toBe("");
+		expect(looksLikeToolHeaderLine(stripAnsi(painted[quiet - 2] ?? ""))).toBe(
+			true,
+		);
+		expect(findToolFromPaintedFrame(root, painted, quiet)).toBeUndefined();
 	});
 });
 

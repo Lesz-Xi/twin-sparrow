@@ -82,7 +82,8 @@ const SHIP_MESSAGE_RHYTHM: MessageRhythm = {
 	},
 	toolTrace: {
 		cardPaddingX: 0,
-		summaryPaddingX: 0,
+		// The thought row's lead sits in the tool rows' ▸ column (and Chief's ●).
+		summaryPaddingX: 1,
 		sectionLabelPaddingX: 2,
 		summaryToToolsRows: 0,
 		expandedToolPaddingX: 1,

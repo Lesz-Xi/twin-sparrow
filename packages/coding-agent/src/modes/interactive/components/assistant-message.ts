@@ -389,7 +389,7 @@ function formatThinkingTrace(summary: string): string {
 	if (lines.length === 0) {
 		return "";
 	}
-	// Thought aperture: hex lead + · branch concepts (shared stream grammar)
+	// One narration line: title · branch concepts (shared stream grammar)
 	return formatThoughtAperture(lines.join("\n"));
 }
 
@@ -693,7 +693,7 @@ export class AssistantMessageComponent extends Container {
 		}
 	}
 
-	/** One persistent clickable ⬡ row per message — click previews full thinking. */
+	/** One persistent thought row per message: it opens on the full thinking when there is more. */
 	private getThoughtRow(
 		aperture: string,
 		fullThinking: string,

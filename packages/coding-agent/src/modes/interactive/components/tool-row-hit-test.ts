@@ -59,8 +59,30 @@ function isToolRow(
 	return (
 		component instanceof ToolExecutionComponent ||
 		component instanceof BashExecutionComponent ||
-		component instanceof ThoughtRowComponent
+		(component instanceof ThoughtRowComponent && component.isExpandable())
 	);
+}
+
+/**
+ * A thought row with nothing behind its heading is narration: never a click
+ * target, and never the body of the row above it.
+ */
+function isQuietThoughtLine(root: Component, plain: string): boolean {
+	const stack: Component[] = [root];
+	while (stack.length > 0) {
+		const component = stack.pop();
+		if (!component) {
+			continue;
+		}
+		if (component instanceof ThoughtRowComponent) {
+			if (component.isQuietHeading(plain)) {
+				return true;
+			}
+			continue;
+		}
+		stack.push(...(getChildren(component) ?? []));
+	}
+	return false;
 }
 
 function escapeRegExp(value: string): string {
@@ -383,7 +405,10 @@ export function findToolFromPaintedFrame(
 	}
 
 	// 3) Peek body only: continuous indented lines up to a header (no blank gaps).
-	if (!looksLikeToolPeekBodyLine(rawAtClick, plainAtClick)) {
+	if (
+		!looksLikeToolPeekBodyLine(rawAtClick, plainAtClick) ||
+		isQuietThoughtLine(root, plainAtClick)
+	) {
 		return undefined;
 	}
 

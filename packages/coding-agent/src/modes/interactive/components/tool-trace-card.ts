@@ -133,7 +133,7 @@ export class ToolTraceCardComponent extends Container {
 	private readonly sectionContainers = new Map<ToolTraceSection, Container>();
 	private traceSummary = "";
 	private traceSummaryMode: TraceSummaryMode = "aperture";
-	/** Persistent clickable ⬡ row — expansion state survives streaming updates. */
+	/** Persistent thought row: expansion state survives streaming updates. */
 	private traceThought?: ThoughtRowComponent;
 	private toolCount = 0;
 	private viewMode: ToolOutputViewMode = "compact";
@@ -178,9 +178,9 @@ export class ToolTraceCardComponent extends Container {
 		return this.tools.at(-1);
 	}
 
-	/** Tools list for mouse hit-testing (read-only). Includes the ⬡ thought row. */
+	/** Tools list for mouse hit-testing (read-only). Includes the thought row when it opens. */
 	getToolsForHitTest(): readonly Component[] {
-		if (this.traceThought?.hasContent()) {
+		if (this.traceThought?.isExpandable()) {
 			return [this.traceThought, ...this.tools];
 		}
 		return this.tools;
@@ -199,15 +199,15 @@ export class ToolTraceCardComponent extends Container {
 		}
 		let y = 0;
 		y += this.header.render(width).length;
-		// The trace-group ⬡ header (traceThought) lives inside traceContainer.
-		// Map its region to a hit so the STRUCTURAL fallback resolves it like a
-		// leaf row. Without this it is reachable only via the painted frame, so
-		// clicks die whenever that frame is unavailable (e.g. right after a
-		// force-clear) — the asymmetry that made the group header un-clickable.
+		// The trace group's thought row (traceThought) lives inside
+		// traceContainer. Map its region to a hit so the STRUCTURAL fallback
+		// resolves it like a leaf row. Without this it is reachable only via the
+		// painted frame, so clicks die whenever that frame is unavailable (e.g.
+		// right after a force-clear). A thought with nothing to open is no target.
 		const traceThought = this.traceThought;
 		const traceLines = this.traceContainer.render(width).length;
 		if (
-			traceThought?.hasContent() &&
+			traceThought?.isExpandable() &&
 			localLine >= y &&
 			localLine < y + traceLines
 		) {
@@ -239,7 +239,8 @@ export class ToolTraceCardComponent extends Container {
 			this.traceThought !== undefined && tool === this.traceThought;
 		if (
 			!isExpandableTraceChild(tool) ||
-			(!this.tools.includes(tool) && !isThoughtRow)
+			(!this.tools.includes(tool) && !isThoughtRow) ||
+			(isThoughtRow && !this.traceThought?.isExpandable())
 		) {
 			return undefined;
 		}
@@ -292,8 +293,8 @@ export class ToolTraceCardComponent extends Container {
 				this.traceSummaryMode,
 			);
 			if (formatted) {
-				// Clickable ⬡ row (persistent — expand state survives updates):
-				// header identical to the old plain Text, body = full thinking.
+				// The thought row (persistent: expand state survives updates):
+				// one narration line, body = full thinking.
 				this.traceThought ??= new ThoughtRowComponent(
 					MESSAGE_RHYTHM.toolTrace.summaryPaddingX,
 				);
