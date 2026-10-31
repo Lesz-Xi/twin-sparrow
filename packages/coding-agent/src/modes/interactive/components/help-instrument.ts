@@ -47,7 +47,7 @@ export interface HelpSkillItem {
 	/** Use-case description */
 	useCase: string;
 	/** Optional group for quiet sectioning */
-	group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+	group?: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name";
 }
 
 export type HelpPane = "shortcuts" | "skills";
@@ -206,6 +206,7 @@ export function formatSkillsBodyLines(
 		"Skills",
 		"Prompts",
 		"Extensions",
+		"By name",
 	];
 
 	const hasGroups = skills.some((s) => s.group);

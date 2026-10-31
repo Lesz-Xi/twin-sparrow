@@ -127,47 +127,6 @@ const SKILL_KEYWORDS: Record<string, readonly string[]> = {
 		"command line",
 		"theme",
 	],
-	"literature-search-openalex": [
-		"openalex",
-		"citation",
-		"bibliometrics",
-		"doi",
-		"scholarly",
-		"h-index",
-		"academic papers",
-	],
-	"string-database": [
-		"string",
-		"ppi",
-		"protein interaction",
-		"protein-protein",
-		"homology",
-		"enrichment",
-	],
-	"quickgo-database": [
-		"quickgo",
-		"go term",
-		"gene ontology",
-		"eco",
-		"molecular function",
-		"biological process",
-		"cellular component",
-	],
-	"openfda-database": [
-		"openfda",
-		"fda",
-		"adverse event",
-		"drug recall",
-		"meddra",
-		"510k",
-		"ndc",
-	],
-	uv: [
-		"uv",
-		"python package manager",
-		"astral uv",
-		"uv run",
-	],
 };
 
 const DOMAIN_PATTERNS: Array<{ pattern: RegExp; skills: readonly string[] }> = [
@@ -221,11 +180,6 @@ const AUTO_SKILL_COMMAND_ALIASES_BY_SKILL_NAME: Partial<
 	"youtube-transcript": "yt-transcript",
 	"record-browser-gif": "record-browser-gif",
 	"update-journal": "update-journal",
-	"literature-search-openalex": "literature-search-openalex",
-	"string-database": "string-database",
-	"quickgo-database": "quickgo-database",
-	"openfda-database": "openfda-database",
-	uv: "uv",
 };
 
 const AUTO_SKILL_CONSTRUCTOR_CONTRACTS: Readonly<

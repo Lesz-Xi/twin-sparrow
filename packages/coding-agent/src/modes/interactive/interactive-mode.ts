@@ -234,7 +234,10 @@ import {
 	createDefaultSkillLoopStore,
 	runLearnSkillFromSessionCommand,
 } from "../../core/skill-loop/index.js";
-import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.js";
+import {
+	BUILTIN_SLASH_COMMANDS,
+	isShownInSlashPalette,
+} from "../../core/slash-commands.js";
 import type { SourceInfo } from "../../core/source-info.js";
 import { getBrowserHarnessConfiguration } from "../../core/tools/browser-harness-run.js";
 import type { TruncationResult } from "../../core/tools/truncate.js";
@@ -465,16 +468,11 @@ const PUBLIC_SKILL_ROUTE_SKILL_NAMES = new Set<string>([
 		),
 	),
 ]);
-const HIDDEN_TUI_SLASH_COMMAND_NAMES = new Set<string>([
-	"laminar",
-	"crucible",
-	"why-this",
-]);
 const HIDDEN_TUI_SKILL_COMMAND_NAMES = new Set<string>([]);
 
+/** The palette is Chief's vocabulary; hidden commands still run when typed. */
 function shouldShowSlashCommandInAutocomplete(commandName: string): boolean {
-	const normalized = commandName.trim().replace(/^\/+/, "").toLowerCase();
-	return !HIDDEN_TUI_SLASH_COMMAND_NAMES.has(normalized);
+	return isShownInSlashPalette(commandName);
 }
 
 function shouldShowSkillCommandInAutocomplete(skillName: string): boolean {
@@ -2908,6 +2906,7 @@ export class InteractiveMode {
 			});
 			if (command.aliases) {
 				for (const alias of command.aliases) {
+					if (!shouldShowSlashCommandInAutocomplete(alias)) continue;
 					pushCommand({
 						name: alias,
 						label: builtinSlashCommandLabel(alias),
@@ -13283,20 +13282,20 @@ export class InteractiveMode {
 		name: string;
 		slash: string;
 		useCase: string;
-		group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+		group?: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name";
 	}> {
 		const seen = new Set<string>();
 		const items: Array<{
 			name: string;
 			slash: string;
 			useCase: string;
-			group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+			group?: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name";
 		}> = [];
 
 		const add = (
 			name: string,
 			useCase: string,
-			group: "Commands" | "Skills" | "Prompts" | "Extensions",
+			group: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name",
 		) => {
 			const normalized = name.trim().replace(/^\/+/, "").toLowerCase();
 			if (!normalized || seen.has(normalized) || normalized === "help") {
@@ -13318,7 +13317,15 @@ export class InteractiveMode {
 		for (const command of getEffectiveBuiltInSlashCommands()) {
 			add(command.name, command.description, "Commands");
 			for (const alias of command.aliases ?? []) {
-				add(alias, command.description, "Commands");
+				if (shouldShowSlashCommandInAutocomplete(alias)) {
+					add(alias, command.description, "Commands");
+				}
+			}
+		}
+		// Not in the palette, but they run when typed: listed so nothing is lost.
+		for (const command of BUILTIN_SLASH_COMMANDS) {
+			if (!shouldShowSlashCommandInAutocomplete(command.name)) {
+				add(command.name, command.description, "By name");
 			}
 		}
 
@@ -13366,7 +13373,7 @@ export class InteractiveMode {
 			name: string;
 			slash: string;
 			useCase: string;
-			group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+			group?: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name";
 		}[] = [],
 	): void {
 		// Singleton: close any existing help card first
