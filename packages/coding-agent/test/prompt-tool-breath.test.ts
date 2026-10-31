@@ -64,7 +64,7 @@ describe("one breath between Chief's prompt and the first tool row", () => {
 		mode.activeToolTraceCard = undefined;
 		addRow("▸ Read image-1.png");
 		expect(lines()).toEqual([
-			" ● find me this paper",
+			" ⏵ find me this paper",
 			"",
 			"▸ Read web-tool-routing.md",
 			"▸ Read SKILL.md",
@@ -96,7 +96,7 @@ describe("one breath between Chief's prompt and the first tool row", () => {
 		);
 		addRow("▸ Read a.md");
 		expect(lines()).toEqual([
-			" ● find me this paper",
+			" ⏵ find me this paper",
 			"",
 			"◌◉ Twin-Sparrow",
 			" Looking.",

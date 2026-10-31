@@ -102,17 +102,18 @@ describe("user message attachment-only rendering", () => {
 });
 
 describe("Chief's mark", () => {
-	it("starts Chief's message with ●, the rings' centre, not the › caret", () => {
+	it("starts Chief's message with ⏵, not the thin › of pickers and bullets", () => {
 		const [first = ""] = new UserMessageComponent("find me this paper").render(
 			80,
 		);
 		const line = stripAnsiForHitTest(first).trimStart();
-		expect(line.startsWith("● find me this paper")).toBe(true);
+		expect(line.startsWith("⏵ find me this paper")).toBe(true);
 		expect(line).not.toContain("›");
+		expect(line).not.toContain("●");
 	});
 
 	it("is not taken for a tool row's header, as › was", () => {
-		expect(looksLikeToolHeaderLine("● find me this paper")).toBe(false);
+		expect(looksLikeToolHeaderLine("⏵ find me this paper")).toBe(false);
 		expect(looksLikeToolHeaderLine("› find me this paper")).toBe(true);
 	});
 });

@@ -126,7 +126,11 @@ describe("distinctive path / header detection", () => {
 	});
 
 	it("detects tool header lines", () => {
-		expect(looksLikeToolHeaderLine("❯  path/to/file  read")).toBe(true);
+		expect(looksLikeToolHeaderLine("▸  path/to/file  read")).toBe(true);
+		// ⏵ is Chief's prompt mark: a prompt line is never a tool header.
+		expect(looksLikeToolHeaderLine("⏵ Read SKILL.md and fix the footer")).toBe(
+			false,
+		);
 		expect(looksLikeToolHeaderLine("›  path/to/file  read")).toBe(true);
 		expect(looksLikeToolHeaderLine("  indented body")).toBe(false);
 		// ⬡ thought-aperture rows are clickable headers now.
@@ -162,7 +166,7 @@ describe("painted identity — SKILL.md collision (2nd must not open 6th)", () =
 		// Simulate painted rows (what the user sees) — full paths with ›
 		const painted = tools.map((t) => {
 			const item = required(t.getOperationDockItem(), "operation dock item");
-			return `❯  ${item.summary}  ${item.toolName}`;
+			return `▸  ${item.summary}  ${item.toolName}`;
 		});
 		return { root, tools, painted };
 	}
@@ -211,7 +215,7 @@ describe("painted identity — SKILL.md collision (2nd must not open 6th)", () =
 	it("refuses ambiguous bare SKILL.md without parent dir", () => {
 		const { root } = skillStack();
 		// Basename-only line would match every tool — must refuse.
-		const hit = matchToolFromHeaderLine(root, "❯  SKILL.md  read");
+		const hit = matchToolFromHeaderLine(root, "▸  SKILL.md  read");
 		expect(hit).toBeUndefined();
 	});
 
@@ -366,8 +370,8 @@ describe("painted body inherits parent header", () => {
 		const root = new Container();
 		root.addChild(card);
 
-		const headerA = `❯  ${required(a.getOperationDockItem()).summary}  read`;
-		const headerB = `❯  ${required(b.getOperationDockItem()).summary}  read`;
+		const headerA = `▸  ${required(a.getOperationDockItem()).summary}  read`;
+		const headerB = `▸  ${required(b.getOperationDockItem()).summary}  read`;
 		// Real expanded shape: header, quiet blank, indented peek.
 		const painted = [
 			headerA,
@@ -396,8 +400,8 @@ describe("bottom / footer clicks must not open last tool", () => {
 		const root = new Container();
 		root.addChild(card);
 
-		const h1 = `❯  ${required(last.getOperationDockItem()).summary}  read`;
-		const h2 = `❯  ${required(findTool.getOperationDockItem()).summary}  read`;
+		const h1 = `▸  ${required(last.getOperationDockItem()).summary}  read`;
+		const h2 = `▸  ${required(findTool.getOperationDockItem()).summary}  read`;
 		const painted = [h1, h2, "", "", "Working..."];
 
 		// Blank under last tool
@@ -440,7 +444,7 @@ describe("accordion regression: expanded row must not steal siblings", () => {
 		const painted: string[] = [];
 		for (const t of tools) {
 			const item = required(t.getOperationDockItem(), "operation dock item");
-			const header = `  ❯  ${item.summary}  ${item.toolName}`;
+			const header = `  ▸  ${item.summary}  ${item.toolName}`;
 			painted.push(header);
 			if (t === tools[0]) {
 				painted.push("");
@@ -478,9 +482,9 @@ describe("accordion regression: expanded row must not steal siblings", () => {
 		root.addChild(card);
 		// a is collapsed but ghost body remains on paint (soft accordion bug)
 		const painted = [
-			`❯  ${required(a.getOperationDockItem()).summary}  read`,
+			`▸  ${required(a.getOperationDockItem()).summary}  read`,
 			"   # A ghost",
-			`❯  ${required(b.getOperationDockItem()).summary}  read`,
+			`▸  ${required(b.getOperationDockItem()).summary}  read`,
 		];
 		const bodyHit = findToolFromPaintedFrame(root, painted, 1);
 		expect(bodyHit?.tool).toBe(a);
@@ -668,6 +672,20 @@ describe("disclosure chevron flip (▸ collapsed → ▾ expanded)", () => {
 		const hit = findToolFromPaintedFrame(root, painted, 0);
 		expect(hit?.tool).toBe(tool);
 		expect(hit?.localRow).toBe(0);
+	});
+});
+
+describe("Chief's prompt is never a tool row's click target", () => {
+	it("a ⏵ prompt one blank row under a tool row opens nothing, even naming that tool's file", () => {
+		const card = new ToolTraceCardComponent();
+		const tool = makeReadTool("p", "/tmp/skills/SKILL.md", "# S\nbody\n");
+		card.addTool(tool);
+		const root = new Container();
+		root.addChild(card);
+		const header = stripAnsi(tool.render(120)[0] ?? "");
+		const painted = [header, "", " ⏵ Read SKILL.md and fix the footer"];
+		expect(findToolFromPaintedFrame(root, painted, 0)?.tool).toBe(tool);
+		expect(findToolFromPaintedFrame(root, painted, 2)).toBeUndefined();
 	});
 });
 

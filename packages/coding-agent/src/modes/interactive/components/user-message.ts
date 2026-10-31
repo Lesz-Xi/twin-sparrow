@@ -23,15 +23,14 @@ const EXPANDED_SKILL_BLOCK =
 	/<skill name="([^"]+)" location="([^"]+)">\n[\s\S]*?\n<\/skill>/g;
 const AUTO_SKILL_EXECUTION_NOTE =
 	/^\[Auto-skill route resolved locally]\nSelected skills: ([^\n]+)\nDo not spend visible reasoning re-evaluating the skill routing unless Chief explicitly asks\.\nProceed through the selected skill route and work the task directly\.\n*/;
-// Chief's mark, in the warm-stone accent: the solid centre beside the
-// companions' rings (◌ Solaris holds, ◉ Atoman moves), so a turn's three
-// voices read as one family, and Chief's turns stand apart from tool rows'
-// ▸ when scrolling back. Not the › caret, which marks a picker's selected row
-// and every list bullet. "●" is East Asian Width A, where the rings are N: it
-// is one column wherever ambiguous characters are narrow (every local
-// Aurelian and iTerm2 profile, and the TUI's own width count), and Menlo,
-// SF Mono and Andale Mono draw it a full cell wide. "⬤" (N) is in none of them.
-const CHIEF_MARK = `${tangerine("●")} `;
+// Chief's mark, in the warm-stone accent: "⏵" (U+23F5, black medium
+// right-pointing triangle), Chief's pick from the glyph catalog on
+// 2026-10-31, after the thin › (which also marks a picker's selected row and
+// every list bullet), ● and ❯. East Asian Width N: one column in every
+// terminal. Not an emoji, so no terminal swaps in a colour glyph. None of
+// Menlo, SF Mono, Andale Mono or Monaco draws it; macOS borrows it from a
+// fallback font. The tool-row hit test does not read it as a header.
+const CHIEF_MARK = `${tangerine("⏵")} `;
 const ATTACHED_FILES_MARKER = "[Attached files]";
 const IMAGE_CHIP_PATTERN = /\[Image #(\d+)\]/g;
 const ATTACHMENT_METADATA_PATTERN =
