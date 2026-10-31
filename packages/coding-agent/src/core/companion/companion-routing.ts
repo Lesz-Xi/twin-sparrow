@@ -248,18 +248,30 @@ export function isCompanionContinuationSignal(text: string): boolean {
 	);
 }
 
+/**
+ * Who leads an ambiguous turn in a focus mode: the mode's pole, or Solaris
+ * where the mode keeps both in play ("Ambiguity without urgency: Solaris
+ * leads first", SOUL.md). A turn always has a lead; it is never neither.
+ */
+function focusModeLead(focusMode?: FocusMode): "solaris" | "atoman" {
+	if (!focusMode) return "solaris";
+	return getFocusModeContext(focusMode).companionBias === "atoman"
+		? "atoman"
+		: "solaris";
+}
+
 function buildFocusModeBiasDecision(
 	focusMode: FocusMode,
 ): CompanionRoutingDecision | null {
 	const companionBias = getFocusModeContext(focusMode).companionBias;
 	if (companionBias === "balanced") {
 		return {
-			orientation: "blended",
+			orientation: focusModeLead(focusMode),
 			certainty: "low",
 			signal: "default",
 			preservedContinuity: false,
 			rationale:
-				"The focus mode softly biases ambiguous new turns toward balanced Solaris/Atoman collaboration.",
+				"The focus mode keeps both companions in play; in ambiguity Solaris leads first.",
 		};
 	}
 	const displayName = companionBias === "solaris" ? "Solaris" : "Atoman";
@@ -279,7 +291,8 @@ export function routeAssistantCompanion(
 ): CompanionRoutingDecision {
 	const normalized = text.trim();
 	const normalizedSignal = normalizeCompanionSignal(normalized);
-	const currentOrientation = current ?? undefined;
+	// A blended turn has no lead to keep: the next turn picks one.
+	const currentOrientation = current === "blended" ? undefined : current;
 
 	if (!normalizedSignal) {
 		if (currentOrientation) {
@@ -409,13 +422,13 @@ export function routeAssistantCompanion(
 	}
 
 	if (mixedSignals) {
+		const lead = focusModeLead(options.focusMode);
 		return {
-			orientation: "blended",
+			orientation: lead,
 			certainty: "medium",
 			signal: "blended",
 			preservedContinuity: false,
-			rationale:
-				"The turn carries both companion poles, so Atoman & Solaris remain jointly active.",
+			rationale: `The turn carries both companion poles, so ${lead === "solaris" ? "Solaris" : "Atoman"} leads, as the focus mode does.`,
 		};
 	}
 

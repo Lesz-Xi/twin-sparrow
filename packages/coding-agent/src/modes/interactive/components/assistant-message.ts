@@ -156,7 +156,8 @@ function resolveTurnCompanion(
 		return selfIdentified;
 	}
 
-	// No stamp, no lock, no self-id — omit pole chrome rather than re-routing body text.
+	// No stamp, no lock, no self-id: the whole companion speaks (◌◉ Twin-Sparrow),
+	// rather than re-routing body text to guess a pole.
 	return "blended";
 }
 
@@ -179,17 +180,18 @@ function formatCompanionDescriptor(
 	}
 
 	// Quiet companion instrument — breath / edge (no tangerine costume).
-	// ◌ Solaris (open ring — hold) · ◉ Atoman (ring with a centre — move).
-	// One family, both single-width in every terminal (East Asian Width N), so
-	// the names line up. Name uses body text so it reads; mark stays softer so
-	// chrome stays thin.
+	// ◌ Solaris (open ring — hold) · ◉ Atoman (ring with a centre — move) ·
+	// ◌◉ Twin-Sparrow (both rings — a turn the two share, as /twin asks).
+	// One family, every ring single-width in every terminal (East Asian Width
+	// N), so the names line up. Name uses body text so it reads; mark stays
+	// softer so chrome stays thin. A turn always shows who leads it.
 	switch (companion) {
 		case "solaris":
 			return `${theme.fg("dim", "◌")}  ${theme.fg("text", "Solaris")}`;
 		case "atoman":
 			return `${theme.fg("dim", "◉")}  ${theme.fg("text", "Atoman")}`;
 		case "blended":
-			return undefined;
+			return `${theme.fg("dim", "◌◉")} ${theme.fg("text", "Twin-Sparrow")}`;
 	}
 }
 
