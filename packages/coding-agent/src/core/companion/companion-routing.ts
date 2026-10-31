@@ -1,5 +1,5 @@
 import type { AssistantCompanion } from "@twin-sparrow/ai";
-import { type FocusMode, getFocusModeContext } from "../focus-mode-context.js";
+import { FOCUS_MODE_LEADS, type FocusMode } from "../focus-mode-context.js";
 
 export type CompanionRoutingCertainty = "high" | "medium" | "low";
 export type CompanionRoutingSignal =
@@ -249,38 +249,24 @@ export function isCompanionContinuationSignal(text: string): boolean {
 }
 
 /**
- * Who leads an ambiguous turn in a focus mode: the mode's pole, or Solaris
- * where the mode keeps both in play ("Ambiguity without urgency: Solaris
- * leads first", SOUL.md). A turn always has a lead; it is never neither.
+ * Who leads an ambiguous turn: the focus mode's companion (FOCUS_MODE_LEADS),
+ * or Solaris with no mode ("Ambiguity without urgency: Solaris leads first",
+ * SOUL.md). A turn always has a lead; it is never neither.
  */
 function focusModeLead(focusMode?: FocusMode): "solaris" | "atoman" {
-	if (!focusMode) return "solaris";
-	return getFocusModeContext(focusMode).companionBias === "atoman"
-		? "atoman"
-		: "solaris";
+	return focusMode ? FOCUS_MODE_LEADS[focusMode] : "solaris";
 }
 
 function buildFocusModeBiasDecision(
 	focusMode: FocusMode,
-): CompanionRoutingDecision | null {
-	const companionBias = getFocusModeContext(focusMode).companionBias;
-	if (companionBias === "balanced") {
-		return {
-			orientation: focusModeLead(focusMode),
-			certainty: "low",
-			signal: "default",
-			preservedContinuity: false,
-			rationale:
-				"The focus mode keeps both companions in play; in ambiguity Solaris leads first.",
-		};
-	}
-	const displayName = companionBias === "solaris" ? "Solaris" : "Atoman";
+): CompanionRoutingDecision {
+	const lead = focusModeLead(focusMode);
 	return {
-		orientation: companionBias,
+		orientation: lead,
 		certainty: "low",
 		signal: "default",
 		preservedContinuity: false,
-		rationale: `The focus mode softly biases ambiguous new turns toward ${displayName}.`,
+		rationale: `The ${focusMode} focus mode leads ambiguous new turns with ${lead === "solaris" ? "Solaris" : "Atoman"}.`,
 	};
 }
 

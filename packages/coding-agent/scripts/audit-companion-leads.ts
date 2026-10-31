@@ -8,7 +8,9 @@ import { parseArgs } from "node:util";
  * Who led each assistant turn of a session, from the `companion` stamp the
  * session writes on it. Every turn should have a lead (Solaris or Atoman);
  * "shared" (blended) should come only from a turn the two share on purpose,
- * such as /twin, and "unstamped" not at all.
+ * such as /twin, and "unstamped" not at all. It also counts the witness lines
+ * replies carried: Phase 4 of plan 10 asks that they come on at most a third
+ * of replies, each one earning its line (`--witness` lists them).
  */
 export interface CompanionLeadAudit {
 	readonly assistantTurns: number;
@@ -16,6 +18,30 @@ export interface CompanionLeadAudit {
 	readonly atoman: number;
 	readonly shared: number;
 	readonly unstamped: number;
+	/** Replies that end a turn (stopReason "stop"), the witness line's denominator. */
+	readonly replies: number;
+	/** The witness lines those replies carried, with who led the turn (plan 10, Phase 4). */
+	readonly witnessLines: readonly {
+		readonly lead: string;
+		readonly line: string;
+	}[];
+}
+
+/** The last complete witness line in a reply's text (see assistant-message.ts). */
+function witnessLineOf(content: unknown): string | undefined {
+	const text = Array.isArray(content)
+		? content
+				.map((part) =>
+					(part as { type?: unknown }).type === "text"
+						? String((part as { text?: unknown }).text ?? "")
+						: "",
+				)
+				.join("\n")
+		: typeof content === "string"
+			? content
+			: "";
+	const matches = [...text.matchAll(/<witness>([\s\S]*?)<\/witness>/g)];
+	return matches.at(-1)?.[1]?.replace(/\s+/g, " ").trim() || undefined;
 }
 
 /** Audits one session file's JSONL text. Lines that are not JSON are skipped. */
@@ -26,6 +52,8 @@ export function auditCompanionLeads(jsonl: string): CompanionLeadAudit {
 		atoman: 0,
 		shared: 0,
 		unstamped: 0,
+		replies: 0,
+		witnessLines: [] as { lead: string; line: string }[],
 	};
 	for (const line of jsonl.split("\n")) {
 		let entry: unknown;
@@ -35,7 +63,14 @@ export function auditCompanionLeads(jsonl: string): CompanionLeadAudit {
 			continue;
 		}
 		const message = (
-			entry as { message?: { role?: unknown; companion?: unknown } }
+			entry as {
+				message?: {
+					role?: unknown;
+					companion?: unknown;
+					stopReason?: unknown;
+					content?: unknown;
+				};
+			}
 		)?.message;
 		if (message?.role !== "assistant") continue;
 		audit.assistantTurns += 1;
@@ -43,6 +78,15 @@ export function auditCompanionLeads(jsonl: string): CompanionLeadAudit {
 		else if (message.companion === "atoman") audit.atoman += 1;
 		else if (message.companion === "blended") audit.shared += 1;
 		else audit.unstamped += 1;
+		if (message.stopReason === "stop") {
+			audit.replies += 1;
+			const line = witnessLineOf(message.content);
+			if (line)
+				audit.witnessLines.push({
+					lead: String(message.companion ?? "unstamped"),
+					line,
+				});
+		}
 	}
 	return audit;
 }
@@ -64,20 +108,28 @@ function main(): void {
 				default: join(homedir(), ".twin-sparrow", "agent", "sessions"),
 			},
 			since: { type: "string" },
+			witness: { type: "boolean", default: false },
 		},
 	});
 	const files = sessionFiles(values.dir, values.since);
 	let withoutLead = 0;
+	let replies = 0;
+	let witnessed = 0;
 	for (const file of files) {
 		const audit = auditCompanionLeads(readFileSync(file, "utf8"));
 		if (audit.assistantTurns === 0) continue;
 		withoutLead += audit.shared + audit.unstamped;
+		replies += audit.replies;
+		witnessed += audit.witnessLines.length;
 		process.stdout.write(
-			`${basename(file).slice(0, 24)}  turns ${audit.assistantTurns}  solaris ${audit.solaris}  atoman ${audit.atoman}  shared ${audit.shared}  unstamped ${audit.unstamped}\n`,
+			`${basename(file).slice(0, 24)}  turns ${audit.assistantTurns}  solaris ${audit.solaris}  atoman ${audit.atoman}  shared ${audit.shared}  unstamped ${audit.unstamped}  witness ${audit.witnessLines.length}/${audit.replies}\n`,
 		);
+		if (values.witness)
+			for (const { lead, line } of audit.witnessLines)
+				process.stdout.write(`    ${lead} led · witness: ${line}\n`);
 	}
 	process.stdout.write(
-		`${files.length} session files; ${withoutLead} turns without a lead (shared or unstamped).\n`,
+		`${files.length} session files; ${withoutLead} turns without a lead (shared or unstamped); witness lines on ${witnessed} of ${replies} replies.\n`,
 	);
 }
 

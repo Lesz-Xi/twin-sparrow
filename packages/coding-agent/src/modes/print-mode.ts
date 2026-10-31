@@ -10,6 +10,7 @@ import type { AssistantMessage, ImageContent } from "@twin-sparrow/ai";
 import type { AgentSessionRuntime } from "../core/agent-session-runtime.js";
 import { synthesizeWithElevenLabs } from "../core/elevenlabs.js";
 import { flushRawStdout, writeRawStdout } from "../core/output-guard.js";
+import { unwrapWitnessTags } from "../core/witness-line.js";
 
 /**
  * Options for print mode.
@@ -150,7 +151,7 @@ export async function runPrintMode(
 				if (mode === "text") {
 					for (const content of assistantMsg.content) {
 						if (content.type === "text") {
-							writeRawStdout(`${content.text}\n`);
+							writeRawStdout(`${unwrapWitnessTags(content.text)}\n`);
 						}
 					}
 				}

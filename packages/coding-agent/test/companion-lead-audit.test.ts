@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { auditCompanionLeads } from "../scripts/audit-companion-leads.js";
 
 const line = (message: object) => JSON.stringify({ type: "message", message });
+const text = (value: string) => [{ type: "text", text: value }];
 
 describe("the companion lead audit", () => {
 	it("counts each assistant turn by its lead, and the turns without one", () => {
@@ -15,12 +16,43 @@ describe("the companion lead audit", () => {
 			"not json",
 			JSON.stringify({ type: "session" }),
 		].join("\n");
-		expect(auditCompanionLeads(jsonl)).toEqual({
+		expect(auditCompanionLeads(jsonl)).toMatchObject({
 			assistantTurns: 5,
 			solaris: 1,
 			atoman: 2,
 			shared: 1,
 			unstamped: 1,
 		});
+	});
+
+	it("counts the witness lines on replies that end a turn, with who led", () => {
+		const jsonl = [
+			// A tool step is not a reply.
+			line({
+				role: "assistant",
+				companion: "atoman",
+				stopReason: "toolUse",
+				content: text("<witness>not counted</witness>"),
+			}),
+			line({
+				role: "assistant",
+				companion: "atoman",
+				stopReason: "stop",
+				content: text(
+					"Shipped.\n<witness>The migration has no down step.</witness>",
+				),
+			}),
+			line({
+				role: "assistant",
+				companion: "solaris",
+				stopReason: "stop",
+				content: text("Here is the shape."),
+			}),
+		].join("\n");
+		const audit = auditCompanionLeads(jsonl);
+		expect(audit.replies).toBe(2);
+		expect(audit.witnessLines).toEqual([
+			{ lead: "atoman", line: "The migration has no down step." },
+		]);
 	});
 });

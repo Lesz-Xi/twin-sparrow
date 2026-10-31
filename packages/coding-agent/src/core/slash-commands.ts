@@ -110,7 +110,7 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 	},
 	{
 		name: "focus-mode",
-		description: `Set transcript density: ${formatFocusModeList(", ")}`,
+		description: `Set the focus mode: who leads, the doctrine carried, transcript density (${formatFocusModeList(", ")})`,
 	},
 	{
 		name: "voice",

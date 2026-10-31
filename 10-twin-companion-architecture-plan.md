@@ -5,7 +5,8 @@
 - Chief answered D1–D3 on 2026-10-31 (§8).
 - Phase 1 is implemented and committed (§7).
 - Phase 2 is implemented and committed: the runtime here, and the plugin as `twin-sparrow` 0.0.14 (2b).
-- Phases 3–6 are not started.
+- Phases 3 and 4 are implemented and committed; Phase 4's 20-turn test is Chief's to run.
+- Phases 5–6 are not started.
 
 **Lenses:**
 - think-different (the product decision);
@@ -667,6 +668,53 @@ Chief confirms §5 and answers the open decisions (§8). Nothing below starts be
 - A unit test per manifest.
 - Token cost per turn measured before and after, and stated.
 
+**Done (2026-10-31):**
+- **Doctrine files.** `packages/coding-agent/doctrine/modes/<mode>.md` holds one per mode, as front matter and a short body:
+  - `witness_duty`;
+  - three `principles`, each `{text, source}`;
+  - `skills`, each `{name, when}`;
+  - `next`.
+- **The loader** is `core/focus-mode-doctrine.ts`.
+  - It validates the file and keeps it within bounds (at most 5 principles of 240 characters, 4 skills, 600 characters of body).
+  - It reads on every turn, so an edit holds from the next turn.
+- **The prompt section.** It replaces the old tag lists and states the relation: "<Lead> leads turns that give no lead of their own. <Witness> is the witness and asks: <duty> Let that check change the answer when it should; do not narrate it." Then come the body, the principles, the skills and where work goes next.
+- **Routing reads `FOCUS_MODE_LEADS`** (`core/focus-mode-context.ts`). `companionBias` and "balanced" are retired, and so are the retrieval, response and journal tags (G6).
+- **What Chief sees.**
+  - `/focus-mode` (bare or `status`) shows where the mode's doctrine comes from.
+  - Switching modes, or asking for status, shows a warning for any doctrine problem.
+  - The command's description now names what a mode does.
+
+**Departures from §6.3, with reasons:**
+- **The doctrine files do not set who leads.** Leads are part of the routing spec the Claude plugin shares; a lead edited in a file would split the two routers. A `lead` key is ignored and named.
+- **The built-ins live in the package, versioned in this repo; Chief's override lives in `~/.twin-sparrow/agent/modes/<mode>.md`.**
+  - A broken override falls back to the built-in, and the warning says why.
+  - A missing built-in costs the mode its doctrine, never the turn.
+  - No override folder was created.
+- **Principles cite Chief's existing doctrine instead of ledger ids.** The sources are `~/.claude` RULES, PRINCIPLES, FLAGS and ORCHESTRATOR, and the first-principles skill. All 16 lines were string-checked against their sources; three are lightly adapted.
+  - The book-derived candidates (§9) still wait for a ledger batch Chief approves.
+- **Skills are named with their moment and loaded on demand,** through `<available_skills>` and then the existing active-skill slice. They are not injected every turn; that would cost up to 800 tokens a turn. This keeps §5's "skill bodies hydrate on demand".
+
+**Token cost per turn** (`countTextTokens`, before → after):
+
+| Mode | Before | After |
+|---|---|---|
+| craft | 105 | 269 |
+| ship | 89 | 259 |
+| review | 95 | 308 |
+| reading | 97 | 260 |
+| curious | 112 | 248 |
+
+That is +136 to +213 tokens a turn. A test holds each section at 320 or fewer.
+
+**Verification:**
+- `test/focus-mode-doctrine.test.ts`, 16 tests: every built-in is valid; each section's relation comes from the leads table; overrides are used; broken overrides fall back; `lead` is ignored; uninstalled skills are left out; a missing built-in doesn't crash; the token budget holds; and a real session's system prompt carries review's doctrine.
+- 6 of 6 mutants were killed.
+- `tsgo` is clean, and biome is clean on the new files.
+- The full suite is at its known baseline.
+- The built app finds all five doctrines.
+
+**The plugin needs no change:** leads are unchanged, and the spec still passes 13 of 13.
+
 ### Phase 4 — The witness (a test, not a feature yet)
 
 **Scope:**
@@ -677,6 +725,37 @@ Chief confirms §5 and answers the open decisions (§8). Nothing below starts be
 - Over 20 real turns, the witness fires on at most a third of them.
 - Chief judges that each firing changed or sharpened something.
 - If not, cut the visible line and keep the duty silent (decision D2).
+
+**Built (2026-10-31); the 20-turn test is Chief's to run:**
+- **This turn's relation, in the prompt.** The focus-mode section now names this turn's lead (`turnCompanion`), not only the mode's.
+  - **The witness's question:**
+    - the mode's doctrine duty, when the turn's lead is the mode's lead;
+    - the other companion's general duty, `WITNESS_DUTIES`, when it isn't. Solaris asks "Is this still the right thing, and what will it cost?"; Atoman asks "What is the next move, and how would we check it?". Both come from `APPEND_SYSTEM.md`'s "shape before movement / move once the shape is clear".
+    - none, for a shared (`/twin`) turn.
+  - **The protocol:** "The witness speaks only when that check changes or sharpens the answer: then end the reply with one line, `<witness>…</witness>`. Most turns need none; never pad one or narrate the check."
+- **The line** (`core/witness-line.ts`).
+  - The TUI peels the last complete tag and shows its sentence as one dim line under the reply, a breath below the prose, marked with the witness's ring (◌ Solaris, ◉ Atoman). An unfinished tag is held back while streaming.
+  - `TWIN_TUI_SHOW_WITNESS_LINE=0` hides the line; the tag never shows either way.
+  - Plain-text surfaces unwrap the tag to its sentence: `getLastAssistantText` (voice, copy) and print mode's text output.
+- **Cost.** About 32 more tokens per turn for the protocol: the sections are 279–340 tokens. The test's budget was raised to 360 and stated.
+- **A knock-on fix.** `test/auto-compaction-circuit-breaker.test.ts`'s two 1,750-token scenarios broke because the system prompt grew. A probe found the band where both its assertions hold: 1,800–1,900 pass; 2,000 and above no longer trigger the compaction attempt. The window is now 1,850, with a comment naming the band. Its assertions are unchanged.
+
+**Verification:**
+- `test/witness-line.test.ts` (5 tests), the audit test's witness case, and the per-turn relation tests in `test/focus-mode-doctrine.test.ts`, including a real ship-mode session where a distressed prompt is told "Solaris leads this turn (ship is usually Atoman's). Atoman is the witness…".
+- 8 of 8 mutants were killed.
+- `tsgo` is clean.
+- The full suite is at its known baseline.
+
+**How to run the acceptance test:**
+1. Use Twin-Sparrow as usual for about 20 replies.
+2. Run `npx tsx scripts/audit-companion-leads.ts --since <start> --witness` (in `packages/coding-agent`).
+   - It reports witness lines against replies, which should be at most a third.
+   - It lists each line with who led, for Chief to judge whether each changed or sharpened something.
+3. If they don't earn their place, cut the visible line and keep the duty silent (D2).
+
+**Known limits:**
+- The HTML export and RPC event streams carry the raw tag.
+- Steering and follow-up messages queued during a run keep the witness named at the run's start.
 
 ### Phase 5 — Relational dynamics
 

@@ -152,6 +152,10 @@ import {
 	getNextFocusMode,
 } from "../../core/focus-mode-context.js";
 import {
+	type LoadedFocusModeDoctrine,
+	loadFocusModeDoctrine,
+} from "../../core/focus-mode-doctrine.js";
+import {
 	FooterDataProvider,
 	type ReadonlyFooterDataProvider,
 } from "../../core/footer-data-provider.js";
@@ -4930,8 +4934,22 @@ export class InteractiveMode {
 		if (ABSENCE.allowOrientationToast) {
 			this.showStatus(formatTranscriptFocusModeStatus(mode));
 		}
+		// A problem with the mode's doctrine is not orientation: always say it.
+		const { problems } = this.focusModeDoctrine(mode);
+		if (problems.length > 0) this.showWarning(problems.join("\n"));
 		this.refreshContinuityRibbon();
 		requestSoftUiRender(this.ui);
+	}
+
+	/** The mode's doctrine as the next turn will carry it, checked against the installed skills. */
+	private focusModeDoctrine(mode: FocusMode): LoadedFocusModeDoctrine {
+		return loadFocusModeDoctrine(mode, {
+			knownSkills: new Set(
+				this.session.resourceLoader
+					.getSkills()
+					.skills.map((skill) => skill.name),
+			),
+		});
 	}
 
 	private cycleFocusMode(): void {
@@ -5573,7 +5591,16 @@ export class InteractiveMode {
 	private handleFocusModeCommand(text: string): void {
 		const rawArg = text.slice("/focus-mode".length).trim().toLowerCase();
 		if (!rawArg || rawArg === "status") {
-			this.showStatus(formatTranscriptFocusModeStatus());
+			const mode = this.settingsManager.getFocusMode();
+			const { path, problems } = this.focusModeDoctrine(mode);
+			const home = os.homedir();
+			const shown = path.startsWith(home)
+				? `~${path.slice(home.length)}`
+				: path;
+			this.showStatus(
+				`${formatTranscriptFocusModeStatus()} · doctrine ${shown}`,
+			);
+			if (problems.length > 0) this.showWarning(problems.join("\n"));
 			return;
 		}
 

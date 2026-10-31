@@ -122,7 +122,10 @@ import {
 	type TurnStartEvent,
 	wrapRegisteredTools,
 } from "./extensions/index.js";
-import { formatFocusModePromptSection } from "./focus-mode-context.js";
+import {
+	formatFocusModePromptSection,
+	loadFocusModeDoctrine,
+} from "./focus-mode-doctrine.js";
 import type { BashExecutionMessage, CustomMessage } from "./messages.js";
 import type { ModelRegistry } from "./model-registry.js";
 import {
@@ -195,6 +198,7 @@ import {
 	createToolDefinitionFromAgentTool,
 	wrapToolDefinition,
 } from "./tools/tool-definition-wrapper.js";
+import { unwrapWitnessTags } from "./witness-line.js";
 import {
 	cloneWorkingState,
 	findLastUserGoal,
@@ -911,7 +915,14 @@ export class AgentSession {
 
 	private _appendRuntimeContextToSystemPrompt(prompt: string): string {
 		const sections = [
-			formatFocusModePromptSection(this.settingsManager.getFocusMode()),
+			formatFocusModePromptSection(
+				loadFocusModeDoctrine(this.settingsManager.getFocusMode(), {
+					knownSkills: new Set(
+						this._resourceLoader.getSkills().skills.map((skill) => skill.name),
+					),
+				}),
+				this.turnCompanion.orientation,
+			),
 		];
 		const autonomySection = formatAutonomyPosturePromptSection(
 			normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()),
@@ -5410,6 +5421,8 @@ export class AgentSession {
 				text += content.text;
 			}
 		}
+		// Voice and copy read plain text: the witness's line is its sentence, not a tag.
+		text = unwrapWitnessTags(text);
 
 		return text.trim() || undefined;
 	}

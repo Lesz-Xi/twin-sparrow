@@ -7,6 +7,7 @@ import {
 	Text,
 } from "@twin-sparrow/tui";
 import { marked } from "marked";
+import { extractWitnessLine } from "../../../core/witness-line.js";
 import { getMarkdownTheme, theme } from "../theme/theme.js";
 import { assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
 import { extractSkillGateFromText } from "./skill-gate-display.js";
@@ -166,6 +167,20 @@ function assistantCompanionVoice(
 	locked?: AssistantCompanionVoice,
 ): AssistantCompanionVoice {
 	return resolveTurnCompanion(message, locked);
+}
+
+function shouldRenderWitnessLine(): boolean {
+	return process.env.TWIN_TUI_SHOW_WITNESS_LINE !== "0";
+}
+
+/** One dim line under the reply, marked with the witness's ring (the companion that did not lead). */
+function formatWitnessLine(
+	witness: string,
+	companion: AssistantCompanionVoice,
+): string {
+	const ring =
+		companion === "solaris" ? "◉" : companion === "atoman" ? "◌" : "◌◉";
+	return theme.fg("dim", `${ring} ${witness}`);
 }
 
 function shouldRenderCompanionDescriptor(): boolean {
@@ -836,8 +851,18 @@ export class AssistantMessageComponent extends Container {
 				// Peel protocol/role acknowledgment lines out of prose (skill reads already
 				// prove load — gate chrome is redundant costume, so do not re-render it).
 				const { remainder } = extractSkillGateFromText(content.text);
-				const bodyText = remainder.trim();
+				const { remainder: prose, witness } = extractWitnessLine(remainder);
+				const bodyText = prose.trim();
+				const witnessLine =
+					witness && shouldRenderWitnessLine()
+						? new Text(
+								formatWitnessLine(witness, companion),
+								ASSISTANT_CONTENT_PADDING_X,
+								0,
+							)
+						: undefined;
 				if (!bodyText) {
+					if (witnessLine) this.contentContainer.addChild(witnessLine);
 					// Gate-only chunk: still surface thinking aperture if needed.
 					if (
 						shouldShowThinking &&
@@ -907,6 +932,10 @@ export class AssistantMessageComponent extends Container {
 								},
 							),
 				);
+				if (witnessLine) {
+					this.contentContainer.addChild(new Spacer(1));
+					this.contentContainer.addChild(witnessLine);
+				}
 			} else if (content.type === "thinking") {
 			}
 		}
