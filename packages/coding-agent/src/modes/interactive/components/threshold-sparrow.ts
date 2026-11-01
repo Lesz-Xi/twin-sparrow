@@ -1,4 +1,4 @@
-import { theme } from "../theme/theme.js";
+import { isLightTheme, theme } from "../theme/theme.js";
 import { BIRD_AT_REST, type BirdPose } from "./threshold-motion.js";
 
 /**
@@ -7,7 +7,7 @@ import { BIRD_AT_REST, type BirdPose } from "./threshold-motion.js";
  * ornament beside an epigraph. Both marks are text, so they render in every
  * terminal without an image payload.
  *
- * Every part is a grid of pixels: B ink, W wing, S beak (sage), K petal,
+ * Every part is a grid of pixels: B ink, W wing, S beak (orange), K petal,
  * G leaf, "." clear (the bird's eye is clear on purpose, so it reads in the
  * terminal's own background). A cell shape packs pixels into one terminal
  * cell, and a cell carries at most two colours (foreground and background).
@@ -16,25 +16,28 @@ import { BIRD_AT_REST, type BirdPose } from "./threshold-motion.js";
  */
 
 /**
- * One sparrow as Paper concept 09, "Folio, quiet", draws it, pixel for
- * pixel: a rounded crown, a clear eye, the sage beak, a grey wing patch, a
- * tail that steps down behind and two legs, looking right.
+ * One sparrow, looking right: Paper concept 09's bird ("Folio, quiet": a
+ * rounded crown, a clear eye, the orange beak, a grey wing patch, two legs
+ * on their feet) with concept 10's tail ("Twin sparrows, facing"). The tail
+ * runs back from the foot of the wing two pixels past the back, then steps
+ * down to a flat tip, with clear pixels between it and the belly, so it
+ * reaches back rather than hanging down.
  */
 const SPARROW_GRID = [
-	"......BBBB....",
-	".....BBBBBB...",
-	"....BBB.BBBBSS",
-	"...BBBBBBBBB..",
-	"..BBWWWWBBBB..",
-	".BBBWWWWWBBB..",
-	"BBBBWWWWBBB...",
-	"BB..BBBBBB....",
-	"B.....B..B....",
-	".....BB.BB....",
+	"........BBBB....",
+	".......BBBBBB...",
+	"......BBB.BBBBSS",
+	".....BBBBBBBBB..",
+	"....BBWWWWBBBB..",
+	"...BBBWWWWWBBB..",
+	".BBBBBWWWWBBB...",
+	"BB....BBBBBB....",
+	"........B..B....",
+	".......BB.BB....",
 ] as const;
 
 /** The clear pixel that is the sparrow's eye; a blink fills it. */
-const SPARROW_EYE = { row: 2, column: 7 } as const;
+const SPARROW_EYE = { row: 2, column: 9 } as const;
 if (SPARROW_GRID[SPARROW_EYE.row]?.[SPARROW_EYE.column] !== ".") {
 	throw new Error("threshold-sparrow: the sparrow's eye must be a clear pixel");
 }
@@ -308,23 +311,36 @@ function rgbOf(sgr: string): RGB | undefined {
 }
 
 /**
- * The Folio beak's sage: halfway between the theme's leaf green and its dim
- * ink (#697d62 on the light theme, beside Paper's #707a68), so it follows the
- * theme. Where the theme is not truecolor there is nothing to mix: dim.
+ * The beak's orange, one for each ground. No theme carries an orange (their
+ * warnings are ochre), so the beak keeps its own: bright on a dark ground,
+ * deeper on a light one, where a bright orange washes out. Each is xterm's
+ * nearest 256-colour orange where the theme is not truecolor.
  */
-export function sageFgAnsi(): string {
-	const leaf = rgbOf(theme.getFgAnsi("success"));
-	const dim = rgbOf(theme.getFgAnsi("dim"));
-	if (!leaf || !dim) return theme.getFgAnsi("dim");
-	const mix = leaf.map((value, i) =>
-		Math.round((value + (dim[i] ?? value)) / 2),
-	);
-	return `\x1b[38;2;${mix.join(";")}m`;
+const BEAK_ORANGE = {
+	dark: { rgb: [232, 131, 58], xterm: 208 },
+	light: { rgb: [196, 94, 28], xterm: 166 },
+} as const;
+
+/**
+ * The beak's orange for the current theme. A theme whose text ink is dark
+ * sits on a light ground; where the ink is not truecolor, the theme's name
+ * says which it is.
+ */
+export function beakFgAnsi(): string {
+	const ink = rgbOf(theme.getFgAnsi("text"));
+	if (!ink) {
+		const { xterm } = isLightTheme() ? BEAK_ORANGE.light : BEAK_ORANGE.dark;
+		return `\x1b[38;5;${xterm}m`;
+	}
+	const [r, g, b] = ink;
+	const onLight = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
+	const { rgb } = onLight ? BEAK_ORANGE.light : BEAK_ORANGE.dark;
+	return `\x1b[38;2;${rgb.join(";")}m`;
 }
 
 function inkFg(ink: Ink): string {
 	if (ink === "W") return theme.getFgAnsi("dim");
-	if (ink === "S") return sageFgAnsi();
+	if (ink === "S") return beakFgAnsi();
 	if (ink === "K") return theme.getFgAnsi("muted");
 	if (ink === "G") return theme.getFgAnsi("success");
 	return theme.getFgAnsi("text");

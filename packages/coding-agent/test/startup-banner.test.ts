@@ -13,10 +13,10 @@ import {
 	THRESHOLD_QUOTES,
 } from "../src/modes/interactive/components/threshold-content.js";
 import {
+	BIRD_AT_REST,
 	BREEZE_FRAME_MS,
 	BREEZE_MS,
 	BREEZE_TURN_MS,
-	BIRD_AT_REST,
 	breezeLean,
 	SPARROW_GREETING_MS,
 	sparrowGreeting,
@@ -24,12 +24,12 @@ import {
 import {
 	BLOSSOM_HEIGHT,
 	BLOSSOM_WIDTH,
+	beakFgAnsi,
 	drawsSextantsNatively,
 	foregroundToBackground,
 	renderSparrow,
 	renderThresholdBlossom,
 	SPARROW_TEXT_ROWS,
-	sageFgAnsi,
 } from "../src/modes/interactive/components/threshold-sparrow.js";
 import {
 	StartupBannerComponent,
@@ -49,20 +49,20 @@ const SEXTANT_RANGE = "\\u{1fb00}-\\u{1fb3b}";
 const MARK_GLYPHS = new RegExp(`^[ ▀▄█▌▐${SEXTANT_RANGE}]+$`, "u");
 const MARK_INK = new RegExp(`[▀▄█▌▐${SEXTANT_RANGE}]`, "u");
 /**
- * Paper concept 09, "Folio, quiet": the sparrow, one letter a pixel. B ink,
- * W the wing (dim), S the beak (sage), "." clear.
+ * Paper concept 09's sparrow, "Folio, quiet", with concept 10's tail: one
+ * letter a pixel. B ink, W the wing (dim), S the beak (orange), "." clear.
  */
 const FOLIO = [
-	"......BBBB....",
-	".....BBBBBB...",
-	"....BBB.BBBBSS",
-	"...BBBBBBBBB..",
-	"..BBWWWWBBBB..",
-	".BBBWWWWWBBB..",
-	"BBBBWWWWBBB...",
-	"BB..BBBBBB....",
-	"B.....B..B....",
-	".....BB.BB....",
+	"........BBBB....",
+	".......BBBBBB...",
+	"......BBB.BBBBSS",
+	".....BBBBBBBBB..",
+	"....BBWWWWBBBB..",
+	"...BBBWWWWWBBB..",
+	".BBBBBWWWWBBB...",
+	"BB....BBBBBB....",
+	"........B..B....",
+	".......BB.BB....",
 ];
 /** The text sparrow's width: a half-block cell per pixel column. */
 const SPARROW_WIDTH = FOLIO[0]?.length ?? 0;
@@ -502,7 +502,7 @@ describe("threshold content", () => {
 		const ink = (sgr: string | undefined) => {
 			const fg = sgr?.replace("[48;", "[38;");
 			if (fg === theme.getFgAnsi("text")) return "t";
-			if (fg === sageFgAnsi()) return "s";
+			if (fg === beakFgAnsi()) return "s";
 			if (fg === theme.getFgAnsi("dim")) return "d";
 			if (fg === theme.getFgAnsi("muted")) return "m";
 			if (fg === theme.getFgAnsi("success")) return "g";
@@ -530,7 +530,7 @@ describe("threshold content", () => {
 		return lines;
 	}
 
-	it("draws the Folio sparrow pixel for pixel: ink, wing in dim, beak in sage", () => {
+	it("draws the sparrow pixel for pixel: ink, wing in dim, beak in orange", () => {
 		initTheme("light");
 		const pixels = cellPixels(renderSparrow(), HALF);
 		// The headroom above it, where a hop lands, is clear at rest.
@@ -541,6 +541,18 @@ describe("threshold content", () => {
 				row.replace(/B/g, "t").replace(/W/g, "d").replace(/S/g, "s"),
 			),
 		);
+	});
+
+	it.each([
+		["light", [196, 94, 28]],
+		["mercury", [196, 94, 28]],
+		["tungsten", [232, 131, 58]],
+		["dark", [232, 131, 58]],
+	] as const)("gives the beak an orange on the %s theme", (name, rgb) => {
+		initTheme(name);
+		expect(beakFgAnsi()).toBe(`\x1b[38;2;${rgb.join(";")}m`);
+		// Orange: red leads, then green, then blue.
+		expect(rgb[0] > rgb[1] && rgb[1] > rgb[2]).toBe(true);
 	});
 
 	describe.each([true, false])(
