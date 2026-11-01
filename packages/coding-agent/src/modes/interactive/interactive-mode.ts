@@ -316,6 +316,7 @@ import {
 	PlanApertureComponent,
 	shouldCaptureAsPlan,
 } from "./components/plan-aperture.js";
+import { PlanTodoComponent, planTodoApplies } from "./components/plan-todo.js";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.js";
 import {
 	formatSessionDate,
@@ -2524,6 +2525,8 @@ export class InteractiveMode {
 	private transcriptStateRidge: TranscriptStateRidge;
 	/** Operations trail (ctrl+o): automatic live line or explicitly pinned ledger. */
 	private operationRail: OperationRailComponent | undefined = undefined;
+	/** ⌃O todo: replaces the operations index while an approved plan has steps left. */
+	private planTodo: PlanTodoComponent | undefined = undefined;
 	/** Explicit open state; when true the trail stays mounted after work settles. */
 	private operationRailExpanded = false;
 	private operationRailInputUnsubscribe?: () => void;
@@ -4963,8 +4966,9 @@ export class InteractiveMode {
 
 	private renderOperationDockContainer(): void {
 		this.operationDockContainer.clear();
-		if (this.operationRail) {
-			this.operationDockContainer.addChild(this.operationRail);
+		const dock = this.planTodo ?? this.operationRail;
+		if (dock) {
+			this.operationDockContainer.addChild(dock);
 		}
 		this.ui.requestRender({ repaint: true, preserveViewport: true });
 	}
@@ -10054,8 +10058,9 @@ export class InteractiveMode {
 		this.operationRailExpanded = !this.operationRailExpanded;
 		if (!this.operationRailExpanded) this.returnFromOperationRail();
 		this.syncOperationRail();
-		if (this.operationRailExpanded && this.operationRail) {
-			this.ui.setFocus(this.operationRail);
+		const dock = this.planTodo ?? this.operationRail;
+		if (this.operationRailExpanded && dock) {
+			this.ui.setFocus(dock);
 			this.ui.scrollViewportToBottom();
 		} else if (this.operationRailExpanded) {
 			this.operationRailExpanded = false;
@@ -10116,6 +10121,12 @@ export class InteractiveMode {
 	 * opened index stays on its viewed group; newer groups are offered explicitly.
 	 */
 	private syncOperationRail(): void {
+		if (planTodoApplies(this.session.getPlanStepSnapshot())) {
+			this.clearOperationRail(false);
+			this.syncPlanTodo();
+			return;
+		}
+		this.clearPlanTodo();
 		const card =
 			this.activeToolTraceCard ??
 			this.previousTurnToolTraceCard ??
@@ -10172,6 +10183,38 @@ export class InteractiveMode {
 		this.operationRailMousePressHandled = false;
 		if (render) this.renderOperationDockContainer();
 		else this.operationDockContainer.clear();
+	}
+
+	/** Mount the ⌃O todo while work is live or Chief has it open. */
+	private syncPlanTodo(): void {
+		if (!this.session.isStreaming && !this.operationRailExpanded) {
+			this.clearPlanTodo();
+			return;
+		}
+		if (this.planTodo) {
+			this.planTodo.setExpanded(this.operationRailExpanded);
+			return;
+		}
+		this.planTodo = new PlanTodoComponent({
+			ui: this.ui,
+			getSnapshot: () => this.session.getPlanStepSnapshot(),
+			isLive: () => this.session.isStreaming,
+			onClose: () => this.toggleOperationRail(),
+			onReturnToComposer: (input) => this.returnFromOperationRail(input),
+			isToggleKey: (input) =>
+				this.keybindings.matches(input, "app.tools.expand"),
+			toggleHint: () => keyText("app.tools.expand") || "unbound",
+		});
+		this.planTodo.setExpanded(this.operationRailExpanded);
+		this.renderOperationDockContainer();
+	}
+
+	private clearPlanTodo(): void {
+		if (!this.planTodo) return;
+		if (this.planTodo.focused) this.ui.setFocus(this.editor);
+		this.planTodo.dispose();
+		this.planTodo = undefined;
+		this.renderOperationDockContainer();
 	}
 
 	private getLatestToolTraceCard(): ToolTraceCardComponent | undefined {

@@ -130,6 +130,18 @@ import { stripNextModeTags } from "./focus-mode-proposal.js";
 import type { BashExecutionMessage, CustomMessage } from "./messages.js";
 import type { ModelRegistry } from "./model-registry.js";
 import {
+	createPlanStepToolDefinition,
+	PLAN_STEP_TOOL_NAME,
+} from "./plan-steps/plan-step-tool.js";
+import {
+	findLatestApprovedPlan,
+	PLAN_STEP_EVENT_CUSTOM_TYPE,
+	type PlanStepEvent,
+	type PlanStepSnapshot,
+	projectPlanSteps,
+	restorePlanStepEvents,
+} from "./plan-steps/plan-steps.js";
+import {
 	expandPromptTemplate,
 	type PromptTemplate,
 } from "./prompt-templates.js";
@@ -567,6 +579,8 @@ export class AgentSession {
 	private _workingState: WorkingState;
 	private _runtimeClaimStore = new RuntimeClaimStore();
 	private _reviewableArtifactLedger = new ReviewableArtifactLedger();
+	/** Step progress for the latest approved plan; rebuilt with the artifact ledger. */
+	private _planStepEvents: PlanStepEvent[] = [];
 	private _activeCompanion: AssistantCompanion | undefined = undefined;
 	/** The routing decision behind `_activeCompanion`, made when Chief's prompt arrived. */
 	private _activeCompanionDecision: CompanionRoutingDecision | undefined =
@@ -1007,9 +1021,38 @@ export class AgentSession {
 	}
 
 	private _rebuildReviewableArtifactLedgerFromSessionBranch(): void {
+		const branch = this.sessionManager.getBranch();
 		this._reviewableArtifactLedger.rebuild(
-			restoreReviewableArtifactEvents(this.sessionManager.getBranch()),
+			restoreReviewableArtifactEvents(branch),
 		);
+		// Plan step progress is bound to approved plan versions: same lifecycle.
+		this._planStepEvents = restorePlanStepEvents(branch);
+	}
+
+	/**
+	 * The latest approved plan's steps and their status, or undefined when no
+	 * approved plan has a step list. `done` is the agent's claim.
+	 */
+	getPlanStepSnapshot(): PlanStepSnapshot | undefined {
+		return projectPlanSteps(
+			findLatestApprovedPlan(this._reviewableArtifactLedger.project()),
+			this._planStepEvents,
+		);
+	}
+
+	private _createPlanStepToolDefinition(): ToolDefinition {
+		return createPlanStepToolDefinition({
+			getApprovedPlan: () =>
+				findLatestApprovedPlan(this._reviewableArtifactLedger.project()),
+			getEvents: () => this._planStepEvents,
+			appendEvent: (event) => {
+				this.sessionManager.appendCustomEntry(
+					PLAN_STEP_EVENT_CUSTOM_TYPE,
+					event,
+				);
+				this._planStepEvents.push(event);
+			},
+		}) as ToolDefinition;
 	}
 
 	private _appendReviewableArtifactEvent(
@@ -4626,6 +4669,14 @@ export class AgentSession {
 				tool as ToolDefinition,
 			]),
 		);
+		// Session-bound (needs the artifact ledger), so registered here rather
+		// than in the cwd-only tool factories. Explicit overrides stay exact.
+		if (!this._baseToolsOverride) {
+			this._baseToolDefinitions.set(
+				PLAN_STEP_TOOL_NAME,
+				this._createPlanStepToolDefinition(),
+			);
+		}
 
 		const extensionsResult = this._resourceLoader.getExtensions();
 		if (options.flagValues) {
@@ -4656,7 +4707,7 @@ export class AgentSession {
 
 		const defaultActiveToolNames = this._baseToolsOverride
 			? Object.keys(this._baseToolsOverride)
-			: getDefaultActiveToolNames();
+			: [...getDefaultActiveToolNames(), PLAN_STEP_TOOL_NAME];
 		const baseActiveToolNames =
 			options.activeToolNames ?? defaultActiveToolNames;
 		this._refreshToolRegistry({

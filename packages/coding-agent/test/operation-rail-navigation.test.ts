@@ -134,7 +134,10 @@ async function createFixture(customToggle = false) {
 		activeToolTraceCard: card,
 		operationRailExpanded: false,
 		keybindings,
-		runtimeHost: { session: { isStreaming: false } },
+		// No approved plan: ⌃O stays the operations index.
+		runtimeHost: {
+			session: { isStreaming: false, getPlanStepSnapshot: () => undefined },
+		},
 		maybeFlushDeferredViewportUpdatesAtBottom: vi.fn(),
 	}) as ModeFixture;
 	fixtures.push(mode);

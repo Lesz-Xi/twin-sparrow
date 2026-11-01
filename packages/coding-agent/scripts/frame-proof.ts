@@ -122,6 +122,8 @@ class ScreenTerminal implements Terminal {
 export interface StageOptions {
 	/** Stage an actual selector in the composer's place; otherwise the real editor is painted. */
 	readonly composer?: Component;
+	/** The ⌃O dock (operations index or plan todo), where InteractiveMode mounts it: above the composer. */
+	readonly dock?: Component;
 	readonly contextAperture?: ContextAperture;
 	readonly width: number;
 	/** Terminal rows; by default the whole transcript fits, so every line is clickable. */
@@ -243,7 +245,11 @@ export async function stageMessages(
 		hiddenThinkingLabel: "",
 		transcriptOutlined: false,
 		toolOutputViewMode: "compact",
-		transcriptStateRidge: { record: () => {}, recordPrompt: () => {} },
+		transcriptStateRidge: {
+			record: () => {},
+			recordPrompt: () => {},
+			recordRoot: () => {},
+		},
 		suppressEmbeddedTerminalInternals: false,
 		streamingMessage: undefined,
 		loadingAnimation: undefined,
@@ -263,6 +269,7 @@ export async function stageMessages(
 		skipRender: true,
 	});
 	ui.addChild(chat);
+	if (options.dock) ui.addChild(options.dock, { fullWidth: true });
 	ui.addChild(options.composer ?? editor);
 	ui.addChild(footer);
 	ui.setFocus(options.composer ?? editor);
@@ -277,6 +284,7 @@ export async function stageMessages(
 			MAX_ROWS,
 			chat.render(options.width).length +
 				FIT_PADDING_ROWS +
+				(options.dock?.render(options.width).length ?? 0) +
 				(options.composer?.render(options.width).length ?? 0),
 		);
 		if (fit > terminal.rows) terminal.resize(options.width, fit);
