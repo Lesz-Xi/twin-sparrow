@@ -290,7 +290,11 @@ export type AgentSessionEventListener = (event: AgentSessionEvent) => void;
 // Types
 // ============================================================================
 
+import { NativeArtifactStore } from "./native-artifacts/store.js";
+
 export interface AgentSessionConfig {
+	nativeArtifacts?: NativeArtifactStore;
+	nativeArtifactReadOnly?: boolean;
 	agent: Agent;
 	sessionManager: SessionManager;
 	settingsManager: SettingsManager;
@@ -339,6 +343,8 @@ export interface PromptOptions {
 	preserveCompanion?: boolean;
 	/** Non-displayed context messages to include in model input alongside this prompt. */
 	contextMessages?: readonly AgentMessage[];
+	/** Called once when queued or the user message enters the agent transcript, not when a provider finishes. */
+	onAccepted?: () => void;
 }
 
 /** Result from cycleModel() */
@@ -475,6 +481,8 @@ export interface RecordPlanArtifactApprovalResult {
 
 export class AgentSession {
 	readonly agent: Agent;
+	readonly nativeArtifacts: NativeArtifactStore;
+	private readonly nativeArtifactReadOnly: boolean;
 	readonly sessionManager: SessionManager;
 	readonly settingsManager: SettingsManager;
 
@@ -574,6 +582,8 @@ export class AgentSession {
 
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
+		this.nativeArtifacts = config.nativeArtifacts ?? new NativeArtifactStore();
+		this.nativeArtifactReadOnly = config.nativeArtifactReadOnly === true;
 		this.sessionManager = config.sessionManager;
 		this.settingsManager = config.settingsManager;
 		this._scopedModels = config.scopedModels ?? [];
@@ -2824,6 +2834,7 @@ export class AgentSession {
 						contextMessages: options.contextMessages,
 					});
 				}
+				options.onAccepted?.();
 			} finally {
 				if (preserveCompanion) {
 					this._responseCompanionOverride = originalResponseCompanionOverride;
@@ -2961,8 +2972,23 @@ export class AgentSession {
 				...this.agent.state.messages,
 				...messages,
 			]);
-			await this.agent.prompt(messages);
-			await this.waitForRetry();
+			let accepted = false;
+			const stopAcceptanceObserver = this.agent.subscribe((event) => {
+				if (
+					!accepted &&
+					event.type === "message_end" &&
+					event.message === userMessage
+				) {
+					accepted = true;
+					options?.onAccepted?.();
+				}
+			});
+			try {
+				await this.agent.prompt(messages);
+				await this.waitForRetry();
+			} finally {
+				stopAcceptanceObserver();
+			}
 		} finally {
 			await this._settleConversationKernelShadowRecorder(shadowRecorder);
 			if (preserveCompanion) {
@@ -3388,7 +3414,7 @@ export class AgentSession {
 		this.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
 
 		if (this._shouldUseLeanLocalPrompt(effectiveModel)) {
-			this.setActiveToolsByName(["read", "bash", "edit", "write"]);
+			this.setActiveToolsByName(["read", "bash", "edit", "write", "artifact"]);
 		} else {
 			this._baseSystemPrompt = this._rebuildSystemPrompt(
 				this.getActiveToolNames(),
@@ -4584,6 +4610,14 @@ export class AgentSession {
 			: createAllToolDefinitions(this._cwd, {
 					read: { autoResizeImages },
 					bash: { commandPrefix: shellCommandPrefix },
+					artifact: {
+						store: this.nativeArtifacts,
+						readOnly: this.nativeArtifactReadOnly,
+						origin: () => ({
+							sessionId: this.sessionManager.getSessionId(),
+							entryId: this.sessionManager.getLeafId(),
+						}),
+					},
 				});
 
 		this._baseToolDefinitions = new Map(

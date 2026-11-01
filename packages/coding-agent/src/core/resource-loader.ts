@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import chalk from "chalk";
-import { CONFIG_DIR_NAME, getAgentDir } from "../config.js";
+import { CONFIG_DIR_NAME, getAgentDir, getPackageDir } from "../config.js";
 import {
 	loadThemeFromPath,
 	type Theme,
@@ -539,10 +539,20 @@ export class DefaultResourceLoader implements ResourceLoader {
 			metadataByPath,
 		);
 
+		const nativeArtifactSkill = join(
+			getPackageDir(),
+			"skills",
+			"artifact",
+			"SKILL.md",
+		);
 		const skillPaths = this.noSkills
 			? this.mergePaths(cliEnabledSkills, this.additionalSkillPaths)
 			: this.mergePaths(
-					[...enabledSkills, ...cliEnabledSkills],
+					[
+						...enabledSkills,
+						...cliEnabledSkills,
+						...(existsSync(nativeArtifactSkill) ? [nativeArtifactSkill] : []),
+					],
 					this.additionalSkillPaths,
 				);
 

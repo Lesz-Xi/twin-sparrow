@@ -1,0 +1,12 @@
+ ⏵ Create a native binary search study.
+
+◌◉ Twin-Sparrow
+ The native source is saved. Opening it does not execute it; source inspection is available from
+ the shelf.
+
+
+  + Add reference                                                                           Send
+  Binary Search Study · r1 · 43 B source · Not sent
+  ›
+
+  default · test-model · high · 0% ctx           ship focus · f6 reference · ~ autonomy · ? keys

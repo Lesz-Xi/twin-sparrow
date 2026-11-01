@@ -37,6 +37,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentMessage } from "@twin-sparrow/agent";
 import {
+	type Component,
 	Container,
 	setKeybindings,
 	type Terminal,
@@ -119,6 +120,9 @@ class ScreenTerminal implements Terminal {
 }
 
 export interface StageOptions {
+	/** Stage an actual selector in the composer's place; otherwise the real editor is painted. */
+	readonly composer?: Component;
+	readonly contextAperture?: ContextAperture;
 	readonly width: number;
 	/** Terminal rows; by default the whole transcript fits, so every line is clickable. */
 	readonly rows?: number;
@@ -181,16 +185,18 @@ export async function stageMessages(
 		getEditorTheme(),
 		new KeybindingsManager(),
 	);
-	editor.contextAperture = new ContextAperture({
-		cwd: () => "/tmp",
-		invalidate: () => ui.requestRender(),
-		shortcut: () => "F6",
-		working: () => false,
-		compacting: () => false,
-		model: () => {},
-		reasoning: () => {},
-		send: () => {},
-	});
+	editor.contextAperture =
+		options.contextAperture ??
+		new ContextAperture({
+			cwd: () => "/tmp",
+			invalidate: () => ui.requestRender(),
+			shortcut: () => "F6",
+			working: () => false,
+			compacting: () => false,
+			model: () => {},
+			reasoning: () => {},
+			send: () => {},
+		});
 	const session = {
 		state: {
 			model: { id: options.model ?? "test-model", reasoning: true },
@@ -257,9 +263,9 @@ export async function stageMessages(
 		skipRender: true,
 	});
 	ui.addChild(chat);
-	ui.addChild(editor);
+	ui.addChild(options.composer ?? editor);
 	ui.addChild(footer);
-	ui.setFocus(editor);
+	ui.setFocus(options.composer ?? editor);
 	mode.setupToolRowClickHandler();
 
 	// Unless rows are fixed, the terminal grows to the whole transcript before
@@ -269,7 +275,9 @@ export async function stageMessages(
 		if (options.rows !== undefined) return;
 		const fit = Math.min(
 			MAX_ROWS,
-			chat.render(options.width).length + FIT_PADDING_ROWS,
+			chat.render(options.width).length +
+				FIT_PADDING_ROWS +
+				(options.composer?.render(options.width).length ?? 0),
 		);
 		if (fit > terminal.rows) terminal.resize(options.width, fit);
 	};

@@ -4,6 +4,7 @@ import { access, lstat, open, opendir, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { ImageContent } from "@twin-sparrow/ai";
+import type { NativeArtifactReference } from "../../core/native-artifacts/types.js";
 import {
 	isReferenceImagePath,
 	MAX_REFERENCE_IMAGE_BYTES,
@@ -33,6 +34,12 @@ export interface ApertureFile {
 export type ApertureSource = ApertureFile & {
 	readonly digest: string;
 	readonly scope: "current-turn";
+	readonly nativeArtifact?: NativeArtifactReference & {
+		readonly title: string;
+		readonly project: string;
+		readonly revision: number;
+		readonly newerAvailable: boolean;
+	};
 } & (
 		| { readonly kind: "text"; readonly text: string }
 		| { readonly kind: "image"; readonly image: ImageContent }

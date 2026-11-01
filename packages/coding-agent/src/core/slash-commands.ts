@@ -89,6 +89,11 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 		name: "help",
 		description: "Show keyboard shortcuts and command use cases",
 	},
+	{
+		name: "artifacts",
+		description:
+			"Open this project's native artifact shelf; preview source, attach a saved revision or export",
+	},
 	// Continuity and focus
 	{
 		name: "wake-up",

@@ -6,6 +6,7 @@ export const SKILL_COMMAND_DEPTHS = ["quick", "strict", "max"] as const;
 export type SkillCommandDepth = (typeof SKILL_COMMAND_DEPTHS)[number];
 
 export const PUBLIC_SKILL_ALIASES = [
+	"artifact",
 	"review",
 	"audit",
 	"plan",
@@ -144,6 +145,12 @@ function sameStepRoute(
 export const SKILL_COMMAND_ROUTES: Readonly<
 	Record<PublicSkillAlias, SkillCommandRoute>
 > = {
+	artifact: {
+		command: "artifact",
+		kind: "preset",
+		defaultDepth: "quick",
+		depthBehavior: sameSkillRoute(["artifact"], "implementation"),
+	},
 	review: {
 		command: "review",
 		kind: "outcome",
@@ -265,16 +272,9 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 		recommendation: "expert-engineer",
 		depthBehavior: {
 			quick: routeFromSkills(["design-engineer"], "design"),
-			strict: routeFromSkills(
-				["design-engineer", "expert-engineer"],
-				"design",
-			),
+			strict: routeFromSkills(["design-engineer", "expert-engineer"], "design"),
 			max: routeFromSkills(
-				[
-					"design-engineer",
-					"expert-engineer",
-					"oppus-reasoning-contract",
-				],
+				["design-engineer", "expert-engineer", "oppus-reasoning-contract"],
 				"design",
 			),
 		},
@@ -291,11 +291,7 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 				"implementation",
 			),
 			max: routeFromSkills(
-				[
-					"expert-engineer",
-					"code-quality-skill",
-					"oppus-reasoning-contract",
-				],
+				["expert-engineer", "code-quality-skill", "oppus-reasoning-contract"],
 				"implementation",
 			),
 		},
@@ -413,6 +409,22 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
 	Record<PublicSkillAlias, ConstructorContract>
 > = {
+	artifact: {
+		possibleTransformations: [
+			"create and revise durable native HTML artifacts with project provenance and exact saved revisions",
+		],
+		refusedTransformations: [
+			"substitute a Claude account page or raw file write for native creation",
+			"claim HTML or JavaScript executed in a source-only preview",
+			"attach, export or publish without the corresponding explicit action",
+		],
+		scaleAnchors: ["source", "file", "risk", "runtime-output"],
+		verificationSignals: [
+			"saved artifact and revision IDs match the native tool receipt",
+			"revisions use the observed expectedRevision",
+			"preview, source attachment and publication states are stated truthfully",
+		],
+	},
 	review: {
 		possibleTransformations: [
 			"review implementation quality and surface approval blockers",

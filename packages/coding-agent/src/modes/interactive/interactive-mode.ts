@@ -180,6 +180,10 @@ import {
 	findExactModelReferenceMatch,
 	resolveModelScope,
 } from "../../core/model-resolver.js";
+import {
+	ArtifactPreviewHost,
+	exportArtifactSource,
+} from "../../core/native-artifacts/preview.js";
 import { DefaultPackageManager } from "../../core/package-manager.js";
 import {
 	type ClaimCandidate,
@@ -265,6 +269,7 @@ import {
 import { AdmissionInstrumentComponent } from "./components/admission-instrument.js";
 import { type ArcRecall, readArcRecall } from "./components/arc-recall.js";
 import { ArminComponent } from "./components/armin.js";
+import { ArtifactShelfSelector } from "./components/artifact-shelf-selector.js";
 import {
 	AssistantMessageComponent,
 	formatAssistantThinkingTraceForDisplay,
@@ -447,6 +452,7 @@ type SubmittedInput = {
 	text: string;
 	images?: ImageContent[];
 	contextMessages?: AgentMessage[];
+	contextSubmission?: { accept: () => void; reject: () => void };
 };
 
 type ComposerImageSubmission = {
@@ -2560,6 +2566,7 @@ export class InteractiveMode {
 
 	// Pending multimodal attachments for the active composer state.
 	// The parallel chip-index list is the bridge between visible composer chips and hidden image bytes.
+	private artifactPreview?: ArtifactPreviewHost;
 	private pendingComposerImages: ImageContent[] = [];
 	private pendingComposerImageChipIndexes: number[] = [];
 
@@ -2722,7 +2729,8 @@ export class InteractiveMode {
 				autocompleteMaxVisible,
 				// The band supplies one quiet row above and below the prompt.
 				inputBarMinHeight: 1,
-				placeholder: "Think with your companion, @mention references, /think-different",
+				placeholder:
+					"Think with your companion, @mention references, /think-different",
 			},
 		);
 		this.editor = this.defaultEditor;
@@ -2755,6 +2763,7 @@ export class InteractiveMode {
 		this.footer = new FooterComponent(this.session, this.footerDataProvider);
 		this.footer.setComposerSurface(true);
 		this.contextAperture = new ContextAperture({
+			nativeArtifactStore: this.session.nativeArtifacts,
 			cwd: () => this.sessionManager.getCwd(),
 			invalidate: () => this.ui.requestRender(),
 			shortcut: () => this.keybindings.getKeys("app.context.open").join("/"),
@@ -3460,10 +3469,7 @@ export class InteractiveMode {
 			const userInput = await this.getUserInput();
 			try {
 				this.noteUserTurnText(userInput.text);
-				await this.session.prompt(userInput.text, {
-					images: userInput.images,
-					contextMessages: userInput.contextMessages,
-				});
+				await this.submitPreparedInput(userInput);
 			} catch (error: unknown) {
 				const errorMessage =
 					error instanceof Error ? error.message : "Unknown error occurred";
@@ -7255,6 +7261,7 @@ export class InteractiveMode {
 		let prepared: SubmittedInput;
 		let sources: readonly ApertureSource[];
 		try {
+			await aperture?.validateNativeSources();
 			prepared = await this.prepareSubmittedInput(text, images, chipIndexes);
 			const selectedImages =
 				aperture?.admittedSources
@@ -7272,10 +7279,20 @@ export class InteractiveMode {
 					...prepared,
 					images: [...(prepared.images ?? []), ...selectedImages],
 				};
+			const native = aperture?.admittedSources.some(
+				(source) => source.nativeArtifact,
+			);
 			sources =
 				aperture && ticket !== undefined
-					? aperture.finishSubmission(ticket)
+					? native
+						? aperture.snapshotSubmission(ticket)
+						: aperture.finishSubmission(ticket)
 					: [];
+			if (native && aperture && ticket !== undefined)
+				prepared.contextSubmission = {
+					accept: () => aperture.acceptSubmission(ticket),
+					reject: () => aperture.cancelSubmission(ticket),
+				};
 		} catch (error) {
 			if (ticket !== undefined) aperture?.cancelSubmission(ticket);
 			throw error;
@@ -7298,7 +7315,12 @@ export class InteractiveMode {
 								JSON.stringify(
 									sources.map((source) => ({
 										path: source.path,
-										sourceType: "local-file",
+										sourceType: source.nativeArtifact
+											? "native-artifact"
+											: "local-file",
+										...(source.nativeArtifact
+											? { artifact: source.nativeArtifact }
+											: {}),
 										locality: source.locality,
 										scope: source.scope,
 										bytes: source.bytes,
@@ -7317,6 +7339,35 @@ export class InteractiveMode {
 				},
 			],
 		};
+	}
+
+	/** Native references stay staged until a queue or transcript accepts the sealed payload. */
+	private async submitPreparedInput(
+		input: SubmittedInput,
+		streamingBehavior?: "steer" | "followUp",
+	): Promise<void> {
+		let accepted = false;
+		try {
+			await this.session.prompt(input.text, {
+				images: input.images,
+				contextMessages: input.contextMessages,
+				streamingBehavior,
+				onAccepted: () => {
+					accepted = true;
+					input.contextSubmission?.accept();
+				},
+			});
+			if (input.contextSubmission && !accepted)
+				throw new Error(
+					"Input was intercepted before model acceptance. Source and draft retained.",
+				);
+		} catch (error) {
+			if (!accepted && input.contextSubmission) {
+				input.contextSubmission.reject();
+				if (!this.editor.getText().trim()) this.editor.setText(input.text);
+			}
+			throw error;
+		}
 	}
 
 	private async prepareSubmittedInput(
@@ -7474,6 +7525,36 @@ export class InteractiveMode {
 			}
 
 			// Handle commands
+			if (text === "/artifacts") {
+				this.editor.setText("");
+				this.showArtifactShelf();
+				return;
+			}
+			if (text.startsWith("/artifacts ")) {
+				const match = text.match(/^\/artifacts export (\S+) (\S+) (.+)$/);
+				if (!match) {
+					this.showWarning(
+						"Usage: /artifacts · /artifacts export <id> <revision> <destination.html>",
+					);
+					return;
+				}
+				try {
+					const target = await exportArtifactSource(
+						this.session.nativeArtifacts,
+						match[1],
+						match[2],
+						path.resolve(this.sessionManager.getCwd(), match[3]),
+					);
+					this.showStatus(
+						`Exported source to ${target}; not executed or published.`,
+					);
+				} catch (error) {
+					this.showWarning(
+						error instanceof Error ? error.message : "Artifact export failed.",
+					);
+				}
+				return;
+			}
 			if (text === "/settings") {
 				this.showSettingsSelector();
 				this.editor.setText("");
@@ -7812,11 +7893,7 @@ export class InteractiveMode {
 				this.editor.addToHistory?.(preparedInput.text);
 				this.editor.setText("");
 				this.noteUserTurnText(preparedInput.text);
-				await this.session.prompt(preparedInput.text, {
-					streamingBehavior: "steer",
-					images: preparedInput.images,
-					contextMessages: preparedInput.contextMessages,
-				});
+				await this.submitPreparedInput(preparedInput, "steer");
 				this.updatePendingMessagesDisplay();
 				this.ui.requestRender();
 				return;
@@ -9081,6 +9158,7 @@ export class InteractiveMode {
 		if (this.isShuttingDown) return;
 		this.isShuttingDown = true;
 		this.invalidateLatestAudioState();
+		await this.artifactPreview?.close();
 		await this.runtimeHost.dispose();
 
 		// Wait for any pending renders to complete
@@ -9274,11 +9352,7 @@ export class InteractiveMode {
 			this.editor.addToHistory?.(preparedInput.text);
 			this.editor.setText("");
 			this.noteUserTurnText(preparedInput.text);
-			await this.session.prompt(preparedInput.text, {
-				streamingBehavior: "followUp",
-				images: preparedInput.images,
-				contextMessages: preparedInput.contextMessages,
-			});
+			await this.submitPreparedInput(preparedInput, "followUp");
 			this.updatePendingMessagesDisplay();
 			this.ui.requestRender();
 		}
@@ -10512,6 +10586,90 @@ export class InteractiveMode {
 		this.ui.setFocus(focus);
 		// Opening a tall selector over a long transcript: clear paint, not soft append.
 		this.ui.requestRender(true);
+	}
+
+	private showArtifactShelf(): void {
+		this.showSelector((done) => {
+			let selector: ArtifactShelfSelector | undefined;
+			let dismissed = false;
+			let reading = false;
+			let failure = "";
+			const close = () => {
+				dismissed = true;
+				clearTimeout(timer);
+				done();
+			};
+			const timer = setTimeout(() => {
+				reading = true;
+				this.ui.requestRender();
+			}, 150);
+			void (async () => {
+				try {
+					const store = this.session.nativeArtifacts;
+					const listing = await store.list();
+					const cwd = await fs.promises.realpath(this.sessionManager.getCwd());
+					if (dismissed) return;
+					selector = new ArtifactShelfSelector({
+						cwd,
+						...listing,
+						invalidate: () => this.ui.requestRender(),
+						close,
+						projectExists: (project) => fs.existsSync(project),
+						copy: (reference) => copyToClipboard(reference),
+						open: async (entry, signal) => {
+							const saved = await store.read(entry.id, entry.head);
+							signal.throwIfAborted();
+							if (!this.isInitialized || this.isShuttingDown)
+								throw new Error("Source inspection stopped with the TUI.");
+							this.artifactPreview ??= new ArtifactPreviewHost();
+							await this.artifactPreview.open(saved);
+						},
+						attach: async (entry, signal) => {
+							const saved = await store.read(entry.id, entry.head);
+							if (!this.contextAperture)
+								throw new Error("Composer context admission is unavailable.");
+							await this.contextAperture.stageArtifact(
+								{
+									artifactId: entry.id,
+									revisionId: entry.head,
+									digest: saved.revision.digest,
+								},
+								signal,
+							);
+						},
+					});
+				} catch (error) {
+					failure =
+						error instanceof Error
+							? error.message
+							: "Native artifacts could not be read.";
+				} finally {
+					clearTimeout(timer);
+					if (!dismissed) this.ui.requestRender();
+				}
+			})();
+			const component: Component = {
+				render: (width) =>
+					selector
+						? selector.render(width)
+						: [
+								truncateToWidth(
+									theme.fg(
+										"dim",
+										failure ||
+											(reading ? "Reading native artifacts… · Esc closes" : ""),
+									),
+									width,
+								),
+							],
+				handleInput: (data) => {
+					if (selector) selector.handleInput(data);
+					else if (matchesKey(data, "escape")) close();
+				},
+				invalidate: () => selector?.invalidate(),
+			};
+			return { component, focus: component };
+		});
 	}
 
 	private showSettingsSelector(): void {
@@ -13225,6 +13383,26 @@ export class InteractiveMode {
 		];
 
 		sections.push({
+			title: "Native artifacts",
+			rows: [
+				{
+					key: "/artifact <request>",
+					action:
+						"Create or revise a project-bound native artifact through the artifact skill.",
+				},
+				{
+					key: "/artifacts",
+					action:
+						"Open the current project's shelf; source inspection, exact-version attachment and all-project scope.",
+				},
+				{
+					key: "/artifacts export <id> <revision> <path.html>",
+					action:
+						"Export saved source without overwriting, executing or publishing it.",
+				},
+			],
+		});
+		sections.push({
 			title: "Admission",
 			rows: [
 				{
@@ -13676,6 +13854,14 @@ export class InteractiveMode {
 	}
 
 	stop(): void {
+		const preview = this.artifactPreview;
+		this.artifactPreview = undefined;
+		void preview?.close().catch((error: unknown) => {
+			console.error(
+				"Native artifact source-inspection cleanup failed:",
+				error instanceof Error ? error.message : "unknown close failure",
+			);
+		});
 		this.operationRailInputUnsubscribe?.();
 		this.operationRailInputUnsubscribe = undefined;
 		this.clearOperationRail(false);
