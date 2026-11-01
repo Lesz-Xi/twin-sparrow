@@ -1,0 +1,173 @@
+{
+  "scope": "Horizontal offline study only; synthetic lifecycle controls, no native terminal",
+  "checks": [
+    {
+      "name": "visible planning advances at speed 1.2",
+      "a": {
+        "state": "planning",
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": true,
+        "paintCount": 10,
+        "speed": 1.2,
+        "cycleSeconds": 15,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "phase": "Indexing",
+        "phaseIndex": 0,
+        "points": 290
+      },
+      "b": {
+        "state": "planning",
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": true,
+        "paintCount": 22,
+        "speed": 1.2,
+        "cycleSeconds": 15,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "phase": "Indexing",
+        "phaseIndex": 0,
+        "points": 290
+      }
+    },
+    {
+      "name": "exact sequence, stable identities, continuous handoffs and loop seam",
+      "names": [
+        "Indexing",
+        "Tilling",
+        "Indexing",
+        "Weaving"
+      ],
+      "count": 290,
+      "maxBoundaryDelta": 6.90847666018346e-7,
+      "loopDelta": 0,
+      "stableIds": true,
+      "finite": true,
+      "scanAxes": [
+        {
+          "acrossColumns": 0,
+          "acrossRows": 0.6400282008696715
+        },
+        {
+          "acrossColumns": 0.6576898186410362,
+          "acrossRows": 0
+        }
+      ],
+      "cycleSeconds": 15
+    },
+    {
+      "name": "250ms frozen-field handoff; immediate review; restart/interruption cancel stale exit",
+      "ready": {
+        "state": "ready",
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 34,
+        "speed": 1.2,
+        "cycleSeconds": 15,
+        "handoffActive": true,
+        "handoffMs": 250,
+        "phase": "Indexing",
+        "phaseIndex": 0,
+        "points": 290,
+        "label": "Ready for review",
+        "actions": "Approve · Edit · Revise · Comment (preview only)"
+      },
+      "settled": {
+        "state": "ready",
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 34,
+        "speed": 1.2,
+        "cycleSeconds": 15,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "phase": "Indexing",
+        "phaseIndex": 0,
+        "points": 290
+      },
+      "restarted": {
+        "state": "planning",
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": true,
+        "paintCount": 47,
+        "speed": 1.2,
+        "cycleSeconds": 15,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "phase": "Indexing",
+        "phaseIndex": 0,
+        "points": 290
+      },
+      "interrupted": {
+        "state": "interrupted",
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 47,
+        "speed": 1.2,
+        "cycleSeconds": 15,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "phase": "Indexing",
+        "phaseIndex": 0,
+        "points": 290
+      }
+    },
+    {
+      "name": "390px horizontal dock below document, no overflow",
+      "dock": {
+        "width": 350,
+        "height": 122,
+        "belowBody": true
+      }
+    },
+    {
+      "name": "reduced motion retains static Indexing",
+      "reduced": {
+        "state": "planning",
+        "paused": false,
+        "reduced": true,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 56,
+        "speed": 1.2,
+        "cycleSeconds": 15,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "phase": "Indexing",
+        "phaseIndex": 0,
+        "points": 290
+      }
+    },
+    {
+      "name": "reduced-motion completion is immediate",
+      "reducedReady": {
+        "state": "ready",
+        "paused": false,
+        "reduced": true,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 60,
+        "speed": 1.2,
+        "cycleSeconds": 15,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "phase": "Indexing",
+        "phaseIndex": 0,
+        "points": 290
+      }
+    }
+  ],
+  "errors": []
+}

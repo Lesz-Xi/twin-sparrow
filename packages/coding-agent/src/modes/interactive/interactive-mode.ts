@@ -382,6 +382,7 @@ import {
 	shouldRouteTurnToPlanAperture as planIntentShouldRoute,
 	shouldKeepPlanApertureSticky,
 } from "./plan-intent.js";
+import { PlanReviewLifecycle } from "./plan-review-lifecycle.js";
 import { MAX_REFERENCE_IMAGES } from "./reference-image.js";
 import {
 	getAvailableThemes,
@@ -2466,6 +2467,7 @@ export class InteractiveMode {
 	private helpCard: HelpCardComponent | undefined = undefined;
 	private helpCardHandle: OverlayHandle | undefined = undefined;
 	private lastPlanBody: string | undefined = undefined;
+	private readonly planReview = new PlanReviewLifecycle();
 	private planApertureAwaitingRevision = false;
 	/** When true, assistant text streams into the aperture instead of the main chat. */
 	private planApertureStreaming = false;
@@ -5234,6 +5236,7 @@ export class InteractiveMode {
 			this.planAperture = new PlanApertureComponent({
 				ui: this.ui,
 				body: "",
+				getReviewPhase: () => this.planReview.view(this.session.isStreaming),
 				onAction: (action) => this.handlePlanApertureAction(action),
 				onBodyChange: (edited) => {
 					this.lastPlanBody = edited;
@@ -5374,6 +5377,12 @@ export class InteractiveMode {
 		 */
 		endSession?: boolean;
 	}): void {
+		if (
+			this.planReview.phase !== "ready" &&
+			(this.session.isStreaming || options?.dismissed || !options?.keepBody)
+		) {
+			this.planReview.interrupt();
+		}
 		if (options?.dismissed) {
 			this.planApertureDismissedThisTurn = true;
 		}
@@ -5409,6 +5418,11 @@ export class InteractiveMode {
 	private handlePlanApertureAction(action: PlanApertureAction): void {
 		switch (action) {
 			case "approve": {
+				if (this.planReview.view(this.session.isStreaming) !== "ready") {
+					this.planAperture?.refreshReviewPhase();
+					this.ui.requestRender();
+					return;
+				}
 				// Defense in depth: never close/abort while plan stream is still writing
 				if (this.planApertureStreaming || this.session.isStreaming) {
 					this.planAperture?.setStatus(
@@ -5420,6 +5434,11 @@ export class InteractiveMode {
 				// Prefer on-card body (includes Chief edits)
 				const planBody =
 					this.planAperture?.getBody() ?? this.lastPlanBody ?? "";
+				if (!planBody.trim()) {
+					this.planAperture?.setStatus("empty plan · nothing to approve");
+					this.ui.requestRender();
+					return;
+				}
 				this.lastPlanBody = planBody;
 				const approvedPlan = this.session.recordPlanArtifactApproval({
 					body: planBody,
@@ -5541,10 +5560,74 @@ export class InteractiveMode {
 	 * avoids fighting /plan skill tool phases and empty flashes.
 	 */
 	private beginPlanApertureStreaming(): void {
+		this.planReview.beginDraft();
+		this.planAperture?.refreshReviewPhase();
 		this.planApertureStreaming = true;
 		this.planApertureSessionActive = true;
 		this.planApertureDismissedThisTurn = false;
 		this.planApertureMarkerAdded = false;
+	}
+
+	/** Run completion is observed outside the awaited agent listener, never awaited inside it. */
+	private settlePlanApertureAfterRun(
+		event: Extract<AgentSessionEvent, { type: "agent_end" }>,
+	): void {
+		if (
+			(!this.planApertureHandle && !this.planApertureSessionActive) ||
+			this.planApertureDismissedThisTurn
+		)
+			return;
+		const token = this.planReview.settling();
+		const session = this.session;
+		const lastAssistant = event.messages
+			.slice()
+			.reverse()
+			.find((message) => message.role === "assistant");
+		const outcome =
+			lastAssistant?.role === "assistant"
+				? lastAssistant.stopReason
+				: undefined;
+		this.planAperture?.refreshReviewPhase();
+		void session.agent
+			.waitForIdle()
+			.then(() => {
+				if (this.session !== session || session.isStreaming) return;
+				const body = this.planAperture?.getBody() ?? this.lastPlanBody ?? "";
+				if (
+					!this.planReview.settle(
+						token,
+						outcome,
+						this.hasSubstantivePlanBody(body),
+					)
+				)
+					return;
+				if (this.planReview.phase === "ready")
+					this.planAperture?.setBody(body, { resetScroll: false });
+				else this.planAperture?.refreshReviewPhase();
+				this.updateBuiltInHeader({
+					lifecycle: this.planReview.phase === "ready" ? "done" : "failed",
+					latestStateText:
+						this.planReview.phase === "ready"
+							? "plan · ready for review"
+							: `plan · ${this.planReview.phase} · draft retained`,
+					stale: false,
+				});
+				this.refreshContinuityRibbon(
+					this.planReview.phase === "ready"
+						? "waiting approval"
+						: "unfinished draft",
+				);
+				this.requestPlanAperturePaint();
+			})
+			.catch((error: unknown) => {
+				if (this.planReview.token !== token) return;
+				this.planReview.interrupt();
+				this.planAperture?.refreshReviewPhase();
+				this.showWarning(
+					`plan settlement failed · ${error instanceof Error ? error.message : String(error)}`,
+				);
+				this.requestPlanAperturePaint();
+			});
 	}
 
 	/** Agent turn still live (stream or in-flight tools) — used for sticky card. */
@@ -8023,6 +8106,12 @@ export class InteractiveMode {
 
 		switch (event.type) {
 			case "agent_start":
+				this.planReview.beginRun(
+					this.shouldRouteTurnToPlanAperture() ||
+						this.planApertureSessionActive ||
+						Boolean(this.planApertureHandle),
+				);
+				this.planAperture?.refreshReviewPhase();
 				// The conversation has begun: the start screen's threads step aside
 				// (/clear brings a fresh start screen back).
 				this.startupBannerComponent?.dismissThreads();
@@ -8280,8 +8369,8 @@ export class InteractiveMode {
 						if (qualifies) {
 							capturedPlan = true;
 							this.planApertureStreaming = false;
-							// Finalize on live card; hard-clear only on first open.
-							this.openPlanAperture(text);
+							// A message may be followed by tools or another message. Keep review locked.
+							this.openPlanAperture(text, { streaming: true });
 							this.ensurePlanApertureChatMarker();
 						} else if (stick) {
 							// Keep exclusive through tools / follow-up assistant messages.
@@ -8342,7 +8431,7 @@ export class InteractiveMode {
 								: "done",
 						latestStateText:
 							capturedPlan || this.planApertureHandle
-								? "plan · waiting for approval"
+								? "plan · planning"
 								: event.message.stopReason === "aborted"
 									? this.lastPlanBody && !this.planApertureHandle
 										? "execution stopped · o reopen plan"
@@ -8467,7 +8556,8 @@ export class InteractiveMode {
 				this.syncOperationRail();
 				this.planApertureStreaming = false;
 				this.planSkillTurnActive = false;
-				// Settle sticky session: keep card if open with body; else release latch.
+				this.settlePlanApertureAfterRun(event);
+				// Retain the body now; review remains locked until the run is idle.
 				if (this.planApertureHandle) {
 					this.planApertureSessionActive = true;
 					// Ensure finalized (non-writing) status when stream fully ends
@@ -8498,7 +8588,7 @@ export class InteractiveMode {
 				this.updateBuiltInHeader({
 					lifecycle: "done",
 					latestStateText: this.planApertureHandle
-						? "plan · waiting for approval"
+						? "plan · finishing"
 						: this.session.getWorkingState().nextStep || "Agent turn finished",
 					stale: false,
 				});
@@ -8517,7 +8607,11 @@ export class InteractiveMode {
 				// prior turn_end event, so the gate state read here reflects this turn.
 				this.updateArtifactGateSignal();
 				this.refreshContinuityRibbon(
-					this.planApertureHandle ? "waiting approval" : undefined,
+					this.planApertureHandle
+						? this.planReview.phase === "ready"
+							? "waiting approval"
+							: "finishing plan"
+						: undefined,
 				);
 				// Soft exclusive rewrite if card open; soft main otherwise (A8)
 				this.requestPlanAperturePaint();

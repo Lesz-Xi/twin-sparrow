@@ -1,0 +1,105 @@
+{
+  "capturedAt": "2026-11-01T14:54:26.104165+00:00",
+  "baseCommit": "3c273b2043fd186b08acc57568772c23f69ec5e6",
+  "mode": "author self-review; not independent acceptance",
+  "scope": "HEAD-derived Plan changes, two required shared rendering helpers, tests and Plan docs only; no unrelated TUI/routing publication",
+  "files": [
+    {
+      "path": "packages/coding-agent/.env.example",
+      "sha256": "05b3df17fe39c30791aec703eace635cf9bca0218424b9c17517451e9fd7e536"
+    },
+    {
+      "path": "packages/coding-agent/src/core/agent-session.ts",
+      "sha256": "bbbb85910a42969ab93090ba0827862f2eacc65d59032e3342fd40fad608eb68"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/plan-aperture.ts",
+      "sha256": "c37cba7e00007ec9aac46c6ab092e4eb8e8cbe46d75899b85fb0cdc4544107bc"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/planning-field.ts",
+      "sha256": "9121989d54ca140d24914d4d1545aadc0ba19be1fcc85fbfe10d841ebdecce3a"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+      "sha256": "45b7cf1179a95fd4b1012870afda4993e3a5aa0cb157c303512906ec9eb60d38"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/plan-review-lifecycle.ts",
+      "sha256": "554b85a443d756b3c1938b34cca744fc1065698eb35a7b002caf21082ae4f99c"
+    },
+    {
+      "path": "packages/coding-agent/test/footer-presentation.test.ts",
+      "sha256": "aa6be0e7afd836d39b8b3109d6881609d010d6c3feae13108c3a0ec29dd93ee5"
+    },
+    {
+      "path": "packages/coding-agent/test/plan-native-frame.test.ts",
+      "sha256": "6dce67ad294704e3247f89963f07251c9cd0e2827257bb52d6a1dd7801093934"
+    },
+    {
+      "path": "packages/coding-agent/test/plan-review-lifecycle.test.ts",
+      "sha256": "15450d617aaeadead06665d29529d03bce78135907dd50c860777217d3798170"
+    },
+    {
+      "path": "packages/tui/src/components/activity-image-raster.ts",
+      "sha256": "1d424d8600bdeaef69762ddd343d78b34fb9d84ba6db9f3506547babc222dca6"
+    },
+    {
+      "path": "packages/tui/src/index.ts",
+      "sha256": "675593360c9b5c3302861a59d58fc1766409bb8bdc070d4eab76e9fe12c343e2"
+    },
+    {
+      "path": "packages/tui/src/live-activity-image.ts",
+      "sha256": "db0fce38d141055a6efe3daf985a7a50b868655bb0027206ea81459e1fd3f5b7"
+    }
+  ],
+  "checks": {
+    "codingAgent": {
+      "files": 108,
+      "passed": 1014
+    },
+    "agent": {
+      "files": 6,
+      "passed": 27
+    },
+    "ai": {
+      "files": 5,
+      "passed": 41
+    },
+    "typecheck": "pass",
+    "newOwnedLint": "pass; 9 files, warnings-as-errors",
+    "inheritedWholeFileLint": "9 control-regex errors and 1 unrelated formatting error plus inherited warnings; pre-change committed-source control retained privately",
+    "nativeAcceptance": "outstanding"
+  },
+  "logs": [
+    {
+      "path": "docs/patches/plan-live-integration-2026-11-01-evidence/precommit-coding-agent.log",
+      "sha256": "e148a4bdbb60e6d6be2b528a6882509ee6668f8541ef67e99563b18cb977c1bd"
+    },
+    {
+      "path": "docs/patches/plan-live-integration-2026-11-01-evidence/precommit-agent.log",
+      "sha256": "7f5f9c625b268658f84d5076a5d2e1b5f5e02cde18238e3ece4ea75d7b7965af"
+    },
+    {
+      "path": "docs/patches/plan-live-integration-2026-11-01-evidence/precommit-ai.log",
+      "sha256": "e2bd03ed3168607f3bd473763a91018bbd292e4b9ea1e7131ddd439b69014538"
+    },
+    {
+      "path": "docs/patches/plan-live-integration-2026-11-01-evidence/precommit-typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/patches/plan-live-integration-2026-11-01-evidence/precommit-scoped-lint.log",
+      "sha256": "9da0a7a2d9255fa20e668b0e84fc08981439390586673bb6a6668e92f936f63a"
+    }
+  ],
+  "tokenizer": {
+    "version": "1.0.21",
+    "integrity": "sha512-biOj/6M5qdgx5TKjDnFT1ymSpM5tbd3ylwDtrQvFQSu0Z7bBYko2dF+W/aUkXUPuk6IVpRxk/3Q2sHOzGlS36g==",
+    "source": "existing npm cache; verified against committed lockfile",
+    "network": false
+  },
+  "dependencyBoundary": "Other installed dependencies reused; no full fresh install. Private tokenizer fixture only; no shared dependency changes or network.",
+  "worktree": "/tmp/plan-precommit.Cq4xhS/worktree",
+  "intermediateHarnessFailures": "Initial missing helpers, ancestor tokenizer resolution, noncanonical /tmp mock identity and relative config invocation were corrected; final gates above are fresh."
+}

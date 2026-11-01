@@ -1,0 +1,93 @@
+{
+  "capturedAt": "2026-11-01T14:23:21.455551+00:00",
+  "scope": "Task source identities; current source includes unrelated existing work, not all of it is published. See qualified runtime projection receipt.",
+  "files": [
+    {
+      "path": "packages/coding-agent/src/modes/interactive/plan-review-lifecycle.ts",
+      "sha256": "554b85a443d756b3c1938b34cca744fc1065698eb35a7b002caf21082ae4f99c"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/planning-field.ts",
+      "sha256": "9121989d54ca140d24914d4d1545aadc0ba19be1fcc85fbfe10d841ebdecce3a"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/plan-aperture.ts",
+      "sha256": "49ae21689d2cbdabc5c626f18949023f3361a83cebe1e7ee522a47a88a8edbc9"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+      "sha256": "4eceb5f67cff2924ae4d8fc7bd4419d44b22ccc3c3d53d48aa43a150b5f55a98"
+    },
+    {
+      "path": "packages/coding-agent/src/core/agent-session.ts",
+      "sha256": "c1e313e9febdd13405bbbb1b6c40951d69f8f723f7b3ca7441751a05defa2069"
+    },
+    {
+      "path": "packages/tui/src/live-activity-image.ts",
+      "sha256": "db0fce38d141055a6efe3daf985a7a50b868655bb0027206ea81459e1fd3f5b7"
+    },
+    {
+      "path": "packages/tui/src/index.ts",
+      "sha256": "e9882a6b6a1bd3049327eaffe949de43e71bd1ad85c908474b781305bd6cb740"
+    },
+    {
+      "path": "packages/coding-agent/test/plan-review-lifecycle.test.ts",
+      "sha256": "15450d617aaeadead06665d29529d03bce78135907dd50c860777217d3798170"
+    },
+    {
+      "path": "packages/coding-agent/test/plan-native-frame.test.ts",
+      "sha256": "6dce67ad294704e3247f89963f07251c9cd0e2827257bb52d6a1dd7801093934"
+    },
+    {
+      "path": "packages/coding-agent/test/footer-presentation.test.ts",
+      "sha256": "aa6be0e7afd836d39b8b3109d6881609d010d6c3feae13108c3a0ec29dd93ee5"
+    },
+    {
+      "path": "packages/coding-agent/.env.example",
+      "sha256": "05b3df17fe39c30791aec703eace635cf9bca0218424b9c17517451e9fd7e536"
+    }
+  ],
+  "logs": [
+    {
+      "path": "/tmp/plan-live-full-source.log",
+      "sha256": "60071d5757ce824aa0f32b593fa56f2e02c23dfca211ab1a628b4362ad6a5f82",
+      "bytes": 42174
+    },
+    {
+      "path": "/tmp/plan-live-baseline-failures.log",
+      "sha256": "63486b9c8b5645926cd989f5ebf1b87a33f729a09b3e0ff02dcfb4e553fe1d44",
+      "bytes": 32415
+    },
+    {
+      "path": "/tmp/plan-live-other-workspaces.log",
+      "sha256": "6e31022796f5e1e073b1cf94ada0150f90e7fd38d2255f0f495dcf6392436ff7",
+      "bytes": 7490
+    },
+    {
+      "path": "/tmp/plan-live-staged-runtime.log",
+      "sha256": "46a1d917059d36c513c56f46dbb09fb859d2b4ba3053682fb89765ca849a5c4c",
+      "bytes": 78209
+    },
+    {
+      "path": "/tmp/plan-live-published-runtime.log",
+      "sha256": "be66a95003d819308bbf8c5dae5b171551401eff9dcec036bbdda0a1327bb559",
+      "bytes": 735
+    },
+    {
+      "path": "/tmp/plan-live-typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/tmp/plan-live-strict.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/tmp/plan-live-owned-lint.log",
+      "sha256": "5ff28e577f503975425240d57293b66a260d62963d27ff0aab282db5e062f69e",
+      "bytes": 39
+    }
+  ],
+  "privateWorkspace": "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-live-integration-ohi_9nly"
+}

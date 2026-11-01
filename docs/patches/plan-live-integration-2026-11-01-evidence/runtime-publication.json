@@ -1,0 +1,196 @@
+{
+  "publishedAt": "2026-11-01T14:17:29.251086+00:00",
+  "scope": "24 Plan/TUI outputs only; no process restart",
+  "backup": "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-live-integration-ohi_9nly/runtime-backup",
+  "unchangedUnownedOutputCount": 1601,
+  "files": [
+    {
+      "path": "packages/tui/dist/live-activity-image.js",
+      "before": "183e2661b3e6110d9fb4c36edd2da49d6d5f3b7b5f216bb08ae8c62fe871fe18",
+      "after": "8f5e39953ca55a43ba22e0e1b6184ee87eb6f31bbc4c8125838e9a084f4a4a4c"
+    },
+    {
+      "path": "packages/tui/dist/live-activity-image.js.map",
+      "before": "1e971bc10ae015e80b76bc0354169ed5fba1447724107b8cbf504b029529a2a1",
+      "after": "508b76661be10d7322e3990d89dddb3a62ebec57b4a9475e701c87b9bc1712b5"
+    },
+    {
+      "path": "packages/tui/dist/live-activity-image.d.ts",
+      "before": "f1bf55176f699fa52b66f365ac34a1e954d99e49921c1b71c1fa31850bd5dc32",
+      "after": "4e60cf9e221900332417cca15b373ccddf25dc618667d30e9d0649390d4a6815"
+    },
+    {
+      "path": "packages/tui/dist/live-activity-image.d.ts.map",
+      "before": "929e042aee613180dedc5ec4f918255e22737c74f85f48e5cd03d75ecdede690",
+      "after": "62b951d48dabd38c3406d62f378c78c487752b7dfd3d171de19f0f30a2bcace8"
+    },
+    {
+      "path": "packages/tui/dist/index.js",
+      "before": "c68d4132d0251e0fd7920422e5900d38449a41ee5e7fda24eea7908f7e6c0577",
+      "after": "e8f2d5b78a41cd97544c8053512faf3cae7fad53c88f21118864f298e2755290"
+    },
+    {
+      "path": "packages/tui/dist/index.js.map",
+      "before": "b61ea8a8d6df751ad74ea60a3ec8690ededa91dade949bc8f4887a98b40eed2a",
+      "after": "3121ee362670d2048f6720a6a9fc8ee89bf11d7072235878742f182f28da0acb"
+    },
+    {
+      "path": "packages/tui/dist/index.d.ts",
+      "before": "21e3e1cc47a04154d4c3c71fb444f8bb54b09de458ff623e82337a56afba34b0",
+      "after": "741e75f4c87059c68ddedba73d913f7e7ad555ab3effda05928f573494f4a54b"
+    },
+    {
+      "path": "packages/tui/dist/index.d.ts.map",
+      "before": "5483fcaa32a9178ef1353c2e5eb88a2b563a9ab5bfd49fefc07749564f67d501",
+      "after": "754282fee9124a1db8916ae71a91a25d62334be91639f2336c2024ae55d44462"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.js",
+      "before": "489c7865426ecdfd5d6620a47e896cc0dc94b534af40a6458a7dabdce6c28da2",
+      "after": "85a77ce163c12ca3089f576ad8e08790b67a9489aaa8bba852ec39e56e584dc3"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.js.map",
+      "before": "3de6f179e14e801ca1de559e260cafaaf1f95d4788a44a6138035220767f62f4",
+      "after": "af257b0812d582315ead28e01027154380b30edf70a04dae2a7152aa35615e0a"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.d.ts",
+      "before": "d970a35db2fd08799e4877cf1be34bf74ed4d3fc82a5853309dee78e105da32b",
+      "after": "0f0552c2712924485bbbb75112e9cbedbf981acf47de0e1782ff196960654100"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.d.ts.map",
+      "before": "8ca4eaab3fc84b39fffad23d81a3bf3ec82540256be9515df73d3e0f348de37f",
+      "after": "ad906d2f6a7bd52a8a6278b5f291badb15d469ae147101fbe1a6847d632fca6c"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/planning-field.js",
+      "before": null,
+      "after": "78b3744195968b27c2436ec7dbb1129067cb624ab1fbe1001bd9810d0e54f4e9"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/planning-field.js.map",
+      "before": null,
+      "after": "2be0d7b3b3a199f5f17cce110ff631418f75592c4503a34909d2d3570e7d8b36"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/planning-field.d.ts",
+      "before": null,
+      "after": "057a98f96bb8022f78d9f0e342cf53199de0b66f93ef0572dd93e5b5ad4b3695"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/planning-field.d.ts.map",
+      "before": null,
+      "after": "2177d9b493342d10082e68e9172a965fb541e7b662548ea702938d93494eddd2"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/plan-review-lifecycle.js",
+      "before": null,
+      "after": "696f39d1be816151edd9cb98962ff069bc1326d3dff4b532a5784b8ce63e80fb"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/plan-review-lifecycle.js.map",
+      "before": null,
+      "after": "61dc2b5e12e814d835ebf5ffc5117e162fb17e12a3ed87773b61ff407f228a04"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/plan-review-lifecycle.d.ts",
+      "before": null,
+      "after": "67adabf3073a7124636320235c3fa81c0a140099580691f8bde7f8b0f34c1708"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/plan-review-lifecycle.d.ts.map",
+      "before": null,
+      "after": "945bb7884cba41de61ef78479dcc4e3c4c9370f607991ff6bbd9c1c33ddd8a08"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js",
+      "before": "65556f42ab48a66a47ac10464c86a200628aecc8b937457fb5b0d4ac8e801f37",
+      "after": "92ca92f78ce47f5a0b7413b9eda5ade27cb146567949671bf6efa6b98f0623db",
+      "initialAfter": "c44c55e264c6965f809b209461213ce748a2dc48a80a5a8b77645b83e15b8d96"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js.map",
+      "before": "d6710df756700e7228e1bc937a9976eea576ae6814d4942de88c9fa89dc3f2f0",
+      "after": "5323033fdd98758b3a9a0f4ff420daa2157ff956afec5b5daaf0a1b8e6af3484",
+      "initialAfter": "3e81a0110b34266aab0849f8b5e230dc5aa4e4bd81a44b0e196fc1eac6f1192b"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.js",
+      "before": "e1ff21cb671c25f67c466a4efded2a370e8b1e4beb3e8c36a425097cd27eec65",
+      "after": "0263ba95df5975983b277171fbb4174b728963f900c303f393c34a06451a6082"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.js.map",
+      "before": "b3ff611ebaa51ec66d71ac06adeed816fb2b42abdef6208dad87d96330b11ef4",
+      "after": "c20631eb5aa35c500f44a94f6f1d60b401446467f59d2fca44d11066c6c34118"
+    }
+  ],
+  "buildProof": [
+    {
+      "source": "packages/tui/src/live-activity-image.ts",
+      "mode": "whole-module emission; pre-task AST matched installed module or new module"
+    },
+    {
+      "source": "packages/tui/src/index.ts",
+      "mode": "whole-module emission; pre-task AST matched installed module or new module"
+    },
+    {
+      "source": "packages/coding-agent/src/modes/interactive/components/plan-aperture.ts",
+      "mode": "whole-module emission; pre-task AST matched installed module or new module"
+    },
+    {
+      "source": "packages/coding-agent/src/modes/interactive/components/planning-field.ts",
+      "mode": "whole-module emission; pre-task AST matched installed module or new module"
+    },
+    {
+      "source": "packages/coding-agent/src/modes/interactive/plan-review-lifecycle.ts",
+      "mode": "whole-module emission; pre-task AST matched installed module or new module"
+    },
+    {
+      "source": "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+      "mode": "qualified member projection; unchanged installed public declaration contract",
+      "members": [
+        "planReview",
+        "openPlanAperture",
+        "closePlanAperture",
+        "handlePlanApertureAction",
+        "beginPlanApertureStreaming",
+        "settlePlanApertureAfterRun",
+        "handleEvent"
+      ],
+      "unrelatedMembersPreserved": 474,
+      "inputPath": "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-live-integration-ohi_9nly/qualified-runtime-input/interactive-mode.js"
+    },
+    {
+      "source": "packages/coding-agent/src/core/agent-session.ts",
+      "mode": "qualified member projection; unchanged installed public declaration contract",
+      "members": [
+        "recordPlanArtifactApproval"
+      ],
+      "unrelatedMembersPreserved": 242,
+      "inputPath": "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-live-integration-ohi_9nly/qualified-runtime-input/agent-session.js"
+    }
+  ],
+  "scopeCorrection": {
+    "reason": "Coms/139: concurrent routing-display synchronization is preserved in source but excluded from the Plan runtime projection.",
+    "files": [
+      {
+        "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js",
+        "before": "c44c55e264c6965f809b209461213ce748a2dc48a80a5a8b77645b83e15b8d96",
+        "after": "92ca92f78ce47f5a0b7413b9eda5ade27cb146567949671bf6efa6b98f0623db"
+      },
+      {
+        "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js.map",
+        "before": "3e81a0110b34266aab0849f8b5e230dc5aa4e4bd81a44b0e196fc1eac6f1192b",
+        "after": "5323033fdd98758b3a9a0f4ff420daa2157ff956afec5b5daaf0a1b8e6af3484"
+      }
+    ],
+    "changedMembers": [
+      "handleEvent"
+    ],
+    "sourcePreserved": true
+  },
+  "scopeCorrectedAt": "2026-11-01T14:28:42.849858+00:00"
+}
