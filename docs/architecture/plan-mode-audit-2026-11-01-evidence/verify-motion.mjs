@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const out=new URL('./',import.meta.url),port=Number(process.argv[2]);
 assert(Number.isInteger(port)&&port>0);
 const targets=await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-const page=targets.find(t=>t.url===new URL('./planning-motion-study.html',import.meta.url).href);
+const page=targets.find(t=>t.url===new URL('./planning-motion-study.horizontal-v1.html',import.meta.url).href);
 assert(page,'Open the local study in the managed browser first');
 const socket=new WebSocket(page.webSocketDebuggerUrl);let seq=0;const pending=new Map(),errors=[];
 await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});

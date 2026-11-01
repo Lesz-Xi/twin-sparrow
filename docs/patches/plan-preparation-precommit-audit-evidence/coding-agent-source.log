@@ -1,0 +1,135 @@
+
+ RUN  v3.2.4 /private/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-preparation-audit.8_nx338q/worktree/packages/coding-agent
+
+ ✓ test/admission-instrument-state.test.ts (20 tests) 21ms
+ ✓ test/plan-aperture-folio.test.ts (37 tests) 124ms
+ ✓ test/skill-command-resolver.test.ts (29 tests) 8ms
+ ✓ test/tool-row-click.test.ts (35 tests) 41ms
+ ✓ test/tui-repaint.test.ts (30 tests) 384ms
+ ✓ test/mcp-tool-adapter.test.ts (11 tests) 63ms
+ ✓ test/interactive-mode-skill-command.test.ts (14 tests) 81ms
+ ✓ test/tui-composer-width.test.ts (20 tests) 108ms
+ ✓ test/focus-mode-proposal.test.ts (20 tests) 135ms
+ ✓ test/operation-rail-navigation.test.ts (13 tests) 167ms
+ ✓ test/suite/agent-session-prompt.test.ts (13 tests) 129ms
+ ✓ test/startup-banner.test.ts (64 tests) 179ms
+ ✓ test/quiet-prompt.test.ts (30 tests) 74ms
+ ✓ test/plan-review-lifecycle.test.ts (21 tests) 294ms
+ ✓ test/context-aperture.test.ts (20 tests) 409ms
+ ✓ test/mcp-config.test.ts (11 tests) 11ms
+ ✓ test/tool-operation-row.test.ts (12 tests) 44ms
+ ✓ test/operation-rail.test.ts (19 tests) 157ms
+ ✓ test/thinking-shaping-loader.test.ts (23 tests) 315ms
+ ✓ test/tui-input-freeze.test.ts (13 tests) 38ms
+ ✓ test/working-wave.test.ts (27 tests) 124ms
+ ✓ test/image-reference-resolver.test.ts (6 tests) 33ms
+ ✓ test/start-screen-keys.test.ts (15 tests) 153ms
+ ✓ test/auto-compaction-circuit-breaker.test.ts (5 tests) 147ms
+ ✓ test/tool-reading-view.test.ts (14 tests) 275ms
+ ✓ test/focus-mode-doctrine.test.ts (18 tests) 96ms
+stdout | test/trace-aperture-rebuild.test.ts > trace aperture survives rebuild (renderSessionContext replay) > S2 thinking+tool combined, then tool-only: aperture reconstructs
+[S2] cards: [33m1[39m apertures: [33m1[39m toolsPerCard: [ [33m3[39m ]
+
+stdout | test/trace-aperture-rebuild.test.ts > trace aperture survives rebuild (renderSessionContext replay) > S1 thinking-only then tool-only: aperture is dropped (documents current behavior)
+[S1] cards: [33m1[39m apertures: [33m0[39m toolsPerCard: [ [33m2[39m ]
+[S1] aperture present? [33mfalse[39m
+
+stdout | test/trace-aperture-rebuild.test.ts > trace aperture survives rebuild (renderSessionContext replay) > S3 straddle (thinking head compacted away, tool tail kept): aperture lost — the real bug
+[S3] cards: [33m1[39m apertures: [33m0[39m toolsPerCard: [ [33m2[39m ]
+
+stdout | test/trace-aperture-rebuild.test.ts > trace aperture survives rebuild (renderSessionContext replay) > S4 straddle WITH stamped traceAperture: aperture reconstructs
+[S4] cards: [33m1[39m apertures: [33m1[39m toolsPerCard: [ [33m2[39m ]
+
+ ✓ test/trace-aperture-rebuild.test.ts (4 tests) 63ms
+ ✓ test/arc-recall.test.ts (9 tests) 192ms
+ ✓ test/draw-extension.test.ts (4 tests) 80ms
+ ✓ test/slash-commands.test.ts (14 tests) 6ms
+ ✓ test/plan-intent.test.ts (22 tests) 6ms
+ ✓ test/context-usage-validity.test.ts (20 tests) 13ms
+ ✓ test/host-scroll-profile.test.ts (12 tests) 11ms
+ ✓ test/bash-execution-expanded-cache.test.ts (6 tests) 14ms
+ ✓ test/footer-presentation.test.ts (8 tests) 41ms
+ ✓ test/planning-field-raster.test.ts (8 tests) 166ms
+ ✓ test/assistant-message-spacing.test.ts (9 tests) 35ms
+ ✓ test/computer-use-runtime.test.ts (6 tests) 185ms
+ ✓ test/reviewable-artifact-gate-signal.test.ts (2 tests) 9ms
+ ✓ test/resumed-composer-layout.test.ts (2 tests) 363ms
+ ✓ test/reference-image.test.ts (12 tests) 613ms
+   ✓ reference image ingestion > converts a Photos-compatible TIFF using bounded macOS conversion  340ms
+ ✓ test/text-activity-glyphs.test.ts (6 tests) 150ms
+ ✓ test/frame-proof.test.ts (11 tests) 269ms
+ ✓ test/draw-inventory.test.ts (12 tests) 7ms
+ ✓ test/settings-calibration.test.ts (5 tests) 40ms
+ ✓ test/reviewable-artifact-code-change.test.ts (5 tests) 8ms
+ ✓ test/compaction-session-context.test.ts (4 tests) 9ms
+ ✓ test/tui-slash-command-cursor.test.ts (4 tests) 4ms
+ ✓ test/conversation-kernel-shadow-debug.test.ts (3 tests) 2ms
+ ✓ test/conversation-kernel-shadow-persistence.test.ts (4 tests) 5ms
+ ✓ test/assistant-delivery-markdown.test.ts (8 tests) 110ms
+ ✓ test/codex-sol-context-window.test.ts (11 tests) 96ms
+ ✓ test/terminal-image-layout.test.ts (5 tests) 12ms
+ ✓ test/slash-ledger.test.ts (8 tests) 22ms
+ ✓ test/reviewable-artifact-agent-session.test.ts (5 tests) 1515ms
+   ✓ AgentSession reviewable artifact lifecycle > makes prior command evidence stale after a later code revision  411ms
+   ✓ AgentSession reviewable artifact lifecycle > moves the live gate from blocked to ready after a passing rerun  959ms
+ ✓ test/plan-aperture-wrap.test.ts (6 tests) 37ms
+ ✓ test/terminal-mouse-pointer.test.ts (8 tests) 11ms
+ ✓ test/companion-routing.test.ts (23 tests) 17ms
+ ✓ test/user-message.test.ts (8 tests) 46ms
+ ✓ test/native-context-picker.test.ts (6 tests) 5ms
+ ✓ test/thought-row-width.test.ts (8 tests) 35ms
+ ✓ test/tool-trace-accordion.test.ts (3 tests) 10ms
+ ✓ test/companion-turn-decision.test.ts (4 tests) 60ms
+ ✓ test/reviewable-artifact-ledger.test.ts (4 tests) 9ms
+ ✓ test/plan-native-frame.test.ts (1 test) 102ms
+ ✓ test/mcp-modern-http.test.ts (4 tests) 9ms
+ ✓ test/skill-manifest-budget.test.ts (5 tests) 29ms
+ ✓ test/reviewable-artifact-gate.test.ts (3 tests) 16ms
+ ✓ test/assistant-message-thinking.test.ts (7 tests) 11ms
+ ✓ test/reviewable-artifact-contract.test.ts (4 tests) 3ms
+ ✓ test/continuity-ribbon.test.ts (9 tests) 6ms
+ ✓ test/phase-ledger.test.ts (4 tests) 56ms
+ ✓ test/skills.test.ts (3 tests) 17ms
+ ✓ test/thinking-shimmer.test.ts (6 tests) 14ms
+ ✓ test/skill-gate-display.test.ts (6 tests) 9ms
+ ✓ test/witness-line.test.ts (5 tests) 36ms
+ ✓ test/tui-mouse-debris.test.ts (4 tests) 7ms
+ ✓ test/edit-diff.test.ts (6 tests) 16ms
+ ✓ test/companion-lead-audit.test.ts (3 tests) 4ms
+ ✓ test/prompt-tool-breath.test.ts (3 tests) 60ms
+ ✓ test/mcp-oauth-provider.test.ts (3 tests) 5ms
+ ✓ test/transcript-state-ridge.test.ts (2 tests) 6ms
+ ✓ test/skill-auto-router.test.ts (4 tests) 4ms
+ ✓ test/mcp-local-callback.test.ts (3 tests) 107ms
+ ✓ test/reviewable-artifact-persistence.test.ts (3 tests) 16ms
+ ✓ test/composer-image-attachments.test.ts (2 tests) 24ms
+ ✓ test/tui-unicode-width.test.ts (23 tests) 122ms
+ ✓ test/system-appearance.test.ts (12 tests) 7ms
+ ✓ test/wake-up-replay.test.ts (2 tests) 67ms
+ ✓ test/args-resume-session.test.ts (9 tests) 3ms
+ ✓ test/dot-contours.test.ts (7 tests) 44ms
+ ✓ test/theme-startup.test.ts (5 tests) 8ms
+ ✓ test/companion-mark.test.ts (5 tests) 35ms
+ ✓ test/tui-cursor-invariant.test.ts (5 tests) 5ms
+ ✓ test/ui-button-shape.test.ts (7 tests) 7ms
+ ✓ test/root-typecheck-contract.test.ts (5 tests) 55ms
+ ✓ test/hardening-preflight-budget.test.ts (3 tests) 5ms
+ ✓ test/viewport-live-update-ownership.test.ts (1 test) 5ms
+ ✓ test/context-pressure.test.ts (3 tests) 4ms
+ ✓ test/sidecar-prompt-policy.test.ts (3 tests) 5ms
+ ✓ test/trace-aperture-propagation.test.ts (5 tests) 4ms
+ ✓ test/reviewable-artifact-goal-gate.test.ts (2 tests) 1ms
+ ✓ test/extension-loader-workspace-alias.test.ts (1 test) 63ms
+ ✓ test/conversation-kernel-shadow-session.test.ts (2 tests) 49ms
+ ✓ test/theme-tokens.test.ts (7 tests) 5ms
+ ✓ test/extension-test-utilities.test.ts (3 tests) 10ms
+ ✓ test/context-usage-cache.test.ts (2 tests) 26ms
+ ✓ test/token-budget-dependency.test.ts (3 tests) 656ms
+   ✓ declared tokenizer dependency > uses exact o200k encoding for multilingual input  651ms
+ ✓ test/interactive-suspend-policy.test.ts (4 tests) 2ms
+
+ Test Files  109 passed (109)
+      Tests  1048 passed (1048)
+   Start at  04:06:42
+   Duration  17.45s (transform 4.33s, setup 0ms, collect 103.16s, tests 9.63s, environment 15ms, prepare 8.21s)
+

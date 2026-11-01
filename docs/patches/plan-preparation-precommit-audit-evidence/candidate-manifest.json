@@ -1,0 +1,180 @@
+{
+  "scope": "Portable Plan preparation patch only; excludes private shared-checkout snapshots, personal files, uncommitted peer work and runtime dist.",
+  "parents": {
+    "plan": "b792ff77335475ad1f44284d3fa3af88d29f5054",
+    "targetBase": "63b50539afb8c6382434c9e38605be142f5b0023"
+  },
+  "verification": {
+    "workspaces": 6,
+    "testFiles": 139,
+    "passed": 1233,
+    "failed": 0,
+    "candidateTypecheck": "pass",
+    "strictScopedFiles": 7,
+    "strictScopedLint": "pass",
+    "mixedFileDiagnosticsAdded": 0,
+    "sharedFocusedTests": 75,
+    "installedRuntimeTests": 262
+  },
+  "sourcePaths": [
+    "packages/coding-agent/src/modes/interactive/components/plan-aperture.ts",
+    "packages/coding-agent/src/modes/interactive/components/planning-field.ts",
+    "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+    "packages/tui/src/components/activity-image-raster.ts",
+    "packages/tui/src/index.ts",
+    "packages/coding-agent/test/plan-aperture-folio.test.ts",
+    "packages/coding-agent/test/plan-native-frame.test.ts",
+    "packages/coding-agent/test/plan-review-lifecycle.test.ts",
+    "packages/coding-agent/test/planning-field-raster.test.ts"
+  ],
+  "sourceAndArtifactHashes": {
+    "docs/architecture/plan-mode-audit-2026-11-01-evidence/mascot-polish-preview-verification.json": {
+      "sha256": "5ad33c994e1ce058c05cdc8db615e9794dc660f84cdd86ad400e3a4a293a18fe",
+      "bytes": 21820
+    },
+    "docs/architecture/plan-mode-audit-2026-11-01-evidence/mascot-source-grid.json": {
+      "sha256": "30b9f2644c34683feb9a7821375b98eac0a71ffd54c760768358113cb7e02f62",
+      "bytes": 666
+    },
+    "docs/architecture/plan-mode-audit-2026-11-01-evidence/planning-motion-study.approved-v2.html": {
+      "sha256": "2d81e081679a5fadf6a89606c0fb2651b89d66327bf0df62995a31bfb1ad6eb2",
+      "bytes": 25011
+    },
+    "docs/architecture/plan-mode-audit-2026-11-01-evidence/planning-motion-study.horizontal-v1.html": {
+      "sha256": "d9f121d2a84a020f946dc405e073cddcd03f01f77158f68d9e66fa072c502dce",
+      "bytes": 14152
+    },
+    "docs/architecture/plan-mode-audit-2026-11-01-evidence/planning-motion-study.html": {
+      "sha256": "2d81e081679a5fadf6a89606c0fb2651b89d66327bf0df62995a31bfb1ad6eb2",
+      "bytes": 25011
+    },
+    "docs/architecture/plan-mode-audit-2026-11-01-evidence/verify-motion.mjs": {
+      "sha256": "8256fece3924d61638fded519d40abb89dba8df121d2a6be6f6325857c33d90f",
+      "bytes": 9004
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/.gitattributes": {
+      "sha256": "b4b62d881a4e1535ca0cf2267f5778d2f5742259ba1eb72bb4e4998f1578a4e8",
+      "bytes": 13
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/agent-source.log": {
+      "sha256": "0382b3db3c8d4106d2873f00f20da1acc490f551f81047b03920bfab585a220e",
+      "bytes": 763
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/ai-source.log": {
+      "sha256": "253b5fd0c7226fdb3c7a3cac22e869000ba8f156df433d11979884c2db4f2efd",
+      "bytes": 560
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/ana-gateway-source.log": {
+      "sha256": "403c0b74e888f169dae3701acbb00c59000f313700882dc8522283743185a91f",
+      "bytes": 358
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/clean-mixed-lint.json": {
+      "sha256": "c0506aecf5343cf7649e29599822bc79cc679367c29be59f83c84ce45efb47bc",
+      "bytes": 8248
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/coding-agent-source.log": {
+      "sha256": "2ee7b09ba3cf4a154277915b947e486a339e69bb46160d79e0606a7f20838123",
+      "bytes": 7791
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/conversation-kernel-source.log": {
+      "sha256": "98db554c70e74b69e8e84f06e3b39a25e70db89915aa38df81e13896672d11f3",
+      "bytes": 902
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/focused-source.log": {
+      "sha256": "e990f77c09cbe7f5490d2828a1bc34285facbc3f308ace4df81c0fbbb1ef544c",
+      "bytes": 529
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/locked-tokenizer.json": {
+      "sha256": "37914c894bfa6578fa11f69c55704c4f99ab513fe0a32883e14baa67aff3afaa",
+      "bytes": 411
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/native-ready.png": {
+      "sha256": "bc314c8458753fd13082bab5b37b2328de406e12628af0470db101565cb57514",
+      "bytes": 28943
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/native-tilling.png": {
+      "sha256": "bb6e4823c84dfca887a922aca63373f3ebec2af3445fc75dd511e7c7af0c8026",
+      "bytes": 20363
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/native-weaving.png": {
+      "sha256": "6599d215852021a623226984cfdae69e93ce39e7b0d8af1c9ae2695851fe6292",
+      "bytes": 23589
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/repros-runtime-before.log": {
+      "sha256": "b6ac8d54e953c237897fe348a95d6ffd7b6058b08c95c11db2b7005f6a70334c",
+      "bytes": 9155
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/repros-source-before.log": {
+      "sha256": "2e93fa8d45dc426bc2bc096be7189368911313c726daea2e468cd81703108b79",
+      "bytes": 9155
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/runtime-after.log": {
+      "sha256": "24b7e3c1abf3557f24fa258c67c6bcc7b99c517317dfe288138bbbd83b708848",
+      "bytes": 1598
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/runtime-fix-publication.json": {
+      "sha256": "7e8a758042ec0a605a61a5182109d98f69cb599979e551f1c71910157eb539ff",
+      "bytes": 2517
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/scope-projection.json": {
+      "sha256": "57a0a460d7065781169e5b53121acb6ca3c94c50bc6a858062163f8ba638bd15",
+      "bytes": 305
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/strict-lint.log": {
+      "sha256": "c0676c692e7fbcc93687e82a53fc66989b45bf6570183db3b8f318923b9e10f0",
+      "bytes": 43
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/typecheck.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/voice-host-gateway-source.log": {
+      "sha256": "cdca33a31a88006af46caa3b49c07fef962d8a7adfde121ebb049d760349c3aa",
+      "bytes": 616
+    },
+    "docs/patches/plan-preparation-precommit-audit-evidence/workspace-source-tests.config.mts": {
+      "sha256": "83087d7cbc86ada3e3f7411430c744d35aa8f99be7c965714b9764a598f2edad",
+      "bytes": 1072
+    },
+    "docs/patches/plan-preparation-precommit-audit.md": {
+      "sha256": "50bb3a7f39fb6b9aa6d6ba7b2073c4d5a214411d8b57cb827b64faed7ef0b9f5",
+      "bytes": 7109
+    },
+    "packages/coding-agent/src/modes/interactive/components/plan-aperture.ts": {
+      "sha256": "d2f9a3ed025f4a93fe1da9e56bd82291f36cd7bda5d8ac2ec2620b6fec5ffc92",
+      "bytes": 79237
+    },
+    "packages/coding-agent/src/modes/interactive/components/planning-field.ts": {
+      "sha256": "6a73a114492ec1425e679fa6e27b6c60f025c91c65ad69c46371b5ff95a6d3b2",
+      "bytes": 12784
+    },
+    "packages/coding-agent/src/modes/interactive/interactive-mode.ts": {
+      "sha256": "72146b761da23987e61818b14b9d8f72023b0a2a429d0597e17b10a19ecedda7",
+      "bytes": 427996
+    },
+    "packages/coding-agent/test/plan-aperture-folio.test.ts": {
+      "sha256": "188ad30c2e55abbc1c7aa73d621f7546cf55aff9d4c028ea8b5c37475a283943",
+      "bytes": 22368
+    },
+    "packages/coding-agent/test/plan-native-frame.test.ts": {
+      "sha256": "afcce1917dfc9fe27a449869f03895c4e76b1cea3fa05f52ad56640be7c83a40",
+      "bytes": 3659
+    },
+    "packages/coding-agent/test/plan-review-lifecycle.test.ts": {
+      "sha256": "fefab26d14e551ecc4463ede1d5dbedf2085d241ea6d0382c04cd3987d9779e5",
+      "bytes": 17164
+    },
+    "packages/coding-agent/test/planning-field-raster.test.ts": {
+      "sha256": "8cedb691cc3748928b54956942e90ea582894b00176d6f75f65d3bac347b6b3a",
+      "bytes": 5828
+    },
+    "packages/tui/src/components/activity-image-raster.ts": {
+      "sha256": "871c1c496cb0a22bce25097ff39d59567b8ebab56c425b4c845906d457bf061c",
+      "bytes": 6014
+    },
+    "packages/tui/src/index.ts": {
+      "sha256": "c732307e8cb306eaad389bde4a23f8f309f016247a566d3bb9fc145fd1d97133",
+      "bytes": 4473
+    }
+  }
+}

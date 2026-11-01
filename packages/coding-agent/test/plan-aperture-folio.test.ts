@@ -101,7 +101,7 @@ describe("plan card · Folio layout", () => {
 		);
 		const out = pageText(screen(card));
 		expect(out).toContain("writing §3");
-		expect(out).toContain("approval opens when the page is whole");
+		expect(out).toContain("Approval opens after successful completion.");
 		expect(out).not.toContain("a approve");
 		// The ledger heading has not been written yet.
 		expect(out).not.toContain("phases");

@@ -1,0 +1,16 @@
+
+ RUN  v3.2.4 /private/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-preparation-audit.8_nx338q/worktree/packages/agent
+
+ ✓ test/mobile-contract.test.ts (11 tests) 4ms
+ ✓ test/conversation-kernel-runtime.test.ts (2 tests) 3ms
+ ✓ test/conversation-kernel-probe-cli.test.ts (6 tests) 4ms
+ ✓ test/agent-loop-turn-guard.test.ts (2 tests) 6ms
+ ✓ test/conversation-kernel-shadow-recorder.test.ts (3 tests) 20ms
+ ✓ test/proxy.test.ts (3 tests) 553ms
+   ✓ streamProxy tool-call argument streaming > finalizes correctly when arguments never parse mid-stream  334ms
+
+ Test Files  6 passed (6)
+      Tests  27 passed (27)
+   Start at  04:10:15
+   Duration  1.14s (transform 460ms, setup 0ms, collect 1.40s, tests 591ms, environment 1ms, prepare 389ms)
+

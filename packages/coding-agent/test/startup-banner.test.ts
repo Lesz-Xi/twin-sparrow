@@ -13,10 +13,10 @@ import {
 	THRESHOLD_QUOTES,
 } from "../src/modes/interactive/components/threshold-content.js";
 import {
+	BIRD_AT_REST,
 	BREEZE_FRAME_MS,
 	BREEZE_MS,
 	BREEZE_TURN_MS,
-	BIRD_AT_REST,
 	breezeLean,
 	SPARROW_GREETING_MS,
 	sparrowGreeting,
@@ -24,12 +24,12 @@ import {
 import {
 	BLOSSOM_HEIGHT,
 	BLOSSOM_WIDTH,
+	beakFgAnsi,
 	drawsSextantsNatively,
 	foregroundToBackground,
 	renderSparrow,
 	renderThresholdBlossom,
 	SPARROW_TEXT_ROWS,
-	sageFgAnsi,
 } from "../src/modes/interactive/components/threshold-sparrow.js";
 import {
 	StartupBannerComponent,
@@ -49,20 +49,20 @@ const SEXTANT_RANGE = "\\u{1fb00}-\\u{1fb3b}";
 const MARK_GLYPHS = new RegExp(`^[ ▀▄█▌▐${SEXTANT_RANGE}]+$`, "u");
 const MARK_INK = new RegExp(`[▀▄█▌▐${SEXTANT_RANGE}]`, "u");
 /**
- * Paper concept 09, "Folio, quiet": the sparrow, one letter a pixel. B ink,
- * W the wing (dim), S the beak (sage), "." clear.
+ * Paper concept 09's sparrow, "Folio, quiet", with concept 10's tail: one
+ * letter a pixel. B ink, W the wing (dim), S the beak (orange), "." clear.
  */
 const FOLIO = [
-	"......BBBB....",
-	".....BBBBBB...",
-	"....BBB.BBBBSS",
-	"...BBBBBBBBB..",
-	"..BBWWWWBBBB..",
-	".BBBWWWWWBBB..",
-	"BBBBWWWWBBB...",
-	"BB..BBBBBB....",
-	"B.....B..B....",
-	".....BB.BB....",
+	"........BBBB....",
+	".......BBBBBB...",
+	"......BBB.BBBBSS",
+	".....BBBBBBBBB..",
+	"....BBWWWWBBBB..",
+	"...BBBWWWWWBBB..",
+	".BBBBBWWWWBBB...",
+	"BB....BBBBBB....",
+	"........B..B....",
+	".......BB.BB....",
 ];
 /** The text sparrow's width: a half-block cell per pixel column. */
 const SPARROW_WIDTH = FOLIO[0]?.length ?? 0;
@@ -277,7 +277,7 @@ describe("startup banner (threshold)", () => {
 			expect(output).not.toContain(gone);
 	});
 
-	it("shows no arc rows until the session store supplies them", () => {
+	it("shows no arc rows until supplied, then only the three newest threads", () => {
 		initTheme("light");
 		const component = banner();
 		const before = stripAnsi(component.render(160).join("\n"));
@@ -314,9 +314,9 @@ describe("startup banner (threshold)", () => {
 		expect(after).toContain("Start-screen redesign 7m ago");
 		expect(after).toContain("Damasio · somatic markers 2d ago");
 		expect(after).toContain("Firecrawl routing policy 5d ago");
-		expect(after).toContain("A fourth arc");
-		expect(after).toContain("A fifth arc");
-		// Five threads at most.
+		// Three threads at most, without exposing older sessions on the start screen.
+		expect(after).not.toContain("A fourth arc");
+		expect(after).not.toContain("A fifth arc");
 		expect(after).not.toContain("A sixth arc");
 	});
 
@@ -335,11 +335,48 @@ describe("startup banner (threshold)", () => {
 });
 
 describe("threshold content", () => {
-	it("greets by local hour", () => {
-		expect(greetingForHour(6)).toBe("Good morning");
-		expect(greetingForHour(13)).toBe("Good afternoon");
-		expect(greetingForHour(20)).toBe("Good evening");
-		expect(greetingForHour(2)).toBe("Good evening");
+	it.each([
+		[0, "Good morning"],
+		[1, "Good morning"],
+		[2, "Good morning"],
+		[3, "Good morning"],
+		[4, "Good morning"],
+		[5, "Good morning"],
+		[6, "Good morning"],
+		[11, "Good morning"],
+		[12, "Good afternoon"],
+		[13, "Good afternoon"],
+		[17, "Good afternoon"],
+		[18, "Good evening"],
+		[20, "Good evening"],
+		[23, "Good evening"],
+	] as const)("greets local hour %i with %s", (hour, greeting) => {
+		expect(greetingForHour(hour)).toBe(greeting);
+	});
+
+	it("renders Good morning at local 2:06 AM", () => {
+		initTheme("light");
+		const now = new Date(2026, 10, 2, 2, 6);
+		const output = stripAnsi(
+			banner({ now: () => now })
+				.render(120)
+				.join("\n"),
+		);
+		expect(output).toContain("Good morning, Chief.");
+		expect(output).not.toContain("Good evening");
+	});
+
+	it("updates the greeting when the local clock crosses midnight", () => {
+		initTheme("light");
+		let now = new Date(2026, 10, 1, 23, 59);
+		const component = banner({ now: () => now });
+		expect(stripAnsi(component.render(120).join("\n"))).toContain(
+			"Good evening, Chief.",
+		);
+		now = new Date(2026, 10, 2, 0, 0);
+		expect(stripAnsi(component.render(120).join("\n"))).toContain(
+			"Good morning, Chief.",
+		);
 	});
 
 	it("keeps every quote attributed and sourced, the voices never twice in a row", () => {
@@ -502,7 +539,7 @@ describe("threshold content", () => {
 		const ink = (sgr: string | undefined) => {
 			const fg = sgr?.replace("[48;", "[38;");
 			if (fg === theme.getFgAnsi("text")) return "t";
-			if (fg === sageFgAnsi()) return "s";
+			if (fg === beakFgAnsi()) return "s";
 			if (fg === theme.getFgAnsi("dim")) return "d";
 			if (fg === theme.getFgAnsi("muted")) return "m";
 			if (fg === theme.getFgAnsi("success")) return "g";
@@ -530,7 +567,7 @@ describe("threshold content", () => {
 		return lines;
 	}
 
-	it("draws the Folio sparrow pixel for pixel: ink, wing in dim, beak in sage", () => {
+	it("draws the sparrow pixel for pixel: ink, wing in dim, beak in orange", () => {
 		initTheme("light");
 		const pixels = cellPixels(renderSparrow(), HALF);
 		// The headroom above it, where a hop lands, is clear at rest.
@@ -541,6 +578,18 @@ describe("threshold content", () => {
 				row.replace(/B/g, "t").replace(/W/g, "d").replace(/S/g, "s"),
 			),
 		);
+	});
+
+	it.each([
+		["light", [196, 94, 28]],
+		["mercury", [196, 94, 28]],
+		["tungsten", [232, 131, 58]],
+		["dark", [232, 131, 58]],
+	] as const)("gives the beak an orange on the %s theme", (name, rgb) => {
+		initTheme(name);
+		expect(beakFgAnsi()).toBe(`\x1b[38;2;${rgb.join(";")}m`);
+		// Orange: red leads, then green, then blue.
+		expect(rgb[0] > rgb[1] && rgb[1] > rgb[2]).toBe(true);
 	});
 
 	describe.each([true, false])(

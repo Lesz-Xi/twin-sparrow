@@ -1,0 +1,21 @@
+{
+  "scope": "Pinned startup grid captured at this prototype task start, matching the supplied reference; not a guarantee of current canonical-source parity.",
+  "sourcePath": "packages/coding-agent/src/modes/interactive/components/threshold-sparrow.ts",
+  "sourceSha256": "f072474f825d1048b3fa7f2416bd3b7e9b43a5b3a1deccd8fab643edcec5b2cd",
+  "capturedBeforePrototype": true,
+  "grid": [
+    "......BBBB....",
+    ".....BBBBBB...",
+    "....BBB.BBBBSS",
+    "...BBBBBBBBB..",
+    "..BBWWWWBBBB..",
+    ".BBBWWWWWBBB..",
+    "BBBBWWWWBBB...",
+    "BB..BBBBBB....",
+    "B.....B..B....",
+    ".....BB.BB...."
+  ],
+  "width": 14,
+  "height": 10,
+  "pixelPitchCss": 2
+}

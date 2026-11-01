@@ -83,12 +83,26 @@ describe("Plan exclusive native-row transport", () => {
 			Buffer.from("twin-plan-field-v1.png").toString("base64"),
 		);
 		expect(first).not.toContain("a approve");
+		expect(first).not.toContain("Keep the plan readable");
+		expect(first.match(/\]1337;File=/g)).toHaveLength(14);
 		now += 500;
 		ui.requestRender();
 		await flush();
 		const working = term.take();
 		expect(working).not.toContain("\x1b[2J");
 		expect(working).not.toContain("\x1b[3J");
+		card.handleInput("d");
+		ui.requestRender();
+		await flush();
+		const draft = term.take();
+		expect(draft).toContain("draft (read only)");
+		expect(draft).toContain("Keep the plan readable");
+		expect(draft).not.toContain("a approve");
+		expect(draft).not.toContain("\x1b[2J");
+		card.handleInput("\x1b");
+		ui.requestRender();
+		await flush();
+		term.take();
 		phase = "ready";
 		card.setBody(body);
 		ui.requestRender();

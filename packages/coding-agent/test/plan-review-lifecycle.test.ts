@@ -41,7 +41,7 @@ function fixture() {
 		isStreaming: true,
 		retryAttempt: 0,
 		agent: { waitForIdle: () => idle },
-		abort: vi.fn(),
+		abort: vi.fn(async () => {}),
 		recordPlanArtifactApproval: vi.fn(),
 		getWorkingState: () => ({ nextStep: "" }),
 	};
@@ -117,8 +117,8 @@ function fixture() {
 		},
 	};
 }
-function screen(card: PlanApertureComponent) {
-	return stripAnsi(card.render(140).map(withoutActivityImage).join("\n"));
+function screen(card: PlanApertureComponent, width = 140) {
+	return stripAnsi(card.render(width).map(withoutActivityImage).join("\n"));
 }
 async function messageEnd(
 	h: object,
@@ -242,32 +242,137 @@ describe("Plan run eligibility", () => {
 	});
 });
 
-describe("Approved horizontal geometry and handoff", () => {
+describe("Preparation, deliberate draft reading and stop", () => {
+	it("hides the streamed page/index until View draft, keeps it read-only, and returns with Escape", () => {
+		const f = fixture();
+		expect(screen(f.card)).toContain("d view draft");
+		expect(screen(f.card)).toContain(
+			"Approval opens after successful completion.",
+		);
+		expect(screen(f.card)).not.toContain("Implement the lifecycle");
+		expect(screen(f.card)).not.toContain("§1");
+		expect(screen(f.card)).not.toContain("The document will appear");
+		f.card.handleInput("d");
+		expect(screen(f.card)).toContain("draft (read only)");
+		expect(screen(f.card, 36)).toContain("read only");
+		expect(screen(f.card)).toContain("Implement the lifecycle");
+		for (const key of ["a", "e", "s", "c"]) f.card.handleInput(key);
+		expect(screen(f.card)).not.toContain("editing ·");
+		expect(f.session.recordPlanArtifactApproval).not.toHaveBeenCalled();
+		expect(f.card.getBody()).toBe(PLAN);
+		f.card.handleInput("\u001b");
+		expect(screen(f.card)).not.toContain("Implement the lifecycle");
+	});
+	it("stops into the retained visible draft and fences late message success or new-message capture", async () => {
+		const f = fixture();
+		f.card.handleInput("x");
+		expect(f.session.abort).toHaveBeenCalledOnce();
+		expect(f.h.planAperture).toBe(f.card);
+		expect(screen(f.card)).toContain("Stop requested");
+		await messageEnd(f.h, "stop");
+		call(f.h, "beginPlanApertureStreaming");
+		call(
+			f.h,
+			"feedPlanApertureStreamingText",
+			`${PLAN}\nLate result must not replace the stopped draft.`,
+		);
+		await end(f.h);
+		await f.finish();
+		expect(f.review.phase).toBe("interrupted");
+		expect(f.card.getBody()).toBe(PLAN);
+		expect(screen(f.card)).toContain("s revise");
+		expect(screen(f.card)).not.toContain("a approve");
+		expect(screen(f.card)).not.toContain("Ready for review");
+		f.review.beginRun(true);
+		call(f.h, "beginPlanApertureStreaming");
+		expect(f.h.planApertureDismissedThisTurn).toBe(false);
+		expect(f.review.phase).toBe("planning");
+	});
+	it("reports abort failure without losing the draft or opening approval", async () => {
+		const f = fixture();
+		f.session.abort.mockRejectedValueOnce(
+			new Error("cancellation unavailable"),
+		);
+		f.card.handleInput("x");
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(screen(f.card)).toContain("Stop failed · run may still be active");
+		expect(f.h.showWarning).toHaveBeenCalledWith(
+			"Plan stop failed; draft retained: cancellation unavailable",
+		);
+		expect(f.card.getBody()).toBe(PLAN);
+		expect(screen(f.card)).not.toContain("a approve");
+	});
+	it("freezes both images during inspection and preserves a manual pause after returning", () => {
+		vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+		vi.setSystemTime(1000);
+		vi.stubEnv("AURELIAN_TERMINAL_IMAGES", "iterm2");
+		resetCapabilitiesCache();
+		const f = fixture();
+		f.card.render(120);
+		vi.advanceTimersByTime(600);
+		f.card.handleInput("d");
+		const inspecting = f.card.render(120).filter(isActivityImageLine);
+		expect(inspecting).toHaveLength(1);
+		vi.advanceTimersByTime(600);
+		expect(f.card.render(120).filter(isActivityImageLine)).toEqual(inspecting);
+		f.card.handleInput("m");
+		f.card.handleInput("d");
+		const paused = f.card.render(120).filter(isActivityImageLine);
+		expect(paused).toHaveLength(14);
+		vi.advanceTimersByTime(600);
+		expect(f.card.render(120).filter(isActivityImageLine)).toEqual(paused);
+		f.card.handleInput("m");
+		vi.advanceTimersByTime(200);
+		expect(f.card.render(120).filter(isActivityImageLine)).not.toEqual(paused);
+	});
+	it("reduced motion is static and successful settlement opens the page without a visual exit", async () => {
+		vi.stubEnv("TWIN_SPARROW_REDUCED_MOTION", "1");
+		vi.stubEnv("AURELIAN_TERMINAL_IMAGES", "iterm2");
+		resetCapabilitiesCache();
+		const f = fixture();
+		expect(f.card.render(120).filter(isActivityImageLine)).toHaveLength(14);
+		await messageEnd(f.h, "stop");
+		await end(f.h);
+		await f.finish();
+		expect(screen(f.card)).toContain("Ready for review");
+		expect(f.card.render(120).filter(isActivityImageLine)).toHaveLength(0);
+	});
+});
+
+describe("Approved small-sparrow geometry and handoff", () => {
 	it("matches the approved browser field at all phases and transition samples", () => {
 		const html = readFileSync(
 			new URL(
-				"../../../docs/architecture/plan-mode-audit-2026-11-01-evidence/planning-motion-study.html",
+				"../../../docs/architecture/plan-mode-audit-2026-11-01-evidence/planning-motion-study.approved-v2.html",
 				import.meta.url,
 			),
 			"utf8",
 		);
 		const pure = html.slice(
-			html.indexOf("const phases="),
-			html.indexOf("function draw(seconds)"),
+			html.indexOf("const SPEED="),
+			html.indexOf("// Cycling reference:"),
 		);
 		for (const seconds of [
-			0, 1.0125, 2.25, 2.6, 3, 4.5375, 6.75, 7.1, 7.5, 8.5125, 9.75, 10.1, 10.5,
-			12.0375, 14.25, 14.9, 15, 23,
+			0, 1.5, 3, 3.5, 4, 6, 8, 10, 12.333333, 13, 14, 16, 18, 21, 24, 25.9,
+			26.6666666667, 28, 40, -1,
 		]) {
 			const expected: unknown = vm.runInNewContext(
 				`${pure}\nJSON.stringify(fieldAt(${seconds}))`,
 			);
 			if (typeof expected !== "string")
 				throw new Error("Invalid browser fixture");
-			const field = JSON.parse(expected) as { index: number; dots: unknown };
+			const field = JSON.parse(expected) as {
+				index: number;
+				kind: string;
+				dots: unknown;
+				mascot: unknown;
+			};
 			expect(planningFieldAt(seconds)).toEqual({
 				index: field.index,
+				kind: field.kind,
 				dots: field.dots,
+				mascot: field.mascot,
 			});
 		}
 	});
@@ -304,17 +409,17 @@ describe("Approved horizontal geometry and handoff", () => {
 		const initial = f.card.render(120),
 			images = initial.filter(isActivityImageLine);
 		expect(initial).toHaveLength(40);
-		expect(images).toHaveLength(6);
+		expect(images).toHaveLength(14); // one Cycling row + thirteen field strips
 		for (const line of initial)
 			expect(visibleWidth(line)).toBeLessThanOrEqual(120);
-		for (const line of images) {
+		for (const [index, line] of images.entries()) {
 			const payload = line.slice(
 				line.indexOf(":") + 1,
 				line.lastIndexOf("\u0007"),
 			);
 			expect(payload.length).toBeGreaterThan(0);
 			expect(getPngDimensions(payload)).toEqual({
-				widthPx: 1368,
+				widthPx: index === 0 ? 54 : 1800,
 				heightPx: 36,
 			});
 			expect(line).toContain(
@@ -324,8 +429,8 @@ describe("Approved horizontal geometry and handoff", () => {
 		await messageEnd(f.h, "stop");
 		await end(f.h);
 		await f.finish();
-		expect(screen(f.card)).toContain("a approve");
-		expect(f.card.render(120).filter(isActivityImageLine)).toHaveLength(6);
+		expect(screen(f.card, 120)).toContain("a approve");
+		expect(f.card.render(120).filter(isActivityImageLine)).toHaveLength(13);
 		vi.advanceTimersByTime(300);
 		expect(f.card.render(120).filter(isActivityImageLine)).toHaveLength(0);
 		f.card.dispose();
@@ -347,10 +452,28 @@ describe("Approved horizontal geometry and handoff", () => {
 			expect(f.card.render(80).some(isActivityImageLine)).toBe(false);
 		}
 	});
+	it("does not advertise an inactive pause control on text-only hosts", () => {
+		const f = fixture();
+		const initial = screen(f.card, 80);
+		expect(initial).not.toContain("m pause");
+		expect(initial).toContain("d view draft");
+		expect(initial).toContain("x stop");
+		f.card.handleInput("d");
+		expect(screen(f.card, 80)).toContain("draft (read only)");
+		expect(screen(f.card, 80)).not.toContain("m pause");
+	});
 	it("unsupported hosts remain text-only, and every narrow row stays bounded", () => {
 		const f = fixture();
 		for (const width of [36, 60, 80, 120]) {
 			const lines = f.card.render(width);
+			if (width === 36) {
+				expect(
+					stripAnsi(lines.map(withoutActivityImage).join("\n")),
+				).not.toContain("m pause motion");
+				expect(stripAnsi(lines.map(withoutActivityImage).join("\n"))).toContain(
+					"x stop · q close",
+				);
+			}
 			expect(lines.some(isActivityImageLine)).toBe(false);
 			for (const line of lines)
 				expect(visibleWidth(line)).toBeLessThanOrEqual(width);

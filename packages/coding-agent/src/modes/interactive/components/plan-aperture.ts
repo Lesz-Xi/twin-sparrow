@@ -12,10 +12,15 @@ import {
 import type { PlanReviewPhase } from "../plan-review-lifecycle.js";
 import { theme } from "../theme/theme.js";
 import { formatEvidenceLine, formatEvidenceMark } from "./evidence-grammar.js";
-import { PLANNING_TICK_MS, PlanningMotion } from "./planning-field.js";
+import {
+	PLANNING_CYCLING_SIZE,
+	PLANNING_TICK_MS,
+	PlanningMotion,
+} from "./planning-field.js";
 
 export type PlanApertureAction =
 	| "approve"
+	| "stop"
 	| "revise"
 	| "comment"
 	| "comment_submit"
@@ -49,8 +54,8 @@ const LEGACY_STATUS_GLYPHS = /[◌◉✎▤⌜⌝⌟⌞]\s*/g;
 const ACTIONS_EDIT_LINE = "enter save · esc cancel · shift+enter newline";
 const ACTIONS_COMMENT_LINE = "enter submit · esc cancel";
 const NAV_HINT = "↑↓ scroll · q close";
-/** While streaming, approve/edit/revise/comment are armed only once the plan is whole. */
-const WRITING_HINT = "approval opens when the page is whole";
+/** Preparation holds review keys; successful completion is not approval. */
+const WRITING_HINT = "Approval opens after successful completion.";
 const READY_KEYS: readonly (readonly [string, string])[] = [
 	["a", "approve"],
 	["e", "edit"],
@@ -170,8 +175,19 @@ export class PlanApertureComponent implements Component {
 	private readonly reducedMotion: () => boolean;
 	private readonly motion = new PlanningMotion();
 	private motionPhase: PlanReviewPhase | undefined;
-	private motionWasShown = false;
 	private motionEnabled = false;
+	private draftOpen = false;
+	private preparationField:
+		| {
+				frameWidth: number;
+				row: number;
+				rows: number;
+				columns: number;
+				column: number;
+				widthPx: number;
+				rowHeight: number;
+		  }
+		| undefined;
 	private followTail = true;
 	private lastBody = "";
 	private readonly fallbackTitle: string | undefined;
@@ -348,12 +364,29 @@ export class PlanApertureComponent implements Component {
 		return this.phaseSource?.() ?? (this.writing ? "planning" : "ready");
 	}
 
+	/** Only controller-owned runs use the preparation composition; legacy standalone
+	 * callers retain their existing writing/reading behavior. */
+	private isPreparing(): boolean {
+		const phase = this.reviewPhase();
+		return (
+			this.phaseSource !== undefined &&
+			(phase === "planning" || phase === "settling")
+		);
+	}
+
 	/** The controller calls this when run state changes without a text delta. */
 	refreshReviewPhase(): void {
 		const phase = this.reviewPhase();
 		if (phase !== this.motionPhase) {
 			if (phase === "planning" || phase === "settling") {
 				this.forceReadMode();
+				if (
+					this.motionPhase !== "planning" &&
+					this.motionPhase !== "settling"
+				) {
+					this.draftOpen = false;
+					this.preparationField = undefined;
+				}
 				this.motion.start(this.now());
 			} else if (phase === "ready")
 				this.motion.complete(this.now(), this.reducedMotion());
@@ -485,6 +518,7 @@ export class PlanApertureComponent implements Component {
 	}
 
 	scrollBy(delta: number): void {
+		if (this.isPreparing() && !this.draftOpen) return;
 		if (this.mode === "comment") {
 			return;
 		}
@@ -763,6 +797,21 @@ export class PlanApertureComponent implements Component {
 	}
 
 	private handleReadInput(data: string): void {
+		if (
+			this.isPreparing() &&
+			(data.toLowerCase() === "d" ||
+				(this.draftOpen && matchesKey(data, "escape")))
+		) {
+			this.draftOpen = !this.draftOpen;
+			this.motion.setSuspended(this.draftOpen, this.now());
+			this.startInk();
+			this.ui.requestRender();
+			return;
+		}
+		if (this.isPreparing() && data.toLowerCase() === "x") {
+			this.onAction("stop");
+			return;
+		}
 		if (data.toLowerCase() === "m" && this.motionEnabled) {
 			this.motion.togglePause(this.now());
 			this.startInk();
@@ -1200,12 +1249,11 @@ export class PlanApertureComponent implements Component {
 	// ─── Render ──────────────────────────────────────────────────────────
 
 	render(width: number): string[] {
-		// One exclusive frame = one terminal height (never taller — avoids visual double paint)
+		this.refreshReviewPhase();
+		const now = this.now();
 		const termRows = Math.max(16, this.ui.terminal.rows);
 		const frameWidth = Math.max(1, width);
 		const frameHeight = Math.max(16, Math.min(this.frameRows, termRows));
-
-		// No box: the page sits centred at a reading measure, with space for margins.
 		const contentWidth = Math.min(
 			frameWidth,
 			MAX_CONTENT_COLS,
@@ -1223,7 +1271,8 @@ export class PlanApertureComponent implements Component {
 			1,
 			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
 		);
-
+		const preparing = this.isPreparing();
+		const scene = preparing && !this.draftOpen && this.mode === "read";
 		const imageInk = ansiRgb(theme.getFgAnsi("text"));
 		const cell = getCellDimensions();
 		const imageCapable =
@@ -1233,41 +1282,98 @@ export class PlanApertureComponent implements Component {
 			Number.isFinite(cell.widthPx) &&
 			Number.isFinite(cell.heightPx) &&
 			cell.widthPx > 0 &&
-			cell.heightPx > 0;
+			cell.heightPx > 0 &&
+			cell.widthPx <= 64 &&
+			cell.heightPx <= 64;
+		if (
+			!preparing &&
+			(this.reducedMotion() ||
+				!imageCapable ||
+				this.preparationField?.frameWidth !== frameWidth)
+		) {
+			this.motion.stop();
+			this.preparationField = undefined;
+		}
 		this.motionEnabled =
-			imageCapable && this.mode === "read" && this.motion.isVisible(this.now());
-		if (this.motionEnabled && this.motion.isVisible(this.now()))
-			this.motionWasShown = true;
-		// Keep the reserved footprint through the handoff so the document never jumps.
-		const motionRows =
-			imageCapable && this.motionWasShown && this.mode === "read"
-				? Math.max(
-						0,
-						Math.min(
-							6,
-							frameHeight - topMargin - bottomMargin - 5 - MIN_BODY_ROWS,
-						),
-					)
-				: 0;
-		this.motionEnabled = this.motionEnabled && motionRows > 0;
-		// header · breath · body · breath · [motion · breath] · [comment · breath] · footer
+			imageCapable &&
+			this.mode === "read" &&
+			this.motion.isVisible(now) &&
+			(preparing || this.preparationField !== undefined);
+		const footerRows = preparing
+			? this.preparationFooterRows(contentWidth)
+			: [""];
 		const commentRows = this.mode === "comment" ? 2 : 0;
 		const bodyBudget = Math.max(
-			MIN_BODY_ROWS,
+			1,
 			frameHeight -
 				topMargin -
 				bottomMargin -
-				4 -
+				3 -
 				commentRows -
-				(motionRows > 0 ? motionRows + 1 : 0),
+				footerRows.length,
 		);
 		this.lastBodyBudget = bodyBudget;
-
 		this.indexTargets = [];
-		const body =
-			this.mode === "edit"
-				? this.renderEditBody(contentWidth, bodyBudget, frameWidth)
-				: this.renderPage(contentWidth, bodyBudget);
+		let body: { rows: string[]; state: string };
+		if (scene) {
+			this.sections = [];
+			this.hoverSection = undefined;
+			this.lastTextWidth = contentWidth;
+			this.hPanEnabled = false;
+			const rows = Array.from({ length: bodyBudget }, () => "");
+			const rowHeight = Math.max(1, Math.round(cell.heightPx));
+			const imageRows = Math.max(
+				0,
+				Math.min(13, Math.floor(240 / rowHeight), bodyBudget - 1),
+			);
+			if (
+				this.motionEnabled &&
+				imageRows * rowHeight >= 64 &&
+				contentWidth * cell.widthPx >= 64
+			) {
+				const columns = Math.max(
+					1,
+					Math.min(100, contentWidth, Math.floor(900 / cell.widthPx)),
+				);
+				const widthPx = Math.max(1, Math.round(columns * cell.widthPx));
+				const offset = Math.max(
+					0,
+					Math.floor((bodyBudget - imageRows - 1) / 2),
+				);
+				this.preparationField = {
+					frameWidth,
+					row: topMargin + 2 + offset,
+					rows: imageRows,
+					columns,
+					column: sidePad + Math.floor((contentWidth - columns) / 2) + 1,
+					widthPx,
+					rowHeight,
+				};
+				const index = this.motion.phaseIndex(now, this.reducedMotion());
+				const active =
+					index === 0 || index === 2
+						? "Indexing"
+						: index === 1
+							? "Tilling"
+							: "Weaving";
+				const legend = ["Indexing", "Tilling", "Weaving"]
+					.map((label) => theme.fg(label === active ? "text" : "dim", label))
+					.join("   ");
+				const legendRow = Math.min(bodyBudget - 1, offset + imageRows);
+				rows[legendRow] =
+					`${" ".repeat(Math.max(0, Math.floor((contentWidth - visibleWidth(legend)) / 2)))}${legend}`;
+			} else {
+				this.preparationField = undefined;
+			}
+			body = { rows, state: "Planning" };
+		} else {
+			if (preparing || this.reviewPhase() !== "ready")
+				this.preparationField = undefined;
+			body =
+				this.mode === "edit"
+					? this.renderEditBody(contentWidth, bodyBudget, frameWidth)
+					: this.renderPage(contentWidth, bodyBudget);
+		}
 		this.hit = {
 			bodyRow0: topMargin + 2,
 			bodyCol0: sidePad,
@@ -1275,68 +1381,103 @@ export class PlanApertureComponent implements Component {
 			textWidth: this.lastTextWidth,
 			viewOffset: this.editScroll,
 		};
-
-		const lines: string[] = [];
-		lines.push(
-			composeEnds(this.headerLeft(), theme.fg("dim", body.state), contentWidth),
+		if (!preparing) footerRows[0] = this.footerLine(contentWidth);
+		const cycleColumns =
+			imageCapable && preparing && contentWidth >= 16
+				? Math.max(1, Math.ceil(PLANNING_CYCLING_SIZE / cell.widthPx))
+				: 0;
+		const headerState = `${theme.fg("dim", body.state)}${cycleColumns > 0 ? " ".repeat(cycleColumns + 1) : ""}`;
+		const headerTitle =
+			preparing && contentWidth < 32
+				? theme.fg("dim", "plan")
+				: this.headerLeft();
+		let header = composeEnds(headerTitle, headerState, contentWidth);
+		if (this.phaseSource && visibleWidth(headerState) + 14 > contentWidth) {
+			// Narrow hosts yield the title, never the lifecycle/error status.
+			const reserved = cycleColumns > 0 ? cycleColumns + 1 : 0;
+			const status = truncateToWidth(
+				theme.fg("dim", body.state),
+				Math.max(1, contentWidth - reserved),
+				"…",
+			);
+			header = `${" ".repeat(Math.max(0, contentWidth - reserved - visibleWidth(status)))}${status}${" ".repeat(reserved)}`;
+		}
+		const lines = [header, "", ...body.rows, ""];
+		if (this.mode === "comment")
+			lines.push(theme.fg("text", `› ${this.commentDraft}${CURSOR_CH}`), "");
+		lines.push(...footerRows);
+		const frame: string[] = Array.from({ length: topMargin }, () =>
+			frameBlank(frameWidth),
 		);
-		lines.push("");
-		lines.push(...body.rows);
-		lines.push("");
-		const motionRow = topMargin + lines.length;
-		for (let row = 0; row < motionRows; row++) lines.push("");
-		if (motionRows > 0) lines.push("");
-		if (this.mode === "comment") {
-			lines.push(theme.fg("text", `› ${this.commentDraft}${CURSOR_CH}`));
-			lines.push("");
-		}
-		lines.push(this.footerLine(contentWidth));
-
-		// Assemble exactly one frame of terminal height
-		const frame: string[] = [];
-		for (let i = 0; i < topMargin; i++) {
-			frame.push(frameBlank(frameWidth));
-		}
 		for (const line of lines) {
-			if (frame.length >= frameHeight - bottomMargin) {
-				break;
-			}
+			if (frame.length >= frameHeight - bottomMargin) break;
 			frame.push(placeInFrame(line, frameWidth, sidePad, contentWidth));
 		}
-		while (frame.length < frameHeight) {
-			frame.push(frameBlank(frameWidth));
-		}
-		if (this.motionEnabled && imageInk && this.motion.isVisible(this.now())) {
-			const columns = Math.min(76, contentWidth);
-			const widthPx = Math.max(
-				1,
-				Math.min(760, Math.round(columns * cell.widthPx)),
-			);
-			const rowHeight = Math.max(
-				1,
-				Math.min(
-					32,
-					Math.round((cell.heightPx * widthPx) / (columns * cell.widthPx)),
-				),
-			);
-			const strips = this.motion.render(
-				this.now(),
-				widthPx,
-				rowHeight,
-				motionRows,
-				[imageInk.r, imageInk.g, imageInk.b],
-				this.reducedMotion(),
-			);
-			const column = sidePad + Math.floor((contentWidth - columns) / 2) + 1;
-			strips.forEach((base64, row) => {
-				if (motionRow + row < frame.length)
-					frame[motionRow + row] += planningStripSuffix(
-						{ base64, columns },
-						column,
+		while (frame.length < frameHeight) frame.push(frameBlank(frameWidth));
+		if (imageCapable && imageInk && this.motionEnabled) {
+			const ink: readonly [number, number, number] = [
+				imageInk.r,
+				imageInk.g,
+				imageInk.b,
+			];
+			if (cycleColumns > 0) {
+				const cycle = this.motion.renderCycling(
+					now,
+					Math.max(1, Math.round(cycleColumns * cell.widthPx)),
+					Math.max(1, Math.round(cell.heightPx)),
+					ink,
+					this.reducedMotion(),
+				);
+				if (cycle && topMargin < frame.length)
+					frame[topMargin] += planningStripSuffix(
+						{ base64: cycle, columns: cycleColumns },
+						sidePad + contentWidth - cycleColumns + 1,
 					);
-			});
+			}
+			const field = this.preparationField;
+			if (field && field.row + field.rows <= frameHeight - bottomMargin) {
+				const strips = this.motion.render(
+					now,
+					field.widthPx,
+					field.rowHeight,
+					field.rows,
+					ink,
+					this.reducedMotion(),
+				);
+				strips.forEach((base64, row) => {
+					frame[field.row + row] += planningStripSuffix(
+						{ base64, columns: field.columns },
+						field.column,
+					);
+				});
+			}
 		}
 		return frame.slice(0, frameHeight);
+	}
+
+	private preparationFooterRows(width: number): string[] {
+		const groups = [
+			`d ${this.draftOpen ? "back to preparation" : "view draft"}`,
+			...(this.motionEnabled
+				? [`m ${this.motion.isPaused ? "resume" : "pause"} motion`]
+				: []),
+			"x stop",
+			"q close",
+		];
+		const rows: string[] = [];
+		for (const group of groups) {
+			const last = rows.length - 1;
+			if (
+				last >= 0 &&
+				visibleWidth(rows[last]) + 3 + visibleWidth(group) <= width
+			)
+				rows[last] += ` · ${group}`;
+			else rows.push(...wrapWords(group, width));
+		}
+		return [
+			...rows.map((line) => theme.fg("dim", line)),
+			...wrapWords(WRITING_HINT, width).map((line) => theme.fg("muted", line)),
+		];
 	}
 
 	private headerLeft(): string {
@@ -1511,9 +1652,10 @@ export class PlanApertureComponent implements Component {
 		}
 		if (this.phaseSource) {
 			const phase = this.reviewPhase();
-			if (phase === "planning") return "Planning · draft in progress";
-			if (phase === "settling") return "Planning · finishing";
-			if (phase === "interrupted") return "Interrupted · draft retained";
+			if (phase === "planning" || phase === "settling")
+				return this.draftOpen ? "Planning · draft (read only)" : "Planning";
+			if (phase === "interrupted")
+				return this.notice ?? "Interrupted · draft retained";
 			if (phase === "failed") return "Failed · draft retained";
 			if (!this.notice) return "Ready for review";
 		}

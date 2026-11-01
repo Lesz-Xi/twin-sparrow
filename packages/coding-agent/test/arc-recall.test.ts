@@ -191,10 +191,12 @@ const screen = (component: StartupBannerComponent) =>
 	component.render(110).map(stripAnsiForHitTest).join("\n");
 
 describe("threads on the start screen", () => {
-	it("shows five threads and leaves the screen once the conversation begins", () => {
+	it("shows three threads and leaves the screen once the conversation begins", () => {
 		const { component } = banner(async () => ({ files: [], prompts: 0 }));
 		const text = screen(component);
-		expect(text).toContain("Thread 5");
+		expect(text).toContain("Thread 3");
+		expect(text).not.toContain("Thread 4");
+		expect(text).not.toContain("Thread 5");
 		expect(text).not.toContain("Thread 6");
 		expect(text).toContain("→  ↵");
 		component.dismissThreads();

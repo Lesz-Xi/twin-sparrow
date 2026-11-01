@@ -109,6 +109,23 @@ describe("start screen threads", () => {
 		expect(text).not.toContain("▸");
 		expect(text).not.toContain("↵");
 	});
+
+	it("wraps selection within three visible threads when more are supplied", () => {
+		const component = banner();
+		component.setRecentArcs(
+			Array.from({ length: 7 }, (_, index) => ({
+				title: `Thread ${index + 1}`,
+				modified: NOW,
+				path: `/s/${index + 1}.jsonl`,
+			})),
+		);
+		component.moveArcSelection(-1);
+		expect(component.getSelectedArc()?.path).toBe("/s/3.jsonl");
+		component.moveArcSelection(1);
+		expect(component.getSelectedArc()?.path).toBe("/s/1.jsonl");
+		for (let step = 0; step < 3; step += 1) component.moveArcSelection(1);
+		expect(component.getSelectedArc()?.path).toBe("/s/1.jsonl");
+	});
 });
 
 describe("empty-prompt keys", () => {

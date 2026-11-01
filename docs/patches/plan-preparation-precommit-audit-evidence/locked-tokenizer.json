@@ -1,0 +1,10 @@
+{
+  "name": "js-tiktoken",
+  "version": "1.0.21",
+  "integrity": "sha512-biOj/6M5qdgx5TKjDnFT1ymSpM5tbd3ylwDtrQvFQSu0Z7bBYko2dF+W/aUkXUPuk6IVpRxk/3Q2sHOzGlS36g==",
+  "cachedArchiveIntegrityVerified": true,
+  "extractedRegularFilesVerified": 32,
+  "networkFetch": false,
+  "packageInstallation": false,
+  "scope": "Candidate-only resolution to the declared locked version; root ancestor dependency unchanged."
+}

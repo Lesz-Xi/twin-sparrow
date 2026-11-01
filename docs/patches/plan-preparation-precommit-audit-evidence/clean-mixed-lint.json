@@ -1,0 +1,231 @@
+{
+  "scope": "Clean merged-base versus portable candidate; exact baseline formatting retained outside owned operations.",
+  "results": [
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/plan-aperture.ts",
+      "before": [
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        }
+      ],
+      "after": [
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        }
+      ],
+      "unchanged": true
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+      "before": [
+        {
+          "category": "lint/style/useNodejsImportProtocol",
+          "severity": "information",
+          "description": "A Node.js builtin module should be imported with the node: protocol."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/suspicious/noExplicitAny",
+          "severity": "warning",
+          "description": "Unexpected any. Specify a different type."
+        },
+        {
+          "category": "lint/suspicious/noExplicitAny",
+          "severity": "warning",
+          "description": "Unexpected any. Specify a different type."
+        },
+        {
+          "category": "lint/correctness/noUnusedImports",
+          "severity": "warning",
+          "description": "Several of these imports are unused."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "format",
+          "severity": "error",
+          "description": "Formatter would have printed the following content:"
+        }
+      ],
+      "after": [
+        {
+          "category": "lint/style/useNodejsImportProtocol",
+          "severity": "information",
+          "description": "A Node.js builtin module should be imported with the node: protocol."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/style/noNonNullAssertion",
+          "severity": "warning",
+          "description": "Forbidden non-null assertion."
+        },
+        {
+          "category": "lint/suspicious/noExplicitAny",
+          "severity": "warning",
+          "description": "Unexpected any. Specify a different type."
+        },
+        {
+          "category": "lint/suspicious/noExplicitAny",
+          "severity": "warning",
+          "description": "Unexpected any. Specify a different type."
+        },
+        {
+          "category": "lint/correctness/noUnusedImports",
+          "severity": "warning",
+          "description": "Several of these imports are unused."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "lint/suspicious/noControlCharactersInRegex",
+          "severity": "error",
+          "description": "Unexpected control character in a regular expression."
+        },
+        {
+          "category": "format",
+          "severity": "error",
+          "description": "Formatter would have printed the following content:"
+        }
+      ],
+      "unchanged": true
+    }
+  ]
+}

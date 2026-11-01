@@ -1,0 +1,14 @@
+
+ RUN  v3.2.4 /private/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-preparation-audit.8_nx338q/worktree/packages/ai
+
+ ✓ test/streaming-json-parser.test.ts (6 tests) 16ms
+ ✓ test/models.test.ts (7 tests) 3ms
+ ✓ test/openai-codex-errors.test.ts (14 tests) 7ms
+ ✓ test/amazon-bedrock-stream.test.ts (11 tests) 9ms
+ ✓ test/anthropic-fable.test.ts (3 tests) 3ms
+
+ Test Files  5 passed (5)
+      Tests  41 passed (41)
+   Start at  04:10:14
+   Duration  619ms (transform 381ms, setup 0ms, collect 977ms, tests 39ms, environment 1ms, prepare 355ms)
+

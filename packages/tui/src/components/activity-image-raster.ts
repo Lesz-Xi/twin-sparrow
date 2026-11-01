@@ -37,6 +37,15 @@ export type ActivityDot = Readonly<{
 	white: number;
 	a: number;
 }>;
+/** Solid pixel-art layer, painted after dots; coordinates use the same crop space. */
+export type ActivityRect = Readonly<{
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	color: ActivityRGB;
+	a: number;
+}>;
 export type ActivityCrop = Readonly<{
 	x: number;
 	y: number;
@@ -69,6 +78,7 @@ export function renderActivityPng(
 	crop: ActivityCrop,
 	muted: ActivityRGB,
 	accent: ActivityRGB,
+	rectangles: readonly ActivityRect[] = [],
 ): Buffer {
 	const SCALE = 2;
 	const WIDTH = crop.width * SCALE;
@@ -116,6 +126,43 @@ export function renderActivityPng(
 				pixels[offset + 3] = Math.round(combined * 255);
 			}
 		}
+	}
+	for (const rect of rectangles) {
+		if (
+			![rect.x, rect.y, rect.width, rect.height, rect.a].every(
+				Number.isFinite,
+			) ||
+			rect.width <= 0 ||
+			rect.height <= 0 ||
+			rect.a < 0 ||
+			rect.a > 1 ||
+			rect.color.some((v) => !Number.isInteger(v) || v < 0 || v > 255)
+		)
+			throw new RangeError("Invalid activity rectangle");
+		if (rect.a === 0) continue;
+		const left = Math.max(0, Math.round((rect.x - crop.x) * SCALE));
+		const top = Math.max(0, Math.round((rect.y - crop.y) * SCALE));
+		const right = Math.min(
+			WIDTH,
+			Math.round((rect.x + rect.width - crop.x) * SCALE),
+		);
+		const bottom = Math.min(
+			HEIGHT,
+			Math.round((rect.y + rect.height - crop.y) * SCALE),
+		);
+		for (let y = top; y < bottom; y++)
+			for (let x = left; x < right; x++) {
+				const offset = (y * WIDTH + x) * 4;
+				const previous = (pixels[offset + 3] ?? 0) / 255;
+				const combined = rect.a + previous * (1 - rect.a);
+				for (let channel = 0; channel < 3; channel++)
+					pixels[offset + channel] = Math.round(
+						((rect.color[channel] ?? 0) * rect.a +
+							(pixels[offset + channel] ?? 0) * previous * (1 - rect.a)) /
+							combined,
+					);
+				pixels[offset + 3] = Math.round(combined * 255);
+			}
 	}
 	const raw = Buffer.alloc(HEIGHT * (WIDTH * 4 + 1));
 	for (let row = 0; row < HEIGHT; row++)

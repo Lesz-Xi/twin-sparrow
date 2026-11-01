@@ -1,178 +1,229 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Planning · horizontal motion study</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan · New direction · Sparrow Tilling and Weaving</title>
 <style>
-:root{color-scheme:dark;--paper:#1b1b19;--ink:#e7e4dc;--muted:#b8b5ac;--dim:#96938c;--line:#46453f;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--paper);color:var(--ink)}
-*{box-sizing:border-box}body{margin:0}main{max-width:1100px;margin:auto;padding:40px}h1{font-size:23px;font-weight:500;letter-spacing:-.025em;margin:0 0 12px}p{max-width:74ch;line-height:1.65;font-size:13px;color:var(--muted)}
-.desk{margin:32px 0 24px;min-height:570px;display:flex;flex-direction:column;border-block:1px solid var(--line);padding:28px 0 22px;gap:24px}
-.header{display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:13px;color:var(--muted)}
-.body{display:flex;gap:48px;flex:1;padding:15px 0}.index{font-size:12px;color:var(--dim);min-width:120px}.copy{max-width:65ch}.copy h2{font-size:16px;font-weight:500;margin:0 0 12px}.copy p{margin:0 0 18px}
-.motion-dock{width:100%;display:flex;align-items:center;justify-content:center;min-height:142px;position:relative}
-canvas{display:block;width:min(100%,760px);height:142px}
-.footer{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:24px;min-height:34px}
-.sequence{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);min-height:24px}.sequence span[data-phase]{transition:color .2s}.sequence span[data-on=true]{color:var(--ink)}.sequence .arrow{opacity:.65}
-.controls{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}button{font:inherit;font-size:12px;padding:9px 13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:3px;cursor:pointer}button:hover{background:#32322d}button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
-.note{font-size:11px;color:var(--dim)}::selection{background:#d7cfb1;color:#1b1b19}a{color:inherit;text-underline-offset:3px}
-@media(max-width:600px){main{padding:26px 20px}.desk{margin-block:28px;min-height:600px;gap:18px}.header{align-items:flex-start;flex-direction:column;gap:8px}.body{gap:0}.index{display:none}.motion-dock,canvas{height:122px;min-height:122px}.footer{flex-direction:column;gap:10px}.sequence{gap:8px}.sequence .lead{width:100%}}
-@media(prefers-reduced-motion:reduce){.sequence span[data-phase]{transition:none}}
+:root{color-scheme:dark;--paper:#1b1b19;--ink:#e7e4dc;--muted:#b8b5ac;--dim:#96938c;--line:#46453f;--hover:#32322d;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--paper);color:var(--ink)}
+*{box-sizing:border-box}body{margin:0}main{max-width:1240px;margin:auto;padding:32px 40px 26px}h1{font-size:21px;font-weight:500;letter-spacing:-.025em;margin:0 0 9px}p{font-size:13px;line-height:1.7;color:var(--muted);max-width:74ch}a{color:inherit;text-underline-offset:4px}button{font:inherit;font-size:12px;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:3px;background:transparent;color:var(--ink);cursor:pointer}button:hover:not(:disabled){background:var(--hover)}button:disabled{opacity:.45;cursor:default}button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:4px}button[aria-pressed=true]{border-color:var(--ink)}[hidden]{display:none!important}::selection{background:#d7cfb1;color:var(--paper)}
+.mast{display:flex;justify-content:space-between;gap:24px;align-items:center}.mast p{margin:0;font-size:12px;color:var(--dim)}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.toolbar #complete{color:var(--paper);background:var(--ink);border-color:var(--ink)}.toolbar #complete:hover:not(:disabled){background:#fffaf0}
+.desk{margin:28px 0 18px;border-block:1px solid var(--line);padding:22px 0 16px;display:flex;flex-direction:column;gap:18px;min-height:620px}.header{display:flex;justify-content:space-between;gap:22px;font-size:13px;line-height:1.6;color:var(--muted)}.header strong{font-weight:500;color:var(--ink)}.header .mark{color:var(--dim);padding-right:16px}.header #state{color:var(--dim);text-align:right}.status-dock{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;max-width:100%}#planningCycle{display:block;flex:0 0 24px;width:24px;height:24px;color:var(--ink)}
+.stage{position:relative;flex:1;min-height:460px;isolation:isolate}.motion-layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:24px;pointer-events:none;z-index:2}.motion-layer canvas{display:block;width:min(100%,900px);height:240px}.motion-legend{display:flex;align-items:center;justify-content:center;gap:18px;font-size:13px;color:var(--dim)}.motion-legend [data-on=true]{color:var(--ink)}.legend-divider{width:22px;height:1px;background:var(--line)}.motion-caption{font-size:12px;text-align:center;color:var(--dim);line-height:1.7;max-width:56ch;padding:0 16px}.desk[data-view=ready] .motion-caption,.desk:not([data-view=planning]) .motion-legend{visibility:hidden}.desk[data-view=ready] .motion-layer{pointer-events:none}.document{position:relative;z-index:1;display:flex;gap:50px;padding-top:26px;align-items:flex-start}.index{flex:0 0 170px;font-size:12px;line-height:1.6;display:flex;flex-direction:column;gap:13px;color:var(--dim)}.index a{text-decoration:none;min-height:32px;display:flex;align-items:center;gap:14px}.index a:hover{color:var(--ink)}.index span{color:var(--muted)}.copy{max-width:68ch;min-width:0}.copy h2{font-size:17px;line-height:1.5;font-weight:500;letter-spacing:-.015em;margin:0 0 18px;text-wrap:balance}.copy h3{font-size:13px;font-weight:500;margin:26px 0 12px}.copy p{margin:0 0 17px}.copy section{scroll-margin-top:24px}.draft-warning{font-size:12px;color:var(--ink);line-height:1.6;padding-bottom:16px}.footer{min-height:52px;display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:12px;color:var(--dim)}.live-controls,.review-actions{display:flex;gap:8px;flex-wrap:wrap}.live-controls button,.review-actions button{border-color:transparent;color:var(--muted);padding-inline:10px}.live-controls button:first-child,.review-actions button:first-child{padding-left:0}.live-controls button:hover,.review-actions button:hover{color:var(--ink)}.footer-note{max-width:38ch;text-align:right;line-height:1.6}.desk[data-view=ready] .stage{min-height:460px}
+.study-note{display:flex;justify-content:space-between;gap:22px;font-size:11px;line-height:1.8;color:var(--dim)}.study-note p{font-size:11px;color:var(--dim);margin:0;max-width:68ch}.study-note button{min-height:44px;font-size:11px;padding:0 8px;border-color:transparent;color:var(--muted)}.provenance{font-size:11px;color:var(--dim);max-width:100ch;line-height:1.8}.receipt{font-size:12px;color:var(--muted);min-height:21px;margin:10px 0 0}.no-script{font-size:12px;color:var(--muted)}
+@media(min-height:1000px) and (min-width:801px){.desk{min-height:700px}.stage{min-height:530px}}
+@media(max-width:800px){main{padding:26px 24px}.mast{align-items:flex-start;flex-direction:column;gap:18px}.desk{min-height:590px;margin-top:24px}.header{font-size:12px}.header .mark{padding-right:10px}.stage{min-height:420px}.document{gap:28px}.index{flex-basis:130px}.study-note{flex-direction:column;gap:10px}}
+@media(max-width:520px){main{padding:22px 20px}.toolbar{gap:6px}.toolbar button{font-size:11px;padding-inline:11px}.header{flex-direction:column;gap:5px}.header #state{text-align:left}.header .status-dock{justify-content:flex-start}.desk{min-height:580px;gap:12px}.stage{min-height:370px}.motion-layer{gap:20px}.motion-layer canvas{height:240px}.document{padding-top:18px;flex-direction:column;gap:22px}.index{flex:initial;flex-direction:row;flex-wrap:wrap;gap:10px 24px}.index a{min-height:32px}.copy h2{font-size:16px}.footer{align-items:flex-start;flex-direction:column;gap:8px}.footer-note{text-align:left}.live-controls,.review-actions{gap:0 8px}.motion-caption{font-size:11px;padding:0 8px}.desk[data-view=ready] .stage{min-height:370px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important}}
 </style>
 </head>
-<body><main>
-<h1>A field, not an orb.</h1>
-<p>Indexing → Tilling → Indexing → Weaving. One horizontal field at the foot of the plan, with continuous dot positions between gestures.</p>
-<section class="desk" aria-label="Simulated Plan aperture">
-<div class="header"><span>plan · Lifecycle repair</span><span id="state" role="status">Planning · draft in progress</span></div>
-<div class="body"><aside class="index">§1  Lifecycle<br><br>§2  Verification</aside><article class="copy"><h2>A document becomes reviewable only when its run settles successfully.</h2><p>Keep the plan readable while tools run. Keep approval, editing, revision and comments out of the action row until review is available.</p><p>An interruption preserves the draft, not a claim of completeness. Reopening it must preserve that distinction.</p><p class="note">Illustrative content. This is the offline motion study, not the live Plan interface.</p></article></div>
-<div class="motion-dock"><canvas width="1520" height="284" aria-hidden="true"></canvas></div>
-<div class="footer"><span id="actions">Review actions appear after successful completion.</span><span>Scroll · Close view</span></div>
-</section>
-<div class="sequence" aria-label="Motion sequence, not agent progress"><span class="lead">Motion study:</span><span data-phase="0" data-on="true">Indexing ↓</span><span class="arrow" aria-hidden="true">→</span><span data-phase="1">Tilling</span><span class="arrow" aria-hidden="true">→</span><span data-phase="2">Indexing →</span><span class="arrow" aria-hidden="true">→</span><span data-phase="3">Weaving</span><span class="arrow" aria-hidden="true">↻</span></div>
-<div class="controls" aria-label="Preview controls"><button data-state="planning" aria-pressed="true">Simulate planning</button><button data-state="ready" aria-pressed="false">Simulate complete</button><button data-state="interrupted" aria-pressed="false">Simulate interruption</button><button id="motion" aria-pressed="false">Pause motion</button><button id="restart">Replay from Indexing</button></div>
-<p class="note">The first Indexing pass scans top-to-bottom. The rake turns each furrow. The second Indexing pass scans left-to-right, then a shuttle lays the weft. The names above describe visual motifs—not actual agent stages or completion percentages. One loop is 15 seconds, including four soft handoffs.</p>
-<p class="note">No network or dependencies. Reduced motion keeps a still Indexing field. On completion, the field freezes, settles and recedes in 250 ms; “Ready for review” and the preview actions appear immediately. Interruption skips that success gesture. Reduced motion reaches the final state immediately. Motion also stops on pause, hidden page or when the field is offscreen. Native-terminal rendering remains unimplemented.</p>
-<p class="note">Gesture provenance: XI Lab <code>xi-demos-orbs.js</code> — Indexing/matrix, Tilling/till, Weaving/weave. Horizontal adaptation with independently authored geometry and transitions; no engine code copied. The Lab credits Jakub Antalik’s MIT Thinking Orbs engine; these presets are Lab extensions.</p>
+<body>
+<main>
+  <header class="mast">
+    <div><h1>New direction.</h1><p>The original gestures, with our sparrow. The document, when ready.</p></div>
+    <div class="toolbar" role="group" aria-label="Simulated lifecycle controls">
+      <button id="restart" type="button" disabled>Replay</button>
+      <button id="complete" type="button" disabled>Simulate complete</button>
+      <button id="interrupt" type="button" disabled>Interrupt</button>
+    </div>
+  </header>
+  <section class="desk" data-view="ready" aria-label="Plan preparation and review prototype">
+    <div class="header"><span><span class="mark">plan</span><strong>Lifecycle repair</strong></span><span class="status-dock"><span id="state" role="status" aria-live="polite">Sample plan · offline preview</span><svg id="planningCycle" viewBox="0 0 24 24" aria-hidden="true" focusable="false" hidden><g id="cyclingDots" fill="currentColor"></g></svg></span></div>
+    <div class="stage" id="stage">
+      <div class="motion-layer" id="motionLayer" hidden>
+        <canvas width="1800" height="480" aria-hidden="true"></canvas>
+        <div class="motion-legend" aria-hidden="true"><span data-kind="index" data-on="true">Indexing</span><span class="legend-divider"></span><span data-kind="till" data-on="false">Tilling</span><span class="legend-divider"></span><span data-kind="weave" data-on="false">Weaving</span></div>
+        <span id="canvasFallback" class="motion-caption" hidden>Preparing the plan. Motion preview is unavailable.</span>
+      </div>
+      <div class="document" id="document">
+        <nav class="index" aria-label="Plan sections"><a href="#lifecycle"><span>§1</span>Lifecycle</a><a href="#verification"><span>§2</span>Verification</a></nav>
+        <article class="copy" aria-label="Illustrative plan, not live agent output">
+          <div class="draft-warning" id="draftWarning" hidden>Unfinished draft · read only · approval unavailable</div>
+          <section id="lifecycle"><h2>A document becomes reviewable only when its run settles successfully.</h2><p>Keep the working draft available without making it compete for attention. Approval, editing, revision and comments stay out of the action row until review is available.</p><p>An interruption preserves the draft, not a claim of completeness. Reopening it must preserve that distinction.</p></section>
+          <section id="verification"><h3>Verification before execution</h3><p>Check successful settlement, a current document, and the absence of an active run. A message ending is not enough.</p><p>Ready for review is an invitation to examine the proposal—not a statement that the plan is correct.</p></section>
+        </article>
+      </div>
+    </div>
+    <div class="footer">
+      <div class="live-controls" id="liveControls" hidden><button id="motion" type="button" aria-pressed="false">Pause motion</button><button id="draft" type="button" aria-expanded="false" aria-controls="document">View draft</button><button id="stop" type="button">Stop</button></div>
+      <div class="review-actions" id="reviewActions" role="group" aria-label="Illustrative review actions" hidden><button type="button" data-review="Approve" disabled>Approve</button><button type="button" data-review="Edit" disabled>Edit</button><button type="button" data-review="Revise" disabled>Revise</button><button type="button" data-review="Comment" disabled>Comment</button></div>
+      <span id="footerNote" class="footer-note">Illustrative document · no live plan</span>
+    </div>
+  </section>
+  <div class="study-note"><p>Offline prototype · no live agent or actual approval.<br>One 28 × 20 px sparrow replaces the moving tool; the field remains furrows and thread. Motion is not measured progress.</p><p>Use <strong>Simulate complete</strong> to reveal the Folio layout.<br><button id="previewTill" type="button">Preview Tilling</button> · <button id="previewWeave" type="button">Preview Weaving</button></p></div>
+  <p class="provenance">Startup sprite pinned from the captured reference in threshold-sparrow.ts. Original Tilling/Weaving path restored; working passes slowed for the small bird. <a href="planning-motion-study.horizontal-v1.html">Original field</a> · <a href="new-direction-preview.md">Brief and provenance</a>.</p>
+  <p id="receipt" class="receipt" role="status" aria-live="polite"></p>
+  <noscript><p class="no-script">JavaScript is disabled. The sample plan above remains readable; lifecycle and motion controls need scripting.</p></noscript>
 </main>
 <script>
 'use strict';
-const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const $=selector=>document.querySelector(selector);
+const canvas=$('canvas'),ctx=canvas.getContext('2d'),desk=$('.desk'),stage=$('#stage');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const phases=[{name:'Indexing',kind:'index',hold:2.7},{name:'Tilling',kind:'till',hold:4.5},{name:'Indexing',kind:'index-horizontal',hold:2.7},{name:'Weaving',kind:'weave',hold:4.5}];
-const TRANSITION=.9,SPEED=1.2,CYCLE=18,COLS=24,ROWS=6;
+const SPEED=.9,BASE_CYCLE=24,HANDOFF_MS=250,FRAME_MS=1000/30;
+const TRANSITION=.9,COLS=24,ROWS=6;
+const phases=[{name:'Indexing',kind:'index',hold:2.7},{name:'Tilling',kind:'till',hold:7.5},{name:'Indexing',kind:'index-horizontal',hold:2.7},{name:'Weaving',kind:'weave',hold:7.5}];
+// Startup mark captured at task start; pinned to the requested reference, not concurrent art edits.
+const SPARROW_GRID=['......BBBB....','.....BBBBBB...','....BBB.BBBBSS','...BBBBBBBBB..','..BBWWWWBBBB..','.BBBWWWWWBBB..','BBBBWWWWBBB...','BB..BBBBBB....','B.....B..B....','.....BB.BB....'];
+const SPRITE_PITCH=2,SPRITE_INKS={B:'#e7e4dc',W:'#8b8a83',S:'#849074'};
+const PREVIEW_PROGRESS=(2+.395)/ROWS;
+const STILL_TIME=(phases[0].hold+TRANSITION+phases[1].hold*PREVIEW_PROGRESS)/SPEED;
 const clamp=x=>Math.max(0,Math.min(1,x));
-const ease=x=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10);};
+const ease=value=>{const x=clamp(value);return x*x*x*(x*(x*6-15)+10);};
 const mix=(a,b,t)=>a+(b-a)*t;
-let state='planning',paused=false,visible=true,frame=0,elapsed=0,lastPaint=-Infinity,previous=null,paintCount=0,lastPhase=-1;
-const HANDOFF_MS=250;
-let handoff=null;
-function retireHandoff(){
-  const animation=handoff;handoff=null;
-  if(animation){animation.onfinish=null;animation.cancel();}
-}
+let state='planning',draftOpen=false,paused=false,visible=true,disposed=false;
+let elapsed=0,frame=0,previous=null,lastPaint=-Infinity,paintCount=0,handoff=null;
+let width=900,height=240,ratio=2;
 
-// A continuous serpentine traverse. Row handoffs turn outside the field;
-// quintic easing gives zero endpoint velocity rather than teleporting the tool.
+// Restore the original horizontal study's path and material gestures.
+// Its eight anonymous tool/tail dots are replaced by ONE startup sparrow.
+// The field is ambient illustration, never agent telemetry or measured progress.
 function toolAt(p){
-  const path=p*ROWS;
-  const row=Math.min(ROWS-1,Math.floor(path)),fraction=Math.min(1,path-row);
-  const direction=row%2===0?1:-1;
-  if(fraction<=.79 || row===ROWS-1){
-    const u=ease(Math.min(1,fraction/(row===ROWS-1?1:.79)));
-    return {x:direction===1?u:1-u,y:row/(ROWS-1),row,dir:direction};
-  }
-  const u=ease((fraction-.79)/.21);
-  return {x:direction===1?1:0,y:(row+u)/(ROWS-1),row,dir:mix(direction,-direction,u)};
+  const path=clamp(p)*ROWS,row=Math.min(ROWS-1,Math.floor(path)),fraction=Math.min(1,path-row),direction=row%2===0?1:-1;
+  if(fraction<=.79||row===ROWS-1){const u=ease(Math.min(1,fraction/(row===ROWS-1?1:.79)));return {x:direction===1?u:1-u,y:row/(ROWS-1),row,dir:direction};}
+  const u=ease((fraction-.79)/.21);return {x:direction===1?1:0,y:(row+u)/(ROWS-1),row,dir:mix(direction,-direction,u)};
 }
-// Stable identities across all three motifs: the grid, latent weft dots and
-// the small tool/tail field. No random particles or separate crossfade layers.
 function pose(kind,p){
   const dots=[],tool=toolAt(p),end=Math.sin(Math.PI*clamp(p));
-  const toolEnvelope=ease(p*6)*ease((1-p)*6);
   const laidAt=(row,u)=>ease((p*ROWS-row-(row%2===0?u:1-u)*.79)/.12);
   for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
-    const u=col/(COLS-1),v=row/(ROWS-1);
-    let x=u,y=v,a=.24,r=.85;
+    const u=col/(COLS-1),v=row/(ROWS-1);let x=u,y=v,a=.24,r=.85;
     if(kind==='index'||kind==='index-horizontal'){
-      const axis=kind==='index-horizontal'?u:v;
-      const d=axis-mix(-.24,1.24,p),sweep=Math.exp(-d*d/.022);
-      a=.23+.66*sweep;r=.82+.65*sweep;
+      const axis=kind==='index-horizontal'?u:v,d=axis-mix(-.24,1.24,p),sweep=Math.exp(-d*d/.022);a=.23+.66*sweep;r=.82+.65*sweep;
     }else if(kind==='till'){
-      const distance=(u-tool.x),lane=Math.exp(-Math.pow((v-tool.y)*7,2));
-      const lift=Math.exp(-distance*distance/.0055)*lane*end;
-      const done=laidAt(row,u);
-      y-=lift*(.115+.025*Math.sin(col*2.7));
-      y-=done*.014*Math.sin(col*1.9+row*.8)*end;
-      a=.22+.58*lift+.16*done;r=.82+.5*lift;
+      const distance=u-tool.x,lane=Math.exp(-Math.pow((v-tool.y)*7,2)),lift=Math.exp(-distance*distance/.0055)*lane*end,done=laidAt(row,u);
+      y-=lift*(.115+.025*Math.sin(col*2.7));y-=done*.014*Math.sin(col*1.9+row*.8)*end;a=Math.max(.22+.58*lift+.16*done,.89*done);r=.82+.5*lift;
     }else{
       const laid=laidAt(row,u),wave=Math.exp(-Math.pow((u-tool.x)*10,2))*Math.exp(-Math.pow((v-tool.y)*7,2));
-      x+=.003*Math.sin(v*8+col*.6)*Math.sin(p*Math.PI*4)*end;
-      y+=((col+row)%2===0?-.019:.019)*laid;
-      a=.24+.25*laid+.38*wave*end;r=.82+.24*laid;
+      x+=.003*Math.sin(v*8+col*.6)*Math.sin(p*Math.PI*4)*end;y+=((col+row)%2===0?-.019:.019)*laid;a=Math.max(.24+.25*laid+.38*wave*end,.89*laid);r=.82+.24*laid;
     }
     dots.push({id:`g${row}-${col}`,x,y,a,r});
   }
   for(let row=0;row<ROWS;row++)for(let col=0;col<COLS-1;col++){
-    const u=(col+.5)/(COLS-1),v=row/(ROWS-1),laid=laidAt(row,u);
-    const active=kind==='weave';
-    dots.push({id:`w${row}-${col}`,x:u,y:v+(col%2===0?.019:-.019)*(active?laid:0),a:active?.48*laid:0,r:.65});
+    const u=(col+.5)/(COLS-1),v=row/(ROWS-1),laid=laidAt(row,u),active=kind==='weave';
+    dots.push({id:`w${row}-${col}`,x:u,y:v+(col%2===0?.019:-.019)*(active?laid:0),a:active?.89*laid:0,r:.65});
   }
-  for(let i=0;i<8;i++){
-    let x=tool.x,y=tool.y,a=0,r=.9;
-    if(kind==='till'){
-      if(i<3){x+=(i-1)*.012;y-=i===1?.013:.052;r=i===1?1.75:1.2;}
-      else{x-=tool.dir*(i-2)*.009;y-=.022+Math.sin(p*32+i)*.016;}
-      a=(i<3?.9:.45)*toolEnvelope;
-    }else if(kind==='weave'){
-      x-=tool.dir*i*.01;y-=.004;r=i===0?2:1.1;a=(.95-i*.1)*toolEnvelope;
-    }
-    dots.push({id:`t${i}`,x,y,a,r});
-  }
-  return dots;
+  return {dots,mascot:{x:tool.x,y:tool.y,dir:tool.dir,a:kind==='till'||kind==='weave'?ease(p*6)*ease((1-p)*6):0}};
 }
 function fieldAt(seconds){
-  let time=((seconds*SPEED)%CYCLE+CYCLE)%CYCLE,index=0;
+  const safe=Number.isFinite(seconds)?seconds:0;let time=((safe*SPEED)%BASE_CYCLE+BASE_CYCLE)%BASE_CYCLE,index=0;
   while(index<phases.length-1&&time>=phases[index].hold+TRANSITION){time-=phases[index].hold+TRANSITION;index++;}
-  const phase=phases[index],next=phases[(index+1)%phases.length];
-  if(time<=phase.hold)return {index,name:phase.name,blend:0,dots:pose(phase.kind,time/phase.hold)};
+  const phase=phases[index],next=phases[(index+1)%phases.length],axis=phase.kind==='index'?'vertical':phase.kind==='index-horizontal'?'horizontal':null;
+  if(time<=phase.hold)return {index,name:phase.name,kind:phase.kind,axis,blend:0,...pose(phase.kind,time/phase.hold)};
   const blend=ease((time-phase.hold)/TRANSITION),from=pose(phase.kind,1),to=pose(next.kind,0);
-  return {index,name:phase.name,blend,dots:from.map((d,i)=>({id:d.id,x:mix(d.x,to[i].x,blend),y:mix(d.y,to[i].y,blend),a:mix(d.a,to[i].a,blend),r:mix(d.r,to[i].r,blend)}))};
+  const mascot={x:mix(from.mascot.x,to.mascot.x,blend),y:mix(from.mascot.y,to.mascot.y,blend),dir:mix(from.mascot.dir,to.mascot.dir,blend),a:mix(from.mascot.a,to.mascot.a,blend)};
+  return {index,name:phase.name,kind:phase.kind,axis,blend,mascot,dots:from.dots.map((d,i)=>({id:d.id,x:mix(d.x,to.dots[i].x,blend),y:mix(d.y,to.dots[i].y,blend),a:mix(d.a,to.dots[i].a,blend),r:mix(d.r,to.dots[i].r,blend)}))};
 }
-function draw(seconds){
-  const field=fieldAt(seconds),w=canvas.width,h=canvas.height;
-  if(ctx){
-    ctx.clearRect(0,0,w,h);ctx.fillStyle='#e7e4dc';
-    const left=w*.055,top=h*.22,span=w*.89,rise=h*.56;
-    const radius=Math.max(.85,Math.min(1.2,w/760))*2;
-    for(const dot of field.dots){if(dot.a<.006)continue;ctx.globalAlpha=dot.a;ctx.beginPath();ctx.arc(left+span*dot.x,top+rise*dot.y,dot.r*radius,0,Math.PI*2);ctx.fill();}
-    ctx.globalAlpha=1;
-  }
-  if(lastPhase!==field.index){document.querySelectorAll('[data-phase]').forEach(label=>label.dataset.on=String(Number(label.dataset.phase)===field.index));lastPhase=field.index;}
+// Cycling reference: XI Lab's dotted open-arc sweep (drawCycle, MIT,
+// Lesz / Odyssxi, f966794). New SVG geometry; no engine code copied.
+// One shared paint clock: no CSS animation, independent RAF or progress gauge.
+const CYCLING_PERIOD=3.6;
+const CYCLING_DOTS=Array.from({length:22},(_,i)=>{const p=i/21,tail=1-p,a=-Math.PI/2-p*Math.PI*1.5;return {x:12+Math.cos(a)*7.25,y:12+Math.sin(a)*7.25,r:.35+.4*tail,a:.08+.78*Math.pow(tail,1.75)};});
+CYCLING_DOTS.push({x:12,y:4.75,r:1.1,a:.95});
+for(const dot of CYCLING_DOTS){const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');for(const [key,value] of Object.entries({cx:dot.x,cy:dot.y,r:dot.r,opacity:dot.a}))circle.setAttribute(key,String(value));$('#cyclingDots').append(circle);}
+function cyclingAt(seconds){const t=Number.isFinite(seconds)?seconds:0,angle=((t/CYCLING_PERIOD*360)%360+360)%360;return {angle,period:CYCLING_PERIOD,points:CYCLING_DOTS.length};}
+function drawCycling(seconds){$('#cyclingDots').setAttribute('transform',`rotate(${cyclingAt(seconds).angle} 12 12)`);}
+function layout(){const pad=Math.max(32,width*.055);return {left:pad,top:height*.22,span:width-2*pad,rise:height*.56};}
+function spriteRect(m){
+  const box=layout(),face=m.dir<0?-1:1,anchorX=Math.round((box.left+box.span*m.x)*ratio)/ratio,anchorY=Math.round((box.top+box.rise*m.y)*ratio)/ratio;
+  return {anchorX,anchorY,face,left:face===1?anchorX-14*SPRITE_PITCH:anchorX,top:anchorY-3*SPRITE_PITCH,width:14*SPRITE_PITCH,height:10*SPRITE_PITCH};
+}
+function drawSparrow(m){
+  if(m.a<=.001)return;
+  const sprite=spriteRect(m);ctx.save();ctx.globalAlpha=m.a;ctx.imageSmoothingEnabled=false;ctx.translate(sprite.anchorX,sprite.anchorY);ctx.scale(sprite.face,1);
+  SPARROW_GRID.forEach((line,row)=>[...line].forEach((ink,col)=>{if(ink==='.')return;ctx.fillStyle=SPRITE_INKS[ink];ctx.fillRect((col-14)*SPRITE_PITCH,(row-3)*SPRITE_PITCH,SPRITE_PITCH,SPRITE_PITCH);}));ctx.restore();
+}
+function drawField(seconds){
+  drawCycling(seconds);
+  if(!ctx)return;
+  const field=fieldAt(seconds),box=layout(),radius=Math.max(.95,Math.min(1.18,width/760));
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,width,height);ctx.fillStyle='#e7e4dc';
+  for(const dot of field.dots){if(dot.a<.006)continue;ctx.globalAlpha=dot.a*.72;ctx.beginPath();ctx.arc(box.left+box.span*dot.x,box.top+box.rise*dot.y,dot.r*radius,0,Math.PI*2);ctx.fill();}
+  ctx.globalAlpha=1;drawSparrow(field.mascot);ctx.globalAlpha=1;
+  const labelKind=field.kind.startsWith('index')?'index':field.kind;
+  for(const label of document.querySelectorAll('[data-kind]'))label.dataset.on=String(label.dataset.kind===labelKind);
   paintCount++;
 }
-function active(){return Boolean(ctx)&&state==='planning'&&!paused&&!reduced.matches&&!document.hidden&&visible;}
-function tick(now){frame=0;if(!active()){previous=null;return;}if(previous!==null)elapsed+=Math.min(100,now-previous)/1000;previous=now;if(now-lastPaint>=33){draw(elapsed);lastPaint=now;}frame=requestAnimationFrame(tick);}
+function active(){return Boolean(ctx)&&state==='planning'&&!draftOpen&&!paused&&!reduced.matches&&!document.hidden&&visible&&!disposed;}
+function retireHandoff(){const old=handoff;handoff=null;if(old){old.onfinish=null;old.cancel();}}
+function renderUI(){
+  const ready=state==='ready',retained=state==='interrupted',showDocument=ready||retained||draftOpen;
+  desk.dataset.view=ready?'ready':retained?'interrupted':draftOpen?'draft':'planning';
+  stage.setAttribute('aria-busy',String(state==='planning'));
+  $('#document').hidden=!showDocument;$('#draftWarning').hidden=ready||!showDocument;
+  $('#motionLayer').hidden=!((state==='planning'&&!draftOpen)||handoff);
+  $('#canvasFallback').hidden=Boolean(ctx);canvas.hidden=!ctx;
+  $('#state').textContent=ready?'Ready for review':retained?'Interrupted · draft retained':draftOpen?'Planning · viewing unfinished draft':'Planning';
+  $('#planningCycle').toggleAttribute('hidden',state!=='planning');
+  $('#liveControls').hidden=state!=='planning';$('#reviewActions').hidden=!ready;
+  document.querySelectorAll('[data-review]').forEach(button=>button.disabled=!ready);
+  $('#footerNote').textContent=ready?'A proposal to examine, not an approval.':retained?'Unfinished draft · approval unavailable':draftOpen?'Read only · review opens after completion.':'Approval opens after successful completion.';
+  if(retained){$('#liveControls').hidden=false;$('#motion').hidden=true;$('#draft').hidden=true;$('#stop').hidden=true;}
+  else{$('#motion').hidden=false;$('#draft').hidden=false;$('#stop').hidden=false;}
+  $('#motion').setAttribute('aria-pressed',String(paused));$('#motion').textContent=paused?'Resume motion':'Pause motion';
+  $('#motion').disabled=reduced.matches;$('#motion').title=reduced.matches?'System reduced motion is enabled.':'';
+  $('#draft').setAttribute('aria-expanded',String(draftOpen));$('#draft').textContent=draftOpen?'Back to preparation':'View draft';
+  for(const id of ['restart','complete','interrupt'])$('#'+id).disabled=false;
+}
+function tick(now){
+  frame=0;if(!active()){previous=null;return;}
+  if(previous!==null)elapsed+=Math.min(.1,(now-previous)/1000);previous=now;
+  if(now-lastPaint>=FRAME_MS){drawField(elapsed);lastPaint=now;}
+  frame=requestAnimationFrame(tick);
+}
 function sync(){
   cancelAnimationFrame(frame);frame=0;previous=null;
-  if(handoff&&(reduced.matches||document.hidden||!visible||paused))retireHandoff();
-  canvas.style.visibility=state==='planning'||handoff?'visible':'hidden';
-  document.querySelector('#motion').setAttribute('aria-pressed',String(paused));
-  document.querySelector('#motion').textContent=paused?'Resume motion':'Pause motion';
-  if(state==='planning')draw(reduced.matches?0:elapsed);
-  else document.querySelectorAll('[data-phase]').forEach(label=>label.dataset.on='false');
+  if(handoff&&(reduced.matches||document.hidden||!visible||paused||disposed))retireHandoff();
+  renderUI();
+  if(state==='planning'&&!draftOpen)drawField(reduced.matches?STILL_TIME:elapsed);
   if(active())frame=requestAnimationFrame(tick);
 }
 function setState(next){
-  const completing=state==='planning'&&next==='ready';
-  retireHandoff();
-  state=next;lastPhase=-1;
-  document.querySelectorAll('[data-state]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.state===state)));
-  document.querySelector('#state').textContent=state==='planning'?'Planning · draft in progress':state==='ready'?'Ready for review':'Interrupted · draft retained';
-  document.querySelector('#actions').textContent=state==='planning'?'Review actions appear after successful completion.':state==='ready'?'Approve · Edit · Revise · Comment (preview only)':'Resume or revise the unfinished draft; approval unavailable.';
-  // Readiness and the action row change above, before the finite visual exit.
-  // Freeze the last painted field; never wait for a motif boundary or loop end.
+  if(!['planning','ready','interrupted'].includes(next))return;
+  const completing=state==='planning'&&next==='ready'&&!draftOpen;
+  // Capture focus before hidden controls can make the browser blur to body.
+  const returnFocus=(next!=='planning'&&$('#liveControls').contains(document.activeElement))||(next!=='ready'&&$('#reviewActions').contains(document.activeElement));
+  retireHandoff();state=next;draftOpen=false;$('#receipt').textContent='';
+  // State and document access do not wait for a visual cycle or its finite exit.
   if(completing&&ctx&&!paused&&!reduced.matches&&!document.hidden&&visible){
-    const animation=canvas.animate([
-      {opacity:1,transform:'translateY(0) scaleY(1)'},
-      {opacity:0,transform:'translateY(3px) scaleY(.96)'}
-    ],{duration:HANDOFF_MS,easing:'cubic-bezier(.2,0,.2,1)',fill:'forwards'});
-    handoff=animation;
-    animation.onfinish=()=>{
-      if(handoff!==animation)return;
-      retireHandoff();
-      canvas.style.visibility=state==='planning'?'visible':'hidden';
-    };
+    const animation=canvas.animate([{opacity:.25,transform:'translateY(0) scaleY(1)'},{opacity:0,transform:'translateY(3px) scaleY(.96)'}],{duration:HANDOFF_MS,easing:'cubic-bezier(.2,0,.2,1)',fill:'forwards'});
+    handoff=animation;animation.onfinish=()=>{if(handoff!==animation)return;retireHandoff();renderUI();};
   }
   sync();
+  if(returnFocus)$('#restart').focus();
 }
-document.querySelectorAll('[data-state]').forEach(button=>button.addEventListener('click',()=>setState(button.dataset.state)));
-document.querySelector('#motion').addEventListener('click',()=>{paused=!paused;sync();});
-document.querySelector('#restart').addEventListener('click',()=>{elapsed=0;paused=false;lastPaint=-Infinity;setState('planning');});
-reduced.addEventListener('change',()=>{lastPhase=-1;sync();});document.addEventListener('visibilitychange',sync);
-const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;sync();});observer.observe(canvas);
-const resize=new ResizeObserver(()=>{const rect=canvas.getBoundingClientRect();canvas.width=Math.round(rect.width*2);canvas.height=Math.round(rect.height*2);if(state==='planning')draw(reduced.matches?0:elapsed);else{retireHandoff();sync();}});resize.observe(canvas);
-window.addEventListener('pagehide',()=>{cancelAnimationFrame(frame);frame=0;retireHandoff();observer.disconnect();resize.disconnect();});
-window.planMotionStudy={sample(t){elapsed=t;paused=true;sync();},fieldAt,inspect(){return {state,paused,reduced:reduced.matches,visible,scheduled:frame!==0,paintCount,speed:SPEED,cycleSeconds:CYCLE/SPEED,handoffActive:handoff!==null,handoffMs:HANDOFF_MS,phase:fieldAt(reduced.matches?0:elapsed).name,phaseIndex:fieldAt(reduced.matches?0:elapsed).index,points:fieldAt(0).dots.length};}};
-sync();
+function restart(){elapsed=0;lastPaint=-Infinity;paused=false;setState('planning');}
+function peek(){if(state!=='planning')return;const returnFocus=draftOpen&&$('#document').contains(document.activeElement);draftOpen=!draftOpen;sync();if(returnFocus)$('#draft').focus();}
+function pause(){if(state!=='planning'||reduced.matches)return;paused=!paused;sync();}
+$('#restart').addEventListener('click',restart);$('#complete').addEventListener('click',()=>setState('ready'));
+$('#interrupt').addEventListener('click',()=>setState('interrupted'));$('#stop').addEventListener('click',()=>setState('interrupted'));
+$('#motion').addEventListener('click',pause);$('#draft').addEventListener('click',peek);
+function preview(kind){let start=0;for(const phase of phases){if(phase.kind===kind){elapsed=(start+phase.hold*PREVIEW_PROGRESS)/SPEED;lastPaint=-Infinity;paused=false;setState('planning');$('#stage').scrollIntoView({block:'center',behavior:'auto'});return;}start+=phase.hold+TRANSITION;}}
+$('#previewTill').addEventListener('click',()=>preview('till'));$('#previewWeave').addEventListener('click',()=>preview('weave'));
+for(const button of document.querySelectorAll('[data-review]'))button.addEventListener('click',()=>{if(state!=='ready')return;$('#receipt').textContent=button.dataset.review+' is shown for this prototype only. No live document or approval was changed.';});
+document.addEventListener('keydown',event=>{
+  if(event.metaKey||event.ctrlKey||event.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)||event.target.isContentEditable)return;
+  if(event.key==='Escape'&&draftOpen){event.preventDefault();peek();}
+  else if(event.key.toLowerCase()==='m'&&state==='planning'){event.preventDefault();pause();}
+  else if(event.key.toLowerCase()==='d'&&state==='planning'){event.preventDefault();peek();}
+});
+function resizeCanvas(){
+  const rect=canvas.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;
+  width=rect.width;height=rect.height;ratio=Math.min(2,devicePixelRatio||1);
+  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+  if(state==='planning'&&!draftOpen)drawField(reduced.matches?STILL_TIME:elapsed);
+}
+const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;sync();});observer.observe(stage);
+const resize=new ResizeObserver(resizeCanvas);resize.observe(canvas);
+reduced.addEventListener('change',sync);document.addEventListener('visibilitychange',sync);
+window.addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(frame);frame=0;retireHandoff();observer.disconnect();resize.disconnect();});
+window.addEventListener('pageshow',event=>{if(event.persisted){disposed=false;observer.observe(stage);resize.observe(canvas);resizeCanvas();sync();}});
+window.planMotionStudy={
+  sample(seconds){elapsed=Math.max(0,Number.isFinite(seconds)?seconds:0);paused=true;sync();},
+  fieldAt,toolAt,spriteRect,cyclingAt,preview,setState,restart,peek,pause,mascotGrid:[...SPARROW_GRID],spriteInks:{...SPRITE_INKS},
+  inspect(){const field=fieldAt(reduced.matches?STILL_TIME:elapsed);return {kind:'mascot-tilling-weaving',state,draftOpen,paused,reduced:reduced.matches,visible,scheduled:frame!==0,paintCount,elapsed,speed:SPEED,cycleSeconds:BASE_CYCLE/SPEED,handoffActive:handoff!==null,handoffMs:HANDOFF_MS,documentVisible:!$('#document').hidden,reviewEnabled:!$('#reviewActions').hidden&&!$('[data-review]').disabled,canvas:{width,height},cycling:{...cyclingAt(reduced.matches?STILL_TIME:elapsed),visible:!$('#planningCycle').hasAttribute('hidden')},phase:{name:field.name,kind:field.kind,axis:field.axis,index:field.index,blend:field.blend},pose:field.dots,mascot:{...field.mascot,...spriteRect(field.mascot),pitch:SPRITE_PITCH,count:state==='planning'&&!draftOpen&&field.mascot.a>.001?1:0}};}
+};
+sync();resizeCanvas();
 </script>
-</body></html>
+</body>
+</html>

@@ -972,7 +972,7 @@ function findPainted(
 export class StartupBannerComponent implements Component {
 	private static readonly MAX_CONTENT_WIDTH = 132;
 	private static readonly AURELIAN_MAX_CONTENT_WIDTH = 118;
-	private static readonly MAX_RECENT_ARCS = 5;
+	private static readonly MAX_RECENT_ARCS = 3;
 	/** Folio sets its front matter about a third of the way across. */
 	private static readonly FRONT_MATTER_INDENT_RATIO = 0.34;
 	private static readonly ADDRESS = "Chief";
@@ -5417,6 +5417,53 @@ export class InteractiveMode {
 
 	private handlePlanApertureAction(action: PlanApertureAction): void {
 		switch (action) {
+			case "stop": {
+				const phase = this.planReview.view(this.session.isStreaming);
+				if (phase !== "planning" && phase !== "settling") return;
+				this.lastPlanBody = this.planAperture?.getBody() ?? this.lastPlanBody;
+				this.planReview.interrupt();
+				// Retain the visible draft, but fence late text and agent_end settlement.
+				this.planApertureDismissedThisTurn = true;
+				this.planApertureStreaming = false;
+				const card = this.planAperture;
+				const session = this.session;
+				const token = this.planReview.token;
+				card?.setBody(card.getBody(), { resetScroll: false });
+				card?.setStatus(
+					session.isStreaming
+						? "Stop requested · draft retained"
+						: "Interrupted · draft retained",
+				);
+				this.requestPlanAperturePaint();
+				if (session.isStreaming) {
+					void session
+						.abort()
+						.then(() => {
+							if (
+								this.session !== session ||
+								this.planReview.token !== token ||
+								this.planAperture !== card
+							)
+								return;
+							card?.setStatus("Interrupted · draft retained");
+							this.requestPlanAperturePaint();
+						})
+						.catch((error: unknown) => {
+							if (
+								this.session !== session ||
+								this.planReview.token !== token ||
+								this.planAperture !== card
+							)
+								return;
+							card?.setStatus("Stop failed · run may still be active");
+							this.showWarning(
+								`Plan stop failed; draft retained: ${error instanceof Error ? error.message : String(error)}`,
+							);
+							this.requestPlanAperturePaint();
+						});
+				}
+				break;
+			}
 			case "approve": {
 				if (this.planReview.view(this.session.isStreaming) !== "ready") {
 					this.planAperture?.refreshReviewPhase();
@@ -5560,6 +5607,11 @@ export class InteractiveMode {
 	 * avoids fighting /plan skill tool phases and empty flashes.
 	 */
 	private beginPlanApertureStreaming(): void {
+		if (
+			this.planApertureDismissedThisTurn &&
+			this.planReview.phase === "interrupted"
+		)
+			return;
 		this.planReview.beginDraft();
 		this.planAperture?.refreshReviewPhase();
 		this.planApertureStreaming = true;
@@ -5574,7 +5626,9 @@ export class InteractiveMode {
 	): void {
 		if (
 			(!this.planApertureHandle && !this.planApertureSessionActive) ||
-			this.planApertureDismissedThisTurn
+			this.planApertureDismissedThisTurn ||
+			this.planReview.phase === "interrupted" ||
+			this.planReview.phase === "failed"
 		)
 			return;
 		const token = this.planReview.settling();
@@ -8343,7 +8397,9 @@ export class InteractiveMode {
 						// Chief cancelled — never dump full plan into chat
 						this.planApertureStreaming = false;
 						this.planApertureSessionActive = false;
-						this.planApertureDismissedThisTurn = false;
+						this.planApertureDismissedThisTurn = Boolean(
+							this.planApertureHandle,
+						);
 						this.planSkillTurnActive = false;
 						// streamingComponent stays off-chat
 					} else if (

@@ -11,6 +11,7 @@ export {
 export {
 	type ActivityCrop,
 	type ActivityDot,
+	type ActivityRect,
 	type ActivityRGB,
 	renderActivityPng,
 } from "./components/activity-image-raster.js";

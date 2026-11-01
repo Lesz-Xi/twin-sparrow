@@ -1,0 +1,10 @@
+
+ RUN  v3.2.4 /private/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-preparation-audit.8_nx338q/worktree/packages/ana-gateway
+
+ ✓ test/gateway.test.ts (15 tests) 7ms
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  04:10:18
+   Duration  604ms (transform 222ms, setup 0ms, collect 321ms, tests 7ms, environment 0ms, prepare 49ms)
+
