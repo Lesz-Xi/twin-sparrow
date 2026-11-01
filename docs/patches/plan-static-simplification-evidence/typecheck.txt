@@ -1,0 +1,3 @@
+Command: ./node_modules/.bin/tsgo --noEmit
+Exit: 0
+Compiler output: (empty)

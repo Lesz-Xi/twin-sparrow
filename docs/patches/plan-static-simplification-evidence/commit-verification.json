@@ -1,0 +1,52 @@
+{
+  "scope": "Author self-verification of the exact candidate on the previous Plan branch; no independent review or physical acceptance claim.",
+  "base": "6bea6a1d567b7bc2d7303e3db654d4780497d879",
+  "taskStartMatchesPriorCommit": true,
+  "workspaces": {
+    "coding-agent": {
+      "filesPassed": 110,
+      "testsPassed": 1034,
+      "rawLogSha256": "53a839ba9248b6aa81e366c9c5373cc6b1f2719cc549df121ca148450458d965"
+    },
+    "ai": {
+      "filesPassed": 5,
+      "testsPassed": 41,
+      "rawLogSha256": "713b5974e3f26d4d054bba3643b613e60022fa40ceb8fb76c1130c916abfe22b"
+    },
+    "agent": {
+      "filesPassed": 6,
+      "testsPassed": 27,
+      "rawLogSha256": "0e7e9baa7843c2768dec3d62d4870a367db51a8fba231a8c0140fa17a3e95cb1"
+    },
+    "conversation-kernel": {
+      "filesPassed": 12,
+      "testsPassed": 67,
+      "rawLogSha256": "11c80fee4c433fee7104de5ce387da34f9748b9dc477b3172dc6d9733ee39bf3"
+    },
+    "voice-host-gateway": {
+      "filesPassed": 6,
+      "testsPassed": 35,
+      "rawLogSha256": "991491b909eeb4e29f9408724ddd448bd43b2d25c4b3592105bb96de368e375e"
+    },
+    "ana-gateway": {
+      "filesPassed": 1,
+      "testsPassed": 15,
+      "rawLogSha256": "7ce3c203a0b6431e1f7bb9fa4850f64b740d0b11dc1921d3d56f2a6ebceec3e8"
+    }
+  },
+  "totalTestsPassed": 1219,
+  "totalFilesPassed": 140,
+  "typecheck": "pass",
+  "strictChangedTestLint": "pass",
+  "unrelatedUncommittedSourceIncluded": false,
+  "packageInstallation": false,
+  "tokenizerVersion": "1.0.21 (existing, previously integrity-qualified local cache)",
+  "runtimeRebuiltOrRestarted": false,
+  "sharedRuntimeVerification": "Historical shared-checkout, staged and installed cohorts in verification.json each passed 90; the shared checkout has five unrelated baseline failures. These are distinct from this clean-branch run.",
+  "rawLogsCommitted": false,
+  "commands": {
+    "typecheck": "./node_modules/.bin/tsgo --noEmit",
+    "coding-agent": "vitest run --maxWorkers=2 --config docs/patches/plan-live-integration-2026-11-01-evidence/source-tests.config.mts",
+    "otherWorkspaces": "PLAN_AUDIT_WORKSPACE=<workspace> vitest run --maxWorkers=2 --config docs/patches/plan-preparation-precommit-audit-evidence/workspace-source-tests.config.mts"
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "source": {
+    "packages/coding-agent/src/modes/interactive/components/plan-aperture.ts": {
+      "sha256": "c9c2e72b2ca728886be45c8d4cc1e43b56289cc11d157556f4bd6743f0e68ace",
+      "status": "present",
+      "beforeSha256": "d2f9a3ed025f4a93fe1da9e56bd82291f36cd7bda5d8ac2ec2620b6fec5ffc92"
+    },
+    "packages/coding-agent/src/modes/interactive/components/planning-field.ts": {
+      "sha256": null,
+      "status": "removed",
+      "beforeSha256": "6a73a114492ec1425e679fa6e27b6c60f025c91c65ad69c46371b5ff95a6d3b2"
+    },
+    "packages/coding-agent/test/plan-static.test.ts": {
+      "sha256": "e1d2eb1619d60f8127960b02b32c613f0bb161af44378b9398436f0cb6ec64a8",
+      "status": "present",
+      "beforeSha256": null
+    },
+    "packages/coding-agent/test/plan-review-lifecycle.test.ts": {
+      "sha256": "5e8763038dcea6f506af996fbd063db9d68cad993379f493f860a502dd5f3a0a",
+      "status": "present",
+      "beforeSha256": "fefab26d14e551ecc4463ede1d5dbedf2085d241ea6d0382c04cd3987d9779e5"
+    },
+    "packages/coding-agent/test/plan-aperture-folio.test.ts": {
+      "sha256": "7f197c891b6abd44358489d421376a89fa876a1cc4e19d4c9afcc8b738aa2aa9",
+      "status": "present",
+      "beforeSha256": "188ad30c2e55abbc1c7aa73d621f7546cf55aff9d4c028ea8b5c37475a283943"
+    },
+    "packages/coding-agent/test/plan-native-frame.test.ts": {
+      "sha256": "81f9f3dae47f4e7cbfaf085e473bfb1dcde4044ef61d174153b34ebce1cb1cdc",
+      "status": "present",
+      "beforeSha256": "afcce1917dfc9fe27a449869f03895c4e76b1cea3fa05f52ad56640be7c83a40"
+    },
+    "packages/coding-agent/test/planning-field-raster.test.ts": {
+      "sha256": null,
+      "status": "removed",
+      "beforeSha256": "8cedb691cc3748928b54956942e90ea582894b00176d6f75f65d3bac347b6b3a"
+    },
+    "packages/coding-agent/test/activity-solid-raster.test.ts": {
+      "sha256": "e2642fbb9f4e071efe396bcb46a4d17732b465ea9e560104fcf7d604faad01d1",
+      "status": "present",
+      "beforeSha256": null
+    }
+  },
+  "evidence": {
+    "commit-verification.json": "f580cec1369dbb3b8719ed44f5316cd42b5800e4e313a87a779be2f83bd84085",
+    "lint-preservation.json": "c9ba272cff8cb287656c77b77e8238f05f0763d82f4fced5b5d642eb6c031f84",
+    "runtime-publication.json": "4de78a412447c85486563bdfd8551564a134d9ad6d3f7afbcecd8f8dbc5dec3f",
+    "typecheck.txt": "a5da66f1f8176c9045c5b214b3085df7b8a87a7099f324de7dc87c63ae25a406",
+    "verification.json": "4c1985e3f2f8214ce0394326ba9a68120a49f13e5d1bb05d7dd5757e17f24e28"
+  },
+  "localOnlyLogs": {
+    "focused-source.log": {
+      "sha256": "fa3ee0c8054098eb39224cfd811cf1741b364f36f8fcfe21cbb095deb288a102",
+      "status": "retained locally; excluded from Git"
+    },
+    "installed-runtime.log": {
+      "sha256": "57e19891b124206528f064a0b16cde9f1ff54d168b0c7d59a3c1eb44d2e43fee",
+      "status": "retained locally; excluded from Git"
+    },
+    "scroll-before.log": {
+      "sha256": "b1a1348c61d22f35ea088077a735bd5673dfca053730cd409e5b4a95315b821b",
+      "status": "retained locally; excluded from Git"
+    },
+    "static-before.log": {
+      "sha256": "1fcda9f01a73ea48ccd103c7a97fc3c2fbf67eb957f291305a34dc8cdd1c7128",
+      "status": "retained locally; excluded from Git"
+    },
+    "clean-candidate-tests.log": {
+      "sha256": "921fc8b367cd4ae0745f84c255c36c8219c6ff7348c30f0b25fad7c159c689fb",
+      "status": "retained locally; excluded from Git"
+    }
+  }
+}

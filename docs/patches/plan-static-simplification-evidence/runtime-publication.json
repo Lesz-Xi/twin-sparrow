@@ -1,0 +1,61 @@
+{
+  "timestamp": "2026-11-01T21:50:25.795Z",
+  "scope": "Plain Plan card; no active-session restart or unrelated runtime rebuild.",
+  "sourceSha256": "c9c2e72b2ca728886be45c8d4cc1e43b56289cc11d157556f4bd6743f0e68ace",
+  "baselineAstMatched": true,
+  "outputs": [
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.js",
+      "operation": "replace",
+      "beforeSha256": "3e14148cab3d2fc088fed4c244cb50fb8f42cd09dd82781d1a638794cc88474c",
+      "afterSha256": "2f43a2c6b870039a14d2ff25e10fa8e19abfa0beadbc7e28246ede880ed9af0f"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.js.map",
+      "operation": "replace",
+      "beforeSha256": "2f8b43f4d8438e9d24ab23b2eb97654a14e21a0b9cf1ac4b1f3f2c0285235758",
+      "afterSha256": "76795d0fda10402b0b9063c91a61254a6d275377407aad6cb4d7164942b89750"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.d.ts",
+      "operation": "replace",
+      "beforeSha256": "0725c4dc002df4470ec3145e7e249174538e3c3502fd8129baa41043ac5c5b6a",
+      "afterSha256": "f3cc00d842e3e62da257e9e84ec53563e0998dd61b65aaea0b3d10ae7f8251a4"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.d.ts.map",
+      "operation": "replace",
+      "beforeSha256": "94f22ece8c41b89fdf1d8c0eb3a960e7c4bba446826691c0b6cb88b20be2c544",
+      "afterSha256": "f52e7efba4cdb7c616bfe2f325f8722a2f15859d4cd8536a7fc80e84b69905ad"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/planning-field.js",
+      "operation": "delete",
+      "beforeSha256": "77eee4d89c6f11c3346b0ddaa0b7516f69c3dcce9133c87b339303106eadaf5d",
+      "afterSha256": null
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/planning-field.js.map",
+      "operation": "delete",
+      "beforeSha256": "9141e4cd0cc10854206c8bcda41fccebce8cdbabe6e82ef05d7fed222e6e3bf1",
+      "afterSha256": null
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/planning-field.d.ts",
+      "operation": "delete",
+      "beforeSha256": "3e598efbaaaa2b9b89f8904fde5e63a628f7bf75d2764d5c0596713ee4158ed1",
+      "afterSha256": null
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/planning-field.d.ts.map",
+      "operation": "delete",
+      "beforeSha256": "a2b93438fa221ae11ee5223ccdb98f78248b357bb7ce35b5fefe621b42297836",
+      "afterSha256": null
+    }
+  ],
+  "unownedOutputsPreserved": 1625,
+  "unownedAllByteIdentical": true,
+  "perFileAtomicReplacement": true,
+  "batchAtomic": false,
+  "activeSessionRestarted": false
+}

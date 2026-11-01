@@ -195,7 +195,7 @@ describe("plan card · Folio layout", () => {
 	});
 });
 
-describe("plan card · wet ink", () => {
+describe("plan card · stable document colors", () => {
 	const saved = { COLORTERM: process.env.COLORTERM, TERM: process.env.TERM };
 	function useColour(mode: "truecolor" | "256color"): void {
 		if (mode === "truecolor") {
@@ -257,95 +257,51 @@ describe("plan card · wet ink", () => {
 		return [Number(m?.[1]), Number(m?.[2]), Number(m?.[3])];
 	}
 
-	const luma = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-
-	it("draws the line being written wet, paler than dim, and whole lines in their ink", () => {
+	it("uses settled prose colors immediately, including the line being streamed", () => {
 		useColour("truecolor");
 		const { card, at } = clocked();
-		at(0);
 		card.updateStreamingBody("# Plan: X\n\n## Opening\nFirst line.\nSecond li");
-		at(1000);
-		const wet = inkOf(card, "Second li");
-		expect(luma(wet)).toBeGreaterThan(luma(themeRgb("dim")));
-		expect(inkOf(card, "First line.")).toEqual(themeRgb("muted"));
-		expect(card.render(120).join("\n")).not.toContain("▍");
+		for (const time of [0, 80, 160, 320, 10_000]) {
+			at(time);
+			expect(inkOf(card, "First line.")).toEqual(themeRgb("muted"));
+			expect(inkOf(card, "Second li")).toEqual(themeRgb("muted"));
+		}
 	});
 
-	it("dries a finished line in four steps over 320 ms, from the moment the next begins", () => {
+	it("does not change the rendered page merely because time passed", () => {
 		useColour("truecolor");
 		const { card, at } = clocked();
-		at(0);
-		card.updateStreamingBody("# Plan: X\n\nFirst line.");
-		const wet = inkOf(card, "First line.");
-		at(500);
-		card.updateStreamingBody("# Plan: X\n\nFirst line.\nSecond");
-		expect(inkOf(card, "First line.")).toEqual(wet);
-		at(660);
-		const midway = inkOf(card, "First line.");
-		expect(midway).not.toEqual(wet);
-		expect(midway).not.toEqual(themeRgb("muted"));
-		at(820);
-		expect(inkOf(card, "First line.")).toEqual(themeRgb("muted"));
-		// The new line is the wet one now.
-		expect(inkOf(card, "Second")).toEqual(wet);
-	});
-
-	it("arrives dry when opened whole", () => {
-		useColour("truecolor");
-		const { card, at } = clocked();
-		at(0);
+		card.updateStreamingBody("# Plan: X\n\n## Opening\nFirst li");
+		const initial = card.render(120);
+		at(120_000);
+		expect(card.render(120)).toEqual(initial);
+		card.updateStreamingBody("# Plan: X\n\n## Opening\nFirst line.");
+		expect(card.render(120).join("\n")).toContain("First line.");
 		card.setBody("# Plan: X\n\n## Opening\nFirst line.");
 		expect(inkOf(card, "First line.")).toEqual(themeRgb("muted"));
 	});
 
-	it("names a pause: waiting after 1.5 s without text, writing again when it resumes", () => {
-		useColour("truecolor");
-		const { card, at } = clocked();
-		at(0);
-		card.updateStreamingBody("# Plan: X\n\n## Opening\nFirst li");
-		const state = () => stripAnsi(card.render(120).join("\n"));
-		at(1400);
-		expect(state()).toContain("writing §1");
-		at(1600);
-		expect(state()).toContain("waiting §1");
-		card.updateStreamingBody("# Plan: X\n\n## Opening\nFirst line");
-		expect(state()).toContain("writing §1");
-	});
-
-	it("falls back to the caret where wet ink can't be shown", () => {
+	it("does not add a decorative writing caret in 256-color terminals", () => {
 		useColour("256color");
-		const { card, at } = clocked();
-		at(0);
+		const { card } = clocked();
 		card.updateStreamingBody("# Plan: X\n\n## Opening\nFirst line.\nSecond li");
-		expect(stripAnsi(card.render(120).join("\n"))).toContain("Second li▍");
-		card.setBody("# Plan: X\n\n## Opening\nFirst line.\nSecond line.");
-		expect(stripAnsi(card.render(120).join("\n"))).not.toContain("▍");
+		const frame = stripAnsi(card.render(120).join("\n"));
+		expect(frame).toContain("Second li");
+		expect(frame).not.toContain("▍");
 	});
 
-	it("renders only while ink dries or the state can change, then lets the timer go", () => {
-		useColour("truecolor");
+	it("never schedules background repaint, during streaming or after completion", () => {
 		vi.useFakeTimers();
-		const ui = {
-			requestRender: () => {
-				renders += 1;
-			},
-			terminal: { rows: 30 },
-		} as unknown as TUI;
-		let renders = 0;
-		const card = new PlanApertureComponent({
-			ui,
-			body: "",
-			onAction: () => {},
-			now: () => Date.now(),
-		});
+		const { card, renders } = clocked();
 		card.updateStreamingBody("# Plan: X\n\nFirst line.\nSecond");
-		vi.advanceTimersByTime(400);
-		expect(renders).toBeGreaterThan(0);
+		card.render(120);
+		expect(vi.getTimerCount()).toBe(0);
+		vi.advanceTimersByTime(5000);
+		expect(renders.count).toBe(0);
 		card.setBody("# Plan: X\n\nFirst line.\nSecond line.");
-		vi.advanceTimersByTime(1000);
-		const settled = renders;
-		vi.advanceTimersByTime(2000);
-		expect(renders).toBe(settled);
+		vi.advanceTimersByTime(5000);
+		expect(renders.count).toBe(0);
+		expect(vi.getTimerCount()).toBe(0);
 		card.dispose();
 	});
 });

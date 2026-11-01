@@ -1,0 +1,99 @@
+{
+  "scope": "Author self-verification of plain Plan; no physical acceptance or independent approval.",
+  "counts": {
+    "focusedSource": 90,
+    "stagedRuntime": 90,
+    "installedRuntime": 90,
+    "fullSourcePassed": 1630,
+    "fullSourceFailed": 5,
+    "fullSourceSkipped": 1
+  },
+  "controlledFullCommand": "vitest run --maxWorkers=2 --config docs/patches/plan-live-integration-2026-11-01-evidence/source-tests.config.mts",
+  "prechangeControls": "Task-start Plan source injected by a read-only Vitest load hook; all other source left unchanged.",
+  "baselineFailureSetMatched": true,
+  "unrelatedFailures": [
+    "test/aurelian-tab-status.test.ts > interactive mode wiring > clears when the agent stops",
+    "test/grinding-image.test.ts > owned single-row image lifecycle > finishes standalone gutter padding before placing the image",
+    "test/research-skills-candidates.test.ts > research skill candidates: actual loader, isolated roots > retains candidate versions and procedural scope warnings",
+    "test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 160 columns",
+    "test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 80 columns"
+  ],
+  "typecheck": "pass",
+  "strictTestLint": "pass",
+  "inheritedCardLintWarnings": 5,
+  "noAnimationImagesOrTimers": "checked in truecolor/image-enabled and text-only hosts across 24\u2013190 columns; elapsed time does not change a frame",
+  "prePublicationCorrection": "A leftover preparation-only scroll guard was caught by typechecking and a failing live-scroll regression, removed, and rechecked in source/staged/installed cohorts.",
+  "failedAttemptsRetainedLocally": [
+    "Initial typecheck exposed draftOpen reference; repaired.",
+    "One parallel full run additionally failed an MCP progress timing case; it passed the controlled full run.",
+    "Standalone TUI-suite attempt found no test files; TUI transport/image checks live in the coding-agent cohort."
+  ],
+  "rawLocalLogs": {
+    "full-source-controlled.log": {
+      "sha256": "95a2f57dd87f93865267e746755280a7d4efaa21237fca2238cd342079bc661a",
+      "included": false
+    },
+    "baseline-controls.log": {
+      "sha256": "f756b450db129b7c27de771f447e0d4df6dd0e84ade25b6c791df10d6b3b0600",
+      "included": false
+    },
+    "full-source-final.log": {
+      "sha256": "b72fe6b98bcbd15f4f88333da3a3524763575731ea5bb4dbd6b2f631b3b1fe85",
+      "included": false
+    },
+    "staged-runtime.log": {
+      "sha256": "1cd55d48435fce3209cd0efcc131935ce512cd86362e10d5e0a49eeccf836e79",
+      "included": false
+    }
+  },
+  "source": {
+    "packages/coding-agent/src/modes/interactive/components/plan-aperture.ts": {
+      "sha256": "c9c2e72b2ca728886be45c8d4cc1e43b56289cc11d157556f4bd6743f0e68ace",
+      "status": "present",
+      "beforeSha256": "d2f9a3ed025f4a93fe1da9e56bd82291f36cd7bda5d8ac2ec2620b6fec5ffc92"
+    },
+    "packages/coding-agent/src/modes/interactive/components/planning-field.ts": {
+      "sha256": null,
+      "status": "removed",
+      "beforeSha256": "6a73a114492ec1425e679fa6e27b6c60f025c91c65ad69c46371b5ff95a6d3b2"
+    },
+    "packages/coding-agent/test/plan-static.test.ts": {
+      "sha256": "e1d2eb1619d60f8127960b02b32c613f0bb161af44378b9398436f0cb6ec64a8",
+      "status": "present",
+      "beforeSha256": null
+    },
+    "packages/coding-agent/test/plan-review-lifecycle.test.ts": {
+      "sha256": "5e8763038dcea6f506af996fbd063db9d68cad993379f493f860a502dd5f3a0a",
+      "status": "present",
+      "beforeSha256": "fefab26d14e551ecc4463ede1d5dbedf2085d241ea6d0382c04cd3987d9779e5"
+    },
+    "packages/coding-agent/test/plan-aperture-folio.test.ts": {
+      "sha256": "7f197c891b6abd44358489d421376a89fa876a1cc4e19d4c9afcc8b738aa2aa9",
+      "status": "present",
+      "beforeSha256": "188ad30c2e55abbc1c7aa73d621f7546cf55aff9d4c028ea8b5c37475a283943"
+    },
+    "packages/coding-agent/test/plan-native-frame.test.ts": {
+      "sha256": "81f9f3dae47f4e7cbfaf085e473bfb1dcde4044ef61d174153b34ebce1cb1cdc",
+      "status": "present",
+      "beforeSha256": "afcce1917dfc9fe27a449869f03895c4e76b1cea3fa05f52ad56640be7c83a40"
+    },
+    "packages/coding-agent/test/planning-field-raster.test.ts": {
+      "sha256": null,
+      "status": "removed",
+      "beforeSha256": "8cedb691cc3748928b54956942e90ea582894b00176d6f75f65d3bac347b6b3a"
+    },
+    "packages/coding-agent/test/activity-solid-raster.test.ts": {
+      "sha256": "e2642fbb9f4e071efe396bcb46a4d17732b465ea9e560104fcf7d604faad01d1",
+      "status": "present",
+      "beforeSha256": null
+    }
+  },
+  "git": {
+    "headAtStart": "fa9a30b2cd90fd73851a0394130c40862af1b539",
+    "headAtFinish": "fa9a30b2cd90fd73851a0394130c40862af1b539",
+    "sharedIndexUnchanged": true,
+    "committed": false,
+    "pushed": false
+  },
+  "runtime": "4 Plan card outputs replaced; 4 obsolete motion outputs removed; 1625 unowned outputs byte-identical during publication; fresh process required"
+}

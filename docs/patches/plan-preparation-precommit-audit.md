@@ -1,5 +1,7 @@
 # Plan preparation — scoped precommit audit
 
+> Historical audit of the mascot/Cycling implementation committed as `6bea6a1`. Chief subsequently requested its removal. See [Plan — plain document, no motion](plan-static-simplification.md) for the current UI; the findings and hashes below retain their original historical scope.
+
 ## Verdict
 
 **Two low-severity defects reproduced and fixed. No remaining blocker was found in the bounded portable patch.** This is an author self-audit, not an independent approval or physical-terminal certification.

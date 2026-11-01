@@ -46,7 +46,7 @@ afterEach(() => {
 	resetCapabilitiesCache();
 });
 describe("Plan exclusive native-row transport", () => {
-	it("retires the field on successful handoff and close without a global clear", async () => {
+	it("renders a text-only live document and immediate review without image transport or a global clear", async () => {
 		vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", "1");
 		vi.stubEnv("AURELIAN_TERMINAL_IMAGES", "iterm2");
 		resetCapabilitiesCache();
@@ -55,14 +55,12 @@ describe("Plan exclusive native-row transport", () => {
 		const term = new CaptureTerminal();
 		ui = new TUI(term, false);
 		ui.addChild(new Text("Underlying transcript", 0, 0));
-		let now = 1000,
-			phase: PlanReviewPhase = "planning";
+		let phase: PlanReviewPhase = "planning";
 		const body =
 			"# Plan\n\n## Implementation\nKeep the plan readable during the active run and test the handoff.";
 		card = new PlanApertureComponent({
 			ui,
 			body: "",
-			now: () => now,
 			getReviewPhase: () => phase,
 			onAction: () => {},
 		});
@@ -79,44 +77,32 @@ describe("Plan exclusive native-row transport", () => {
 		ui.requestRender();
 		await flush();
 		const first = term.take();
-		expect(first).toContain(
-			Buffer.from("twin-plan-field-v1.png").toString("base64"),
-		);
+		expect(first).toContain("Planning");
+		expect(first).toContain("Keep the plan readable");
 		expect(first).not.toContain("a approve");
-		expect(first).not.toContain("Keep the plan readable");
-		expect(first.match(/\]1337;File=/g)).toHaveLength(14);
-		now += 500;
-		ui.requestRender();
-		await flush();
-		const working = term.take();
-		expect(working).not.toContain("\x1b[2J");
-		expect(working).not.toContain("\x1b[3J");
+		expect(first).not.toContain("\x1b]1337;File=");
+		expect(first).not.toContain("view draft");
 		card.handleInput("d");
 		ui.requestRender();
 		await flush();
-		const draft = term.take();
-		expect(draft).toContain("draft (read only)");
-		expect(draft).toContain("Keep the plan readable");
-		expect(draft).not.toContain("a approve");
-		expect(draft).not.toContain("\x1b[2J");
-		card.handleInput("\x1b");
-		ui.requestRender();
-		await flush();
-		term.take();
+		const unchanged = term.take();
+		expect(unchanged).not.toContain("\x1b]1337;File=");
+		expect(unchanged).not.toContain("\x1b[2J");
+		expect(card.render(120).join("\n")).toContain("Keep the plan readable");
 		phase = "ready";
 		card.setBody(body);
 		ui.requestRender();
 		await flush();
 		const complete = term.take();
 		expect(complete).toContain("Ready for review");
-		now += 300;
+		expect(complete).toContain("approve");
+		expect(complete).not.toContain("\x1b]1337;File=");
 		ui.requestRender();
 		await flush();
 		const retired = term.take();
 		expect(retired).not.toContain("\x1b]1337;File=");
 		expect(retired).not.toContain("\x1b[2J");
 		expect(retired).not.toContain("\x1b[3J");
-		expect(retired).toContain("\x1b[2K");
 		card.dispose();
 		overlay.hide();
 		ui.requestRender();

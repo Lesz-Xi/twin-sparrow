@@ -1,0 +1,30 @@
+{
+  "unchangedWarnings": 5,
+  "unchangedHelperFunctions": [
+    "sliceColumns",
+    "parseSectionPhases",
+    "formatPhaseTodoLines"
+  ],
+  "facts": [
+    {
+      "function": "sliceColumns",
+      "expression": "chars[i]"
+    },
+    {
+      "function": "sliceColumns",
+      "expression": "chars[i]"
+    },
+    {
+      "function": "parseSectionPhases",
+      "expression": "hm[1]"
+    },
+    {
+      "function": "parseSectionPhases",
+      "expression": "bm[1]"
+    },
+    {
+      "function": "formatPhaseTodoLines",
+      "expression": "shown[i]"
+    }
+  ]
+}
