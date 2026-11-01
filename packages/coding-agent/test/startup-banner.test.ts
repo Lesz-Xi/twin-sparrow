@@ -335,11 +335,48 @@ describe("startup banner (threshold)", () => {
 });
 
 describe("threshold content", () => {
-	it("greets by local hour", () => {
-		expect(greetingForHour(6)).toBe("Good morning");
-		expect(greetingForHour(13)).toBe("Good afternoon");
-		expect(greetingForHour(20)).toBe("Good evening");
-		expect(greetingForHour(2)).toBe("Good evening");
+	it.each([
+		[0, "Good morning"],
+		[1, "Good morning"],
+		[2, "Good morning"],
+		[3, "Good morning"],
+		[4, "Good morning"],
+		[5, "Good morning"],
+		[6, "Good morning"],
+		[11, "Good morning"],
+		[12, "Good afternoon"],
+		[13, "Good afternoon"],
+		[17, "Good afternoon"],
+		[18, "Good evening"],
+		[20, "Good evening"],
+		[23, "Good evening"],
+	] as const)("greets local hour %i with %s", (hour, greeting) => {
+		expect(greetingForHour(hour)).toBe(greeting);
+	});
+
+	it("renders Good morning at local 2:06 AM", () => {
+		initTheme("light");
+		const now = new Date(2026, 10, 2, 2, 6);
+		const output = stripAnsi(
+			banner({ now: () => now })
+				.render(120)
+				.join("\n"),
+		);
+		expect(output).toContain("Good morning, Chief.");
+		expect(output).not.toContain("Good evening");
+	});
+
+	it("updates the greeting when the local clock crosses midnight", () => {
+		initTheme("light");
+		let now = new Date(2026, 10, 1, 23, 59);
+		const component = banner({ now: () => now });
+		expect(stripAnsi(component.render(120).join("\n"))).toContain(
+			"Good evening, Chief.",
+		);
+		now = new Date(2026, 10, 2, 0, 0);
+		expect(stripAnsi(component.render(120).join("\n"))).toContain(
+			"Good morning, Chief.",
+		);
 	});
 
 	it("keeps every quote attributed and sourced, the voices never twice in a row", () => {
