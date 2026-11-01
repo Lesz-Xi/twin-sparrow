@@ -1,0 +1,3 @@
+# Exact ANSI terminal captures: padding is evidence, not source whitespace.
+# Preserve bytes and avoid emitting terminal controls in textual diffs.
+frame-*.txt -diff -text

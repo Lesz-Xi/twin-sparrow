@@ -16,6 +16,7 @@ import { emptyContinuitySnapshot } from "../src/modes/interactive/components/con
 import { FooterComponent } from "../src/modes/interactive/components/footer.js";
 import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.js";
+import { PlanReviewLifecycle } from "../src/modes/interactive/plan-review-lifecycle.js";
 import { initTheme } from "../src/modes/interactive/theme/theme.js";
 
 beforeAll(() => {
@@ -167,6 +168,9 @@ describe("footer presentation boundaries", () => {
 	});
 
 	it("keeps a blocked plan's reason on its approval surface", () => {
+		const planReview = new PlanReviewLifecycle();
+		planReview.beginRun(true);
+		planReview.settle(planReview.settling(), "stop", true);
 		const status = vi.fn();
 		const warning = vi.fn();
 		const close = vi.fn();
@@ -179,6 +183,7 @@ describe("footer presentation boundaries", () => {
 					}),
 				},
 			},
+			planReview,
 			planAperture: { getBody: () => "Approved plan text", setStatus: status },
 			showWarning: warning,
 			closePlanAperture: close,

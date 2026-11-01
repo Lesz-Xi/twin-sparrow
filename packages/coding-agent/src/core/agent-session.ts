@@ -1201,6 +1201,9 @@ export class AgentSession {
 	recordPlanArtifactApproval(
 		input: RecordPlanArtifactApprovalInput,
 	): RecordPlanArtifactApprovalResult {
+		if (this.isStreaming)
+			throw new Error("Cannot approve a plan while its agent run is active.");
+		if (!input.body.trim()) throw new Error("Cannot approve an empty plan.");
 		const taskRef = this._currentArtifactTaskRef();
 		const current = this._reviewableArtifactLedger.findCurrentArtifact(
 			(version) => version.kind === "plan" && version.taskRef === taskRef,

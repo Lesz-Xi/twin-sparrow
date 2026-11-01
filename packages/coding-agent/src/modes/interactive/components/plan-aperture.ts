@@ -1,13 +1,18 @@
 import {
 	type Component,
 	decodeKittyPrintable,
+	getCapabilities,
+	getCellDimensions,
 	matchesKey,
+	planningStripSuffix,
 	type TUI,
 	truncateToWidth,
 	visibleWidth,
 } from "@twin-sparrow/tui";
+import type { PlanReviewPhase } from "../plan-review-lifecycle.js";
 import { theme } from "../theme/theme.js";
 import { formatEvidenceLine, formatEvidenceMark } from "./evidence-grammar.js";
+import { PLANNING_TICK_MS, PlanningMotion } from "./planning-field.js";
 
 export type PlanApertureAction =
 	| "approve"
@@ -31,6 +36,9 @@ export interface PlanApertureOptions {
 	onComment?: (text: string) => void;
 	/** Clock for the writing state; tests inject one. */
 	now?: () => number;
+	/** Controller-owned run eligibility; message completion is not review readiness. */
+	getReviewPhase?: () => PlanReviewPhase;
+	reducedMotion?: () => boolean;
 }
 
 /** Document-with-lines — the plan's mark in chat */
@@ -158,6 +166,12 @@ export class PlanApertureComponent implements Component {
 	/** Horizontal pan (columns) for wide lines in edit mode on narrow terminals */
 	private hScrollOffset = 0;
 	private writing = false;
+	private readonly phaseSource?: () => PlanReviewPhase;
+	private readonly reducedMotion: () => boolean;
+	private readonly motion = new PlanningMotion();
+	private motionPhase: PlanReviewPhase | undefined;
+	private motionWasShown = false;
+	private motionEnabled = false;
 	private followTail = true;
 	private lastBody = "";
 	private readonly fallbackTitle: string | undefined;
@@ -227,6 +241,10 @@ export class PlanApertureComponent implements Component {
 		this.onBodyChange = options.onBodyChange;
 		this.onComment = options.onComment;
 		this.now = options.now ?? Date.now;
+		this.phaseSource = options.getReviewPhase;
+		this.reducedMotion =
+			options.reducedMotion ??
+			(() => process.env.TWIN_SPARROW_REDUCED_MOTION === "1");
 		const title = options.title?.trim();
 		this.fallbackTitle =
 			title && title.toUpperCase() !== "PLAN" ? title : undefined;
@@ -287,6 +305,7 @@ export class PlanApertureComponent implements Component {
 			this.scrollOffset = 0;
 		}
 		this.followTail = false;
+		this.refreshReviewPhase();
 	}
 
 	updateStreamingBody(body: string): void {
@@ -302,6 +321,7 @@ export class PlanApertureComponent implements Component {
 		this.lastBody = normalized;
 		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : [];
 		this.writing = true;
+		this.refreshReviewPhase();
 		// Every line before the last is whole: those not yet drying start now.
 		this.markDrying(previous, wasWriting, this.bodyLines.length - 1);
 		this.lastStreamAt = this.now();
@@ -324,8 +344,28 @@ export class PlanApertureComponent implements Component {
 		this.setNotice(status);
 	}
 
+	private reviewPhase(): PlanReviewPhase {
+		return this.phaseSource?.() ?? (this.writing ? "planning" : "ready");
+	}
+
+	/** The controller calls this when run state changes without a text delta. */
+	refreshReviewPhase(): void {
+		const phase = this.reviewPhase();
+		if (phase !== this.motionPhase) {
+			if (phase === "planning" || phase === "settling") {
+				this.forceReadMode();
+				this.motion.start(this.now());
+			} else if (phase === "ready")
+				this.motion.complete(this.now(), this.reducedMotion());
+			else this.motion.stop();
+			this.motionPhase = phase;
+		}
+		if (this.motion.isVisible(this.now())) this.startInk();
+	}
+
 	/** Release timers when the exclusive card is closed. */
 	dispose(): void {
+		this.motion.stop();
 		this.writing = false;
 		this.settleFrom.clear();
 		this.stopInk();
@@ -379,7 +419,7 @@ export class PlanApertureComponent implements Component {
 		if (this.inkTimer !== null) {
 			return;
 		}
-		this.inkTimer = setInterval(() => this.inkTick(), SETTLE_STEP_MS);
+		this.inkTimer = setInterval(() => this.inkTick(), PLANNING_TICK_MS);
 		// Never keep the process alive for a drying line.
 		(this.inkTimer as { unref?: () => void }).unref?.();
 	}
@@ -402,13 +442,15 @@ export class PlanApertureComponent implements Component {
 				drying = true;
 			}
 		}
-		const state = `${this.writing}|${this.isStalled(now)}`;
+		const moving =
+			this.motionEnabled && this.motion.isAnimating(now, this.reducedMotion());
+		const state = `${this.writing}|${this.isStalled(now)}|${this.motion.isVisible(now)}`;
 		const changed = state !== this.lastInkState;
 		this.lastInkState = state;
-		if (drying || changed) {
+		if (drying || changed || moving) {
 			this.ui.requestRender();
 		}
-		if (!this.writing && !drying) {
+		if (!this.writing && !drying && !moving) {
 			this.stopInk();
 		}
 	}
@@ -668,10 +710,17 @@ export class PlanApertureComponent implements Component {
 
 	/** A key pressed before the page is whole says so instead of acting. */
 	private holdWhileWriting(verb: string): boolean {
-		if (!this.writing) {
+		const phase = this.reviewPhase();
+		if (
+			phase === "ready" ||
+			(verb === "revise" && (phase === "interrupted" || phase === "failed"))
+		)
 			return false;
-		}
-		this.setNotice(`still writing · ${verb} when the page is whole`);
+		this.setNotice(
+			phase === "planning" || phase === "settling"
+				? `still writing · ${verb} when the page is whole`
+				: `${phase} · revise the unfinished draft before review`,
+		);
 		this.ui.requestRender();
 		return true;
 	}
@@ -714,6 +763,12 @@ export class PlanApertureComponent implements Component {
 	}
 
 	private handleReadInput(data: string): void {
+		if (data.toLowerCase() === "m" && this.motionEnabled) {
+			this.motion.togglePause(this.now());
+			this.startInk();
+			this.ui.requestRender();
+			return;
+		}
 		// Wheel is handled by the TUI (scrollBy); clicks and hover land on the margin.
 		const pointer = parseSgrPointer(data);
 		if (pointer) {
@@ -1169,11 +1224,42 @@ export class PlanApertureComponent implements Component {
 			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
 		);
 
-		// header · breath · body · breath · [comment · breath] · footer
+		const imageInk = ansiRgb(theme.getFgAnsi("text"));
+		const cell = getCellDimensions();
+		const imageCapable =
+			getCapabilities().images === "iterm2" &&
+			theme.getColorMode() === "truecolor" &&
+			imageInk !== undefined &&
+			Number.isFinite(cell.widthPx) &&
+			Number.isFinite(cell.heightPx) &&
+			cell.widthPx > 0 &&
+			cell.heightPx > 0;
+		this.motionEnabled =
+			imageCapable && this.mode === "read" && this.motion.isVisible(this.now());
+		if (this.motionEnabled && this.motion.isVisible(this.now()))
+			this.motionWasShown = true;
+		// Keep the reserved footprint through the handoff so the document never jumps.
+		const motionRows =
+			imageCapable && this.motionWasShown && this.mode === "read"
+				? Math.max(
+						0,
+						Math.min(
+							6,
+							frameHeight - topMargin - bottomMargin - 5 - MIN_BODY_ROWS,
+						),
+					)
+				: 0;
+		this.motionEnabled = this.motionEnabled && motionRows > 0;
+		// header · breath · body · breath · [motion · breath] · [comment · breath] · footer
 		const commentRows = this.mode === "comment" ? 2 : 0;
 		const bodyBudget = Math.max(
 			MIN_BODY_ROWS,
-			frameHeight - topMargin - bottomMargin - 4 - commentRows,
+			frameHeight -
+				topMargin -
+				bottomMargin -
+				4 -
+				commentRows -
+				(motionRows > 0 ? motionRows + 1 : 0),
 		);
 		this.lastBodyBudget = bodyBudget;
 
@@ -1197,6 +1283,9 @@ export class PlanApertureComponent implements Component {
 		lines.push("");
 		lines.push(...body.rows);
 		lines.push("");
+		const motionRow = topMargin + lines.length;
+		for (let row = 0; row < motionRows; row++) lines.push("");
+		if (motionRows > 0) lines.push("");
 		if (this.mode === "comment") {
 			lines.push(theme.fg("text", `› ${this.commentDraft}${CURSOR_CH}`));
 			lines.push("");
@@ -1216,6 +1305,36 @@ export class PlanApertureComponent implements Component {
 		}
 		while (frame.length < frameHeight) {
 			frame.push(frameBlank(frameWidth));
+		}
+		if (this.motionEnabled && imageInk && this.motion.isVisible(this.now())) {
+			const columns = Math.min(76, contentWidth);
+			const widthPx = Math.max(
+				1,
+				Math.min(760, Math.round(columns * cell.widthPx)),
+			);
+			const rowHeight = Math.max(
+				1,
+				Math.min(
+					32,
+					Math.round((cell.heightPx * widthPx) / (columns * cell.widthPx)),
+				),
+			);
+			const strips = this.motion.render(
+				this.now(),
+				widthPx,
+				rowHeight,
+				motionRows,
+				[imageInk.r, imageInk.g, imageInk.b],
+				this.reducedMotion(),
+			);
+			const column = sidePad + Math.floor((contentWidth - columns) / 2) + 1;
+			strips.forEach((base64, row) => {
+				if (motionRow + row < frame.length)
+					frame[motionRow + row] += planningStripSuffix(
+						{ base64, columns },
+						column,
+					);
+			});
 		}
 		return frame.slice(0, frameHeight);
 	}
@@ -1390,6 +1509,14 @@ export class PlanApertureComponent implements Component {
 		if (this.mode === "comment") {
 			return "commenting";
 		}
+		if (this.phaseSource) {
+			const phase = this.reviewPhase();
+			if (phase === "planning") return "Planning · draft in progress";
+			if (phase === "settling") return "Planning · finishing";
+			if (phase === "interrupted") return "Interrupted · draft retained";
+			if (phase === "failed") return "Failed · draft retained";
+			if (!this.notice) return "Ready for review";
+		}
 		if (this.notice) {
 			return this.notice;
 		}
@@ -1472,16 +1599,29 @@ export class PlanApertureComponent implements Component {
 		if (this.mode === "comment") {
 			return theme.fg("dim", ACTIONS_COMMENT_LINE);
 		}
-		const nav = this.navHint();
-		if (this.writing) {
+		const nav =
+			this.navHint() +
+			(this.motionEnabled && this.reviewPhase() !== "ready"
+				? ` · m ${this.motion.isPaused ? "resume" : "pause"} motion`
+				: "");
+		const phase = this.reviewPhase();
+		if (phase === "interrupted" || phase === "failed")
+			return composeEnds(
+				theme.fg("muted", "s revise unfinished draft"),
+				theme.fg("dim", nav),
+				contentWidth,
+			);
+		if (phase !== "ready") {
+			const hint = WRITING_HINT;
 			// Narrow: the hint that explains the absent keys outranks navigation.
-			return visibleWidth(nav) + 2 + visibleWidth(WRITING_HINT) <= contentWidth
-				? composeEnds(
-						theme.fg("dim", nav),
-						theme.fg("dim", WRITING_HINT),
-						contentWidth,
-					)
-				: theme.fg("dim", WRITING_HINT);
+			return visibleWidth(nav) + 2 + visibleWidth(hint) <= contentWidth
+				? composeEnds(theme.fg("dim", nav), theme.fg("dim", hint), contentWidth)
+				: theme.fg(
+						"dim",
+						this.motionEnabled
+							? `m ${this.motion.isPaused ? "resume" : "pause"} · q close · planning`
+							: hint,
+					);
 		}
 		const keys = READY_KEYS.map(
 			([key, label]) =>

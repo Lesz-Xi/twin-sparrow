@@ -1,0 +1,20 @@
+{
+  "scope": "Direct Node imports of staged compiled runtime; fake terminal surface, not native GPU/keyboard proof",
+  "directImports": {
+    "interactive": "function",
+    "session": "function"
+  },
+  "strips": {
+    "entry": 6,
+    "middle": 6,
+    "rest": 0
+  },
+  "frames": 60,
+  "rasterMs": {
+    "median": 1.826332999999977,
+    "p95": 2.6247919999999567,
+    "max": 6.8324159999999665
+  },
+  "meanImageRowBytes": 15242.6,
+  "maxImageRowBytes": 21124
+}

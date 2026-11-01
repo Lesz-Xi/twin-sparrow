@@ -8,6 +8,12 @@ export {
 	CombinedAutocompleteProvider,
 	type SlashCommand,
 } from "./autocomplete.js";
+export {
+	type ActivityCrop,
+	type ActivityDot,
+	type ActivityRGB,
+	renderActivityPng,
+} from "./components/activity-image-raster.js";
 // Components
 export { Box } from "./components/box.js";
 export { CancellableLoader } from "./components/cancellable-loader.js";
@@ -92,6 +98,11 @@ export {
 	parseKey,
 	setKittyProtocolActive,
 } from "./keys.js";
+export {
+	isActivityImageLine,
+	planningStripSuffix,
+	withoutActivityImage,
+} from "./live-activity-image.js";
 // Input buffering for batch splitting
 export {
 	SGR_MOUSE_HOLD_CAP_MS,
