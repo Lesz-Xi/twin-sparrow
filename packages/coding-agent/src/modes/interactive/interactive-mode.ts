@@ -4237,6 +4237,7 @@ export class InteractiveMode {
 	private async handleRuntimeSessionChange(): Promise<void> {
 		this.goalController?.destroy();
 		this.goalController = undefined;
+		this.resetPlanStateForSessionChange();
 		this.resetExtensionUI();
 		this.unsubscribe?.();
 		this.unsubscribe = undefined;
@@ -4246,6 +4247,26 @@ export class InteractiveMode {
 		await this.updateAvailableProviderCount();
 		this.updateEditorBorderColor();
 		this.updateTerminalTitle();
+	}
+
+	/**
+	 * Plan state belongs to one session. Without this, a new/resumed/forked
+	 * session inherits the previous draft: `o` (or Esc after revise) reopens
+	 * it, and approving it would record and execute it under the new session.
+	 * Closing never aborts: switching sessions is not a stop request.
+	 */
+	private resetPlanStateForSessionChange(): void {
+		this.closePlanAperture({ keepBody: false });
+		// closePlanAperture keeps a "ready" review; a new session has none.
+		this.planReview.interrupt();
+		this.planApertureAwaitingRevision = false;
+		this.planApertureDismissedThisTurn = false;
+		this.planSkillTurnActive = false;
+		// The marker lives in the old transcript, which is about to be cleared.
+		this.planApertureMarkerComponents = [];
+		this.planApertureMarkerAdded = false;
+		// The ⌃O todo shows the previous session's approved plan until the next sync.
+		this.clearPlanTodo();
 	}
 
 	private async handleFatalRuntimeError(
