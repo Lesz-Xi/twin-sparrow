@@ -1,0 +1,413 @@
+{
+  "purpose": "Read-only falsification of the routing contract; exit 0 means probe completion, not acceptance.",
+  "targets": [
+    {
+      "name": "source",
+      "path": "/Users/lesz/Developer/Twin-Sparrow/packages/coding-agent/src/core/companion/routing-policy.ts",
+      "sha256": "67d4e7926a44de5dc9ece1d9216140c418545351ba494c9e8b8b4801a11c5e41"
+    },
+    {
+      "name": "installed",
+      "path": "/Users/lesz/Developer/Twin-Sparrow/packages/coding-agent/dist/core/companion/routing-policy.js",
+      "sha256": "515838791b90ebb73f4cc1ce0dea69591131c594b8baec0af1bd0fd5a345ba7c"
+    }
+  ],
+  "results": [
+    {
+      "id": "R1-open-backticks",
+      "text": "Here is a quoted example:\n```text\nAtoman mode",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "solaris",
+        "signal": "default"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        }
+      ]
+    },
+    {
+      "id": "R1-open-tildes",
+      "text": "The log includes:\n~~~\nAtoman mode",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "solaris",
+        "signal": "default"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        }
+      ]
+    },
+    {
+      "id": "R1-four-backticks",
+      "text": "Here is a quoted example:\n````markdown\n```\nAtoman mode\n````",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "solaris",
+        "signal": "default"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        }
+      ]
+    },
+    {
+      "id": "R2-full-stop",
+      "text": "I do not want Solaris. Atoman mode.",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "atoman",
+        "signal": "explicit_override"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "solaris",
+            "effectiveMode": "curious",
+            "source": "manual",
+            "signal": "default",
+            "rationale": "Chief selected curious; its companion leads ordinary work.",
+            "scope": "none",
+            "certainty": "high",
+            "preservedContinuity": true,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "solaris",
+            "effectiveMode": "curious",
+            "source": "manual",
+            "signal": "default",
+            "rationale": "Chief selected curious; its companion leads ordinary work.",
+            "scope": "none",
+            "certainty": "high",
+            "preservedContinuity": true,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        }
+      ]
+    },
+    {
+      "id": "R2-question-mark",
+      "text": "Can we fix this? Atoman mode.",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "atoman",
+        "signal": "explicit_override"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "solaris",
+            "effectiveMode": "curious",
+            "source": "manual",
+            "signal": "default",
+            "rationale": "Chief selected curious; its companion leads ordinary work.",
+            "scope": "none",
+            "certainty": "high",
+            "preservedContinuity": true,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "solaris",
+            "effectiveMode": "curious",
+            "source": "manual",
+            "signal": "default",
+            "rationale": "Chief selected curious; its companion leads ordinary work.",
+            "scope": "none",
+            "certainty": "high",
+            "preservedContinuity": true,
+            "policyVersion": 2
+          },
+          "contractMatches": false
+        }
+      ]
+    },
+    {
+      "id": "control-closed-fence",
+      "text": "Here is a quoted example:\n```text\nAtoman mode\n```",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "solaris",
+        "signal": "default"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "solaris",
+            "effectiveMode": "curious",
+            "source": "manual",
+            "signal": "default",
+            "rationale": "Chief selected curious; its companion leads ordinary work.",
+            "scope": "none",
+            "certainty": "high",
+            "preservedContinuity": true,
+            "policyVersion": 2
+          },
+          "contractMatches": true
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "solaris",
+            "effectiveMode": "curious",
+            "source": "manual",
+            "signal": "default",
+            "rationale": "Chief selected curious; its companion leads ordinary work.",
+            "scope": "none",
+            "certainty": "high",
+            "preservedContinuity": true,
+            "policyVersion": 2
+          },
+          "contractMatches": true
+        }
+      ]
+    },
+    {
+      "id": "control-standalone",
+      "text": "Atoman mode.",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "atoman",
+        "signal": "explicit_override"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": true
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": true
+        }
+      ]
+    },
+    {
+      "id": "control-semicolon",
+      "text": "I do not want Solaris; Atoman mode.",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "atoman",
+        "signal": "explicit_override"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": true
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "atoman",
+            "effectiveMode": "curious",
+            "source": "explicit",
+            "signal": "explicit_override",
+            "rationale": "Chief explicitly requested Atoman.",
+            "scope": "arc",
+            "certainty": "high",
+            "preservedContinuity": false,
+            "policyVersion": 2
+          },
+          "contractMatches": true
+        }
+      ]
+    },
+    {
+      "id": "control-manual-grammar",
+      "text": "Can u fix the grammar",
+      "input": {
+        "focus": "curious",
+        "current": "solaris"
+      },
+      "expected": {
+        "orientation": "solaris",
+        "signal": "default"
+      },
+      "observations": [
+        {
+          "name": "source",
+          "actual": {
+            "orientation": "solaris",
+            "effectiveMode": "curious",
+            "source": "manual",
+            "signal": "default",
+            "rationale": "Chief selected curious; its companion leads ordinary work.",
+            "scope": "none",
+            "certainty": "high",
+            "preservedContinuity": true,
+            "policyVersion": 2
+          },
+          "contractMatches": true
+        },
+        {
+          "name": "installed",
+          "actual": {
+            "orientation": "solaris",
+            "effectiveMode": "curious",
+            "source": "manual",
+            "signal": "default",
+            "rationale": "Chief selected curious; its companion leads ordinary work.",
+            "scope": "none",
+            "certainty": "high",
+            "preservedContinuity": true,
+            "policyVersion": 2
+          },
+          "contractMatches": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,462 @@
+{
+  "observedAt": "2026-11-01T15:25:53.387959+00:00",
+  "reviewStake": "Author self-review, not independent acceptance",
+  "implementationCommit": "2c0ddc853c1a1742e01a849328bfe1195bbc4c07",
+  "gateResults": {
+    "source": {
+      "files": 108,
+      "passed": 1048
+    },
+    "agent": {
+      "files": 7,
+      "passed": 28
+    },
+    "types": "pass",
+    "adapterDrift": "pass",
+    "installedCurrentFixtures": {
+      "files": 18,
+      "passed": 275
+    },
+    "wrongFixtureDiagnostic": {
+      "files": 15,
+      "passed": 226,
+      "failed": 2,
+      "missingRequestedFiles": 3
+    }
+  },
+  "probes": {
+    "cases": 9,
+    "unresolvedContractCases": [
+      "R1-open-backticks",
+      "R1-open-tildes",
+      "R1-four-backticks",
+      "R2-full-stop",
+      "R2-question-mark"
+    ],
+    "matchingControls": 4,
+    "exit0IsCompletionNotAcceptance": true
+  },
+  "commands": {
+    "source": {
+      "cwd": "/tmp/twin-routing-review.fC5dFA/packages/coding-agent",
+      "argv": [
+        "/Users/lesz/Developer/Twin-Sparrow/node_modules/.bin/vitest",
+        "run",
+        "--config",
+        "vitest.source.config.ts",
+        "--maxWorkers=4"
+      ]
+    },
+    "agent": {
+      "cwd": "/tmp/twin-routing-review.fC5dFA/packages/agent",
+      "argv": [
+        "/Users/lesz/Developer/Twin-Sparrow/node_modules/.bin/vitest",
+        "run",
+        "--maxWorkers=4"
+      ]
+    },
+    "types": {
+      "cwd": "/tmp/twin-routing-review.fC5dFA",
+      "argv": [
+        "/Users/lesz/Developer/Twin-Sparrow/node_modules/.bin/tsgo",
+        "--noEmit"
+      ]
+    },
+    "adapterDrift": {
+      "cwd": "/Users/lesz/Developer/Twin-Sparrow",
+      "argv": [
+        "node",
+        "scripts/sync-routing-policy.mjs",
+        "--check"
+      ]
+    },
+    "installedWrongFixtureDiagnostic": {
+      "cwd": "/tmp/twin-routing-review.fC5dFA/packages/coding-agent",
+      "argv": [
+        "/Users/lesz/Developer/Twin-Sparrow/node_modules/.bin/vitest",
+        "run",
+        "--config",
+        "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c/vitest.installed.config.mts",
+        "--maxWorkers=4",
+        "test/plan-aperture-folio.test.ts",
+        "test/plan-review-lifecycle.test.ts",
+        "test/text-activity-glyphs.test.ts",
+        "test/frame-proof.test.ts",
+        "test/auto-compaction-circuit-breaker.test.ts",
+        "test/focus-mode-proposal.test.ts",
+        "test/suite/agent-session-prompt.test.ts",
+        "test/plan-aperture-wrap.test.ts",
+        "test/plan-native-frame.test.ts",
+        "test/inline-image-repaint.test.ts",
+        "test/routing-adapter-parity.test.ts",
+        "test/focus-mode-doctrine.test.ts",
+        "test/companion-routing.test.ts",
+        "test/companion-turn-decision.test.ts",
+        "test/terminal-image-layout.test.ts",
+        "test/plan-intent.test.ts",
+        "test/footer-presentation.test.ts",
+        "test/companion-routing-policy.test.ts"
+      ]
+    },
+    "installedCurrentFixtures": {
+      "cwd": "/Users/lesz/Developer/Twin-Sparrow/packages/coding-agent",
+      "argv": [
+        "/Users/lesz/Developer/Twin-Sparrow/node_modules/.bin/vitest",
+        "run",
+        "--config",
+        "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c/vitest.installed.config.mts",
+        "--maxWorkers=4",
+        "--root",
+        "/Users/lesz/Developer/Twin-Sparrow/packages/coding-agent",
+        "test/plan-aperture-folio.test.ts",
+        "test/plan-review-lifecycle.test.ts",
+        "test/text-activity-glyphs.test.ts",
+        "test/frame-proof.test.ts",
+        "test/auto-compaction-circuit-breaker.test.ts",
+        "test/focus-mode-proposal.test.ts",
+        "test/suite/agent-session-prompt.test.ts",
+        "test/plan-aperture-wrap.test.ts",
+        "test/plan-native-frame.test.ts",
+        "test/inline-image-repaint.test.ts",
+        "test/routing-adapter-parity.test.ts",
+        "test/focus-mode-doctrine.test.ts",
+        "test/companion-routing.test.ts",
+        "test/companion-turn-decision.test.ts",
+        "test/terminal-image-layout.test.ts",
+        "test/plan-intent.test.ts",
+        "test/footer-presentation.test.ts",
+        "test/companion-routing-policy.test.ts"
+      ]
+    }
+  },
+  "logs": {
+    "source": {
+      "path": "/tmp/twin-routing-quick-audit-source.log",
+      "sha256": "79a9de3b8b33597eab54911f9b9bb08c82931629e6e22bcdcb50792f81e75416",
+      "bytes": 7961
+    },
+    "agent": {
+      "path": "/tmp/twin-routing-quick-audit-agent.log",
+      "sha256": "c7c754f0144d6b6c318ef5570d97e6a060ea9f349cc14e32402066c4be98370c",
+      "bytes": 762
+    },
+    "types": {
+      "path": "/tmp/twin-routing-quick-audit-types.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "wrongFixtureDiagnostic": {
+      "path": "/tmp/twin-routing-quick-audit-installed.log",
+      "sha256": "37a4409aedba799c44330d99ba0275385865c237a36f36b57f070c207673e2e6",
+      "bytes": 5669
+    },
+    "installedCurrentFixtures": {
+      "path": "/tmp/twin-routing-quick-audit-installed-current-fixtures.log",
+      "sha256": "ee3e739c725daf57525b4d265bf34463b21b3eeef3c9d834915c7c6562202706",
+      "bytes": 1780
+    }
+  },
+  "loader": {
+    "path": "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c/vitest.installed.config.mts",
+    "sha256": "a041b561560f982ebd26d7210e7dc57089ea26c9166072898fa0bcd32a51f668",
+    "workspaceTypeScriptFallbackRecords": 0
+  },
+  "fixtureCohorts": [
+    {
+      "test": "test/plan-aperture-folio.test.ts",
+      "currentSha256": "413f6230beff048fbb12586f0c89cd44f0e053925b9d887c32eff327feb8e6ba",
+      "candidateSha256": "413f6230beff048fbb12586f0c89cd44f0e053925b9d887c32eff327feb8e6ba"
+    },
+    {
+      "test": "test/plan-review-lifecycle.test.ts",
+      "currentSha256": "15450d617aaeadead06665d29529d03bce78135907dd50c860777217d3798170",
+      "candidateSha256": null
+    },
+    {
+      "test": "test/text-activity-glyphs.test.ts",
+      "currentSha256": "5826a3b578db20f0a9e53a8261811d1c2da90179f7f8fb998f480c5f1a26f62f",
+      "candidateSha256": "5258a401a0f06c904f04f223cb3a66c17b4198d1a4e3e7699e4e43b26070ee9a"
+    },
+    {
+      "test": "test/frame-proof.test.ts",
+      "currentSha256": "a2e9233d867bfceab0560954f24c07496433ef746e1f6302b0c82873bdbeb680",
+      "candidateSha256": "a2e9233d867bfceab0560954f24c07496433ef746e1f6302b0c82873bdbeb680"
+    },
+    {
+      "test": "test/auto-compaction-circuit-breaker.test.ts",
+      "currentSha256": "ffa6f017153c7636015811ada0af5324742fd1f6447ffa8efcafb13a1f94efd0",
+      "candidateSha256": "ffa6f017153c7636015811ada0af5324742fd1f6447ffa8efcafb13a1f94efd0"
+    },
+    {
+      "test": "test/focus-mode-proposal.test.ts",
+      "currentSha256": "ec8eac5656cdcee76ab248099659fd8e069ca9eb13c6b143e0b8376cd2937049",
+      "candidateSha256": "ec8eac5656cdcee76ab248099659fd8e069ca9eb13c6b143e0b8376cd2937049"
+    },
+    {
+      "test": "test/suite/agent-session-prompt.test.ts",
+      "currentSha256": "19e4e7c4ca843afaff6e25c3db6ba90db52fb0d9e369da9a19e5d301b9ef7d7a",
+      "candidateSha256": "19e4e7c4ca843afaff6e25c3db6ba90db52fb0d9e369da9a19e5d301b9ef7d7a"
+    },
+    {
+      "test": "test/plan-aperture-wrap.test.ts",
+      "currentSha256": "89c498f707234ada44fb5720dd49dbe49d63f8bc86ba00768aa200f960de5fba",
+      "candidateSha256": "3341eb7315773ca6703439e32fc461fa35b94afc61e601a6bb2626cc015e7317"
+    },
+    {
+      "test": "test/plan-native-frame.test.ts",
+      "currentSha256": "6dce67ad294704e3247f89963f07251c9cd0e2827257bb52d6a1dd7801093934",
+      "candidateSha256": null
+    },
+    {
+      "test": "test/inline-image-repaint.test.ts",
+      "currentSha256": "279280c3d6d23212c1c94e55454e53c4ec3f33e35d79b518d12043262e3476f3",
+      "candidateSha256": null
+    },
+    {
+      "test": "test/routing-adapter-parity.test.ts",
+      "currentSha256": "1c8143501b7c8d2e21bea36e226fe25db5787912bb0c44e8baa2b3cad262cfa8",
+      "candidateSha256": "1c8143501b7c8d2e21bea36e226fe25db5787912bb0c44e8baa2b3cad262cfa8"
+    },
+    {
+      "test": "test/focus-mode-doctrine.test.ts",
+      "currentSha256": "c3d0012fffcdd05d79436e2c0a003ff1d6d4f0f6584049f0297e30797724e7c5",
+      "candidateSha256": "c3d0012fffcdd05d79436e2c0a003ff1d6d4f0f6584049f0297e30797724e7c5"
+    },
+    {
+      "test": "test/companion-routing.test.ts",
+      "currentSha256": "625baad99d8c424fce191e4613a4ce16a1b08ff63f794e0fb4fc57738717917b",
+      "candidateSha256": "625baad99d8c424fce191e4613a4ce16a1b08ff63f794e0fb4fc57738717917b"
+    },
+    {
+      "test": "test/companion-turn-decision.test.ts",
+      "currentSha256": "b7daa883d63d73bcb4ad29a680a6910179f68941e0210101209c362cee09e283",
+      "candidateSha256": "b7daa883d63d73bcb4ad29a680a6910179f68941e0210101209c362cee09e283"
+    },
+    {
+      "test": "test/terminal-image-layout.test.ts",
+      "currentSha256": "c1f7f6a96771b94954eb92a0f92bc16ecd1d67e0ce468fc76ea7b77aa1e1cf0e",
+      "candidateSha256": "5cea8c341967c075cd753c1eb2f6ca85fd62775e87dab1b4fd3a9e11a6ff3ede"
+    },
+    {
+      "test": "test/plan-intent.test.ts",
+      "currentSha256": "5e98369cd80c5f012d4dfa5e389d7cda7ffaf2310b5ccf03ec54780da13d665a",
+      "candidateSha256": "5e98369cd80c5f012d4dfa5e389d7cda7ffaf2310b5ccf03ec54780da13d665a"
+    },
+    {
+      "test": "test/footer-presentation.test.ts",
+      "currentSha256": "aa6be0e7afd836d39b8b3109d6881609d010d6c3feae13108c3a0ec29dd93ee5",
+      "candidateSha256": "382ad9069271c8c79daea3c61b43dc304a9270d7f6f6ed0a82d04920b8882954"
+    },
+    {
+      "test": "test/companion-routing-policy.test.ts",
+      "currentSha256": "c6455b51f39a47d01836987030faa13e65d1170ff5498a43db940062fc35af43",
+      "candidateSha256": "c6455b51f39a47d01836987030faa13e65d1170ff5498a43db940062fc35af43"
+    }
+  ],
+  "installedArtifacts": [
+    {
+      "path": "packages/agent/dist/agent-loop.js",
+      "sha256": "f9e50443b4008d56ea82cc4729afd46552532d5c21ff1898b583c2636cd8ecdd"
+    },
+    {
+      "path": "packages/agent/dist/agent-loop.js.map",
+      "sha256": "57971c46b52ece3fae44c56b0afc4699cd236ae3ea91ce5c159f9d347873a0e3"
+    },
+    {
+      "path": "packages/agent/dist/agent.js",
+      "sha256": "a62719c684f55ff7b4b9a6993c77b64c3b6229984635f07de525ddf94076692c"
+    },
+    {
+      "path": "packages/agent/dist/agent.js.map",
+      "sha256": "8860bff16210772a6d0d8e7018b1735ee661b4a1ba088b67fb3775824de4f372"
+    },
+    {
+      "path": "packages/agent/dist/agent.d.ts",
+      "sha256": "ef2226c60a952be948a36d1c341de9a1aed7119305425d28684502b06f193c76"
+    },
+    {
+      "path": "packages/agent/dist/agent.d.ts.map",
+      "sha256": "06d3780b2a9bc1e4cbc64454856a1786ff094cb1ca6997aac0dcdeff93cd0a07"
+    },
+    {
+      "path": "packages/agent/dist/types.d.ts",
+      "sha256": "f60ce0836abf0238c351f94038180f94ff3a68f7ab60d798a1ce79f729e8f18f"
+    },
+    {
+      "path": "packages/agent/dist/types.d.ts.map",
+      "sha256": "9b1fb5331392ef86785be2878714374b13d1b0b9adc3e960d5ae306b946732c3"
+    },
+    {
+      "path": "packages/ai/dist/types.d.ts",
+      "sha256": "6cc409d176e755ed9325c45587d2e275cc84732027b15e2376e1379acb00351e"
+    },
+    {
+      "path": "packages/ai/dist/types.d.ts.map",
+      "sha256": "6ec7dc42569918b1dc78dee91c3a671788b657de06e01af684607a520bcbf998"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.js",
+      "sha256": "58f6cecdb702a87ec18cc4bbe00fabb29ef6b89d8c364d7638dc62e25858cda4"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.js.map",
+      "sha256": "57635c2b1519b5b38ada87908a0a5b5ed5966a44e200a9b47b97a4c48b73552e"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.d.ts",
+      "sha256": "9f69c8193fc278c270c8e94338ea0bf82961513e5f676c688dba08fb4ebdc2bc"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.d.ts.map",
+      "sha256": "56b9881ae9627cad2212e97cebe77e155eba4bd880da6901799137508c3903b3"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/companion-routing.js",
+      "sha256": "5ca00477bbd94685eb0825424a0d91d2c23aa9e03ec1282f6603e2be92dee1db"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/companion-routing.js.map",
+      "sha256": "6209b415b30702ac519727b2bf500e687a12af3d76bd798178593982ddfc7516"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/companion-routing.d.ts",
+      "sha256": "501259c9857bb7d27eb0ba02070eda35ae0d2690b36fb1ba70833701ded53ece"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/companion-routing.d.ts.map",
+      "sha256": "f5740cc251d4d8d8c35c93a7a3c8331da0884e9fa2c0ecb85802a2f60f3c3e79"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/routing-policy.js",
+      "sha256": "515838791b90ebb73f4cc1ce0dea69591131c594b8baec0af1bd0fd5a345ba7c"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/routing-policy.js.map",
+      "sha256": "d37179758122624f835c5d2d8bdc6a5c8d7ef9ebfc911eaf46e73a7a0203a446"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/routing-policy.d.ts",
+      "sha256": "698387317b7404018342dcc85f71c50f3bd4a4c64f4223983013cf504157f1ac"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/routing-policy.d.ts.map",
+      "sha256": "1c6afa05899487f6b629a2f95f82eeacf12581760bb752de34cbdfaab4580717"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/turn-routing-state.js",
+      "sha256": "5d7eeb0d8de3f1fe965c9558b289329e40ad1f405674b392fdd04b2971ece6c8"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/turn-routing-state.js.map",
+      "sha256": "7bab376139d64b5e43b160bbb514b7a68c609a403fe6d457694efbf94f212817"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/turn-routing-state.d.ts",
+      "sha256": "4a083e392838c5bf79fcb77af6472dff08da89a0777dc0bfb25adb3507a302ae"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/turn-routing-state.d.ts.map",
+      "sha256": "b21a2570da963edb8fb70c842fb6546a2854045293a5a16abbc4439bb8171818"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-context.js",
+      "sha256": "4b6d5a3758efe012594be05767b6c9a87af5243c28c854549b2d029cedb35c9d"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-context.js.map",
+      "sha256": "6624b7c101cf2211d72658aa3e695bb3fc560f7d193c2d1bbbdf5d38ca46b9e6"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-context.d.ts",
+      "sha256": "ebe176854b4134f057d8dc26d72823f834dad8392f91293ffa2152a9d309c905"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-context.d.ts.map",
+      "sha256": "f26eb5c86236c1c5af83dc523671d72e00f34e4b44ab8d74dd604bf6f71d091c"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-doctrine.js",
+      "sha256": "70bc1f5ce1d2e2f662eae8fae3b622385be8658c680b3e565cbf9a0fa3acff2a"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-doctrine.js.map",
+      "sha256": "f63eb474be4d6cb9064ebd429db7c674e5aea734b20947f918defd6e68fe805c"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-doctrine.d.ts.map",
+      "sha256": "b92b4aa22ade64bd9dbe12cb2ffc5587679de815a0da10f3d615964854628cda"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/settings-manager.js",
+      "sha256": "11e8b3c13bfca34a47ce408e07aa3b37be61c32764d3da9f5ddedc42d1a7afca"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/settings-manager.js.map",
+      "sha256": "71933b586e6b6f99568457bba3749b0cd9541d273897ce2c2bf25101629146d4"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/settings-manager.d.ts",
+      "sha256": "facc6f322248b9c88608153cf22ece0c78e201a1c2decb0caab167baed1b8f12"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/settings-manager.d.ts.map",
+      "sha256": "f09f3ca8aacedf8e564a8c1f3099d89552bdfc5e307e61e8ef7c5be5fc2896c4"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/extensions/types.d.ts",
+      "sha256": "6f38f9d9807997b48e1e44f924ea2fa916721b8787445e7376992f922d27021c"
+    },
+    {
+      "path": "packages/coding-agent/dist/core/extensions/types.d.ts.map",
+      "sha256": "e87e1811c8a90a159ef04a66440ae08983ed5f8bbb2f14078befcaab1e5d3ff2"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js",
+      "sha256": "509e928d2de69871d843faec744bf5313ee3edec86dd56f6bca70ede2bebbbba"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js.map",
+      "sha256": "69e0db4e774a0333dbaf0d4d2dec0dc2913c79a8c341d0ac6f5018d97cf3804d"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.d.ts.map",
+      "sha256": "1de3d43320aaa1e005378c62a749984f9a94c128309e888b3a791a880a092637"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/footer.js",
+      "sha256": "e38be6cbaeaf24305de3183ece9475868cfc08f1fafc8eaa397e114ac4bdef33"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/footer.js.map",
+      "sha256": "9284e42fa8c789d3e71b12cc9fef6ec753b32c6fe7addd1538cf10785213b29a"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/footer.d.ts.map",
+      "sha256": "166f22c1d04b07887b787bab26741ef306569d0061828bfb8945896902327535"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/continuity-ribbon.js.map",
+      "sha256": "6b2fcb63708a0360469987f5ab4b26f67a2196699e97a6434009fa53ccd56fd7"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/continuity-ribbon.d.ts",
+      "sha256": "a46f8322c163e1017abc6834f0d1623b252b2554950f068773f91c3e1f10317f"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/continuity-ribbon.d.ts.map",
+      "sha256": "1d104c6b4a01e436f9da5539b53dcf89d20da82ae7f06a698554d45b2f960745"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/focus-mode-selector.js.map",
+      "sha256": "0c135954e82e6b11fdde41375d25587bafd80de6b74027e07a1e668daae83d8f"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/focus-mode-selector.d.ts",
+      "sha256": "70839d667c326b4ee6355d5d8c66dd8d23dfffb521d20944856eb1f9d3aec80c"
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/focus-mode-selector.d.ts.map",
+      "sha256": "290aacd429efa6e3e4a167918cbe41543df701a46fd5580de702955fd35eb407"
+    }
+  ]
+}
