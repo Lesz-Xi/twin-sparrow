@@ -4,7 +4,7 @@ import {
 	SelectList,
 	type SelectListLayoutOptions,
 } from "@twin-sparrow/tui";
-import type { FocusMode } from "../../../core/focus-mode-context.js";
+import type { FocusSelection } from "../../../core/focus-mode-context.js";
 import { getSelectListTheme } from "../theme/theme.js";
 import { DynamicBorder } from "./dynamic-border.js";
 
@@ -21,12 +21,12 @@ export class FocusModeSelectorComponent extends Container {
 	private selectList: SelectList;
 
 	constructor(
-		currentMode: FocusMode,
+		currentMode: FocusSelection,
 		modes: readonly {
-			readonly mode: FocusMode;
+			readonly mode: FocusSelection;
 			readonly description: string;
 		}[],
-		onSelect: (mode: FocusMode) => void,
+		onSelect: (mode: FocusSelection) => void,
 		onCancel: () => void,
 	) {
 		super();
@@ -44,7 +44,7 @@ export class FocusModeSelectorComponent extends Container {
 		);
 		const current = items.findIndex((item) => item.value === currentMode);
 		if (current !== -1) this.selectList.setSelectedIndex(current);
-		this.selectList.onSelect = (item) => onSelect(item.value as FocusMode);
+		this.selectList.onSelect = (item) => onSelect(item.value as FocusSelection);
 		this.selectList.onCancel = onCancel;
 		this.addChild(this.selectList);
 		this.addChild(new DynamicBorder());

@@ -5,7 +5,7 @@ import {
 	fauxThinking,
 	fauxToolCall,
 } from "@twin-sparrow/ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	diffFrames,
 	type Frame,
@@ -87,7 +87,14 @@ async function frameOf(options: StageOptions): Promise<Frame> {
 	return (await stageMessages(TRANSCRIPT, options)).paint();
 }
 
+// These goldens describe a standalone terminal, not the host running Vitest.
+// Embedded rendering is exercised explicitly below and by composer-width tests.
+beforeEach(() => {
+	vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", "0");
+	vi.stubEnv("AURELIAN_EVENT_BRIDGE", "0");
+});
 afterEach(() => {
+	vi.unstubAllEnvs();
 	setTranscriptFocusMode("ship");
 });
 
@@ -163,6 +170,25 @@ describe("frame proof: clicks through the real handler (layer 2)", () => {
 });
 
 describe("frame proof: the footer as painted (layer 1)", () => {
+	it.each([false, true])(
+		"paints Auto's effective mode in a physical terminal (embedded=%s)",
+		async (embedded) => {
+			vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", embedded ? "1" : "0");
+			vi.stubEnv("AURELIAN_EVENT_BRIDGE", embedded ? "1" : "0");
+			const frame = await frameOf({
+				width: 120,
+				focusMode: "reading",
+				continuity: {
+					focus: "auto",
+					effectiveFocus: "reading",
+					pole: "solaris",
+				},
+			});
+			expect(frame.overflow).toEqual([]);
+			expect(frameText(frame)).toContain("auto · reading focus");
+		},
+	);
+
 	const footerRow = (frame: Frame) =>
 		[...frame.rows].reverse().find((row) => row.trim() !== "") ?? "";
 

@@ -204,10 +204,14 @@ export function loadFocusModeDoctrine(
 	let loaded: { doctrine: FocusModeDoctrine; path: string } | undefined;
 
 	if (existsSync(chiefPath)) {
-		const result = parseFocusModeDoctrine(
-			mode,
-			readFileSync(chiefPath, "utf8"),
-		);
+		let result: ReturnType<typeof parseFocusModeDoctrine>;
+		try {
+			result = parseFocusModeDoctrine(mode, readFileSync(chiefPath, "utf8"));
+		} catch (error) {
+			result = {
+				problems: [error instanceof Error ? error.message : String(error)],
+			};
+		}
 		if (result.doctrine)
 			loaded = { doctrine: result.doctrine, path: chiefPath };
 		for (const problem of result.problems)
@@ -281,7 +285,7 @@ const NAMES = { solaris: "Solaris", atoman: "Atoman" } as const;
 const STREAK_CHECK_INS = {
 	atoman: "Pace okay? Want us to soften the edge for a minute?",
 	solaris:
-		"We've held the space long enough. Want us to cut a concrete path now?",
+		"Would you like to keep exploring, or switch to a concrete next step?",
 } as const;
 
 export const WITNESS_DUTIES = {

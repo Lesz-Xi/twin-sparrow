@@ -1,0 +1,198 @@
+{
+  "status": "main commit blocked; adapter pushed as draft PR",
+  "mainHead": "3c273b2043fd186b08acc57568772c23f69ec5e6",
+  "mainBranch": "feat/tui-folio-quiet",
+  "mainIndexEmpty": true,
+  "candidateWorktree": "/tmp/twin-routing-review.fC5dFA",
+  "adapterCommit": "838cf14a837d8c6283334d358fbc669cf48a2859",
+  "adapterDraftPr": "https://github.com/Lesz-Xi/companion-stuff/pull/1",
+  "sourceFiles": [
+    {
+      "path": "packages/agent/src/agent-loop.ts",
+      "currentWorkingTreeSha256": "73cd2504ee63f3e4caf1c579e6ee82975384b8e5c9d050e0f8cba2805032b6a6",
+      "isolatedCandidateSha256": "73cd2504ee63f3e4caf1c579e6ee82975384b8e5c9d050e0f8cba2805032b6a6"
+    },
+    {
+      "path": "packages/agent/src/agent.ts",
+      "currentWorkingTreeSha256": "5a56c9bbaf057b558cd0c8f81dae0bc77f85454062033b35e999816dfaa9679f",
+      "isolatedCandidateSha256": "5a56c9bbaf057b558cd0c8f81dae0bc77f85454062033b35e999816dfaa9679f"
+    },
+    {
+      "path": "packages/agent/src/types.ts",
+      "currentWorkingTreeSha256": "85c7a783b0cbe27c5aa4bed39a076af595ce3f45442c9d49d134ed94e9618ba8",
+      "isolatedCandidateSha256": "85c7a783b0cbe27c5aa4bed39a076af595ce3f45442c9d49d134ed94e9618ba8"
+    },
+    {
+      "path": "packages/agent/vitest.config.ts",
+      "currentWorkingTreeSha256": "ba14024a1d397bd8ee232c027f37818207d2c3725a8812685ad0552e341aec19",
+      "isolatedCandidateSha256": "ba14024a1d397bd8ee232c027f37818207d2c3725a8812685ad0552e341aec19"
+    },
+    {
+      "path": "packages/agent/test/agent-request-preparation.test.ts",
+      "currentWorkingTreeSha256": "24a5bf146decc27341477aafb1bea1fe7d682f1708f2f8b94e14ec2586874545",
+      "isolatedCandidateSha256": "24a5bf146decc27341477aafb1bea1fe7d682f1708f2f8b94e14ec2586874545"
+    },
+    {
+      "path": "packages/ai/src/types.ts",
+      "currentWorkingTreeSha256": "c9800a4afa201ac46c33bfbbb35f81fece3767a079ae2cf382e8f33494e98abb",
+      "isolatedCandidateSha256": "8fa6eba8fba60a639140a363b91d285ff525f8fea980fd76422caf122bc0798f"
+    },
+    {
+      "path": "packages/coding-agent/src/core/agent-session.ts",
+      "currentWorkingTreeSha256": "29d8a9dbe23740ea91e167a7305f26d2a68cc7e97c5d84516f7fe652bca5f6ca",
+      "isolatedCandidateSha256": "29d8a9dbe23740ea91e167a7305f26d2a68cc7e97c5d84516f7fe652bca5f6ca"
+    },
+    {
+      "path": "packages/coding-agent/src/core/companion/companion-routing.ts",
+      "currentWorkingTreeSha256": "9e5275e5b73b99081bbe058f42fbdefff128d869cee769cec5e6dd24d2dcd243",
+      "isolatedCandidateSha256": "9e5275e5b73b99081bbe058f42fbdefff128d869cee769cec5e6dd24d2dcd243"
+    },
+    {
+      "path": "packages/coding-agent/src/core/companion/routing-policy.ts",
+      "currentWorkingTreeSha256": "67d4e7926a44de5dc9ece1d9216140c418545351ba494c9e8b8b4801a11c5e41",
+      "isolatedCandidateSha256": "67d4e7926a44de5dc9ece1d9216140c418545351ba494c9e8b8b4801a11c5e41"
+    },
+    {
+      "path": "packages/coding-agent/src/core/companion/turn-routing-state.ts",
+      "currentWorkingTreeSha256": "2d3244a2e15d6b588c8e9456890d2c95b2b4e9cbc2fab4a217f6f2d16c345024",
+      "isolatedCandidateSha256": "2d3244a2e15d6b588c8e9456890d2c95b2b4e9cbc2fab4a217f6f2d16c345024"
+    },
+    {
+      "path": "packages/coding-agent/src/core/focus-mode-context.ts",
+      "currentWorkingTreeSha256": "ce5233d64b57cd5a49211d3f1a9a166424a22df499fde6dd1f7b4b775269b369",
+      "isolatedCandidateSha256": "ce5233d64b57cd5a49211d3f1a9a166424a22df499fde6dd1f7b4b775269b369"
+    },
+    {
+      "path": "packages/coding-agent/src/core/focus-mode-doctrine.ts",
+      "currentWorkingTreeSha256": "e6f79e2f1110dea8e03e1a71c634637ff85a2b69458e7b173164201ed248a4c6",
+      "isolatedCandidateSha256": "e6f79e2f1110dea8e03e1a71c634637ff85a2b69458e7b173164201ed248a4c6"
+    },
+    {
+      "path": "packages/coding-agent/src/core/settings-manager.ts",
+      "currentWorkingTreeSha256": "1dc823c18024f8be3152e376ae0585d413304e0942771f90a8ec092d64246bc7",
+      "isolatedCandidateSha256": "1dc823c18024f8be3152e376ae0585d413304e0942771f90a8ec092d64246bc7"
+    },
+    {
+      "path": "packages/coding-agent/src/core/extensions/types.ts",
+      "currentWorkingTreeSha256": "d58fa4d39c96eb6298daec0d449268cf30a48fccdb8a114460b9cce49bb8a9b1",
+      "isolatedCandidateSha256": "2384046432d856fcbdb7ce907fa745be7eae2fb2e477d1fd17173c88071f5df8"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+      "currentWorkingTreeSha256": "98a2de565e2730bfceee5e5589d04d40c8832fb9bd1b371d818e8a96779dc835",
+      "isolatedCandidateSha256": "94ee0945c5769ddc7d6f7119d7cbb4ea3488351f4c2e3520103b27cfe29ff84c"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/footer.ts",
+      "currentWorkingTreeSha256": "5c3582a051805114f9515d7da11af72836094a7c7f8ecd8e9c9f5ef418ed3bd9",
+      "isolatedCandidateSha256": "5c3582a051805114f9515d7da11af72836094a7c7f8ecd8e9c9f5ef418ed3bd9"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/continuity-ribbon.ts",
+      "currentWorkingTreeSha256": "e0b29800283a1b328bc11ac3d47495b9bf7f79479ddee04ff6498e1376467177",
+      "isolatedCandidateSha256": "e0b29800283a1b328bc11ac3d47495b9bf7f79479ddee04ff6498e1376467177"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/focus-mode-selector.ts",
+      "currentWorkingTreeSha256": "1d60a21ff6078eadb47f46c73a5a9fd8413d2b9d86795bd51b06f96cd8dd92a4",
+      "isolatedCandidateSha256": "1d60a21ff6078eadb47f46c73a5a9fd8413d2b9d86795bd51b06f96cd8dd92a4"
+    },
+    {
+      "path": "packages/coding-agent/test/companion-routing.test.ts",
+      "currentWorkingTreeSha256": "625baad99d8c424fce191e4613a4ce16a1b08ff63f794e0fb4fc57738717917b",
+      "isolatedCandidateSha256": "625baad99d8c424fce191e4613a4ce16a1b08ff63f794e0fb4fc57738717917b"
+    },
+    {
+      "path": "packages/coding-agent/test/companion-routing-policy.test.ts",
+      "currentWorkingTreeSha256": "c6455b51f39a47d01836987030faa13e65d1170ff5498a43db940062fc35af43",
+      "isolatedCandidateSha256": "c6455b51f39a47d01836987030faa13e65d1170ff5498a43db940062fc35af43"
+    },
+    {
+      "path": "packages/coding-agent/test/routing-adapter-parity.test.ts",
+      "currentWorkingTreeSha256": "1c8143501b7c8d2e21bea36e226fe25db5787912bb0c44e8baa2b3cad262cfa8",
+      "isolatedCandidateSha256": "1c8143501b7c8d2e21bea36e226fe25db5787912bb0c44e8baa2b3cad262cfa8"
+    },
+    {
+      "path": "packages/coding-agent/test/focus-mode-proposal.test.ts",
+      "currentWorkingTreeSha256": "17a4a1fedfcfb4a6a0fa29ffd4bbcf01894b5ce7dba5e3c7f87d2b51b7919b7f",
+      "isolatedCandidateSha256": "17a4a1fedfcfb4a6a0fa29ffd4bbcf01894b5ce7dba5e3c7f87d2b51b7919b7f"
+    },
+    {
+      "path": "packages/coding-agent/test/suite/harness.ts",
+      "currentWorkingTreeSha256": "2032fd2978883e46d6b20e9b6a7e6c230d0cfb85d17c58c8d2589e05bfac8fa7",
+      "isolatedCandidateSha256": "2032fd2978883e46d6b20e9b6a7e6c230d0cfb85d17c58c8d2589e05bfac8fa7"
+    },
+    {
+      "path": "packages/coding-agent/vitest.source.config.ts",
+      "currentWorkingTreeSha256": "824c7d311f4925a6e92cddb58d63f969cd67d2e3cf502baff7772b657275cfa2",
+      "isolatedCandidateSha256": "824c7d311f4925a6e92cddb58d63f969cd67d2e3cf502baff7772b657275cfa2"
+    },
+    {
+      "path": "scripts/sync-routing-policy.mjs",
+      "currentWorkingTreeSha256": "c1e7272206c23c366e7b3b7bf8c6a8405ec7c394598e466c23119c19fc88fdce",
+      "isolatedCandidateSha256": "c1e7272206c23c366e7b3b7bf8c6a8405ec7c394598e466c23119c19fc88fdce"
+    },
+    {
+      "path": "scripts/capture-routing-parity.mts",
+      "currentWorkingTreeSha256": "ae729abaaa1446ff01453bf4f69bb1830d0e837642c15d8da68fccc0a0b65500",
+      "isolatedCandidateSha256": "ae729abaaa1446ff01453bf4f69bb1830d0e837642c15d8da68fccc0a0b65500"
+    },
+    {
+      "path": "packages/coding-agent/test/fixtures/companion-routing-v2-adapter.json",
+      "currentWorkingTreeSha256": "eb2740d28909891b5726b83fd17cb59fffcc2cb4e58fb4bb74bb53fd6c4565cc",
+      "isolatedCandidateSha256": "eb2740d28909891b5726b83fd17cb59fffcc2cb4e58fb4bb74bb53fd6c4565cc"
+    }
+  ],
+  "logs": {
+    "candidate-coding": {
+      "path": "/tmp/twin-routing-audit-candidate-coding.txt",
+      "sha256": "f75c77c4094a385a6bd9f258c1396c1f6b4e9c817b1b81942c6b9eab847a3615"
+    },
+    "candidate-frame-control": {
+      "path": "/tmp/twin-routing-audit-candidate-frame-control.txt",
+      "sha256": "7a236826fc94425ff473d221f95dff9f37add7d262e02dd83a67d8fcdb1eda0c"
+    },
+    "candidate-agent": {
+      "path": "/tmp/twin-routing-audit-candidate-agent.txt",
+      "sha256": "efc9b3a4f69f4b289987df61b0d492bfa4d18a93e7ad2622f304a8d202485d05"
+    },
+    "candidate-types": {
+      "path": "/tmp/twin-routing-audit-candidate-types.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "candidate-focused": {
+      "path": "/tmp/twin-routing-audit-candidate-focused.txt",
+      "sha256": "0db18fbd7a37e4216cede1296a0a79be5fec6dddfd66ec57c0228ce1f609b246"
+    },
+    "clean-parity-before": {
+      "path": "/tmp/twin-routing-audit-clean-parity-before.txt",
+      "sha256": "c2d3336fd38d3d0af9ed063c698a32d822abb655caae95c5b7b93ff71aa7d92b"
+    },
+    "adapter": {
+      "path": "/tmp/twin-routing-audit-adapter.txt",
+      "sha256": "bde35a9220ad77abe1fd278f9356aec54934f4233242d4a5c6d094762eb821db"
+    },
+    "owned-lint": {
+      "path": "/tmp/twin-routing-audit-owned-lint.txt",
+      "sha256": "ec73740013862617f6e3bfde772ccaad6a5319c0ba20447c3e553d71637b4d97"
+    }
+  },
+  "postAuditObservedDrift": {
+    "observedAt": "2026-11-01T13:38:43.565460+00:00",
+    "scope": "Live shared files changed after capture; do not apply isolated-candidate verification to these newer bytes. Changes were not overwritten or included.",
+    "files": [
+      {
+        "path": "packages/coding-agent/src/core/agent-session.ts",
+        "atCaptureSha256": "29d8a9dbe23740ea91e167a7305f26d2a68cc7e97c5d84516f7fe652bca5f6ca",
+        "observedSha256": "1c438cdfd13c7a60734d1024712d0ffaa18552cced1a6f4c62b9afbfb6294d80",
+        "isolatedCandidateUnchanged": true
+      },
+      {
+        "path": "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+        "atCaptureSha256": "98a2de565e2730bfceee5e5589d04d40c8832fb9bd1b371d818e8a96779dc835",
+        "observedSha256": "d5f44326f7d99fa1f10423e10ff21c9e3c5a5838958282d4414283d85409e925",
+        "isolatedCandidateUnchanged": true
+      }
+    ]
+  }
+}

@@ -276,6 +276,15 @@ async function streamAssistantResponse(
 	emit: AgentEventSink,
 	streamFn?: StreamFn,
 ): Promise<AssistantMessage> {
+	if (config.prepareModelRequest) {
+		const prepared = await config.prepareModelRequest(context, signal);
+		context.systemPrompt = prepared.systemPrompt;
+		for (const message of prepared.messages ?? []) {
+			await emit({ type: "message_start", message });
+			await emit({ type: "message_end", message });
+			context.messages.push(message);
+		}
+	}
 	// Apply context transform if configured (AgentMessage[] → AgentMessage[])
 	let messages = context.messages;
 	if (config.transformContext) {

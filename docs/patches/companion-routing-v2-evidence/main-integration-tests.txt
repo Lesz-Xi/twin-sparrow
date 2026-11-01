@@ -1,0 +1,27 @@
+candidate-full
+ Test Files  108 passed (108)
+      Tests  1048 passed (1048)
+Log: /tmp/twin-routing-integration-candidate-full.txt
+
+candidate-types
+No diagnostic output.
+Log: /tmp/twin-routing-integration-candidate-types.txt
+
+agent-source
+ Test Files  7 passed (7)
+      Tests  28 passed (28)
+Log: /tmp/twin-routing-integration-agent-tests.txt
+
+owned-lint
+Checked 9 files in 28ms. No fixes applied.
+Log: /tmp/twin-routing-integration-owned-lint.txt
+
+staged-runtime
+ Test Files  18 passed (18)
+      Tests  275 passed (275)
+Log: /var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c/staged-final-runtime-tests.log
+
+installed-runtime
+ Test Files  18 passed (18)
+      Tests  275 passed (275)
+Log: /var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c/installed-runtime-tests.log

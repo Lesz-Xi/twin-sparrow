@@ -147,8 +147,12 @@ export class FooterComponent implements Component {
 			[...signals, ...identity, context].join(separator),
 			[...signals, context].join(separator),
 			[...signals, context].join(" "),
+			[...signals, context.replace(/ ctx/g, "")].join(" "),
 		];
+		const all = this.keyHints(columns);
+		const focusReserve = all.focus ? visibleWidth(all.focus) + 2 : 0;
 		const leftLine =
+			candidates.find((line) => visibleWidth(line) + focusReserve <= columns) ??
 			candidates.find((line) => visibleWidth(line) <= columns) ??
 			candidates[candidates.length - 1] ??
 			"";
@@ -157,7 +161,6 @@ export class FooterComponent implements Component {
 		// the reference key, then the posture key; the focus item is the last
 		// to go, since it says what the companion is working in.
 		const remaining = columns - visibleWidth(left) - 2;
-		const all = this.keyHints();
 		const yieldOrder = [all.hotkeys, all.reference, all.autonomy, all.focus];
 		let shown = [all.focus, all.reference, all.autonomy, all.hotkeys].filter(
 			(hint): hint is string => Boolean(hint),
@@ -182,7 +185,7 @@ export class FooterComponent implements Component {
 	 * Real bound keys only: the reference aperture, the posture (shortest
 	 * form), then the key list.
 	 */
-	private keyHints(): {
+	private keyHints(width: number): {
 		focus?: string;
 		reference?: string;
 		autonomy?: string;
@@ -193,7 +196,7 @@ export class FooterComponent implements Component {
 		const reference = getKeybindings().getKeys("app.context.open")[0];
 		const keys = getKeybindings().getKeys("app.autonomy.cycle");
 		const posture = keys.find((candidate) => candidate.length === 1) ?? keys[0];
-		const focus = this.focusItem();
+		const focus = this.focusItem(width);
 		return {
 			...(focus && { focus }),
 			...(reference && { reference: hint(reference, "reference") }),
@@ -210,8 +213,12 @@ export class FooterComponent implements Component {
 	 * next mode waits for an empty Enter. No companion ring: the transcript
 	 * header carries identity, not the footer.
 	 */
-	private focusItem(): string | undefined {
-		const { focus, focusChanged, proposal } = this.continuity;
+	private focusItem(width: number): string | undefined {
+		const { focus, effectiveFocus, focusChanged, proposal } = this.continuity;
+		if (focus === "auto" && width < 40)
+			return theme.fg("text", `auto:${effectiveFocus ?? "curious"}`);
+		if (focus === "auto")
+			return `${theme.fg("text", `auto · ${effectiveFocus ?? "curious"}`)}${theme.fg("dim", " focus")}`;
 		if (!focus) return undefined;
 		if (proposal) return theme.fg("accent", `${focus} → ${proposal}? ⏎`);
 		if (focusChanged)

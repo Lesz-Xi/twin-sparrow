@@ -160,6 +160,12 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	 * }
 	 * ```
 	 */
+	/** Prepare a fresh immutable provider context after queued user input is consumed. */
+	prepareModelRequest?: (
+		context: Readonly<AgentContext>,
+		signal?: AbortSignal,
+	) => Promise<{ systemPrompt: string; messages?: AgentMessage[] }>;
+
 	transformContext?: (
 		messages: AgentMessage[],
 		signal?: AbortSignal,

@@ -60,7 +60,7 @@ describe("companion routing: every turn has a lead", () => {
 		"gives a blend of both poles to the mode's lead (%s → %s)",
 		(focusMode, lead) => {
 			const decision = routeAssistantCompanion(MIXED, undefined, { focusMode });
-			expect(decision.signal).toBe("blended");
+			expect(decision.source).toBe(focusMode ? "manual" : "auto");
 			expect(decision.orientation).toBe(lead);
 		},
 	);

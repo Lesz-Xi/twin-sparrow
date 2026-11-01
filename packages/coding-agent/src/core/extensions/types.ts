@@ -361,11 +361,11 @@ export interface ExtensionContext {
 	getRuntimeClaims(): RuntimeClaimState[];
 	/** Get the formatted working-state prompt section injected into the system prompt. */
 	getWorkingStatePromptSection(): string;
-	/** Get the current focus mode used as a soft runtime behavior signal. */
+	/** Get the effective concrete work mode. Selected policy is available on the turn decision. */
 	getFocusMode(): FocusMode;
 	/**
-	 * This turn's companion decision, made once by the session when Chief's
-	 * prompt arrived. Read it rather than routing the prompt again. Absent, or
+	 * This turn's immutable companion decision, made once when authored input is
+	 * consumed (queueing is not consumption). Read it rather than routing the prompt again. Absent, or
 	 * undefined, where no session decides (a host without companions).
 	 */
 	getTurnCompanion?(): CompanionRoutingDecision | undefined;

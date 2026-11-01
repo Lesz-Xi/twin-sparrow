@@ -146,10 +146,12 @@ import type {
 	ExtensionWidgetOptions,
 } from "../../core/extensions/index.js";
 import {
-	FOCUS_MODES,
+	FOCUS_SELECTIONS,
 	type FocusMode,
+	type FocusSelection,
 	formatFocusModeList,
 	getNextFocusMode,
+	isFocusSelection,
 } from "../../core/focus-mode-context.js";
 import {
 	type LoadedFocusModeDoctrine,
@@ -533,13 +535,6 @@ type ParsedRuntimeClaimsCommand = {
 type ParsedWakeUpCommand = {
 	codeWord?: string;
 };
-
-const TRANSCRIPT_FOCUS_MODES: ReadonlySet<string> =
-	new Set<TranscriptFocusMode>(FOCUS_MODES);
-
-function isTranscriptFocusMode(value: string): value is TranscriptFocusMode {
-	return TRANSCRIPT_FOCUS_MODES.has(value);
-}
 
 function parseWakeUpCommand(text: string): ParsedWakeUpCommand | null {
 	if (text !== "/wake-up" && !text.startsWith("/wake-up ")) {
@@ -2782,7 +2777,7 @@ export class InteractiveMode {
 
 		// Load runtime display settings. In Aurelian's embedded terminal, hidden reasoning stays
 		// out of the transcript, but visible tool execution cards remain part of the work surface.
-		setTranscriptFocusMode(this.settingsManager.getFocusMode());
+		setTranscriptFocusMode(this.session.effectiveFocusMode);
 		this.syncHideThinkingRuntimeState();
 
 		this.restoreAdmissionCommandArtifacts();
@@ -4204,7 +4199,7 @@ export class InteractiveMode {
 		this.footer.setSession(this.session);
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
 		this.footerDataProvider.setCwd(this.sessionManager.getCwd());
-		setTranscriptFocusMode(this.settingsManager.getFocusMode());
+		setTranscriptFocusMode(this.session.effectiveFocusMode);
 		this.syncHideThinkingRuntimeState();
 		this.ui.setShowHardwareCursor(this.settingsManager.getShowHardwareCursor());
 		this.ui.setClearOnShrink(this.settingsManager.getClearOnShrink());
@@ -4421,7 +4416,7 @@ export class InteractiveMode {
 			getRuntimeClaims: () => this.session.getRuntimeClaims(),
 			getWorkingStatePromptSection: () =>
 				this.session.getWorkingStatePromptSection(),
-			getFocusMode: () => this.settingsManager.getFocusMode(),
+			getFocusMode: () => this.session.effectiveFocusMode,
 			getTurnCompanion: () => this.session.turnCompanion,
 			runCruciblePass: (task) => this.session.runCruciblePass(task),
 			getCrucible: () => this.session.crucible,
@@ -4973,11 +4968,10 @@ export class InteractiveMode {
 	 * toast) and recorded in the session, with how it came about.
 	 */
 	private applyFocusMode(
-		mode: FocusMode,
+		mode: FocusSelection,
 		via: "key" | "command" | "picker" | "proposal" = "command",
 	): void {
-		const from = this.settingsManager.getFocusMode();
-		if (mode === from) return;
+		const from = this.session.focusSelection;
 		if (via !== "proposal") this.settleFocusModeProposal("superseded");
 		this.sessionManager.appendCustomEntry("focus-mode-change", {
 			from,
@@ -4985,15 +4979,19 @@ export class InteractiveMode {
 			via,
 		});
 		this.focusModeChanged = true;
-		this.settingsManager.setFocusMode(mode);
-		setTranscriptFocusMode(mode);
+		this.session.selectFocusMode(mode);
+		setTranscriptFocusMode(
+			mode === "auto" ? this.session.effectiveFocusMode : mode,
+		);
 		this.rebuildChatFromMessages();
 		// A1: orientation lives on the continuity ribbon — no chat toast
 		if (ABSENCE.allowOrientationToast) {
-			this.showStatus(formatTranscriptFocusModeStatus(mode));
+			this.showStatus(`focus: ${mode}`);
 		}
 		// A problem with the mode's doctrine is not orientation: always say it.
-		const { problems } = this.focusModeDoctrine(mode);
+		const { problems } = this.focusModeDoctrine(
+			mode === "auto" ? this.session.effectiveFocusMode : mode,
+		);
 		if (problems.length > 0) this.showWarning(problems.join("\n"));
 		this.refreshContinuityRibbon();
 		requestSoftUiRender(this.ui);
@@ -5011,10 +5009,7 @@ export class InteractiveMode {
 	}
 
 	private cycleFocusMode(): void {
-		this.applyFocusMode(
-			getNextFocusMode(this.settingsManager.getFocusMode()),
-			"key",
-		);
+		this.applyFocusMode(getNextFocusMode(this.session.focusSelection), "key");
 	}
 
 	/**
@@ -5029,7 +5024,8 @@ export class InteractiveMode {
 			.map((part) => (part.type === "text" ? part.text : ""))
 			.join("\n");
 		const { nextMode } = extractNextMode(text);
-		const from = this.settingsManager.getFocusMode();
+		if (this.session.focusSelection === "auto") return;
+		const from = this.session.effectiveFocusMode;
 		const offered = this.focusModeProposals.offer(
 			from,
 			nextMode,
@@ -5083,8 +5079,11 @@ export class InteractiveMode {
 
 	/** The five modes, each described by its doctrine's first sentence; choosing one changes the mode. */
 	private showFocusModeSelector(): void {
-		const modes = FOCUS_MODES.map((mode) => {
-			const { body } = this.focusModeDoctrine(mode).doctrine;
+		const modes = FOCUS_SELECTIONS.map((mode) => {
+			const body =
+				mode === "auto"
+					? "Auto selects a work mode from authored intent and arc context; it never grants permissions."
+					: this.focusModeDoctrine(mode).doctrine.body;
 			return {
 				mode,
 				description: body.match(/^[^.!?]*[.!?]/)?.[0] ?? body,
@@ -5092,7 +5091,7 @@ export class InteractiveMode {
 		});
 		this.showSelector((done) => {
 			const selector = new FocusModeSelectorComponent(
-				this.settingsManager.getFocusMode(),
+				this.session.focusSelection,
 				modes,
 				(mode) => {
 					done();
@@ -5160,7 +5159,8 @@ export class InteractiveMode {
 			posture: normalizeAutonomyPosture(
 				this.settingsManager.getAutonomyPosture(),
 			),
-			focus: this.settingsManager.getFocusMode(),
+			focus: this.session.focusSelection,
+			effectiveFocus: this.session.effectiveFocusMode,
 			focusChanged: this.focusModeChanged,
 			proposal: this.focusModeProposals.pending?.to,
 			liveness,
@@ -5750,21 +5750,23 @@ export class InteractiveMode {
 	private handleFocusModeCommand(text: string): void {
 		const rawArg = text.slice("/focus-mode".length).trim().toLowerCase();
 		if (!rawArg || rawArg === "status") {
-			const mode = this.settingsManager.getFocusMode();
-			const { path, problems } = this.focusModeDoctrine(mode);
+			const mode = this.session.focusSelection;
+			const { path, problems } = this.focusModeDoctrine(
+				this.session.effectiveFocusMode,
+			);
 			const home = os.homedir();
 			const shown = path.startsWith(home)
 				? `~${path.slice(home.length)}`
 				: path;
 			this.showStatus(
-				`${formatTranscriptFocusModeStatus()} · doctrine ${shown}`,
+				`focus: ${mode} · effective ${this.session.effectiveFocusMode} · ${this.session.turnCompanion.rationale} · policy ${this.session.turnCompanion.policyVersion ?? "legacy"} · doctrine ${shown}`,
 				{ askedFor: true },
 			);
 			if (problems.length > 0) this.showWarning(problems.join("\n"));
 			return;
 		}
 
-		if (!isTranscriptFocusMode(rawArg)) {
+		if (!isFocusSelection(rawArg)) {
 			this.showWarning(`Usage: /focus-mode ${formatFocusModeList("|")}`);
 			return;
 		}
@@ -8019,6 +8021,9 @@ export class InteractiveMode {
 			await this.init();
 		}
 
+		// Auto can change effective work on consumed input without a settings reload.
+		const effectiveFocus = this.session.effectiveFocusMode;
+		if (effectiveFocus) setTranscriptFocusMode(effectiveFocus);
 		this.footer.invalidate();
 
 		switch (event.type) {

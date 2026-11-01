@@ -5,8 +5,8 @@ import lockfile from "proper-lockfile";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.js";
 import {
 	DEFAULT_FOCUS_MODE,
-	type FocusMode,
-	normalizeFocusMode,
+	type FocusSelection,
+	normalizeFocusSelection,
 } from "./focus-mode-context.js";
 
 export interface CompactionSettings {
@@ -135,6 +135,7 @@ export interface Settings {
 	thinkingBudgets?: ThinkingBudgetsSettings; // Custom token budgets for thinking levels
 	thinkingBudgetPolicy?: ThinkingBudgetPolicySettings;
 	focusMode?: string;
+	focusModeRevision?: number;
 	/** Autonomy posture ladder: default | plan | auto | always-approve */
 	autonomyPosture?: string;
 	editorPaddingX?: number; // Horizontal padding for input editor (default: 0)
@@ -977,11 +978,25 @@ export class SettingsManager {
 		return this.settings.thinkingBudgetPolicy;
 	}
 
-	getFocusMode(): FocusMode {
-		return normalizeFocusMode(this.settings.focusMode) ?? DEFAULT_FOCUS_MODE;
+	private focusRevision = 0;
+	getFocusModeRevision(): number {
+		return this.focusRevision;
+	}
+	getFocusMode(): FocusSelection {
+		return (
+			normalizeFocusSelection(this.settings.focusMode) ?? DEFAULT_FOCUS_MODE
+		);
 	}
 
-	setFocusMode(mode: FocusMode): void {
+	setFocusMode(mode: FocusSelection): void {
+		this.focusRevision += 1;
+		const persistedRevision = this.settings.focusModeRevision;
+		this.globalSettings.focusModeRevision =
+			typeof persistedRevision === "number" &&
+			Number.isSafeInteger(persistedRevision)
+				? persistedRevision + 1
+				: 1;
+		this.markModified("focusModeRevision");
 		this.globalSettings.focusMode = mode;
 		this.markModified("focusMode");
 		this.save();
