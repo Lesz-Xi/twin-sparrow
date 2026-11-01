@@ -5,7 +5,7 @@ import {
 	fauxThinking,
 	fauxToolCall,
 } from "@twin-sparrow/ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	diffFrames,
 	type Frame,
@@ -87,7 +87,14 @@ async function frameOf(options: StageOptions): Promise<Frame> {
 	return (await stageMessages(TRANSCRIPT, options)).paint();
 }
 
+// These goldens describe a standalone terminal, not the host running Vitest.
+// Embedded hosts omit the two-column navigation gutter, changing frame widths.
+beforeEach(() => {
+	vi.stubEnv("AURELIAN_EMBEDDED_TERMINAL", "0");
+	vi.stubEnv("AURELIAN_EVENT_BRIDGE", "0");
+});
 afterEach(() => {
+	vi.unstubAllEnvs();
 	setTranscriptFocusMode("ship");
 });
 
