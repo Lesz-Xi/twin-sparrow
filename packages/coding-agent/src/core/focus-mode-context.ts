@@ -1,4 +1,10 @@
-export type FocusMode = "craft" | "ship" | "review" | "reading" | "curious";
+import {
+	type FocusSelection,
+	MODE_LEADS,
+	type WorkMode,
+} from "./companion/routing-policy.js";
+export type FocusMode = WorkMode;
+export type { FocusSelection } from "./companion/routing-policy.js";
 
 export const DEFAULT_FOCUS_MODE: FocusMode = "ship";
 
@@ -10,30 +16,27 @@ export const FOCUS_MODES = [
 	"curious",
 ] as const satisfies readonly FocusMode[];
 
+export const FOCUS_SELECTIONS = [...FOCUS_MODES, "auto"] as const;
+export function isFocusSelection(value: unknown): value is FocusSelection {
+	return value === "auto" || isFocusMode(value);
+}
+export function normalizeFocusSelection(
+	value: unknown,
+): FocusSelection | undefined {
+	return isFocusSelection(value) ? value : undefined;
+}
+
 export const FOCUS_MODE_CYCLE_ORDER = [
 	"ship",
 	"reading",
 	"curious",
 	"review",
 	"craft",
-] as const satisfies readonly FocusMode[];
+	"auto",
+] as const satisfies readonly FocusSelection[];
 
-/**
- * Who leads, in each mode, a turn that gives no lead of its own: Atoman in
- * ship and review, Solaris in craft, reading and curious. Part of the routing
- * spec shared with the Claude plugin (test/fixtures/companion-routing-spec.json),
- * so it is set here rather than in a mode's doctrine file. What else a mode
- * carries is its doctrine (focus-mode-doctrine.ts).
- */
-export const FOCUS_MODE_LEADS: Readonly<
-	Record<FocusMode, "solaris" | "atoman">
-> = {
-	craft: "solaris",
-	ship: "atoman",
-	review: "atoman",
-	reading: "solaris",
-	curious: "solaris",
-};
+/** Concrete work-mode leads from the canonical routing policy; Auto is not a work mode. */
+export const FOCUS_MODE_LEADS = MODE_LEADS;
 
 export function isFocusMode(value: unknown): value is FocusMode {
 	return typeof value === "string" && FOCUS_MODES.includes(value as FocusMode);
@@ -44,12 +47,12 @@ export function normalizeFocusMode(value: unknown): FocusMode | undefined {
 }
 
 export function formatFocusModeList(separator = ", "): string {
-	return FOCUS_MODES.join(separator);
+	return FOCUS_SELECTIONS.join(separator);
 }
 
 export function getNextFocusMode(
-	mode: FocusMode = DEFAULT_FOCUS_MODE,
-): FocusMode {
+	mode: FocusSelection = DEFAULT_FOCUS_MODE,
+): FocusSelection {
 	const currentIndex = FOCUS_MODE_CYCLE_ORDER.indexOf(mode);
 	const nextIndex =
 		currentIndex === -1

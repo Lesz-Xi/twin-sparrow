@@ -1,0 +1,50 @@
+{
+  "head": "3c273b2043fd186b08acc57568772c23f69ec5e6",
+  "qualification": "Working-tree source identities only; not installed runtime identity.",
+  "sources": [
+    {
+      "path": "packages/coding-agent/src/core/companion/companion-routing.ts",
+      "sha256": "de9730448a1d827da9106903c9d04cc75ba47ee89b0fb14f2f2f99ea5723908e"
+    },
+    {
+      "path": "packages/coding-agent/src/core/agent-session.ts",
+      "sha256": "cab6b1615c97509e4947b50ac5fedd545110c291537a78f18822ab7205306ec4"
+    },
+    {
+      "path": "packages/coding-agent/src/core/focus-mode-context.ts",
+      "sha256": "ea1d3d7a9f91a9509fa9d5b90b1e905d4c615320639588162a9fad1a42fb5b38"
+    },
+    {
+      "path": "packages/coding-agent/src/core/focus-mode-doctrine.ts",
+      "sha256": "caef1dd2b7d052ae088f2648c0cd2251bf9532c525b489c9e27efe1b6616229c"
+    },
+    {
+      "path": "packages/coding-agent/src/core/skill-auto-router.ts",
+      "sha256": "f38da6b40ec1631c560541062b016fefe8e94ee2a2a40e76e07e1d1acb9c6fb9"
+    },
+    {
+      "path": "packages/coding-agent/src/core/settings-manager.ts",
+      "sha256": "75ca981860e344ab73dad511518795576158fcd7301fa2130e96c42c7efd71e0"
+    },
+    {
+      "path": "packages/coding-agent/src/core/resource-loader.ts",
+      "sha256": "b0e9c43331424fb680609ba90efaf433ef8856663cc6b84e7d7bcf8f61054da2"
+    },
+    {
+      "path": "packages/coding-agent/src/core/system-prompt.ts",
+      "sha256": "65ab1ae5bca9383000700a70e7d796b2716edd1e0cd8df5337af09644cdf269a"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/assistant-message.ts",
+      "sha256": "a9dc58ae9e68691d9dcc5c6db31102f6fa1be89bbaf0e58aa6c50ec48b7bfbb9"
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+      "sha256": "84a9fb1b7a4554746cfbce9e05988b457626a5668329434313ede77d419f7788"
+    },
+    {
+      "path": "twin-sparrow-claude-adapter/src/routing/companion-router.ts",
+      "sha256": "99550fc625eb11d699a7e1ca2a96cb9e8f054fdf265408c3c6a40db7a657deca"
+    }
+  ]
+}

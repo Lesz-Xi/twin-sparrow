@@ -1,0 +1,132 @@
+## coding-agent-source-suite
+Log: /tmp/twin-routing-final-coding-tests.txt
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking hidden
+ FAIL  test/grinding-image.test.ts > owned single-row image lifecycle > finishes standalone gutter padding before placing the image
+ FAIL  test/research-skills-candidates.test.ts > research skill candidates: actual loader, isolated roots > retains candidate versions and procedural scope warnings
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 80 columns
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 160 columns
+ Test Files  4 failed | 138 passed | 1 skipped (143)
+      Tests  10 failed | 1511 passed | 1 skipped (1522)
+
+## routing-targeted-suite
+Log: /tmp/twin-routing-final-focused-tests.txt
+ Test Files  9 passed (9)
+      Tests  138 passed (138)
+
+## agent-source-suite
+Log: /tmp/twin-routing-final-agent-tests.txt
+ Test Files  7 passed (7)
+      Tests  28 passed (28)
+
+## adapter-source-suite
+Log: /tmp/twin-routing-final-adapter-tests.txt
+# tests 134
+# pass 134
+# fail 0
+
+## baseline-control
+Log: /tmp/twin-routing-baseline-control.txt
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking hidden
+ FAIL  test/grinding-image.test.ts > owned single-row image lifecycle > finishes standalone gutter padding before placing the image
+ FAIL  test/research-skills-candidates.test.ts > research skill candidates: actual loader, isolated roots > retains candidate versions and procedural scope warnings
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 80 columns
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 160 columns
+ Test Files  4 failed (4)
+      Tests  10 failed | 42 passed (52)
+
+## baseline-transient-control
+Log: /tmp/twin-routing-baseline-transients.txt
+ FAIL  test/grinding-image.test.ts > source-faithful graphical Grinding > keeps both unequal gear rims, their 8/6 teeth, hubs and contact pulse inside the crop
+ FAIL  test/grinding-image.test.ts > owned single-row image lifecycle > finishes standalone gutter padding before placing the image
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 28 passed (30)
+
+## root-types
+Log: /tmp/twin-routing-final-types.txt
+No diagnostic output.
+
+## adapter-types
+Log: /tmp/twin-routing-final-adapter-types.txt
+No diagnostic output.
+
+## owned-policy-lint
+Log: /tmp/twin-routing-final-owned-lint.txt
+No diagnostic output.
+
+
+## saved-baseline-control
+Log: /tmp/twin-routing-saved-baseline-control.txt
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking hidden
+ FAIL  test/grinding-image.test.ts > owned single-row image lifecycle > finishes standalone gutter padding before placing the image
+ FAIL  test/research-skills-candidates.test.ts > research skill candidates: actual loader, isolated roots > retains candidate versions and procedural scope warnings
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 80 columns
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 160 columns
+ Test Files  4 failed (4)
+      Tests  10 failed | 42 passed (52)
+
+## precommit-audit/candidate-coding
+Log: /tmp/twin-routing-audit-candidate-coding.txt
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking hidden
+ Test Files  1 failed | 107 passed (108)
+      Tests  6 failed | 1039 passed (1045)
+
+## precommit-audit/candidate-frame-control
+Log: /tmp/twin-routing-audit-candidate-frame-control.txt
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 60 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 100 columns, thinking hidden
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking shown
+ FAIL  test/frame-proof.test.ts > frame proof: golden frames (layer 3) > paints the transcript at 160 columns, thinking hidden
+ Test Files  1 failed (1)
+      Tests  6 failed | 5 passed (11)
+
+## precommit-audit/candidate-agent
+Log: /tmp/twin-routing-audit-candidate-agent.txt
+ Test Files  7 passed (7)
+      Tests  28 passed (28)
+
+## precommit-audit/candidate-types
+Log: /tmp/twin-routing-audit-candidate-types.txt
+No error diagnostics.
+
+## precommit-audit/candidate-focused
+Log: /tmp/twin-routing-audit-candidate-focused.txt
+ Test Files  9 passed (9)
+      Tests  138 passed (138)
+
+## precommit-audit/clean-parity-before
+Log: /tmp/twin-routing-audit-clean-parity-before.txt
+ FAIL  test/routing-adapter-parity.test.ts [ test/routing-adapter-parity.test.ts ]
+ Test Files  1 failed (1)
+      Tests  no tests
+
+## precommit-audit/adapter
+Log: /tmp/twin-routing-audit-adapter.txt
+# tests 134
+# pass 134
+# fail 0
+
+## precommit-audit/owned-lint
+Log: /tmp/twin-routing-audit-owned-lint.txt
+No error diagnostics.

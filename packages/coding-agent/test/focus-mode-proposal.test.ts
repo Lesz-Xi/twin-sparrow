@@ -11,8 +11,14 @@ import { setKeybindings } from "@twin-sparrow/tui";
 import stripAnsi from "strip-ansi";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ENV_AGENT_DIR } from "../src/config.js";
-import type { AgentSession } from "../src/core/agent-session.js";
-import type { FocusMode } from "../src/core/focus-mode-context.js";
+import type {
+	AgentSession,
+	AgentSessionEvent,
+} from "../src/core/agent-session.js";
+import type {
+	FocusMode,
+	FocusSelection,
+} from "../src/core/focus-mode-context.js";
 import {
 	formatFocusModePromptSection,
 	loadFocusModeDoctrine,
@@ -28,7 +34,10 @@ import { SettingsManager } from "../src/core/settings-manager.js";
 import { AssistantMessageComponent } from "../src/modes/interactive/components/assistant-message.js";
 import { emptyContinuitySnapshot } from "../src/modes/interactive/components/continuity-ribbon.js";
 import { FooterComponent } from "../src/modes/interactive/components/footer.js";
-import { setTranscriptFocusMode } from "../src/modes/interactive/components/message-rhythm.js";
+import {
+	getTranscriptFocusMode,
+	setTranscriptFocusMode,
+} from "../src/modes/interactive/components/message-rhythm.js";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.js";
 import { initTheme } from "../src/modes/interactive/theme/theme.js";
 import { createHarness } from "./suite/harness.js";
@@ -133,7 +142,7 @@ describe("the mode section", () => {
 		expect(checkIn("atoman", 11)).not.toContain("turns in a row");
 		expect(checkIn("atoman", 20)).toContain("Atoman has led 20 turns in a row");
 		expect(checkIn("solaris", 10)).toContain(
-			'Solaris has led 10 turns in a row: before answering, Atoman asks Chief in one line: "We\'ve held the space long enough. Want us to cut a concrete path now?"',
+			'Solaris has led 10 turns in a row: before answering, Atoman asks Chief in one line: "Would you like to keep exploring, or switch to a concrete next step?"',
 		);
 		expect(checkIn("blended", 10)).not.toContain("turns in a row");
 	});
@@ -217,6 +226,20 @@ describe("the footer's focus item", () => {
 		).toContain("ship → review? ⏎ · f6 reference");
 	});
 
+	it("renders selected Auto and effective mode in the real clickable footer", () => {
+		const component = footer({
+			focus: "auto",
+			effectiveFocus: "reading",
+			posture: "plan",
+		});
+		const painted = component.render(120)[0] ?? "";
+		expect(stripAnsi(painted)).toContain("auto · reading focus");
+		const start = stripAnsi(painted).indexOf("auto · reading");
+		expect(component.isFocusItemAt(painted, start)).toBe(true);
+		expect(line(component, 48)).toContain("auto · reading focus");
+		expect(line(component, 24)).toContain("auto:reading");
+	});
+
 	it("is the last hint to go on a narrow line", () => {
 		expect(line(footer({ focus: "ship", pole: "atoman" }), 48)).toMatch(
 			/16% ctx\s+ship focus$/,
@@ -241,7 +264,8 @@ describe("the footer's focus item", () => {
 
 describe("in the TUI", () => {
 	/** InteractiveMode's focus-mode wiring, with only what it touches. */
-	function tui(focusMode: FocusMode) {
+	function tui(focusMode: FocusSelection) {
+		const settingsManager = SettingsManager.inMemory({ focusMode });
 		const entries: [string, unknown][] = [];
 		const mode = Object.assign(Object.create(InteractiveMode.prototype), {
 			focusModeProposals: new FocusModeProposals(),
@@ -249,7 +273,19 @@ describe("in the TUI", () => {
 			finalReplies: 0,
 			runtimeHost: {
 				session: {
-					settingsManager: SettingsManager.inMemory({ focusMode }),
+					settingsManager,
+					get focusSelection() {
+						return settingsManager.getFocusMode();
+					},
+					get effectiveFocusMode() {
+						const mode = settingsManager.getFocusMode();
+						return mode === "auto" ? "curious" : mode;
+					},
+					get turnCompanion() {
+						return { rationale: "Manual focus selection.", policyVersion: 2 };
+					},
+					selectFocusMode: (mode: FocusSelection) =>
+						settingsManager.setFocusMode(mode),
 					sessionManager: {
 						appendCustomEntry: (type: string, data: unknown) =>
 							entries.push([type, data]),
@@ -444,13 +480,54 @@ describe("in the TUI", () => {
 		expect(descriptions).toContain(
 			"ship: Ship is Atoman's mode: the shape is settled, and the move is the work.",
 		);
-		expect(descriptions).toHaveLength(5);
+		expect(descriptions).toHaveLength(6);
+		expect(
+			descriptions.some((value) => value.startsWith("auto: Auto selects")),
+		).toBe(true);
 		picker?.getSelectList().onSelect?.({ value: "craft", label: "craft" });
 		expect(mode.settingsManager.getFocusMode()).toBe("craft");
 		expect(entries.at(-1)).toEqual([
 			"focus-mode-change",
 			{ from: "ship", to: "craft", via: "picker" },
 		]);
+	});
+
+	it("refreshes transcript presentation when Auto's consumed work mode changes", async () => {
+		const { mode } = tui("auto");
+		let effective: FocusMode = "reading";
+		const eventMode = Object.assign(mode, {
+			isInitialized: true,
+			footer: { invalidate: () => {} },
+			updatePendingMessagesDisplay: () => {},
+		}) as unknown as {
+			runtimeHost: { session: { readonly effectiveFocusMode: FocusMode } };
+			handleEvent(event: AgentSessionEvent): Promise<void>;
+		};
+		Object.defineProperty(eventMode.runtimeHost.session, "effectiveFocusMode", {
+			get: () => effective,
+		});
+		setTranscriptFocusMode("curious");
+		await eventMode.handleEvent({
+			type: "queue_update",
+			steering: [],
+			followUp: [],
+		});
+		expect(getTranscriptFocusMode()).toBe("reading");
+		effective = "ship";
+		await eventMode.handleEvent({
+			type: "queue_update",
+			steering: [],
+			followUp: [],
+		});
+		expect(getTranscriptFocusMode()).toBe("ship");
+	});
+
+	it("Auto is selectable by command and does not treat next-mode tags as authority", () => {
+		const { mode } = tui("curious");
+		mode.handleFocusModeCommand("/focus-mode auto");
+		expect(mode.settingsManager.getFocusMode()).toBe("auto");
+		mode.offerFocusModeProposal(reply("<next-mode>ship</next-mode>"));
+		expect(mode.focusModeProposals.pending).toBeUndefined();
 	});
 
 	it("answers /focus-mode with where the doctrine comes from, as an answer Chief asked for", () => {

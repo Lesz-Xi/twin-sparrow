@@ -112,6 +112,7 @@ export interface AgentOptions {
 		>
 	>;
 	convertToLlm?: (messages: AgentMessage[]) => Message[] | Promise<Message[]>;
+	prepareModelRequest?: AgentLoopConfig["prepareModelRequest"];
 	transformContext?: (
 		messages: AgentMessage[],
 		signal?: AbortSignal,
@@ -199,6 +200,7 @@ export class Agent {
 	public convertToLlm: (
 		messages: AgentMessage[],
 	) => Message[] | Promise<Message[]>;
+	public prepareModelRequest?: AgentLoopConfig["prepareModelRequest"];
 	public transformContext?: (
 		messages: AgentMessage[],
 		signal?: AbortSignal,
@@ -238,6 +240,7 @@ export class Agent {
 	constructor(options: AgentOptions = {}) {
 		this._state = createMutableAgentState(options.initialState);
 		this.convertToLlm = options.convertToLlm ?? defaultConvertToLlm;
+		this.prepareModelRequest = options.prepareModelRequest;
 		this.transformContext = options.transformContext;
 		this.shouldStopBeforeTurn = options.shouldStopBeforeTurn;
 		this.streamFn = options.streamFn ?? streamSimple;
@@ -541,6 +544,7 @@ export class Agent {
 			beforeToolCall: this.beforeToolCall,
 			afterToolCall: this.afterToolCall,
 			convertToLlm: this.convertToLlm,
+			prepareModelRequest: this.prepareModelRequest,
 			transformContext: this.transformContext,
 			shouldStopBeforeTurn: this.shouldStopBeforeTurn,
 			getApiKey: this.getApiKey,

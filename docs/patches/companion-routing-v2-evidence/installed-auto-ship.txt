@@ -1,0 +1,40 @@
+
+ Warning: /Users/lesz/Developer/Twin-Sparrow/packages/coding-agent/doctrine/modes/curious.md: skill
+ `first-principles-thinking` is not installed and was left out
+ /Users/lesz/Developer/Twin-Sparrow/packages/coding-agent/doctrine/modes/curious.md: skill `pearl-representation`
+ is not installed and was left out
+
+ ⏵ Read this source
+
+◌  Solaris
+ OFFLINE_PROOF Policy: 2; decision: 47bdec48-b9f5-41da-99c6-6fa3019725d1; selected focus: auto; effective work:
+ reading.
+ Solaris leads this turn. Atoman is the witness and asks: What is worth keeping, and what would Chief do with it?
+ No tool or network execution.
+
+
+ ⏵ Implement the approved patch                                                                                       ─
+                                                                                                                      ─
+◉  Atoman
+ OFFLINE_PROOF Policy: 2; decision: d0cbd4a5-80eb-4cd9-8316-dc93d65b52cf; selected focus: auto; effective work:
+ ship.
+ Atoman leads this turn. Solaris is the witness and asks: Is it still the thing Chief asked for? Is it reversible?
+ What did it cost?
+ No tool or network execution.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  › Think with your companion, @mention references, /think-different
+
+  working · offline-model · 5% ctx                              auto · ship focus · f6 reference · ~ autonomy · ? keys

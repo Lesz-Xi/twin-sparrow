@@ -1,0 +1,280 @@
+{
+  "kind": "routing-audit-characterization",
+  "note": "Assertions characterize existing defects; passing is not acceptance of the proposed contract. No network/model calls. Core entrypoints are TypeScript; workspace package dependencies resolve through installed dist exports.",
+  "evidence": {
+    "router": [
+      {
+        "prompt": "Chief, I was trying to comment on this: [Image #1] , what's ur thought? Can u fix the grammar :D",
+        "decision": {
+          "orientation": "atoman",
+          "certainty": "medium",
+          "signal": "scored",
+          "preservedContinuity": false,
+          "rationale": "The routing signal leans Atoman, so Atoman leads this turn."
+        }
+      },
+      {
+        "prompt": "Could you correct the grammar?",
+        "decision": {
+          "orientation": "solaris",
+          "certainty": "low",
+          "signal": "default",
+          "preservedContinuity": false,
+          "rationale": "Curious focus mode opens weak ambiguous turns toward Solaris instead of preserving execution continuity."
+        }
+      },
+      {
+        "prompt": "Can you fix the grammar?",
+        "decision": {
+          "orientation": "atoman",
+          "certainty": "medium",
+          "signal": "scored",
+          "preservedContinuity": false,
+          "rationale": "The routing signal leans Atoman, so Atoman leads this turn."
+        }
+      },
+      {
+        "prompt": "What now?",
+        "decision": {
+          "orientation": "atoman",
+          "certainty": "high",
+          "signal": "urgency",
+          "preservedContinuity": false,
+          "rationale": "Urgency or direct execution pressure was detected, so Atoman takes priority."
+        }
+      },
+      {
+        "prompt": "The article says \"ship it now\". What does the author mean?",
+        "decision": {
+          "orientation": "atoman",
+          "certainty": "high",
+          "signal": "urgency",
+          "preservedContinuity": false,
+          "rationale": "Urgency or direct execution pressure was detected, so Atoman takes priority."
+        }
+      },
+      {
+        "prompt": "Do not switch to Atoman mode; explain this",
+        "decision": {
+          "orientation": "atoman",
+          "certainty": "high",
+          "signal": "explicit_override",
+          "preservedContinuity": false,
+          "rationale": "An explicit Atoman override was requested."
+        }
+      },
+      {
+        "prompt": "I am not overwhelmed; explain the idea",
+        "decision": {
+          "orientation": "solaris",
+          "certainty": "high",
+          "signal": "distress",
+          "preservedContinuity": false,
+          "rationale": "Distress or overwhelm was detected, so Solaris takes priority."
+        }
+      },
+      {
+        "prompt": "Thanks for the fix",
+        "decision": {
+          "orientation": "atoman",
+          "certainty": "medium",
+          "signal": "scored",
+          "preservedContinuity": false,
+          "rationale": "The routing signal leans Atoman, so Atoman leads this turn."
+        }
+      },
+      {
+        "prompt": "done for now",
+        "decision": {
+          "orientation": "atoman",
+          "certainty": "high",
+          "signal": "urgency",
+          "preservedContinuity": false,
+          "rationale": "Urgency or direct execution pressure was detected, so Atoman takes priority."
+        }
+      },
+      {
+        "prompt": "Chief, can u find me this Paper",
+        "decision": {
+          "orientation": "solaris",
+          "certainty": "low",
+          "signal": "default",
+          "preservedContinuity": false,
+          "rationale": "Curious focus mode opens weak ambiguous turns toward Solaris instead of preserving execution continuity."
+        }
+      }
+    ],
+    "crossSurface": [
+      {
+        "prompt": "back to Solaris",
+        "runtime": {
+          "orientation": "solaris",
+          "certainty": "high",
+          "signal": "explicit_override",
+          "preservedContinuity": false,
+          "rationale": "An explicit Solaris override was requested."
+        },
+        "adapter": {
+          "orientation": "atoman",
+          "certainty": "medium",
+          "signal": "default",
+          "preservedContinuity": true
+        }
+      },
+      {
+        "prompt": "I am burned out",
+        "runtime": {
+          "orientation": "solaris",
+          "certainty": "high",
+          "signal": "distress",
+          "preservedContinuity": false,
+          "rationale": "Distress or overwhelm was detected, so Solaris takes priority."
+        },
+        "adapter": {
+          "orientation": "atoman",
+          "certainty": "medium",
+          "signal": "default",
+          "preservedContinuity": true
+        }
+      },
+      {
+        "prompt": "new task: hello",
+        "runtime": {
+          "orientation": "solaris",
+          "certainty": "low",
+          "signal": "default",
+          "preservedContinuity": false,
+          "rationale": "The curious focus mode leads ambiguous new turns with Solaris."
+        },
+        "adapter": {
+          "orientation": "atoman",
+          "certainty": "medium",
+          "signal": "new_arc",
+          "preservedContinuity": true
+        }
+      },
+      {
+        "prompt": "Chief, can u find me this Paper",
+        "runtime": {
+          "orientation": "solaris",
+          "certainty": "low",
+          "signal": "default",
+          "preservedContinuity": false,
+          "rationale": "Curious focus mode opens weak ambiguous turns toward Solaris instead of preserving execution continuity."
+        },
+        "adapter": {
+          "orientation": "atoman",
+          "certainty": "medium",
+          "signal": "default",
+          "preservedContinuity": true
+        }
+      }
+    ],
+    "ordinarySession": {
+      "modelRelation": [
+        [
+          "Atoman leads this turn (curious is usually Solaris's). Solaris is the witness and asks: Is this still the right thing, and what will it cost?"
+        ]
+      ],
+      "stamps": [
+        "atoman"
+      ],
+      "finalDecision": {
+        "orientation": "atoman",
+        "certainty": "medium",
+        "signal": "scored",
+        "preservedContinuity": false,
+        "rationale": "The routing signal leans Atoman, so Atoman leads this turn."
+      }
+    },
+    "repeatedDecision": [
+      {
+        "at": "before_agent_start",
+        "decision": {
+          "orientation": "solaris",
+          "certainty": "medium",
+          "signal": "blended",
+          "preservedContinuity": false,
+          "rationale": "The turn carries both companion poles, so Solaris leads, as the focus mode does."
+        }
+      },
+      {
+        "at": "provider",
+        "decision": {
+          "orientation": "solaris",
+          "certainty": "low",
+          "signal": "mixed_continuity",
+          "preservedContinuity": true,
+          "rationale": "The turn mixes both companion poles without a decisive swing, so continuity stays with the active companion."
+        }
+      }
+    ],
+    "queuedFollowUp": {
+      "calls": [
+        {
+          "at": "first_provider_before_queue",
+          "relation": [
+            "Solaris leads this turn. Atoman is the witness and asks: What would test this?"
+          ],
+          "decision": {
+            "orientation": "solaris",
+            "certainty": "high",
+            "signal": "explicit_override",
+            "preservedContinuity": false,
+            "rationale": "An explicit Solaris override was requested."
+          }
+        },
+        {
+          "at": "first_provider_after_queue",
+          "decision": {
+            "orientation": "atoman",
+            "certainty": "high",
+            "signal": "explicit_override",
+            "preservedContinuity": false,
+            "rationale": "An explicit Atoman override was requested."
+          }
+        },
+        {
+          "at": "follow_up_provider",
+          "relation": [
+            "Solaris leads this turn. Atoman is the witness and asks: What would test this?"
+          ],
+          "decision": {
+            "orientation": "atoman",
+            "certainty": "high",
+            "signal": "explicit_override",
+            "preservedContinuity": false,
+            "rationale": "An explicit Atoman override was requested."
+          }
+        }
+      ],
+      "stamps": [
+        "atoman",
+        "atoman"
+      ]
+    },
+    "skillExpansion": {
+      "rawPrompt": "/skill:audit-fixture Explain the concept",
+      "modelRelation": [
+        "Atoman leads this turn (curious is usually Solaris's). Solaris is the witness and asks: Is this still the right thing, and what will it cost?"
+      ],
+      "decision": {
+        "orientation": "atoman",
+        "certainty": "high",
+        "signal": "explicit_override",
+        "preservedContinuity": false,
+        "rationale": "An explicit Atoman override was requested."
+      }
+    },
+    "manualModeThenAck": {
+      "selectedFocus": "curious",
+      "decision": {
+        "orientation": "atoman",
+        "certainty": "medium",
+        "signal": "continuation",
+        "preservedContinuity": true,
+        "rationale": "The turn is a lightweight continuation, so the active companion stays in control."
+      }
+    }
+  }
+}

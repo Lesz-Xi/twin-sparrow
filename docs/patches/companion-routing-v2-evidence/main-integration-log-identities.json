@@ -1,0 +1,26 @@
+{
+  "candidate-full": {
+    "path": "/tmp/twin-routing-integration-candidate-full.txt",
+    "sha256": "a5b1294d9d471b17c67c45a584035d6cfee3545406ddf059ea80f270203c8ea2"
+  },
+  "candidate-types": {
+    "path": "/tmp/twin-routing-integration-candidate-types.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "agent-source": {
+    "path": "/tmp/twin-routing-integration-agent-tests.txt",
+    "sha256": "fe1582601c8ea11e6f294c1d85108b28b89f3376839b1163e81f4077f4162e06"
+  },
+  "owned-lint": {
+    "path": "/tmp/twin-routing-integration-owned-lint.txt",
+    "sha256": "da9cec115b6920549f3014e25fed93f2eb8f0d36107f1d2ba180413dd13f6005"
+  },
+  "staged-runtime": {
+    "path": "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c/staged-final-runtime-tests.log",
+    "sha256": "0244059dbbb8e5a0266b4c7744f3ceb7e199af285f5003645cfe181b16662efb"
+  },
+  "installed-runtime": {
+    "path": "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c/installed-runtime-tests.log",
+    "sha256": "3a2ecf54676d9abd6ea7d46d311a0abfbc168de37d542d13fc0b1e95a6af38a9"
+  }
+}

@@ -1,0 +1,8 @@
+width=120
+plan · faux-1 · 1% ctx                                         auto · reading focus · f6 reference · ~ autonomy · ? keys
+width=80
+plan · faux-1 · 1% ctx          auto · reading focus · f6 reference · ~ autonomy
+width=48
+plan · faux-1 · 1% ctx      auto · reading focus
+width=24
+plan 1%     auto:reading

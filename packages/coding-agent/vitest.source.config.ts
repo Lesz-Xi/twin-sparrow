@@ -12,7 +12,10 @@ const packages = resolve(root, "..");
 export default defineConfig({
 	root,
 	resolve: {
-		alias: { "@twin-sparrow/tui": resolve(packages, "tui/src/index.ts") },
+		alias: {
+			"@twin-sparrow/tui": resolve(packages, "tui/src/index.ts"),
+			"@twin-sparrow/agent": resolve(packages, "agent/src/index.ts"),
+		},
 	},
 	plugins: [
 		{

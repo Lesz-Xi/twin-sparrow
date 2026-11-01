@@ -16,6 +16,7 @@ import {
 import {
 	DEFAULT_FOCUS_MODE,
 	type FocusMode,
+	type FocusSelection,
 } from "../../../core/focus-mode-context.js";
 import { theme } from "../theme/theme.js";
 import { formatEvidenceLine } from "./evidence-grammar.js";
@@ -31,7 +32,8 @@ export type ContinuitySnapshot = {
 	arc?: string;
 	posture: AutonomyPosture;
 	/** The current focus mode: the footer's focus item, which opens the picker. */
-	focus?: FocusMode;
+	focus?: FocusSelection;
+	effectiveFocus?: FocusMode;
 	/**
 	 * The focus mode just changed: the footer's focus item reads `→ mode`
 	 * until Chief's next prompt, so no change of mode is silent.
@@ -84,7 +86,9 @@ function formatPostureSlot(posture: AutonomyPosture): string | undefined {
 	return theme.fg("muted", `${glyph} ${normalized}`);
 }
 
-function formatFocusSlot(focus: FocusMode | undefined): string | undefined {
+function formatFocusSlot(
+	focus: FocusSelection | undefined,
+): string | undefined {
 	if (!focus || focus === DEFAULT_FOCUS_MODE) {
 		return undefined;
 	}

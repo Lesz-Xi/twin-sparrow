@@ -205,6 +205,8 @@ export interface AssistantMessage {
 	model: string;
 	responseId?: string; // Provider-specific response/message identifier when the upstream API exposes one
 	companion?: AssistantCompanion;
+	/** Local routing provenance; not a provider field or instruction. */
+	companionDecisionId?: string;
 	usage: Usage;
 	stopReason: StopReason;
 	errorMessage?: string;

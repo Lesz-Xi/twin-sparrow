@@ -1,0 +1,228 @@
+{
+  "head": "3c273b2043fd186b08acc57568772c23f69ec5e6",
+  "status": "source implementation; not built, installed, committed or independently approved",
+  "files": [
+    {
+      "path": "packages/agent/src/agent-loop.ts",
+      "sha256": "73cd2504ee63f3e4caf1c579e6ee82975384b8e5c9d050e0f8cba2805032b6a6",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/agent/src/agent.ts",
+      "sha256": "5a56c9bbaf057b558cd0c8f81dae0bc77f85454062033b35e999816dfaa9679f",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/agent/src/types.ts",
+      "sha256": "85c7a783b0cbe27c5aa4bed39a076af595ce3f45442c9d49d134ed94e9618ba8",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/agent/vitest.config.ts",
+      "sha256": "ba14024a1d397bd8ee232c027f37818207d2c3725a8812685ad0552e341aec19",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/agent/test/agent-request-preparation.test.ts",
+      "sha256": "24a5bf146decc27341477aafb1bea1fe7d682f1708f2f8b94e14ec2586874545",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/ai/src/types.ts",
+      "sha256": "c9800a4afa201ac46c33bfbbb35f81fece3767a079ae2cf382e8f33494e98abb",
+      "alreadyModifiedAtStart": true
+    },
+    {
+      "path": "packages/coding-agent/src/core/agent-session.ts",
+      "sha256": "29d8a9dbe23740ea91e167a7305f26d2a68cc7e97c5d84516f7fe652bca5f6ca",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/core/companion/companion-routing.ts",
+      "sha256": "9e5275e5b73b99081bbe058f42fbdefff128d869cee769cec5e6dd24d2dcd243",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/core/companion/routing-policy.ts",
+      "sha256": "67d4e7926a44de5dc9ece1d9216140c418545351ba494c9e8b8b4801a11c5e41",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/core/companion/turn-routing-state.ts",
+      "sha256": "2d3244a2e15d6b588c8e9456890d2c95b2b4e9cbc2fab4a217f6f2d16c345024",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/core/focus-mode-context.ts",
+      "sha256": "ce5233d64b57cd5a49211d3f1a9a166424a22df499fde6dd1f7b4b775269b369",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/core/focus-mode-doctrine.ts",
+      "sha256": "e6f79e2f1110dea8e03e1a71c634637ff85a2b69458e7b173164201ed248a4c6",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/core/settings-manager.ts",
+      "sha256": "1dc823c18024f8be3152e376ae0585d413304e0942771f90a8ec092d64246bc7",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/core/extensions/types.ts",
+      "sha256": "d58fa4d39c96eb6298daec0d449268cf30a48fccdb8a114460b9cce49bb8a9b1",
+      "alreadyModifiedAtStart": true
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+      "sha256": "98a2de565e2730bfceee5e5589d04d40c8832fb9bd1b371d818e8a96779dc835",
+      "alreadyModifiedAtStart": true
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/footer.ts",
+      "sha256": "5c3582a051805114f9515d7da11af72836094a7c7f8ecd8e9c9f5ef418ed3bd9",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/continuity-ribbon.ts",
+      "sha256": "e0b29800283a1b328bc11ac3d47495b9bf7f79479ddee04ff6498e1376467177",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/src/modes/interactive/components/focus-mode-selector.ts",
+      "sha256": "1d60a21ff6078eadb47f46c73a5a9fd8413d2b9d86795bd51b06f96cd8dd92a4",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/test/companion-routing.test.ts",
+      "sha256": "625baad99d8c424fce191e4613a4ce16a1b08ff63f794e0fb4fc57738717917b",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/test/companion-routing-policy.test.ts",
+      "sha256": "c6455b51f39a47d01836987030faa13e65d1170ff5498a43db940062fc35af43",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/test/routing-adapter-parity.test.ts",
+      "sha256": "0d1f80e4d8156e12c30f9afe8a557172145a22b2da9f4c02ec2f8135f06cfe77",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/test/focus-mode-proposal.test.ts",
+      "sha256": "17a4a1fedfcfb4a6a0fa29ffd4bbcf01894b5ce7dba5e3c7f87d2b51b7919b7f",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/test/suite/harness.ts",
+      "sha256": "2032fd2978883e46d6b20e9b6a7e6c230d0cfb85d17c58c8d2589e05bfac8fa7",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "packages/coding-agent/vitest.source.config.ts",
+      "sha256": "824c7d311f4925a6e92cddb58d63f969cd67d2e3cf502baff7772b657275cfa2",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "scripts/sync-routing-policy.mjs",
+      "sha256": "c1e7272206c23c366e7b3b7bf8c6a8405ec7c394598e466c23119c19fc88fdce",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "twin-sparrow-claude-adapter/src/capsules/companion-capsule.ts",
+      "sha256": "57fcf4ba28e0b26dc77ec6b4577b28be9d756e8c01653cc81c621f3ed81254fa",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "twin-sparrow-claude-adapter/src/hooks/twin-turn-router.ts",
+      "sha256": "5af349a4722f5c77f6f72e0b25492f2f64ee75c0cb353e0c6af85cdbb3b6237c",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "twin-sparrow-claude-adapter/src/routing/companion-router.ts",
+      "sha256": "641f3e01c8f62af5e238606244a727756749aef9b5946220762a22fb17d8e547",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "twin-sparrow-claude-adapter/src/routing/focus-mode.ts",
+      "sha256": "a36288f6e839a06f42d00777c0323abe73da6fcc79896e270c7cb1fc0fe48e5d",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "twin-sparrow-claude-adapter/src/state/schema.ts",
+      "sha256": "e88b1cb53044af8aec00414877141cdcb6073683b5ed66f58c2ab225aa9648ca",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "twin-sparrow-claude-adapter/tests/hooks/turn-router.test.ts",
+      "sha256": "43286002a7abf560ef3ee0b561939001ca383b2a8df527e3ece818861fcff7b4",
+      "alreadyModifiedAtStart": false
+    },
+    {
+      "path": "twin-sparrow-claude-adapter/src/routing/routing-policy.generated.ts",
+      "sha256": "b802edeceaada256dedd775b60f72307474a3513db7d005a5824a92c0612f6da",
+      "alreadyModifiedAtStart": false
+    }
+  ],
+  "testLogs": {
+    "coding-agent-source-suite": {
+      "path": "/tmp/twin-routing-final-coding-tests.txt",
+      "sha256": "7217a6ca7cbaf3626a8b63815c2256a054b9502080d9e967f29f9d6b16627de8"
+    },
+    "routing-targeted-suite": {
+      "path": "/tmp/twin-routing-final-focused-tests.txt",
+      "sha256": "972b258bf83cce8f57b7d948fd3a9a9c9c1bb48f05fdc1e9a15058b0e507f306"
+    },
+    "agent-source-suite": {
+      "path": "/tmp/twin-routing-final-agent-tests.txt",
+      "sha256": "e801eb6280fbb6b31d269e1d725dc7fe857991b06d032c56abb5d8d5ed59766a"
+    },
+    "adapter-source-suite": {
+      "path": "/tmp/twin-routing-final-adapter-tests.txt",
+      "sha256": "78163037f4137510d5fdb9cf28305955c735f1cb7c319ba8046c3b68abd4c0fe"
+    },
+    "baseline-control": {
+      "path": "/tmp/twin-routing-baseline-control.txt",
+      "sha256": "6291e889a7e6d50fcab42119084875609e9b0a62ab7753b1d8c6c429ab6ba067"
+    },
+    "baseline-transient-control": {
+      "path": "/tmp/twin-routing-baseline-transients.txt",
+      "sha256": "eac5aff987ce6ffeae755d373796038767e0730f5b5d9a503adeb406d934e030"
+    },
+    "root-types": {
+      "path": "/tmp/twin-routing-final-types.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "adapter-types": {
+      "path": "/tmp/twin-routing-final-adapter-types.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "owned-policy-lint": {
+      "path": "/tmp/twin-routing-final-owned-lint.txt",
+      "sha256": "180ed8b0729a4219f52b55e040891463268cc2381f45f3608acb6b405807ef7a"
+    },
+    "saved-baseline-control": {
+      "path": "/tmp/twin-routing-saved-baseline-control.txt",
+      "sha256": "47d3c10165c49fa30fb755442e539dc41123948b4c4db4a1e505b7814688d536"
+    }
+  },
+  "doctrine": [
+    {
+      "path": "~/.twin-sparrow/agent/SYSTEM.md",
+      "sha256": "221770acee998d80874c384335dccfeb3c5c64679d9b4659634165c8d2525281",
+      "backupSuffix": ".bak-routing-v2-2026-11-01",
+      "backupSha256": "b2c19510d709170194accc9597e90dddfd28422db3fee1569e7c41cc8342ef76"
+    },
+    {
+      "path": "~/.twin-sparrow/agent/APPEND_SYSTEM.md",
+      "sha256": "9d2473f6c3dee2eae384f7b954102a0bdc388410c9116e068cf5ee21f302a0ca",
+      "backupSuffix": ".bak-routing-v2-2026-11-01",
+      "backupSha256": "58e2c6fd46016a3ca2fb788b00181f0e1548aabdd4d07572260e9dc3ef06df70"
+    },
+    {
+      "path": "~/.twin-sparrow/agent/SOUL.md",
+      "sha256": "d3b21a42432076e8b6bc9de0f12360546b9c4de33d3d76ab36ce5bfb9e5fe4e6",
+      "backupSuffix": ".bak-routing-v2-2026-11-01",
+      "backupSha256": "cb75f1ee6326d4908d66b1a3bc139ba2cc614123be6404135aa3ce0cbb989b26"
+    }
+  ]
+}

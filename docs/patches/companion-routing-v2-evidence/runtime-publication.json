@@ -1,0 +1,434 @@
+{
+  "status": "published into installed workspace runtime; no active-session restart",
+  "artifactCount": 51,
+  "crossFileAtomic": false,
+  "privateWorkspace": "/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c",
+  "rollback": "ROLLBACK_ROUTING_RUNTIME=1 python3 /var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/twin-routing-main-publish.ea8uip5c/publish-runtime.py",
+  "files": [
+    {
+      "path": "packages/agent/dist/agent-loop.js",
+      "beforeSha256": "6fd0cca752d103473e7af84601819c34de78df624f641bbf8fec85cd1ba4cb00",
+      "afterSha256": "f9e50443b4008d56ea82cc4729afd46552532d5c21ff1898b583c2636cd8ecdd",
+      "mode": 420
+    },
+    {
+      "path": "packages/agent/dist/agent-loop.js.map",
+      "beforeSha256": "10e3931c030f4377de020abebb04b7220b56d994ed4ef13fe54e5ca0e77d4001",
+      "afterSha256": "57971c46b52ece3fae44c56b0afc4699cd236ae3ea91ce5c159f9d347873a0e3",
+      "mode": 420
+    },
+    {
+      "path": "packages/agent/dist/agent.js",
+      "beforeSha256": "2f70edbd85c179f5bc9474c33454a97f48ec3a2cb38ce98908e463e2789c46d5",
+      "afterSha256": "a62719c684f55ff7b4b9a6993c77b64c3b6229984635f07de525ddf94076692c",
+      "mode": 420
+    },
+    {
+      "path": "packages/agent/dist/agent.js.map",
+      "beforeSha256": "435ef61e89c751426aba3d6242a404e638f0dba9c1619ab26efa406e9a8d5b68",
+      "afterSha256": "8860bff16210772a6d0d8e7018b1735ee661b4a1ba088b67fb3775824de4f372",
+      "mode": 420
+    },
+    {
+      "path": "packages/agent/dist/agent.d.ts",
+      "beforeSha256": "e59d5d9fe8793b51d3d9a91512585a73c1885a2500e5cdee147665eb96fd274a",
+      "afterSha256": "ef2226c60a952be948a36d1c341de9a1aed7119305425d28684502b06f193c76",
+      "mode": 420
+    },
+    {
+      "path": "packages/agent/dist/agent.d.ts.map",
+      "beforeSha256": "4d2bb9b6800f1ec90075bbdce8c4c6efba827dff47565d52a34d1c68a0eea661",
+      "afterSha256": "06d3780b2a9bc1e4cbc64454856a1786ff094cb1ca6997aac0dcdeff93cd0a07",
+      "mode": 420
+    },
+    {
+      "path": "packages/agent/dist/types.d.ts",
+      "beforeSha256": "fb56623d48dc17a749b69780e737496f4268902c0c5212761785fd535b108fb2",
+      "afterSha256": "f60ce0836abf0238c351f94038180f94ff3a68f7ab60d798a1ce79f729e8f18f",
+      "mode": 420
+    },
+    {
+      "path": "packages/agent/dist/types.d.ts.map",
+      "beforeSha256": "4fa6120b5729bcf4ea0122d0acfc92b470f93db0889a260f17e5cbf5e6128778",
+      "afterSha256": "9b1fb5331392ef86785be2878714374b13d1b0b9adc3e960d5ae306b946732c3",
+      "mode": 420
+    },
+    {
+      "path": "packages/ai/dist/types.d.ts",
+      "beforeSha256": "9967f1f975f7ec3831122d2fcde9b3f9c4b77c2e4b36592812bd8f05ad4461b1",
+      "afterSha256": "6cc409d176e755ed9325c45587d2e275cc84732027b15e2376e1379acb00351e",
+      "mode": 420
+    },
+    {
+      "path": "packages/ai/dist/types.d.ts.map",
+      "beforeSha256": "3f5b0d4d0997ceb6897cb28d1cd9daeb05db92721202b493a44b564e397e4c17",
+      "afterSha256": "6ec7dc42569918b1dc78dee91c3a671788b657de06e01af684607a520bcbf998",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.js",
+      "beforeSha256": "0263ba95df5975983b277171fbb4174b728963f900c303f393c34a06451a6082",
+      "afterSha256": "58f6cecdb702a87ec18cc4bbe00fabb29ef6b89d8c364d7638dc62e25858cda4",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.js.map",
+      "beforeSha256": "c20631eb5aa35c500f44a94f6f1d60b401446467f59d2fca44d11066c6c34118",
+      "afterSha256": "57635c2b1519b5b38ada87908a0a5b5ed5966a44e200a9b47b97a4c48b73552e",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.d.ts",
+      "beforeSha256": "3e9fb2dadb1d1f56305d24dca6f8fea0bf3e25967ab8fd98c7a63ff9e6c2d7a2",
+      "afterSha256": "9f69c8193fc278c270c8e94338ea0bf82961513e5f676c688dba08fb4ebdc2bc",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/agent-session.d.ts.map",
+      "beforeSha256": "120c55c7dd62f6390127584776855cf9c13e43115cd728b723b2fde7fcb3479a",
+      "afterSha256": "56b9881ae9627cad2212e97cebe77e155eba4bd880da6901799137508c3903b3",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/companion-routing.js",
+      "beforeSha256": "4c9a7b59f968b9df9155420cdea37ff084c94f9f248d6397e0f406a43a4225f8",
+      "afterSha256": "5ca00477bbd94685eb0825424a0d91d2c23aa9e03ec1282f6603e2be92dee1db",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/companion-routing.js.map",
+      "beforeSha256": "cbb6106eb4ae0ba0ac9473676f9d5de84eea197e987236314bfc549d60a625e4",
+      "afterSha256": "6209b415b30702ac519727b2bf500e687a12af3d76bd798178593982ddfc7516",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/companion-routing.d.ts",
+      "beforeSha256": "0250348bff8b25218ce98d2f5864a4d4380519c4aedb0a71d556a8dfde7027d2",
+      "afterSha256": "501259c9857bb7d27eb0ba02070eda35ae0d2690b36fb1ba70833701ded53ece",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/companion-routing.d.ts.map",
+      "beforeSha256": "ae3c1a2cfedb55d28f0898c407f74dd5f3f27675e56acd464fac5cc401bfbe36",
+      "afterSha256": "f5740cc251d4d8d8c35c93a7a3c8331da0884e9fa2c0ecb85802a2f60f3c3e79",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/routing-policy.js",
+      "beforeSha256": null,
+      "afterSha256": "515838791b90ebb73f4cc1ce0dea69591131c594b8baec0af1bd0fd5a345ba7c",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/routing-policy.js.map",
+      "beforeSha256": null,
+      "afterSha256": "d37179758122624f835c5d2d8bdc6a5c8d7ef9ebfc911eaf46e73a7a0203a446",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/routing-policy.d.ts",
+      "beforeSha256": null,
+      "afterSha256": "698387317b7404018342dcc85f71c50f3bd4a4c64f4223983013cf504157f1ac",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/routing-policy.d.ts.map",
+      "beforeSha256": null,
+      "afterSha256": "1c6afa05899487f6b629a2f95f82eeacf12581760bb752de34cbdfaab4580717",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/turn-routing-state.js",
+      "beforeSha256": null,
+      "afterSha256": "5d7eeb0d8de3f1fe965c9558b289329e40ad1f405674b392fdd04b2971ece6c8",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/turn-routing-state.js.map",
+      "beforeSha256": null,
+      "afterSha256": "7bab376139d64b5e43b160bbb514b7a68c609a403fe6d457694efbf94f212817",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/turn-routing-state.d.ts",
+      "beforeSha256": null,
+      "afterSha256": "4a083e392838c5bf79fcb77af6472dff08da89a0777dc0bfb25adb3507a302ae",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/companion/turn-routing-state.d.ts.map",
+      "beforeSha256": null,
+      "afterSha256": "b21a2570da963edb8fb70c842fb6546a2854045293a5a16abbc4439bb8171818",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-context.js",
+      "beforeSha256": "44e0cbf5f259a813c0be52e5017a1b185ddbf7d1aa0720676b70f9bd46fbc213",
+      "afterSha256": "4b6d5a3758efe012594be05767b6c9a87af5243c28c854549b2d029cedb35c9d",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-context.js.map",
+      "beforeSha256": "631b80fb8a734e9843cd6fc666b13c09efd1d224d5e6d4e75606a5c6e62a555a",
+      "afterSha256": "6624b7c101cf2211d72658aa3e695bb3fc560f7d193c2d1bbbdf5d38ca46b9e6",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-context.d.ts",
+      "beforeSha256": "dc38183554b48dad39a5a482f9d892f5f7ee15f77e03192350158fe3696d1b04",
+      "afterSha256": "ebe176854b4134f057d8dc26d72823f834dad8392f91293ffa2152a9d309c905",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-context.d.ts.map",
+      "beforeSha256": "42ae43ee9be45d384bc6433c0d8f38ad35a3cdc3f1738573d0b34b12119157fb",
+      "afterSha256": "f26eb5c86236c1c5af83dc523671d72e00f34e4b44ab8d74dd604bf6f71d091c",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-doctrine.js",
+      "beforeSha256": "21537ba2299c6f42470665721cb1db9d9691d3d75e98b4f39f521b7c2ddec69c",
+      "afterSha256": "70bc1f5ce1d2e2f662eae8fae3b622385be8658c680b3e565cbf9a0fa3acff2a",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-doctrine.js.map",
+      "beforeSha256": "20be4657bb70aba8ad7432aa1a36c1fdd363099a7f460a62a2a9daf7382d2d0d",
+      "afterSha256": "f63eb474be4d6cb9064ebd429db7c674e5aea734b20947f918defd6e68fe805c",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/focus-mode-doctrine.d.ts.map",
+      "beforeSha256": "81820118133ba77d8502d92ea9e056b9c45ae0ef40c6fad75c723e4af78f5f78",
+      "afterSha256": "b92b4aa22ade64bd9dbe12cb2ffc5587679de815a0da10f3d615964854628cda",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/settings-manager.js",
+      "beforeSha256": "5028e372683428e6008dfd7dbc758c6d728a8ebf450ef0c35e91a890e3e0ea8a",
+      "afterSha256": "11e8b3c13bfca34a47ce408e07aa3b37be61c32764d3da9f5ddedc42d1a7afca",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/settings-manager.js.map",
+      "beforeSha256": "2b57b1e77fe320c2ea45e19aac72b7f529c77f97f9749117820b033ee66d29ce",
+      "afterSha256": "71933b586e6b6f99568457bba3749b0cd9541d273897ce2c2bf25101629146d4",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/settings-manager.d.ts",
+      "beforeSha256": "d380b836c1781d88eca1930f4fd178e9da2b773fd63f3bbe0f4fa0afbff2492c",
+      "afterSha256": "facc6f322248b9c88608153cf22ece0c78e201a1c2decb0caab167baed1b8f12",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/settings-manager.d.ts.map",
+      "beforeSha256": "5299d161e08781931009ddf8bc66e57ca028b7305ea9d2b8b295cd4764170a24",
+      "afterSha256": "f09f3ca8aacedf8e564a8c1f3099d89552bdfc5e307e61e8ef7c5be5fc2896c4",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/extensions/types.d.ts",
+      "beforeSha256": "369d446ddfe6a4649746eeb0c57f4cbcca05250a5ca459e9205a8bef029aa28e",
+      "afterSha256": "6f38f9d9807997b48e1e44f924ea2fa916721b8787445e7376992f922d27021c",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/core/extensions/types.d.ts.map",
+      "beforeSha256": "560285ba8d971e7dee626b033aa59ed9b03502981f7564badf7277fa44f89871",
+      "afterSha256": "e87e1811c8a90a159ef04a66440ae08983ed5f8bbb2f14078befcaab1e5d3ff2",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js",
+      "beforeSha256": "92ca92f78ce47f5a0b7413b9eda5ade27cb146567949671bf6efa6b98f0623db",
+      "afterSha256": "509e928d2de69871d843faec744bf5313ee3edec86dd56f6bca70ede2bebbbba",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js.map",
+      "beforeSha256": "5323033fdd98758b3a9a0f4ff420daa2157ff956afec5b5daaf0a1b8e6af3484",
+      "afterSha256": "69e0db4e774a0333dbaf0d4d2dec0dc2913c79a8c341d0ac6f5018d97cf3804d",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.d.ts.map",
+      "beforeSha256": "a12168af5ca6baf8274d6eac67106e63297808910b2f8e86b17f3f92c3a50fc2",
+      "afterSha256": "1de3d43320aaa1e005378c62a749984f9a94c128309e888b3a791a880a092637",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/footer.js",
+      "beforeSha256": "f6830e1061a8a7ec539724a8f2f777ea884bacc243ad795b12b5f9370656d80a",
+      "afterSha256": "e38be6cbaeaf24305de3183ece9475868cfc08f1fafc8eaa397e114ac4bdef33",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/footer.js.map",
+      "beforeSha256": "5e5e2a74f4f4871e3117a3ddd18c5f7f4d2c31cc9e693102abc271412402d50d",
+      "afterSha256": "9284e42fa8c789d3e71b12cc9fef6ec753b32c6fe7addd1538cf10785213b29a",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/footer.d.ts.map",
+      "beforeSha256": "84c53edca10bf91ed955e9d3eeeefee6dd8343c01d610142ead9680be3f0ce9d",
+      "afterSha256": "166f22c1d04b07887b787bab26741ef306569d0061828bfb8945896902327535",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/continuity-ribbon.js.map",
+      "beforeSha256": "d4e198f60701f4c0a789409f826a3065a47881fed6b4c9a70fd6093bbda2722b",
+      "afterSha256": "6b2fcb63708a0360469987f5ab4b26f67a2196699e97a6434009fa53ccd56fd7",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/continuity-ribbon.d.ts",
+      "beforeSha256": "6317f192884465d20ebb1c30cab2884efbf89a4d8b2e3cb3a5e550c6c6593fdb",
+      "afterSha256": "a46f8322c163e1017abc6834f0d1623b252b2554950f068773f91c3e1f10317f",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/continuity-ribbon.d.ts.map",
+      "beforeSha256": "677763f6016058530576e32399a33a784aa15db765064fdc72e251636ba55e3e",
+      "afterSha256": "1d104c6b4a01e436f9da5539b53dcf89d20da82ae7f06a698554d45b2f960745",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/focus-mode-selector.js.map",
+      "beforeSha256": "0e91ae063e87317acf7ea3d5f18e1803cb92db80661ea451175d119b43e4dcfe",
+      "afterSha256": "0c135954e82e6b11fdde41375d25587bafd80de6b74027e07a1e668daae83d8f",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/focus-mode-selector.d.ts",
+      "beforeSha256": "cf2bd7e09455251318f86a9bf17726f89d624e0d933e46609f91a8ea1db281a3",
+      "afterSha256": "70839d667c326b4ee6355d5d8c66dd8d23dfffb521d20944856eb1f9d3aec80c",
+      "mode": 420
+    },
+    {
+      "path": "packages/coding-agent/dist/modes/interactive/components/focus-mode-selector.d.ts.map",
+      "beforeSha256": "91f79272fada2022fe5787457530041ded074371fb2f9f917ff1b4710f5d00b5",
+      "afterSha256": "290aacd429efa6e3e4a167918cbe41543df701a46fd5580de702955fd35eb407",
+      "mode": 420
+    }
+  ],
+  "preservation": {
+    "capturedFiles": 2413,
+    "ownedChangedExisting": 43,
+    "newOwnedFiles": 8,
+    "unexpectedDrift": []
+  },
+  "concurrentPlanPreservation": [
+    {
+      "class": "AgentSession",
+      "path": "packages/coding-agent/dist/core/agent-session.js",
+      "installedBeforeSha256": "0263ba95df5975983b277171fbb4174b728963f900c303f393c34a06451a6082",
+      "afterSha256": "58f6cecdb702a87ec18cc4bbe00fabb29ef6b89d8c364d7638dc62e25858cda4",
+      "changedMembers": [
+        "Constructor:constructor",
+        "GetAccessor:turnCompanion",
+        "MethodDeclaration:_appendRuntimeContextToSystemPrompt",
+        "MethodDeclaration:_resolveInitialCompanion",
+        "MethodDeclaration:_refreshActiveCompanionFromUserMessage",
+        "MethodDeclaration:_applyActiveCompanion",
+        "MethodDeclaration:_processAgentEvent",
+        "MethodDeclaration:dispose",
+        "MethodDeclaration:_promptCommandFamily",
+        "MethodDeclaration:prompt",
+        "MethodDeclaration:steer",
+        "MethodDeclaration:followUp",
+        "MethodDeclaration:_queueSteer",
+        "MethodDeclaration:_queueFollowUp",
+        "MethodDeclaration:_bindExtensionCore",
+        "MethodDeclaration:reload",
+        "MethodDeclaration:navigateTree"
+      ],
+      "addedMembers": [
+        "PropertyDeclaration:_authoredRoutingInputs",
+        "PropertyDeclaration:_consumedRoutingInputs",
+        "PropertyDeclaration:_selectedFocus",
+        "PropertyDeclaration:_settingsFocusRevision",
+        "PropertyDeclaration:_focusSelectionChanged",
+        "PropertyDeclaration:_preparingPrompt",
+        "PropertyDeclaration:_explicitArcCompanion",
+        "PropertyDeclaration:_pendingRoutingInput",
+        "PropertyDeclaration:_scopedRoutingRestore",
+        "PropertyDeclaration:_previousPrepareModelRequest",
+        "PropertyDeclaration:_installedPrepareModelRequest",
+        "GetAccessor:focusSelection",
+        "GetAccessor:effectiveFocusMode",
+        "MethodDeclaration:selectFocusMode",
+        "MethodDeclaration:_restoreRoutingState",
+        "MethodDeclaration:_prepareRoutingPrompt"
+      ],
+      "changedImports": [
+        "node:crypto",
+        "./companion/turn-routing-state.js",
+        "./focus-mode-context.js"
+      ],
+      "removedLegacyHelpers": [],
+      "retainedUnownedMembers": 226,
+      "sourceMap": "embedded generated compatibility JS input; not whole-live-source publication"
+    },
+    {
+      "class": "InteractiveMode",
+      "path": "packages/coding-agent/dist/modes/interactive/interactive-mode.js",
+      "installedBeforeSha256": "92ca92f78ce47f5a0b7413b9eda5ade27cb146567949671bf6efa6b98f0623db",
+      "afterSha256": "509e928d2de69871d843faec744bf5313ee3edec86dd56f6bca70ede2bebbbba",
+      "changedMembers": [
+        "Constructor:constructor",
+        "MethodDeclaration:applyRuntimeSettings",
+        "MethodDeclaration:setupExtensionShortcuts",
+        "MethodDeclaration:applyFocusMode",
+        "MethodDeclaration:cycleFocusMode",
+        "MethodDeclaration:offerFocusModeProposal",
+        "MethodDeclaration:showFocusModeSelector",
+        "MethodDeclaration:refreshContinuityRibbon",
+        "MethodDeclaration:handleFocusModeCommand",
+        "MethodDeclaration:handleEvent"
+      ],
+      "addedMembers": [],
+      "changedImports": [
+        "../../core/focus-mode-context.js",
+        "./components/message-rhythm.js"
+      ],
+      "removedLegacyHelpers": [
+        "TRANSCRIPT_FOCUS_MODES",
+        "isTranscriptFocusMode"
+      ],
+      "retainedUnownedMembers": 471,
+      "sourceMap": "embedded generated compatibility JS input; not whole-live-source publication"
+    }
+  ],
+  "installedCli": {
+    "runtime": "installed workspace dist CLI; fresh terminal process",
+    "responses": 3,
+    "focusSequence": [
+      "reading",
+      "ship",
+      "curious"
+    ],
+    "companionSequence": [
+      "solaris",
+      "atoman",
+      "solaris"
+    ],
+    "decisionIdsAgree": true,
+    "footerClickPicker": true,
+    "pickerManualSelection": true,
+    "manualGrammarAfterAutoShip": "Solaris / Curious",
+    "networkDeniedAttempts": 33,
+    "environment": "allowlisted env, synthetic HOME/agent directory, no tools/ambient extensions/real provider",
+    "timingBoundary": "The first scripted grammar keystrokes did not produce a logged provider call during startup and are not counted; later manual grammar after the real picker selection is verified."
+  },
+  "moduleLoadEvidence": {
+    "stage": {
+      "workspaceTsFallbacks": 0,
+      "journalSha256": "6c62c9562f75edeed717e01ebeada35783d3cfd52096a1e0e79ec99065c0a1ac"
+    },
+    "installed": {
+      "workspaceTsFallbacks": 0,
+      "journalSha256": "184de9c305e0dcb3b1087fe1609039ac1c70733f1b64a47a81c743750f69e7e2"
+    }
+  }
+}

@@ -13,6 +13,7 @@
  * Modes use this class and add their own I/O layer on top.
  */
 
+import { createHash, randomUUID } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -83,6 +84,10 @@ import {
 	routeAssistantCompanion,
 } from "./companion/companion-routing.js";
 import {
+	parseTurnRoutingState,
+	TURN_ROUTING_ENTRY,
+} from "./companion/turn-routing-state.js";
+import {
 	CONVERSATION_KERNEL_SHADOW_LEDGER_CUSTOM_TYPE,
 	createPersistedConversationKernelShadowLedger,
 	findLatestPersistedConversationKernelShadowSnapshot,
@@ -122,6 +127,11 @@ import {
 	type TurnStartEvent,
 	wrapRegisteredTools,
 } from "./extensions/index.js";
+import {
+	type FocusMode,
+	type FocusSelection,
+	isFocusSelection,
+} from "./focus-mode-context.js";
 import {
 	formatFocusModePromptSection,
 	loadFocusModeDoctrine,
@@ -570,6 +580,28 @@ export class AgentSession {
 		| undefined = undefined;
 	private _conversationKernelShadowError: string | undefined = undefined;
 	private readonly _companionPreservingMessages = new WeakSet<Message>();
+	private readonly _authoredRoutingInputs = new WeakMap<
+		Message,
+		{ text: string; images?: ImageContent[] }
+	>();
+	private readonly _consumedRoutingInputs = new WeakSet<Message>();
+	private _selectedFocus: FocusSelection = "ship";
+	private _settingsFocusRevision = 0;
+	private _focusSelectionChanged = false;
+	private _preparingPrompt = false;
+	private _explicitArcCompanion: "solaris" | "atoman" | undefined;
+	private _pendingRoutingInput:
+		| { text: string; images?: ImageContent[] }
+		| undefined;
+	private _scopedRoutingRestore:
+		| {
+				decision: CompanionRoutingDecision | undefined;
+				companion: AssistantCompanion | undefined;
+				explicit: "solaris" | "atoman" | undefined;
+		  }
+		| undefined;
+	private _previousPrepareModelRequest: Agent["prepareModelRequest"];
+	private _installedPrepareModelRequest: Agent["prepareModelRequest"];
 	public readonly crucible: CrucibleOrchestrator;
 
 	constructor(config: AgentSessionConfig) {
@@ -597,7 +629,7 @@ export class AgentSession {
 		);
 		this._rebuildRuntimeClaimStoreFromCurrentMessages();
 		this._rebuildReviewableArtifactLedgerFromSessionBranch();
-		this._activeCompanion = this._resolveInitialCompanion();
+		this._restoreRoutingState();
 		this.crucible = new CrucibleOrchestrator({ projectRoot: this._cwd });
 		this.agent.resolveThinkingBudgets = ({ model, thinkingLevel, messages }) =>
 			resolveThinkingBudgetDecision({
@@ -610,6 +642,26 @@ export class AgentSession {
 				retryAttempt: this._retryAttempt,
 			}).budgets;
 		this._installAutoCompactionTurnGuard();
+		this._previousPrepareModelRequest = this.agent.prepareModelRequest;
+		this._installedPrepareModelRequest = async (context, signal) => {
+			const prior = await this._previousPrepareModelRequest?.(context, signal);
+			const input = this._pendingRoutingInput;
+			if (!input)
+				return {
+					systemPrompt: prior?.systemPrompt ?? this.agent.state.systemPrompt,
+					messages: prior?.messages,
+				};
+			this._pendingRoutingInput = undefined;
+			const prepared = await this._prepareRoutingPrompt(
+				input.text,
+				input.images,
+			);
+			return {
+				systemPrompt: this.agent.state.systemPrompt,
+				messages: [...(prior?.messages ?? []), ...prepared],
+			};
+		};
+		this.agent.prepareModelRequest = this._installedPrepareModelRequest;
 
 		// Always subscribe to agent events for internal handling
 		// (session persistence, extensions, auto-compaction, retry logic)
@@ -690,25 +742,69 @@ export class AgentSession {
 	 * session's companion, and Solaris leads a session that has none.
 	 */
 	get turnCompanion(): CompanionRoutingDecision {
-		if (this._responseCompanionOverride) {
-			return {
-				orientation: this._responseCompanionOverride,
-				certainty: "high",
-				signal: "explicit_override",
-				preservedContinuity: false,
-				rationale: "A command sets the companion for this response.",
-			};
+		return (
+			this._activeCompanionDecision ??
+			Object.freeze({
+				orientation: this._activeCompanion ?? "solaris",
+				certainty: "low",
+				signal: "weak_continuity",
+				preservedContinuity: true,
+				rationale:
+					"Legacy session continuity; routing provenance was not recorded.",
+			})
+		);
+	}
+
+	get focusSelection(): FocusSelection {
+		return this._selectedFocus;
+	}
+	get effectiveFocusMode(): FocusMode {
+		return (
+			this.turnCompanion.effectiveMode ??
+			(this._selectedFocus === "auto" ? "curious" : this._selectedFocus)
+		);
+	}
+	/** A user control revision; applies to the next consumed intent, never to an in-flight reply. */
+	selectFocusMode(mode: FocusSelection): void {
+		this.settingsManager.setFocusMode(mode);
+		this._selectedFocus = mode;
+		this._settingsFocusRevision = this.settingsManager.getFocusModeRevision();
+		this._focusSelectionChanged = true;
+		this.sessionManager.appendCustomEntry("focus-selection-v2", {
+			selection: mode,
+		});
+	}
+
+	private _restoreRoutingState(): void {
+		this._selectedFocus = this.settingsManager.getFocusMode();
+		this._settingsFocusRevision = this.settingsManager.getFocusModeRevision();
+		this._activeCompanionDecision = undefined;
+		this._explicitArcCompanion = undefined;
+		this._pendingRoutingInput = undefined;
+		this._focusSelectionChanged = false;
+		for (const entry of this.sessionManager.getBranch()) {
+			if (entry.type !== "custom") continue;
+			if (entry.customType === TURN_ROUTING_ENTRY) {
+				const state = parseTurnRoutingState(entry.data);
+				if (!state) continue;
+				this._selectedFocus = state.selection;
+				this._activeCompanionDecision = state.decision;
+				this._explicitArcCompanion = state.explicitCompanion;
+				this._focusSelectionChanged = false;
+			} else if (
+				entry.customType === "focus-selection-v2" &&
+				entry.data &&
+				typeof entry.data === "object" &&
+				"selection" in entry.data &&
+				isFocusSelection(entry.data.selection)
+			) {
+				this._selectedFocus = entry.data.selection;
+				this._focusSelectionChanged = true;
+			}
 		}
-		const orientation = this._activeCompanion ?? "solaris";
-		const decision = this._activeCompanionDecision;
-		if (decision?.orientation === orientation) return decision;
-		return {
-			orientation,
-			certainty: "low",
-			signal: "weak_continuity",
-			preservedContinuity: true,
-			rationale: "Continuity carries the session's companion into this turn.",
-		};
+		this._activeCompanion =
+			this._activeCompanionDecision?.orientation ??
+			this._resolveInitialCompanion();
 	}
 
 	get conversationKernelShadowError(): string | undefined {
@@ -934,9 +1030,14 @@ export class AgentSession {
 	}
 
 	private _appendRuntimeContextToSystemPrompt(prompt: string): string {
+		const cleanPrompt = prompt.replace(
+			/\n\n<!-- twin-runtime-context -->[\s\S]*?<!-- \/twin-runtime-context -->/g,
+			"",
+		);
 		const sections = [
+			`# Turn routing\nPolicy: ${this.turnCompanion.policyVersion ?? "legacy"}; decision: ${this.turnCompanion.decisionId ?? "unrecorded"}; selected focus: ${this.focusSelection}; effective work: ${this.effectiveFocusMode}.\n${this.turnCompanion.rationale}\nFocus selection never authorizes actions or changes autonomy.`,
 			formatFocusModePromptSection(
-				loadFocusModeDoctrine(this.settingsManager.getFocusMode(), {
+				loadFocusModeDoctrine(this.effectiveFocusMode, {
 					knownSkills: new Set(
 						this._resourceLoader.getSkills().skills.map((skill) => skill.name),
 					),
@@ -959,7 +1060,7 @@ export class AgentSession {
 		if (workingStateSection) {
 			sections.push(workingStateSection);
 		}
-		return `${prompt}\n\n${sections.join("\n\n")}`;
+		return `${cleanPrompt}\n\n<!-- twin-runtime-context -->\n${sections.join("\n\n")}\n<!-- /twin-runtime-context -->`;
 	}
 
 	private _resolveCurrentThinkingBudgets(messages: AgentMessage[]): void {
@@ -1217,28 +1318,138 @@ export class AgentSession {
 		}
 
 		return routeAssistantCompanion(goal, undefined, {
-			focusMode: this.settingsManager.getFocusMode(),
+			focusMode: this._selectedFocus,
 		}).orientation;
 	}
 
 	private _refreshActiveCompanionFromUserMessage(message: Message): void {
+		if (message.role !== "user" || this._consumedRoutingInputs.has(message))
+			return;
+		const authored = this._authoredRoutingInputs.get(message);
+		// Unregistered source/context messages are not operator routing instructions.
+		if (!authored) return;
+		this._consumedRoutingInputs.add(message);
 		if (
-			message.role !== "user" ||
-			this._companionPreservingMessages.has(message)
+			this._settingsFocusRevision !==
+			this.settingsManager.getFocusModeRevision()
 		) {
-			return;
+			this._selectedFocus = this.settingsManager.getFocusMode();
+			this._settingsFocusRevision = this.settingsManager.getFocusModeRevision();
+			this._focusSelectionChanged = true;
 		}
-
-		const text = this._getUserMessageText(message).trim();
-		if (!text) {
-			return;
+		const preserved = this._companionPreservingMessages.has(message);
+		if (!preserved && this._scopedRoutingRestore) {
+			this._activeCompanionDecision = this._scopedRoutingRestore.decision;
+			this._activeCompanion = this._scopedRoutingRestore.companion;
+			this._explicitArcCompanion = this._scopedRoutingRestore.explicit;
+			this._scopedRoutingRestore = undefined;
 		}
-
-		const decision = routeAssistantCompanion(text, this._activeCompanion, {
-			focusMode: this.settingsManager.getFocusMode(),
+		const approvedPlan = this._reviewableArtifactLedger.findCurrentArtifact(
+			(version) =>
+				version.kind === "plan" &&
+				version.taskRef === this._currentArtifactTaskRef(),
+		);
+		const planApproval = approvedPlan
+			? this._reviewableArtifactLedger
+					.getState(approvedPlan.artifactId)
+					?.approvals.filter(
+						(approval) =>
+							approval.actor.kind === "human" &&
+							approval.artifactDigest === approvedPlan.digest,
+					)
+					.at(-1)
+			: undefined;
+		const implementationApproved =
+			planApproval?.decision === "approved" ||
+			planApproval?.decision === "approved_with_notes";
+		const previous = this.turnCompanion;
+		if (preserved)
+			this._scopedRoutingRestore = {
+				decision: this._activeCompanionDecision,
+				companion: this._activeCompanion,
+				explicit: this._explicitArcCompanion,
+			};
+		const decision = preserved
+			? previous
+			: routeAssistantCompanion(authored.text, this._activeCompanion, {
+					focusMode: this._selectedFocus,
+					previousMode: this.effectiveFocusMode,
+					focusChanged: this._focusSelectionChanged,
+					implementationApproved,
+					explicitCompanion: this._explicitArcCompanion,
+				});
+		const orientation = this._responseCompanionOverride ?? decision.orientation;
+		const arcId =
+			!this._focusSelectionChanged &&
+			decision.preservedContinuity &&
+			previous.arcId
+				? previous.arcId
+				: randomUUID();
+		this._activeCompanionDecision = Object.freeze({
+			...decision,
+			orientation,
+			effectiveMode: decision.effectiveMode ?? this.effectiveFocusMode,
+			decisionId: randomUUID(),
+			arcId,
+			selection: this._selectedFocus,
+			policyVersion: 2,
+			source: this._responseCompanionOverride
+				? "explicit"
+				: (decision.source ?? "continuity"),
+			scope: this._responseCompanionOverride
+				? "turn"
+				: (decision.scope ?? "none"),
 		});
-		this._activeCompanionDecision = decision;
-		this._activeCompanion = decision.orientation;
+		if (
+			decision.scope === "arc" &&
+			(orientation === "solaris" || orientation === "atoman")
+		)
+			this._explicitArcCompanion = orientation;
+		else this._explicitArcCompanion = undefined;
+		this._activeCompanion = orientation;
+		this._responseCompanionOverride = undefined;
+		this._focusSelectionChanged = false;
+		this._pendingRoutingInput = authored;
+		if (!preserved)
+			this.sessionManager.appendCustomEntry(TURN_ROUTING_ENTRY, {
+				decision: this._activeCompanionDecision,
+				selection: this._selectedFocus,
+				explicitCompanion: this._explicitArcCompanion,
+				baseSystemPromptSha256: createHash("sha256")
+					.update(this._baseSystemPrompt)
+					.digest("hex"),
+				loadedContextFiles: this._resourceLoader
+					.getAgentsFiles()
+					.agentsFiles.map((file) => ({
+						path: file.path,
+						sha256: createHash("sha256").update(file.content).digest("hex"),
+					})),
+			});
+	}
+
+	private async _prepareRoutingPrompt(
+		text: string,
+		images?: ImageContent[],
+	): Promise<AgentMessage[]> {
+		const base = this._appendRuntimeContextToSystemPrompt(
+			this._baseSystemPrompt,
+		);
+		const result = await this._extensionRunner?.emitBeforeAgentStart(
+			text,
+			images,
+			base,
+		);
+		this.agent.state.systemPrompt = result?.systemPrompt
+			? this._appendRuntimeContextToSystemPrompt(result.systemPrompt)
+			: base;
+		return (result?.messages ?? []).map((msg) => ({
+			role: "custom" as const,
+			customType: msg.customType,
+			content: msg.content,
+			display: msg.display,
+			details: msg.details,
+			timestamp: Date.now(),
+		}));
 	}
 
 	private _applyActiveCompanion(message: Message): void {
@@ -1249,6 +1460,7 @@ export class AgentSession {
 		// Always stamp the turn's companion so the TUI never re-scores streaming
 		// prose for chrome: the same decision hardening and task memory read.
 		message.companion = this.turnCompanion.orientation;
+		message.companionDecisionId = this.turnCompanion.decisionId;
 	}
 
 	private _updateWorkingStateFromToolExecution(event: AgentEvent): void {
@@ -1542,14 +1754,6 @@ export class AgentSession {
 			this._captureReviewableArtifactsForTurn();
 		}
 
-		if (
-			event.type === "message_end" &&
-			event.message.role === "assistant" &&
-			this._responseCompanionOverride
-		) {
-			this._responseCompanionOverride = undefined;
-		}
-
 		// Check auto-retry and auto-compaction after agent completes.
 		// A red-pressure circuit break uses willRetry=true so the interrupted
 		// multi-tool run resumes from the compacted context.
@@ -1744,6 +1948,8 @@ export class AgentSession {
 			this.agent.shouldStopBeforeTurn = this._previousShouldStopBeforeTurn;
 		}
 		this._installedAutoCompactionTurnGuard = undefined;
+		if (this.agent.prepareModelRequest === this._installedPrepareModelRequest)
+			this.agent.prepareModelRequest = this._previousPrepareModelRequest;
 		this._eventListeners = [];
 	}
 
@@ -2679,21 +2885,22 @@ export class AgentSession {
 		name: Name,
 		input: CommandPromptInputMap[Name],
 	): Promise<void> {
-		const originalCompanion = this._activeCompanion;
+		if (this.isStreaming || this._preparingPrompt)
+			throw new Error(
+				"Response-scoped commands must wait for the active response to finish.",
+			);
 		const metadata = COMMAND_FAMILY_METADATA[name];
 		this._responseCompanionOverride =
 			metadata.responseCompanion === "active-or-default"
-				? (originalCompanion ?? metadata.defaultCompanion)
+				? (this._activeCompanion ?? metadata.defaultCompanion)
 				: metadata.responseCompanion;
 		try {
 			await this.prompt(metadata.buildPrompt(input), {
 				expandPromptTemplates: false,
+				preserveCompanion: true,
 			});
-			this._activeCompanion = originalCompanion;
-		} catch (error) {
+		} finally {
 			this._responseCompanionOverride = undefined;
-			this._activeCompanion = originalCompanion;
-			throw error;
 		}
 	}
 
@@ -2764,9 +2971,12 @@ export class AgentSession {
 
 	async prompt(text: string, options?: PromptOptions): Promise<void> {
 		const expandPromptTemplates = options?.expandPromptTemplates ?? true;
-		const preserveCompanion = options?.preserveCompanion === true;
+		const preserveCompanion =
+			options?.preserveCompanion === true || options?.source === "extension";
 		const originalCompanion = this._activeCompanion;
 		const originalResponseCompanionOverride = this._responseCompanionOverride;
+		const originalDecision = this._activeCompanionDecision;
+		const originalExplicit = this._explicitArcCompanion;
 
 		// Handle extension commands first (execute immediately, even during streaming)
 		// Extension commands manage their own LLM interaction via pi.sendMessage()
@@ -2806,7 +3016,7 @@ export class AgentSession {
 		}
 
 		// If streaming, queue via steer() or followUp() based on option
-		if (this.isStreaming) {
+		if (this.isStreaming || this._preparingPrompt) {
 			if (!options?.streamingBehavior) {
 				throw new Error(
 					"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
@@ -2817,11 +3027,13 @@ export class AgentSession {
 					await this._queueFollowUp(expandedText, currentImages, {
 						preserveCompanion,
 						contextMessages: options.contextMessages,
+						authoredText: text,
 					});
 				} else {
 					await this._queueSteer(expandedText, currentImages, {
 						preserveCompanion,
 						contextMessages: options.contextMessages,
+						authoredText: text,
 					});
 				}
 			} finally {
@@ -2866,10 +3078,6 @@ export class AgentSession {
 			await this._checkCompaction(lastAssistant, false);
 		}
 
-		if (preserveCompanion) {
-			this._responseCompanionOverride = originalCompanion;
-		}
-
 		// Build messages array (custom message if any, then user message)
 		const messages: AgentMessage[] = [];
 		const sidecarContext = sidecarWatcher.getCurrentContext();
@@ -2910,53 +3118,26 @@ export class AgentSession {
 		if (preserveCompanion) {
 			this._companionPreservingMessages.add(userMessage);
 		}
-		this._refreshActiveCompanionFromUserMessage(userMessage);
-		messages.push(userMessage);
-
-		// Inject any pending "nextTurn" messages as context alongside the user message
-		for (const msg of this._pendingNextTurnMessages) {
-			messages.push(msg);
-		}
-		this._pendingNextTurnMessages = [];
-
-		const effectiveBaseSystemPrompt = this._appendRuntimeContextToSystemPrompt(
-			this._baseSystemPrompt,
-		);
-
-		// Emit before_agent_start extension event
-		if (this._extensionRunner) {
-			const result = await this._extensionRunner.emitBeforeAgentStart(
-				expandedText,
-				currentImages,
-				effectiveBaseSystemPrompt,
-			);
-			// Add all custom messages from extensions
-			if (result?.messages) {
-				for (const msg of result.messages) {
-					messages.push({
-						role: "custom",
-						customType: msg.customType,
-						content: msg.content,
-						display: msg.display,
-						details: msg.details,
-						timestamp: Date.now(),
-					});
-				}
-			}
-			// Apply extension-modified system prompt, or reset to base
-			if (result?.systemPrompt) {
-				this.agent.state.systemPrompt =
-					this._appendRuntimeContextToSystemPrompt(result.systemPrompt);
-			} else {
-				// Ensure we're using the base prompt (in case previous turn had modifications)
-				this.agent.state.systemPrompt = effectiveBaseSystemPrompt;
-			}
-		} else {
-			this.agent.state.systemPrompt = effectiveBaseSystemPrompt;
-		}
-
-		const shadowRecorder = await this._startConversationKernelShadowRecorder();
+		if (this._preparingPrompt)
+			throw new Error("Agent is already preparing a prompt.");
+		this._preparingPrompt = true;
+		let scopedDecisionId: string | undefined;
+		let shadowRecorder: ActiveConversationKernelShadowRecorder | undefined;
 		try {
+			this._authoredRoutingInputs.set(userMessage, {
+				text,
+				images: currentImages,
+			});
+			this._refreshActiveCompanionFromUserMessage(userMessage);
+			scopedDecisionId = this.turnCompanion.decisionId;
+			messages.push(userMessage);
+			messages.push(...this._pendingNextTurnMessages);
+			this._pendingNextTurnMessages = [];
+			this._pendingRoutingInput = undefined;
+			messages.push(
+				...(await this._prepareRoutingPrompt(expandedText, currentImages)),
+			);
+			shadowRecorder = await this._startConversationKernelShadowRecorder();
 			this._resolveCurrentThinkingBudgets([
 				...this.agent.state.messages,
 				...messages,
@@ -2964,10 +3145,17 @@ export class AgentSession {
 			await this.agent.prompt(messages);
 			await this.waitForRetry();
 		} finally {
+			this._preparingPrompt = false;
 			await this._settleConversationKernelShadowRecorder(shadowRecorder);
-			if (preserveCompanion) {
+			if (
+				preserveCompanion &&
+				this.turnCompanion.decisionId === scopedDecisionId
+			) {
+				this._scopedRoutingRestore = undefined;
 				this._responseCompanionOverride = originalResponseCompanionOverride;
 				this._activeCompanion = originalCompanion;
+				this._activeCompanionDecision = originalDecision;
+				this._explicitArcCompanion = originalExplicit;
 			}
 		}
 	}
@@ -3083,7 +3271,7 @@ export class AgentSession {
 			...this.promptTemplates,
 		]);
 
-		await this._queueSteer(expandedText, images);
+		await this._queueSteer(expandedText, images, { authoredText: text });
 	}
 
 	/**
@@ -3105,7 +3293,7 @@ export class AgentSession {
 			...this.promptTemplates,
 		]);
 
-		await this._queueFollowUp(expandedText, images);
+		await this._queueFollowUp(expandedText, images, { authoredText: text });
 	}
 
 	/**
@@ -3116,6 +3304,7 @@ export class AgentSession {
 		images?: ImageContent[],
 		options: {
 			preserveCompanion?: boolean;
+			authoredText?: string;
 			contextMessages?: readonly AgentMessage[];
 		} = {},
 	): Promise<void> {
@@ -3134,7 +3323,10 @@ export class AgentSession {
 		if (options.preserveCompanion) {
 			this._companionPreservingMessages.add(queuedMessage);
 		}
-		this._refreshActiveCompanionFromUserMessage(queuedMessage);
+		this._authoredRoutingInputs.set(queuedMessage, {
+			text: options.authoredText ?? text,
+			images,
+		});
 		this._resolveCurrentThinkingBudgets([
 			...this.agent.state.messages,
 			...contextMessages,
@@ -3154,6 +3346,7 @@ export class AgentSession {
 		images?: ImageContent[],
 		options: {
 			preserveCompanion?: boolean;
+			authoredText?: string;
 			contextMessages?: readonly AgentMessage[];
 		} = {},
 	): Promise<void> {
@@ -3172,7 +3365,10 @@ export class AgentSession {
 		if (options.preserveCompanion) {
 			this._companionPreservingMessages.add(queuedMessage);
 		}
-		this._refreshActiveCompanionFromUserMessage(queuedMessage);
+		this._authoredRoutingInputs.set(queuedMessage, {
+			text: options.authoredText ?? text,
+			images,
+		});
 		this._resolveCurrentThinkingBudgets([
 			...this.agent.state.messages,
 			...contextMessages,
@@ -4451,7 +4647,7 @@ export class AgentSession {
 				getWorkingState: () => this.getWorkingState(),
 				getRuntimeClaims: () => this.getRuntimeClaims(),
 				getWorkingStatePromptSection: () => this.getWorkingStatePromptSection(),
-				getFocusMode: () => this.settingsManager.getFocusMode(),
+				getFocusMode: () => this.effectiveFocusMode,
 				getTurnCompanion: () => this.turnCompanion,
 				runCruciblePass: (task) => this.runCruciblePass(task),
 				getCrucible: () => this.crucible,
@@ -4643,7 +4839,7 @@ export class AgentSession {
 			includeAllExtensionTools: true,
 		});
 		this._resetWorkingStateFromCurrentMessages();
-		this._activeCompanion = this._resolveInitialCompanion();
+		this._restoreRoutingState();
 
 		const hasBindings =
 			this._extensionUIContext ||
@@ -5178,7 +5374,7 @@ export class AgentSession {
 		this._rebuildRuntimeClaimStoreFromCurrentMessages();
 		this._rebuildReviewableArtifactLedgerFromSessionBranch();
 		this._resetWorkingStateFromCurrentMessages();
-		this._activeCompanion = this._resolveInitialCompanion();
+		this._restoreRoutingState();
 		if (summaryText) {
 			this._workingState = noteSummaryContext(
 				this._workingState,
