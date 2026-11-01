@@ -1,0 +1,21 @@
+
+ RUN  v3.2.4 /private/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-preparation-audit.8_nx338q/worktree/packages/conversation-kernel
+
+ ✓ test/adapter-contract.test.ts (4 tests) 3ms
+ ✓ test/voice-playback.test.ts (5 tests) 4ms
+ ✓ test/voice-runtime.test.ts (7 tests) 3ms
+ ✓ test/ghost-state.test.ts (7 tests) 5ms
+ ✓ test/transcript.test.ts (2 tests) 6ms
+ ✓ test/prototypes.test.ts (4 tests) 4ms
+ ✓ test/voice-host-protocol.test.ts (9 tests) 8ms
+ ✓ test/session.test.ts (11 tests) 8ms
+ ✓ test/voice-host-adapter.test.ts (8 tests) 8ms
+ ✓ test/browser-speech-engine.test.js (3 tests) 3ms
+ ✓ test/voice-presence-playground.test.ts (4 tests) 6ms
+ ✓ test/event-ledger.test.ts (3 tests) 4ms
+
+ Test Files  12 passed (12)
+      Tests  67 passed (67)
+   Start at  04:10:16
+   Duration  772ms (transform 348ms, setup 0ms, collect 1.11s, tests 61ms, environment 2ms, prepare 898ms)
+

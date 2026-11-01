@@ -1,0 +1,40 @@
+[0m                                                                                                                        
+[0m                                                                                                                        
+[0m                                                                                                                        
+[0m          [38;2;143;139;132mplan[39m  [38;2;229;228;226mPlan[39m                                                              [38;2;143;139;132mPlanning · draft in progress[39m[0m          
+[0m                                                                                                              [0m          
+[0m          [38;2;143;139;132m§1  [39m[38;2;184;179;170mLifecycle[39m                   [38;2;229;228;226mLifecycle[39m                                                           [0m          
+[0m          [38;2;229;228;226m§2  [39m[38;2;229;228;226mVerification[39m                [38;2;184;179;170mKeep review actions hidden until successful run settlement.[39m         [0m          
+[0m                                          [38;2;184;179;170m[39m                                                                    [0m          
+[0m                                          [38;2;229;228;226mVerification[39m                                                        [0m          
+[0m                                          [38;2;113;108;99mPreserve the horizontal field and the interrupted draft.[39m            [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m                                                                                                              [0m          
+[0m          [38;2;143;139;132m1–2 section · ↑↓ scroll · q close · m pause motion[39m             [38;2;143;139;132mapproval opens when the page is whole[39m[0m          
+[0m                                                                                                                        
+[0m                                                                                                                        
+[0m                                                                                                                        

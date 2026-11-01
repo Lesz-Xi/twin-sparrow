@@ -1,0 +1,879 @@
+{
+  "scope": "Offline final 24px Planning-Cycling reference; browser-only synthetic lifecycle. Native integration is verified separately.",
+  "checks": [
+    {
+      "name": "Exact captured sprite and original normalized positions/radii/path; brightness intentionally changed",
+      "sprite": {
+        "width": 14,
+        "height": 10
+      },
+      "samples": 20,
+      "restoredDelta": 3.241851231905457e-14,
+      "initial": {
+        "kind": "mascot-tilling-weaving",
+        "state": "planning",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": true,
+        "paintCount": 9,
+        "elapsed": 0.1667,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": false,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 16.670000000000016,
+          "period": 3.6,
+          "points": 23,
+          "visible": true
+        },
+        "phase": {
+          "name": "Indexing",
+          "kind": "index",
+          "axis": "vertical",
+          "index": 0,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.35615062377273676,
+          "y": 0,
+          "dir": 1,
+          "a": 0,
+          "anchorX": 335,
+          "anchorY": 53,
+          "face": 1,
+          "left": 307,
+          "top": 47,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      }
+    },
+    {
+      "name": "Continuous field/mascot positions at phase, row-turn and cycle seams; no anonymous tool dots",
+      "finite": true,
+      "maxDelta": 0.000019233308429233986,
+      "maxStep": 0.042706735441570776,
+      "sequence": [
+        {
+          "name": "Indexing",
+          "axis": "vertical"
+        },
+        {
+          "name": "Tilling",
+          "axis": null
+        },
+        {
+          "name": "Indexing",
+          "axis": "horizontal"
+        },
+        {
+          "name": "Weaving",
+          "axis": null
+        }
+      ]
+    },
+    {
+      "name": "Brighter passed dots/thread use Indexing ink and peak opacity; 24px Cycling immediately right of plain Planning, sharing the paint clock",
+      "header": {
+        "text": "Planning",
+        "visible": true,
+        "gap": 8,
+        "width": 24,
+        "height": 24,
+        "points": 23,
+        "fill": "rgb(231, 228, 220)"
+      },
+      "cycling": {
+        "finite": true,
+        "period": 3.6,
+        "cycleDelta": 0
+      },
+      "brightness": [
+        {
+          "kind": "till",
+          "passed": 0.89,
+          "untouched": 0.22,
+          "thread": 0,
+          "index": 0.89
+        },
+        {
+          "kind": "weave",
+          "passed": 0.89,
+          "untouched": 0.24,
+          "thread": 0.89,
+          "index": 0.89
+        }
+      ]
+    },
+    {
+      "name": "One 28x20 sprite in both work motifs, opaque source-colour pixels, original clear eye and left-facing lane",
+      "sprites": [
+        {
+          "kind": "mascot-tilling-weaving",
+          "state": "planning",
+          "draftOpen": false,
+          "paused": true,
+          "reduced": false,
+          "visible": true,
+          "scheduled": false,
+          "paintCount": 22,
+          "elapsed": 7.326388888888888,
+          "speed": 0.9,
+          "cycleSeconds": 26.666666666666664,
+          "handoffActive": false,
+          "handoffMs": 250,
+          "documentVisible": false,
+          "reviewEnabled": false,
+          "canvas": {
+            "width": 900,
+            "height": 240
+          },
+          "cycling": {
+            "angle": 12.638888888888914,
+            "period": 3.6,
+            "points": 23,
+            "visible": true
+          },
+          "phase": {
+            "name": "Tilling",
+            "kind": "till",
+            "axis": null,
+            "index": 1,
+            "blend": 0
+          },
+          "mascot": {
+            "x": 0.5,
+            "y": 0.4,
+            "dir": 1,
+            "a": 1,
+            "anchorX": 450,
+            "anchorY": 107,
+            "face": 1,
+            "left": 422,
+            "top": 101,
+            "width": 28,
+            "height": 20,
+            "pitch": 2,
+            "count": 1
+          },
+          "pointCount": 282
+        },
+        {
+          "kind": "mascot-tilling-weaving",
+          "state": "planning",
+          "draftOpen": false,
+          "paused": true,
+          "reduced": false,
+          "visible": true,
+          "scheduled": false,
+          "paintCount": 24,
+          "elapsed": 20.65972222222222,
+          "speed": 0.9,
+          "cycleSeconds": 26.666666666666664,
+          "handoffActive": false,
+          "handoffMs": 250,
+          "documentVisible": false,
+          "reviewEnabled": false,
+          "canvas": {
+            "width": 900,
+            "height": 240
+          },
+          "cycling": {
+            "angle": 265.9722222222222,
+            "period": 3.6,
+            "points": 23,
+            "visible": true
+          },
+          "phase": {
+            "name": "Weaving",
+            "kind": "weave",
+            "axis": null,
+            "index": 3,
+            "blend": 0
+          },
+          "mascot": {
+            "x": 0.5,
+            "y": 0.4,
+            "dir": 1,
+            "a": 1,
+            "anchorX": 450,
+            "anchorY": 107,
+            "face": 1,
+            "left": 422,
+            "top": 101,
+            "width": 28,
+            "height": 20,
+            "pitch": 2,
+            "count": 1
+          },
+          "pointCount": 282
+        }
+      ],
+      "pixels": {
+        "checked": 75,
+        "errors": []
+      },
+      "left": {
+        "kind": "mascot-tilling-weaving",
+        "state": "planning",
+        "draftOpen": false,
+        "paused": true,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 25,
+        "elapsed": 5.9375,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": false,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 233.75,
+          "period": 3.6,
+          "points": 23,
+          "visible": true
+        },
+        "phase": {
+          "name": "Tilling",
+          "kind": "till",
+          "axis": null,
+          "index": 1,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.5,
+          "y": 0.2,
+          "dir": -1,
+          "a": 1,
+          "anchorX": 450,
+          "anchorY": 80,
+          "face": -1,
+          "left": 450,
+          "top": 74,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 1
+        },
+        "pointCount": 282
+      }
+    },
+    {
+      "name": "Read-only View draft and Escape/focus return; entire sprite/field freeze on pause and resume",
+      "peek": {
+        "kind": "mascot-tilling-weaving",
+        "state": "planning",
+        "draftOpen": true,
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 26,
+        "elapsed": 0,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": true,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 0,
+          "period": 3.6,
+          "points": 23,
+          "visible": true
+        },
+        "phase": {
+          "name": "Indexing",
+          "kind": "index",
+          "axis": "vertical",
+          "index": 0,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0,
+          "y": 0,
+          "dir": 1,
+          "a": 0,
+          "anchorX": 50,
+          "anchorY": 53,
+          "face": 1,
+          "left": 22,
+          "top": 47,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      },
+      "paused": {
+        "kind": "mascot-tilling-weaving",
+        "state": "planning",
+        "draftOpen": false,
+        "paused": true,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 31,
+        "elapsed": 7.326388888888888,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": false,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 12.638888888888914,
+          "period": 3.6,
+          "points": 23,
+          "visible": true
+        },
+        "phase": {
+          "name": "Tilling",
+          "kind": "till",
+          "axis": null,
+          "index": 1,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.5,
+          "y": 0.4,
+          "dir": 1,
+          "a": 1,
+          "anchorX": 450,
+          "anchorY": 107,
+          "face": 1,
+          "left": 422,
+          "top": 101,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 1
+        },
+        "pointCount": 282
+      }
+    },
+    {
+      "name": "Immediate Folio review, independent frozen 250ms exit, replay cancellation and retained interruption",
+      "ready": {
+        "kind": "mascot-tilling-weaving",
+        "state": "ready",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 35,
+        "elapsed": 7.443088888888889,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": true,
+        "handoffMs": 250,
+        "documentVisible": true,
+        "reviewEnabled": true,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 24.308888888888873,
+          "period": 3.6,
+          "points": 23,
+          "visible": false
+        },
+        "phase": {
+          "name": "Tilling",
+          "kind": "till",
+          "axis": null,
+          "index": 1,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.6934898402113278,
+          "y": 0.4,
+          "dir": 1,
+          "a": 1,
+          "anchorX": 605,
+          "anchorY": 107,
+          "face": 1,
+          "left": 577,
+          "top": 101,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      },
+      "exitResume": {
+        "resumed": true
+      },
+      "settled": {
+        "kind": "mascot-tilling-weaving",
+        "state": "ready",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 35,
+        "elapsed": 7.443088888888889,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": true,
+        "reviewEnabled": true,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 24.308888888888873,
+          "period": 3.6,
+          "points": 23,
+          "visible": false
+        },
+        "phase": {
+          "name": "Tilling",
+          "kind": "till",
+          "axis": null,
+          "index": 1,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.6934898402113278,
+          "y": 0.4,
+          "dir": 1,
+          "a": 1,
+          "anchorX": 605,
+          "anchorY": 107,
+          "face": 1,
+          "left": 577,
+          "top": 101,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      },
+      "replay": {
+        "kind": "mascot-tilling-weaving",
+        "state": "planning",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": true,
+        "paintCount": 45,
+        "elapsed": 0.28340000000000015,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": false,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 28.340000000000032,
+          "period": 3.6,
+          "points": 23,
+          "visible": true
+        },
+        "phase": {
+          "name": "Indexing",
+          "kind": "index",
+          "axis": "vertical",
+          "index": 0,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.8592483810428636,
+          "y": 0,
+          "dir": 1,
+          "a": 0,
+          "anchorX": 738,
+          "anchorY": 53,
+          "face": 1,
+          "left": 710,
+          "top": 47,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      },
+      "interrupted": {
+        "kind": "mascot-tilling-weaving",
+        "state": "interrupted",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 45,
+        "elapsed": 0.30000000000000004,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": true,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 30,
+          "period": 3.6,
+          "points": 23,
+          "visible": false
+        },
+        "phase": {
+          "name": "Indexing",
+          "kind": "index",
+          "axis": "vertical",
+          "index": 0,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.9062427327969156,
+          "y": 0,
+          "dir": 1,
+          "a": 0,
+          "anchorX": 775,
+          "anchorY": 53,
+          "face": 1,
+          "left": 747,
+          "top": 47,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      }
+    },
+    {
+      "name": "No sprite clipping on desktop/mobile, 390px no-overflow layouts, 44px buttons, static bird and immediate reduced-motion completion",
+      "clipping": [
+        {
+          "viewport": {
+            "width": 1440,
+            "height": 1000,
+            "mobile": false
+          },
+          "canvas": {
+            "width": 900,
+            "height": 240
+          },
+          "checked": 657,
+          "escaped": 0
+        },
+        {
+          "viewport": {
+            "width": 390,
+            "height": 844,
+            "mobile": true
+          },
+          "canvas": {
+            "width": 350,
+            "height": 240
+          },
+          "checked": 657,
+          "escaped": 0
+        }
+      ],
+      "mobileStatus": {
+        "left": 20,
+        "gap": 8,
+        "width": 24
+      },
+      "targets": [
+        {
+          "label": "Replay",
+          "height": 44
+        },
+        {
+          "label": "Simulate complete",
+          "height": 44
+        },
+        {
+          "label": "Interrupt",
+          "height": 44
+        },
+        {
+          "label": "Approve",
+          "height": 44
+        },
+        {
+          "label": "Edit",
+          "height": 44
+        },
+        {
+          "label": "Revise",
+          "height": 44
+        },
+        {
+          "label": "Comment",
+          "height": 44
+        },
+        {
+          "label": "Preview Tilling",
+          "height": 44
+        },
+        {
+          "label": "Preview Weaving",
+          "height": 44
+        }
+      ],
+      "staticState": {
+        "kind": "mascot-tilling-weaving",
+        "state": "planning",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": true,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 60,
+        "elapsed": 0,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": false,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 350,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 12.638888888888914,
+          "period": 3.6,
+          "points": 23,
+          "visible": true
+        },
+        "phase": {
+          "name": "Tilling",
+          "kind": "till",
+          "axis": null,
+          "index": 1,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.5,
+          "y": 0.4,
+          "dir": 1,
+          "a": 1,
+          "anchorX": 175,
+          "anchorY": 107,
+          "face": 1,
+          "left": 147,
+          "top": 101,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 1
+        },
+        "pointCount": 282
+      },
+      "reducedReady": {
+        "kind": "mascot-tilling-weaving",
+        "state": "ready",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": true,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 63,
+        "elapsed": 0,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": true,
+        "reviewEnabled": true,
+        "canvas": {
+          "width": 350,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 12.638888888888914,
+          "period": 3.6,
+          "points": 23,
+          "visible": false
+        },
+        "phase": {
+          "name": "Tilling",
+          "kind": "till",
+          "axis": null,
+          "index": 1,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.5,
+          "y": 0.4,
+          "dir": 1,
+          "a": 1,
+          "anchorX": 175,
+          "anchorY": 107,
+          "face": 1,
+          "left": 147,
+          "top": 101,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      }
+    },
+    {
+      "name": "Hidden and offscreen suspension with recovery",
+      "offscreen": {
+        "kind": "mascot-tilling-weaving",
+        "state": "planning",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": false,
+        "visible": false,
+        "scheduled": false,
+        "paintCount": 68,
+        "elapsed": 0,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": false,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 0,
+          "period": 3.6,
+          "points": 23,
+          "visible": true
+        },
+        "phase": {
+          "name": "Indexing",
+          "kind": "index",
+          "axis": "vertical",
+          "index": 0,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0,
+          "y": 0,
+          "dir": 1,
+          "a": 0,
+          "anchorX": 50,
+          "anchorY": 53,
+          "face": 1,
+          "left": 22,
+          "top": 47,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      },
+      "dormant": {
+        "kind": "mascot-tilling-weaving",
+        "state": "planning",
+        "draftOpen": false,
+        "paused": false,
+        "reduced": false,
+        "visible": true,
+        "scheduled": false,
+        "paintCount": 74,
+        "elapsed": 0.11670000000000028,
+        "speed": 0.9,
+        "cycleSeconds": 26.666666666666664,
+        "handoffActive": false,
+        "handoffMs": 250,
+        "documentVisible": false,
+        "reviewEnabled": false,
+        "canvas": {
+          "width": 900,
+          "height": 240
+        },
+        "cycling": {
+          "angle": 11.670000000000016,
+          "period": 3.6,
+          "points": 23,
+          "visible": true
+        },
+        "phase": {
+          "name": "Indexing",
+          "kind": "index",
+          "axis": "vertical",
+          "index": 0,
+          "blend": 0
+        },
+        "mascot": {
+          "x": 0.15710371275320575,
+          "y": 0,
+          "dir": 1,
+          "a": 0,
+          "anchorX": 175,
+          "anchorY": 53,
+          "face": 1,
+          "left": 147,
+          "top": 47,
+          "width": 28,
+          "height": 20,
+          "pitch": 2,
+          "count": 0
+        },
+        "pointCount": 282
+      }
+    }
+  ],
+  "exceptions": [],
+  "requests": [
+    "file:///Users/lesz/Developer/Twin-Sparrow/docs/architecture/plan-mode-audit-2026-11-01-evidence/planning-motion-study.mascot-v1.html",
+    "file:///Users/lesz/Developer/Twin-Sparrow/docs/architecture/plan-mode-audit-2026-11-01-evidence/planning-motion-study.horizontal-v1.html",
+    "file:///Users/lesz/Developer/Twin-Sparrow/docs/architecture/plan-mode-audit-2026-11-01-evidence/planning-motion-study.html"
+  ],
+  "sourceBoundary": {
+    "pinnedSourceSha256": "f072474f825d1048b3fa7f2416bd3b7e9b43a5b3a1deccd8fab643edcec5b2cd",
+    "currentGridMatchesPinned": false,
+    "currentGridWidth": 16,
+    "scope": "Identity is checked against the captured task-start reference, not concurrently changing startup art."
+  },
+  "network": "Only local file/data requests observed on the tested page target; not an OS-wide network guarantee."
+}

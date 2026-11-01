@@ -1,0 +1,54 @@
+/tmp/plan-live-full-source.log
+ FAIL  test/grinding-image.test.ts > owned single-row image lifecycle > finishes standalone gutter padding before placing the image
+ FAIL  test/research-skills-candidates.test.ts > research skill candidates: actual loader, isolated roots > retains candidate versions and procedural scope warnings
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 80 columns
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 160 columns
+ Test Files  3 failed | 141 passed | 1 skipped (145)
+      Tests  4 failed | 1536 passed | 1 skipped (1541)
+
+/tmp/plan-live-baseline-failures.log
+ FAIL  test/grinding-image.test.ts > owned single-row image lifecycle > finishes standalone gutter padding before placing the image
+ FAIL  test/research-skills-candidates.test.ts > research skill candidates: actual loader, isolated roots > retains candidate versions and procedural scope warnings
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 80 columns
+ FAIL  test/terminal-line-diagnostic.test.ts > terminal line diagnostic > bounds the actual source sample at 160 columns
+ Test Files  3 failed | 1 passed (4)
+      Tests  4 failed | 50 passed (54)
+
+/tmp/plan-live-other-workspaces.log
+> @twin-sparrow/agent@0.65.0 test
+ Test Files  7 passed (7)
+      Tests  28 passed (28)
+> @twin-sparrow/ai@0.65.0 test
+ Test Files  7 passed (7)
+      Tests  104 passed (104)
+> @twin-sparrow/ana-gateway@0.1.0 test
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+> @twin-sparrow/codex-shim@0.1.0 pretest
+> @twin-sparrow/codex-shim@0.1.0 build
+> @twin-sparrow/codex-shim@0.1.0 test
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+> @twin-sparrow/conversation-kernel@0.1.0 test
+ Test Files  12 passed (12)
+      Tests  67 passed (67)
+> @twin-sparrow/voice-host-gateway@0.1.0 test
+ Test Files  6 passed (6)
+      Tests  35 passed (35)
+
+/tmp/plan-live-staged-runtime.log
+ Test Files  9 passed (9)
+      Tests  131 passed (131)
+
+/tmp/plan-live-published-runtime.log
+ Test Files  9 passed (9)
+      Tests  131 passed (131)
+
+/tmp/plan-live-typecheck.log
+(no diagnostic output)
+
+/tmp/plan-live-strict.log
+(no diagnostic output)
+
+/tmp/plan-live-owned-lint.log
+Checked 4 files in 19ms. Fixed 1 file.

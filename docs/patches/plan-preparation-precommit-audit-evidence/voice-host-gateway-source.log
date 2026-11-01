@@ -1,0 +1,15 @@
+
+ RUN  v3.2.4 /private/var/folders/fg/41nnqq515td4lj4c4b26m6580000gn/T/plan-preparation-audit.8_nx338q/worktree/packages/voice-host-gateway
+
+ ✓ test/limits.test.ts (4 tests) 5ms
+ ✓ test/transport-control.test.ts (5 tests) 3ms
+ ✓ test/gateway-identity.test.ts (3 tests) 12ms
+ ✓ test/canonical-transcript.test.ts (4 tests) 14ms
+ ✓ test/trust-core.test.ts (5 tests) 17ms
+ ✓ test/websocket-server.test.ts (14 tests) 429ms
+
+ Test Files  6 passed (6)
+      Tests  35 passed (35)
+   Start at  04:10:17
+   Duration  893ms (transform 216ms, setup 0ms, collect 841ms, tests 479ms, environment 1ms, prepare 432ms)
+

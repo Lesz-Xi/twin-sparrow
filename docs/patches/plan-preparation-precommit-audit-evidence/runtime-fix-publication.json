@@ -1,0 +1,48 @@
+{
+  "scope": "Two reproduced audit fixes; 8 existing outputs only. No restart or dependency installation.",
+  "timestamp": "2026-11-01T20:12:30.459Z",
+  "outputs": [
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/planning-field.js",
+      "beforeSha256": "3d3c1af2977bce719f313d62b739fc74501952296b299d75573a2400b8004e5b",
+      "afterSha256": "77eee4d89c6f11c3346b0ddaa0b7516f69c3dcce9133c87b339303106eadaf5d"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/planning-field.js.map",
+      "beforeSha256": "58683e73be641a2ee86c9a539ac8e2bca982f1c9954bb7a0701c35836bf97d04",
+      "afterSha256": "9141e4cd0cc10854206c8bcda41fccebce8cdbabe6e82ef05d7fed222e6e3bf1"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/planning-field.d.ts",
+      "beforeSha256": "3e598efbaaaa2b9b89f8904fde5e63a628f7bf75d2764d5c0596713ee4158ed1",
+      "afterSha256": "3e598efbaaaa2b9b89f8904fde5e63a628f7bf75d2764d5c0596713ee4158ed1"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/planning-field.d.ts.map",
+      "beforeSha256": "9abee35f73351bd7fc4b16da106aa36df736fd0a91753f52d65387e0639bec4c",
+      "afterSha256": "a2b93438fa221ae11ee5223ccdb98f78248b357bb7ce35b5fefe621b42297836"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.js",
+      "beforeSha256": "c37bfb950f9973bfbdfd7d6003ea9ff63c51a3b337ce547ff68e3006a0c6899c",
+      "afterSha256": "3e14148cab3d2fc088fed4c244cb50fb8f42cd09dd82781d1a638794cc88474c"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.js.map",
+      "beforeSha256": "5622f22147aa7611957438fb0213e66d7368bb0758eac706e70025393d287dc4",
+      "afterSha256": "2f8b43f4d8438e9d24ab23b2eb97654a14e21a0b9cf1ac4b1f3f2c0285235758"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.d.ts",
+      "beforeSha256": "0725c4dc002df4470ec3145e7e249174538e3c3502fd8129baa41043ac5c5b6a",
+      "afterSha256": "0725c4dc002df4470ec3145e7e249174538e3c3502fd8129baa41043ac5c5b6a"
+    },
+    {
+      "file": "packages/coding-agent/dist/modes/interactive/components/plan-aperture.d.ts.map",
+      "beforeSha256": "1f4af24502790ff879c6f2b893365ebc2ee3a6488f21dad50633b3087e421319",
+      "afterSha256": "94f22ece8c41b89fdf1d8c0eb3a960e7c4bba446826691c0b6cb88b20be2c544"
+    }
+  ],
+  "unownedOutputsPreserved": 1625,
+  "unownedAllByteIdentical": true
+}

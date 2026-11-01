@@ -1,0 +1,118 @@
+
+ RUN  v3.2.4 /Users/lesz/Developer/Twin-Sparrow/packages/coding-agent
+
+ ❯ test/planning-field-raster.test.ts (8 tests | 1 failed | 7 skipped) 13ms
+   ↓ Planning pixel layers and shared clock > pins the approved reference art and keeps one bird apart from 282 material points
+   ↓ Planning pixel layers and shared clock > renders exact opaque wing/beak pixels on both travel directions
+   ↓ Planning pixel layers and shared clock > retains peak Indexing alpha on passed Tilling/Weaving material
+   × Planning pixel layers and shared clock > does not reuse a bright working frame for the first frozen exit or a new run 12ms
+     → expected [ …(4) ] to not deeply equal [ …(4) ]
+   ↓ Planning pixel layers and shared clock > uses one clock for Cycling, inspection, manual pause, restart and completion
+   ↓ Planning pixel layers and shared clock > keeps a circular open arc with 23 points, bounded to one header row
+   ↓ Backwards-compatible solid raster primitive > has the same dot-only result with omitted or empty pixel layers
+   ↓ Backwards-compatible solid raster primitive > paints a crisp 2x2 solid rectangle at 2x raster scale without antialiased circle edges
+ ❯ test/plan-review-lifecycle.test.ts (21 tests | 1 failed | 20 skipped) 14ms
+   ↓ Plan run eligibility > core approval rejects live runs and empty documents before recording a judgment
+   ↓ Plan run eligibility > keeps every review key hidden and inert through message/tool boundaries
+   ↓ Plan run eligibility > waits for idle after successful agent_end, then exposes review immediately
+   ↓ Plan run eligibility > does not promote aborted drafts to review
+   ↓ Plan run eligibility > does not promote error drafts to review
+   ↓ Plan run eligibility > does not promote length drafts to review
+   ↓ Plan run eligibility > close/reopen retains interruption; stale settlement cannot resurrect success
+   ↓ Plan run eligibility > ignores a late idle callback after a newer run takes ownership
+   ↓ Plan run eligibility > does not turn a still-busy ready draft into an editable document
+   ↓ Preparation, deliberate draft reading and stop > hides the streamed page/index until View draft, keeps it read-only, and returns with Escape
+   ↓ Preparation, deliberate draft reading and stop > stops into the retained visible draft and fences late message success or new-message capture
+   ↓ Preparation, deliberate draft reading and stop > reports abort failure without losing the draft or opening approval
+   ↓ Preparation, deliberate draft reading and stop > freezes both images during inspection and preserves a manual pause after returning
+   ↓ Preparation, deliberate draft reading and stop > reduced motion is static and successful settlement opens the page without a visual exit
+   ↓ Approved small-sparrow geometry and handoff > matches the approved browser field at all phases and transition samples
+   ↓ Approved small-sparrow geometry and handoff > freezes geometry for a finite 250ms exit, and cancels it on restart
+   ↓ Approved small-sparrow geometry and handoff > reduced motion skips the success exit; pause freezes the field
+   ↓ Approved small-sparrow geometry and handoff > emits owned bounded strips and retires all of them after completion
+   ↓ Approved small-sparrow geometry and handoff > keeps pause discoverable at 80 columns and rejects invalid cell geometry
+   × Approved small-sparrow geometry and handoff > does not advertise an inactive pause control on text-only hosts 13ms
+     → expected '                                     …' not to contain 'm pause'
+   ↓ Approved small-sparrow geometry and handoff > unsupported hosts remain text-only, and every narrow row stays bounded
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/plan-review-lifecycle.test.ts > Approved small-sparrow geometry and handoff > does not advertise an inactive pause control on text-only hosts
+AssertionError: expected '                                     …' not to contain 'm pause'
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- m pause[39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+       plan  Plan                                                 Planning       [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+       d view draft · m pause motion · x stop · q close                          [39m
+[31m+       Approval opens after successful completion.                               [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+[31m+                                                                                 [39m
+
+ ❯ test/plan-review-lifecycle.test.ts:458:23
+    456|   const f = fixture();
+    457|   const initial = screen(f.card, 80);
+    458|   expect(initial).not.toContain("m pause");
+       |                       ^
+    459|   expect(initial).toContain("d view draft");
+    460|   expect(initial).toContain("x stop");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  test/planning-field-raster.test.ts > Planning pixel layers and shared clock > does not reuse a bright working frame for the first frozen exit or a new run
+AssertionError: expected [ …(4) ] to not deeply equal [ …(4) ]
+
+[2mCompared values have no visual difference.[22m
+
+ ❯ test/planning-field-raster.test.ts:103:23
+    101|   motion.complete(0, false);
+    102|   const exiting = motion.render(0, 180, 18, 4, [231, 228, 220], false);
+    103|   expect(exiting).not.toEqual(working);
+       |                       ^
+    104|   motion.start(1000);
+    105|   expect(motion.render(1000, 180, 18, 4, [231, 228, 220], false)).toEq…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 27 skipped (29)
+   Start at  04:02:41
+   Duration  2.27s (transform 1.26s, setup 0ms, collect 2.29s, tests 27ms, environment 0ms, prepare 81ms)
+

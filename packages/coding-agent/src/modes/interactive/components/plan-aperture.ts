@@ -1,16 +1,26 @@
 import {
 	type Component,
 	decodeKittyPrintable,
+	getCapabilities,
+	getCellDimensions,
 	matchesKey,
+	planningStripSuffix,
 	type TUI,
 	truncateToWidth,
 	visibleWidth,
 } from "@twin-sparrow/tui";
+import type { PlanReviewPhase } from "../plan-review-lifecycle.js";
 import { theme } from "../theme/theme.js";
 import { formatEvidenceLine, formatEvidenceMark } from "./evidence-grammar.js";
+import {
+	PLANNING_CYCLING_SIZE,
+	PLANNING_TICK_MS,
+	PlanningMotion,
+} from "./planning-field.js";
 
 export type PlanApertureAction =
 	| "approve"
+	| "stop"
 	| "revise"
 	| "comment"
 	| "comment_submit"
@@ -31,6 +41,9 @@ export interface PlanApertureOptions {
 	onComment?: (text: string) => void;
 	/** Clock for the writing state; tests inject one. */
 	now?: () => number;
+	/** Controller-owned run eligibility; message completion is not review readiness. */
+	getReviewPhase?: () => PlanReviewPhase;
+	reducedMotion?: () => boolean;
 }
 
 /** Document-with-lines — the plan's mark in chat */
@@ -41,8 +54,8 @@ const LEGACY_STATUS_GLYPHS = /[◌◉✎▤⌜⌝⌟⌞]\s*/g;
 const ACTIONS_EDIT_LINE = "enter save · esc cancel · shift+enter newline";
 const ACTIONS_COMMENT_LINE = "enter submit · esc cancel";
 const NAV_HINT = "↑↓ scroll · q close";
-/** While streaming, approve/edit/revise/comment are armed only once the plan is whole. */
-const WRITING_HINT = "approval opens when the page is whole";
+/** Preparation holds review keys; successful completion is not approval. */
+const WRITING_HINT = "Approval opens after successful completion.";
 const READY_KEYS: readonly (readonly [string, string])[] = [
 	["a", "approve"],
 	["e", "edit"],
@@ -158,6 +171,23 @@ export class PlanApertureComponent implements Component {
 	/** Horizontal pan (columns) for wide lines in edit mode on narrow terminals */
 	private hScrollOffset = 0;
 	private writing = false;
+	private readonly phaseSource?: () => PlanReviewPhase;
+	private readonly reducedMotion: () => boolean;
+	private readonly motion = new PlanningMotion();
+	private motionPhase: PlanReviewPhase | undefined;
+	private motionEnabled = false;
+	private draftOpen = false;
+	private preparationField:
+		| {
+				frameWidth: number;
+				row: number;
+				rows: number;
+				columns: number;
+				column: number;
+				widthPx: number;
+				rowHeight: number;
+		  }
+		| undefined;
 	private followTail = true;
 	private lastBody = "";
 	private readonly fallbackTitle: string | undefined;
@@ -227,6 +257,10 @@ export class PlanApertureComponent implements Component {
 		this.onBodyChange = options.onBodyChange;
 		this.onComment = options.onComment;
 		this.now = options.now ?? Date.now;
+		this.phaseSource = options.getReviewPhase;
+		this.reducedMotion =
+			options.reducedMotion ??
+			(() => process.env.TWIN_SPARROW_REDUCED_MOTION === "1");
 		const title = options.title?.trim();
 		this.fallbackTitle =
 			title && title.toUpperCase() !== "PLAN" ? title : undefined;
@@ -287,6 +321,7 @@ export class PlanApertureComponent implements Component {
 			this.scrollOffset = 0;
 		}
 		this.followTail = false;
+		this.refreshReviewPhase();
 	}
 
 	updateStreamingBody(body: string): void {
@@ -302,6 +337,7 @@ export class PlanApertureComponent implements Component {
 		this.lastBody = normalized;
 		this.bodyLines = normalized.length > 0 ? normalized.split("\n") : [];
 		this.writing = true;
+		this.refreshReviewPhase();
 		// Every line before the last is whole: those not yet drying start now.
 		this.markDrying(previous, wasWriting, this.bodyLines.length - 1);
 		this.lastStreamAt = this.now();
@@ -324,8 +360,45 @@ export class PlanApertureComponent implements Component {
 		this.setNotice(status);
 	}
 
+	private reviewPhase(): PlanReviewPhase {
+		return this.phaseSource?.() ?? (this.writing ? "planning" : "ready");
+	}
+
+	/** Only controller-owned runs use the preparation composition; legacy standalone
+	 * callers retain their existing writing/reading behavior. */
+	private isPreparing(): boolean {
+		const phase = this.reviewPhase();
+		return (
+			this.phaseSource !== undefined &&
+			(phase === "planning" || phase === "settling")
+		);
+	}
+
+	/** The controller calls this when run state changes without a text delta. */
+	refreshReviewPhase(): void {
+		const phase = this.reviewPhase();
+		if (phase !== this.motionPhase) {
+			if (phase === "planning" || phase === "settling") {
+				this.forceReadMode();
+				if (
+					this.motionPhase !== "planning" &&
+					this.motionPhase !== "settling"
+				) {
+					this.draftOpen = false;
+					this.preparationField = undefined;
+				}
+				this.motion.start(this.now());
+			} else if (phase === "ready")
+				this.motion.complete(this.now(), this.reducedMotion());
+			else this.motion.stop();
+			this.motionPhase = phase;
+		}
+		if (this.motion.isVisible(this.now())) this.startInk();
+	}
+
 	/** Release timers when the exclusive card is closed. */
 	dispose(): void {
+		this.motion.stop();
 		this.writing = false;
 		this.settleFrom.clear();
 		this.stopInk();
@@ -379,7 +452,7 @@ export class PlanApertureComponent implements Component {
 		if (this.inkTimer !== null) {
 			return;
 		}
-		this.inkTimer = setInterval(() => this.inkTick(), SETTLE_STEP_MS);
+		this.inkTimer = setInterval(() => this.inkTick(), PLANNING_TICK_MS);
 		// Never keep the process alive for a drying line.
 		(this.inkTimer as { unref?: () => void }).unref?.();
 	}
@@ -402,13 +475,15 @@ export class PlanApertureComponent implements Component {
 				drying = true;
 			}
 		}
-		const state = `${this.writing}|${this.isStalled(now)}`;
+		const moving =
+			this.motionEnabled && this.motion.isAnimating(now, this.reducedMotion());
+		const state = `${this.writing}|${this.isStalled(now)}|${this.motion.isVisible(now)}`;
 		const changed = state !== this.lastInkState;
 		this.lastInkState = state;
-		if (drying || changed) {
+		if (drying || changed || moving) {
 			this.ui.requestRender();
 		}
-		if (!this.writing && !drying) {
+		if (!this.writing && !drying && !moving) {
 			this.stopInk();
 		}
 	}
@@ -443,6 +518,7 @@ export class PlanApertureComponent implements Component {
 	}
 
 	scrollBy(delta: number): void {
+		if (this.isPreparing() && !this.draftOpen) return;
 		if (this.mode === "comment") {
 			return;
 		}
@@ -668,10 +744,17 @@ export class PlanApertureComponent implements Component {
 
 	/** A key pressed before the page is whole says so instead of acting. */
 	private holdWhileWriting(verb: string): boolean {
-		if (!this.writing) {
+		const phase = this.reviewPhase();
+		if (
+			phase === "ready" ||
+			(verb === "revise" && (phase === "interrupted" || phase === "failed"))
+		)
 			return false;
-		}
-		this.setNotice(`still writing · ${verb} when the page is whole`);
+		this.setNotice(
+			phase === "planning" || phase === "settling"
+				? `still writing · ${verb} when the page is whole`
+				: `${phase} · revise the unfinished draft before review`,
+		);
 		this.ui.requestRender();
 		return true;
 	}
@@ -714,6 +797,27 @@ export class PlanApertureComponent implements Component {
 	}
 
 	private handleReadInput(data: string): void {
+		if (
+			this.isPreparing() &&
+			(data.toLowerCase() === "d" ||
+				(this.draftOpen && matchesKey(data, "escape")))
+		) {
+			this.draftOpen = !this.draftOpen;
+			this.motion.setSuspended(this.draftOpen, this.now());
+			this.startInk();
+			this.ui.requestRender();
+			return;
+		}
+		if (this.isPreparing() && data.toLowerCase() === "x") {
+			this.onAction("stop");
+			return;
+		}
+		if (data.toLowerCase() === "m" && this.motionEnabled) {
+			this.motion.togglePause(this.now());
+			this.startInk();
+			this.ui.requestRender();
+			return;
+		}
 		// Wheel is handled by the TUI (scrollBy); clicks and hover land on the margin.
 		const pointer = parseSgrPointer(data);
 		if (pointer) {
@@ -1145,12 +1249,11 @@ export class PlanApertureComponent implements Component {
 	// ─── Render ──────────────────────────────────────────────────────────
 
 	render(width: number): string[] {
-		// One exclusive frame = one terminal height (never taller — avoids visual double paint)
+		this.refreshReviewPhase();
+		const now = this.now();
 		const termRows = Math.max(16, this.ui.terminal.rows);
 		const frameWidth = Math.max(1, width);
 		const frameHeight = Math.max(16, Math.min(this.frameRows, termRows));
-
-		// No box: the page sits centred at a reading measure, with space for margins.
 		const contentWidth = Math.min(
 			frameWidth,
 			MAX_CONTENT_COLS,
@@ -1168,20 +1271,109 @@ export class PlanApertureComponent implements Component {
 			1,
 			Math.floor(frameHeight * VERTICAL_MARGIN_RATIO),
 		);
-
-		// header · breath · body · breath · [comment · breath] · footer
+		const preparing = this.isPreparing();
+		const scene = preparing && !this.draftOpen && this.mode === "read";
+		const imageInk = ansiRgb(theme.getFgAnsi("text"));
+		const cell = getCellDimensions();
+		const imageCapable =
+			getCapabilities().images === "iterm2" &&
+			theme.getColorMode() === "truecolor" &&
+			imageInk !== undefined &&
+			Number.isFinite(cell.widthPx) &&
+			Number.isFinite(cell.heightPx) &&
+			cell.widthPx > 0 &&
+			cell.heightPx > 0 &&
+			cell.widthPx <= 64 &&
+			cell.heightPx <= 64;
+		if (
+			!preparing &&
+			(this.reducedMotion() ||
+				!imageCapable ||
+				this.preparationField?.frameWidth !== frameWidth)
+		) {
+			this.motion.stop();
+			this.preparationField = undefined;
+		}
+		this.motionEnabled =
+			imageCapable &&
+			this.mode === "read" &&
+			this.motion.isVisible(now) &&
+			(preparing || this.preparationField !== undefined);
+		const footerRows = preparing
+			? this.preparationFooterRows(contentWidth)
+			: [""];
 		const commentRows = this.mode === "comment" ? 2 : 0;
 		const bodyBudget = Math.max(
-			MIN_BODY_ROWS,
-			frameHeight - topMargin - bottomMargin - 4 - commentRows,
+			1,
+			frameHeight -
+				topMargin -
+				bottomMargin -
+				3 -
+				commentRows -
+				footerRows.length,
 		);
 		this.lastBodyBudget = bodyBudget;
-
 		this.indexTargets = [];
-		const body =
-			this.mode === "edit"
-				? this.renderEditBody(contentWidth, bodyBudget, frameWidth)
-				: this.renderPage(contentWidth, bodyBudget);
+		let body: { rows: string[]; state: string };
+		if (scene) {
+			this.sections = [];
+			this.hoverSection = undefined;
+			this.lastTextWidth = contentWidth;
+			this.hPanEnabled = false;
+			const rows = Array.from({ length: bodyBudget }, () => "");
+			const rowHeight = Math.max(1, Math.round(cell.heightPx));
+			const imageRows = Math.max(
+				0,
+				Math.min(13, Math.floor(240 / rowHeight), bodyBudget - 1),
+			);
+			if (
+				this.motionEnabled &&
+				imageRows * rowHeight >= 64 &&
+				contentWidth * cell.widthPx >= 64
+			) {
+				const columns = Math.max(
+					1,
+					Math.min(100, contentWidth, Math.floor(900 / cell.widthPx)),
+				);
+				const widthPx = Math.max(1, Math.round(columns * cell.widthPx));
+				const offset = Math.max(
+					0,
+					Math.floor((bodyBudget - imageRows - 1) / 2),
+				);
+				this.preparationField = {
+					frameWidth,
+					row: topMargin + 2 + offset,
+					rows: imageRows,
+					columns,
+					column: sidePad + Math.floor((contentWidth - columns) / 2) + 1,
+					widthPx,
+					rowHeight,
+				};
+				const index = this.motion.phaseIndex(now, this.reducedMotion());
+				const active =
+					index === 0 || index === 2
+						? "Indexing"
+						: index === 1
+							? "Tilling"
+							: "Weaving";
+				const legend = ["Indexing", "Tilling", "Weaving"]
+					.map((label) => theme.fg(label === active ? "text" : "dim", label))
+					.join("   ");
+				const legendRow = Math.min(bodyBudget - 1, offset + imageRows);
+				rows[legendRow] =
+					`${" ".repeat(Math.max(0, Math.floor((contentWidth - visibleWidth(legend)) / 2)))}${legend}`;
+			} else {
+				this.preparationField = undefined;
+			}
+			body = { rows, state: "Planning" };
+		} else {
+			if (preparing || this.reviewPhase() !== "ready")
+				this.preparationField = undefined;
+			body =
+				this.mode === "edit"
+					? this.renderEditBody(contentWidth, bodyBudget, frameWidth)
+					: this.renderPage(contentWidth, bodyBudget);
+		}
 		this.hit = {
 			bodyRow0: topMargin + 2,
 			bodyCol0: sidePad,
@@ -1189,35 +1381,103 @@ export class PlanApertureComponent implements Component {
 			textWidth: this.lastTextWidth,
 			viewOffset: this.editScroll,
 		};
-
-		const lines: string[] = [];
-		lines.push(
-			composeEnds(this.headerLeft(), theme.fg("dim", body.state), contentWidth),
+		if (!preparing) footerRows[0] = this.footerLine(contentWidth);
+		const cycleColumns =
+			imageCapable && preparing && contentWidth >= 16
+				? Math.max(1, Math.ceil(PLANNING_CYCLING_SIZE / cell.widthPx))
+				: 0;
+		const headerState = `${theme.fg("dim", body.state)}${cycleColumns > 0 ? " ".repeat(cycleColumns + 1) : ""}`;
+		const headerTitle =
+			preparing && contentWidth < 32
+				? theme.fg("dim", "plan")
+				: this.headerLeft();
+		let header = composeEnds(headerTitle, headerState, contentWidth);
+		if (this.phaseSource && visibleWidth(headerState) + 14 > contentWidth) {
+			// Narrow hosts yield the title, never the lifecycle/error status.
+			const reserved = cycleColumns > 0 ? cycleColumns + 1 : 0;
+			const status = truncateToWidth(
+				theme.fg("dim", body.state),
+				Math.max(1, contentWidth - reserved),
+				"…",
+			);
+			header = `${" ".repeat(Math.max(0, contentWidth - reserved - visibleWidth(status)))}${status}${" ".repeat(reserved)}`;
+		}
+		const lines = [header, "", ...body.rows, ""];
+		if (this.mode === "comment")
+			lines.push(theme.fg("text", `› ${this.commentDraft}${CURSOR_CH}`), "");
+		lines.push(...footerRows);
+		const frame: string[] = Array.from({ length: topMargin }, () =>
+			frameBlank(frameWidth),
 		);
-		lines.push("");
-		lines.push(...body.rows);
-		lines.push("");
-		if (this.mode === "comment") {
-			lines.push(theme.fg("text", `› ${this.commentDraft}${CURSOR_CH}`));
-			lines.push("");
-		}
-		lines.push(this.footerLine(contentWidth));
-
-		// Assemble exactly one frame of terminal height
-		const frame: string[] = [];
-		for (let i = 0; i < topMargin; i++) {
-			frame.push(frameBlank(frameWidth));
-		}
 		for (const line of lines) {
-			if (frame.length >= frameHeight - bottomMargin) {
-				break;
-			}
+			if (frame.length >= frameHeight - bottomMargin) break;
 			frame.push(placeInFrame(line, frameWidth, sidePad, contentWidth));
 		}
-		while (frame.length < frameHeight) {
-			frame.push(frameBlank(frameWidth));
+		while (frame.length < frameHeight) frame.push(frameBlank(frameWidth));
+		if (imageCapable && imageInk && this.motionEnabled) {
+			const ink: readonly [number, number, number] = [
+				imageInk.r,
+				imageInk.g,
+				imageInk.b,
+			];
+			if (cycleColumns > 0) {
+				const cycle = this.motion.renderCycling(
+					now,
+					Math.max(1, Math.round(cycleColumns * cell.widthPx)),
+					Math.max(1, Math.round(cell.heightPx)),
+					ink,
+					this.reducedMotion(),
+				);
+				if (cycle && topMargin < frame.length)
+					frame[topMargin] += planningStripSuffix(
+						{ base64: cycle, columns: cycleColumns },
+						sidePad + contentWidth - cycleColumns + 1,
+					);
+			}
+			const field = this.preparationField;
+			if (field && field.row + field.rows <= frameHeight - bottomMargin) {
+				const strips = this.motion.render(
+					now,
+					field.widthPx,
+					field.rowHeight,
+					field.rows,
+					ink,
+					this.reducedMotion(),
+				);
+				strips.forEach((base64, row) => {
+					frame[field.row + row] += planningStripSuffix(
+						{ base64, columns: field.columns },
+						field.column,
+					);
+				});
+			}
 		}
 		return frame.slice(0, frameHeight);
+	}
+
+	private preparationFooterRows(width: number): string[] {
+		const groups = [
+			`d ${this.draftOpen ? "back to preparation" : "view draft"}`,
+			...(this.motionEnabled
+				? [`m ${this.motion.isPaused ? "resume" : "pause"} motion`]
+				: []),
+			"x stop",
+			"q close",
+		];
+		const rows: string[] = [];
+		for (const group of groups) {
+			const last = rows.length - 1;
+			if (
+				last >= 0 &&
+				visibleWidth(rows[last]) + 3 + visibleWidth(group) <= width
+			)
+				rows[last] += ` · ${group}`;
+			else rows.push(...wrapWords(group, width));
+		}
+		return [
+			...rows.map((line) => theme.fg("dim", line)),
+			...wrapWords(WRITING_HINT, width).map((line) => theme.fg("muted", line)),
+		];
 	}
 
 	private headerLeft(): string {
@@ -1390,6 +1650,15 @@ export class PlanApertureComponent implements Component {
 		if (this.mode === "comment") {
 			return "commenting";
 		}
+		if (this.phaseSource) {
+			const phase = this.reviewPhase();
+			if (phase === "planning" || phase === "settling")
+				return this.draftOpen ? "Planning · draft (read only)" : "Planning";
+			if (phase === "interrupted")
+				return this.notice ?? "Interrupted · draft retained";
+			if (phase === "failed") return "Failed · draft retained";
+			if (!this.notice) return "Ready for review";
+		}
 		if (this.notice) {
 			return this.notice;
 		}
@@ -1472,16 +1741,29 @@ export class PlanApertureComponent implements Component {
 		if (this.mode === "comment") {
 			return theme.fg("dim", ACTIONS_COMMENT_LINE);
 		}
-		const nav = this.navHint();
-		if (this.writing) {
+		const nav =
+			this.navHint() +
+			(this.motionEnabled && this.reviewPhase() !== "ready"
+				? ` · m ${this.motion.isPaused ? "resume" : "pause"} motion`
+				: "");
+		const phase = this.reviewPhase();
+		if (phase === "interrupted" || phase === "failed")
+			return composeEnds(
+				theme.fg("muted", "s revise unfinished draft"),
+				theme.fg("dim", nav),
+				contentWidth,
+			);
+		if (phase !== "ready") {
+			const hint = WRITING_HINT;
 			// Narrow: the hint that explains the absent keys outranks navigation.
-			return visibleWidth(nav) + 2 + visibleWidth(WRITING_HINT) <= contentWidth
-				? composeEnds(
-						theme.fg("dim", nav),
-						theme.fg("dim", WRITING_HINT),
-						contentWidth,
-					)
-				: theme.fg("dim", WRITING_HINT);
+			return visibleWidth(nav) + 2 + visibleWidth(hint) <= contentWidth
+				? composeEnds(theme.fg("dim", nav), theme.fg("dim", hint), contentWidth)
+				: theme.fg(
+						"dim",
+						this.motionEnabled
+							? `m ${this.motion.isPaused ? "resume" : "pause"} · q close · planning`
+							: hint,
+					);
 		}
 		const keys = READY_KEYS.map(
 			([key, label]) =>
