@@ -110,7 +110,7 @@ describe("findLatestApprovedPlan", () => {
 				taskRef: "task",
 				label: artifactId,
 				body,
-				producer: { id: "agent", kind: "agent" },
+				producer: { id: "companion", kind: "companion" },
 			}),
 		);
 		ledger.recordApproval({
