@@ -277,7 +277,7 @@ describe("startup banner (threshold)", () => {
 			expect(output).not.toContain(gone);
 	});
 
-	it("shows no arc rows until the session store supplies them", () => {
+	it("shows no arc rows until supplied, then only the three newest threads", () => {
 		initTheme("light");
 		const component = banner();
 		const before = stripAnsi(component.render(160).join("\n"));
@@ -314,9 +314,9 @@ describe("startup banner (threshold)", () => {
 		expect(after).toContain("Start-screen redesign 7m ago");
 		expect(after).toContain("Damasio · somatic markers 2d ago");
 		expect(after).toContain("Firecrawl routing policy 5d ago");
-		expect(after).toContain("A fourth arc");
-		expect(after).toContain("A fifth arc");
-		// Five threads at most.
+		// Three threads at most, without exposing older sessions on the start screen.
+		expect(after).not.toContain("A fourth arc");
+		expect(after).not.toContain("A fifth arc");
 		expect(after).not.toContain("A sixth arc");
 	});
 

@@ -971,7 +971,7 @@ function findPainted(
 export class StartupBannerComponent implements Component {
 	private static readonly MAX_CONTENT_WIDTH = 132;
 	private static readonly AURELIAN_MAX_CONTENT_WIDTH = 118;
-	private static readonly MAX_RECENT_ARCS = 5;
+	private static readonly MAX_RECENT_ARCS = 3;
 	/** Folio sets its front matter about a third of the way across. */
 	private static readonly FRONT_MATTER_INDENT_RATIO = 0.34;
 	private static readonly ADDRESS = "Chief";
