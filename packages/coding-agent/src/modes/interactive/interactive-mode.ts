@@ -9648,8 +9648,9 @@ export class InteractiveMode {
 					maxLines,
 					metricsBefore: this.ui.getViewportMetrics?.(),
 				});
-				if (this.operationRail?.focused && this.operationRail.isExpanded()) {
-					this.operationRail.scrollBy(boundedLines);
+				const dock = this.planTodo ?? this.operationRail;
+				if (dock?.focused && dock.isExpanded()) {
+					dock.scrollBy(boundedLines);
 				} else if (this.ui.queueViewportScroll) {
 					this.ui.queueViewportScroll(boundedLines);
 				} else {
@@ -9669,12 +9670,13 @@ export class InteractiveMode {
 				control: command,
 				metricsBefore: this.ui.getViewportMetrics?.(),
 			});
+			const dock = this.planTodo ?? this.operationRail;
 			if (
 				(command === "scrollUp" || command === "scrollDown") &&
-				this.operationRail?.focused &&
-				this.operationRail.isExpanded()
+				dock?.focused &&
+				dock.isExpanded()
 			) {
-				this.operationRail.scrollBy(command === "scrollUp" ? -1 : 1);
+				dock.scrollBy(command === "scrollUp" ? -1 : 1);
 			} else if (command === "scrollUp") {
 				this.scrollTranscript(-1);
 			} else if (command === "scrollDown") {
@@ -9888,6 +9890,7 @@ export class InteractiveMode {
 	): void {
 		this.cancelOperationRailReveal();
 		this.operationRail?.leaveResult();
+		this.planTodo?.leaveResult();
 		this.ui.setFocus(this.editor);
 		if (scrollToComposer) this.ui.scrollViewportToBottom();
 		if (input !== undefined) this.editor.handleInput(input);
@@ -9897,13 +9900,14 @@ export class InteractiveMode {
 	/** Reveal an existing operation's captured result. Never execute/retry a tool. */
 	private openOperationRailResult(
 		id: string,
-		card: ToolTraceCardComponent,
+		card?: ToolTraceCardComponent,
 	): boolean {
 		const rail = this.operationRail;
-		if (!rail) return false;
+		const dock = rail ?? this.planTodo;
+		if (!dock) return false;
 		const entry = collectExpandableTools(this.chatContainer).find(
 			({ tool, card: owner }) =>
-				owner === card && tool.getOperationDockItem?.()?.id === id,
+				(!card || owner === card) && tool.getOperationDockItem?.()?.id === id,
 		);
 		if (!entry) return false;
 		this.cancelOperationRailReveal();
@@ -9915,20 +9919,20 @@ export class InteractiveMode {
 		this.operationRailRevealRequest = setImmediate(() => {
 			this.operationRailRevealRequest = undefined;
 			if (
-				this.operationRail !== rail ||
-				!rail.focused ||
-				!rail.isInspectingResult() ||
-				rail.getSelectedId() !== id ||
-				rail.getTraceCard() !== card
+				(this.operationRail ?? this.planTodo) !== dock ||
+				!dock.focused ||
+				!dock.isInspectingResult() ||
+				dock.getSelectedId() !== id ||
+				(rail && rail.getTraceCard() !== card)
 			)
 				return;
 			const frame = this.ui.getPaintedContentFrame();
 			if (!frame) {
-				rail.resultUnavailable();
+				dock.resultUnavailable();
 				return;
 			}
 			const boundary =
-				rail.getPaintedRange(frame.lines)?.start ?? frame.lines.length;
+				rail?.getPaintedRange(frame.lines)?.start ?? frame.lines.length;
 			for (let row = 0; row < boundary; row += 1) {
 				if (
 					!looksLikeToolHeaderLine(stripAnsiForHitTest(frame.lines[row] ?? ""))
@@ -9945,7 +9949,7 @@ export class InteractiveMode {
 					return;
 				}
 			}
-			rail.resultUnavailable();
+			dock.resultUnavailable();
 		});
 		return true;
 	}
@@ -10165,9 +10169,10 @@ export class InteractiveMode {
 	 * Closing returns input to the composer and restores the automatic live line.
 	 */
 	private toggleOperationRail(): void {
-		if (this.operationRail?.isInspectingResult()) {
-			this.operationRail.showIndex();
-			this.ui.setFocus(this.operationRail);
+		const inspectingDock = this.planTodo ?? this.operationRail;
+		if (inspectingDock?.isInspectingResult()) {
+			inspectingDock.showIndex();
+			this.ui.setFocus(inspectingDock);
 			return;
 		}
 		this.operationRailExpanded = !this.operationRailExpanded;
@@ -10236,7 +10241,14 @@ export class InteractiveMode {
 	 * opened index stays on its viewed group; newer groups are offered explicitly.
 	 */
 	private syncOperationRail(): void {
-		if (planTodoApplies(this.session.getPlanStepSnapshot())) {
+		const stepSnapshot = this.session.getPlanStepSnapshot();
+		// Completing the last step must not hand an open reader's Enter key to
+		// the composer. Keep the held list until Chief explicitly closes it.
+		if (
+			stepSnapshot &&
+			(planTodoApplies(stepSnapshot) ||
+				(this.planTodo && this.operationRailExpanded))
+		) {
 			this.clearOperationRail(false);
 			this.syncPlanTodo();
 			return;
@@ -10313,6 +10325,8 @@ export class InteractiveMode {
 		this.planTodo = new PlanTodoComponent({
 			ui: this.ui,
 			getSnapshot: () => this.session.getPlanStepSnapshot(),
+			getEffects: () => this.session.getPlanStepEffects(),
+			onOpenResult: (id) => this.openOperationRailResult(id),
 			isLive: () => this.session.isStreaming,
 			onClose: () => this.toggleOperationRail(),
 			onReturnToComposer: (input) => this.returnFromOperationRail(input),
@@ -10326,6 +10340,7 @@ export class InteractiveMode {
 
 	private clearPlanTodo(): void {
 		if (!this.planTodo) return;
+		this.cancelOperationRailReveal();
 		if (this.planTodo.focused) this.ui.setFocus(this.editor);
 		this.planTodo.dispose();
 		this.planTodo = undefined;

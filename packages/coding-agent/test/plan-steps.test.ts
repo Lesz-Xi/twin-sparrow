@@ -249,7 +249,7 @@ describe("projectPlanSteps and applyPlanStepCommand", () => {
 		});
 	});
 
-	it("names valid ids for an unknown step, and needs an approved plan", () => {
+	it("names valid ids for an unknown step, and needs an explicit list", () => {
 		expect(
 			run(plan(LEDGER_PLAN), [], { action: "done", step: "P7" }),
 		).toMatchObject({
@@ -258,7 +258,8 @@ describe("projectPlanSteps and applyPlanStepCommand", () => {
 		});
 		expect(run(undefined, [], { action: "start", step: "P1" })).toMatchObject({
 			ok: false,
-			error: "No approved plan in this session.",
+			error:
+				"No step list in this session. Declare a list first (action: declare).",
 		});
 	});
 });

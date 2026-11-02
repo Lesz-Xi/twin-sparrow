@@ -7,8 +7,10 @@ import {
 } from "@twin-sparrow/tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { KeybindingsManager } from "../src/core/keybindings.js";
+import type { PlanStepSnapshot } from "../src/core/plan-steps/plan-steps.js";
 import { CustomEditor } from "../src/modes/interactive/components/custom-editor.js";
 import type { OperationRailComponent } from "../src/modes/interactive/components/operation-rail.js";
+import { PlanTodoComponent } from "../src/modes/interactive/components/plan-todo.js";
 import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.js";
 import { ToolTraceCardComponent } from "../src/modes/interactive/components/tool-trace-card.js";
@@ -48,9 +50,13 @@ interface ModeFixture {
 	operationDockContainer: Container;
 	activeToolTraceCard: ToolTraceCardComponent;
 	operationRail?: OperationRailComponent;
+	planTodo?: PlanTodoComponent;
 	operationRailExpanded: boolean;
 	keybindings: KeybindingsManager;
-	session: { isStreaming: boolean };
+	session: {
+		isStreaming: boolean;
+		getPlanStepSnapshot(): PlanStepSnapshot | undefined;
+	};
 	setupOperationRailInputHandler(): void;
 	setupToolRowClickHandler(): void;
 	toggleOperationRail(): void;
@@ -92,7 +98,7 @@ function makeTool(id: string, ui: TUI, failed = false): ToolExecutionComponent {
 	});
 	return tool;
 }
-async function createFixture(customToggle = false) {
+async function createFixture(customToggle = false, ownList = false) {
 	const terminal = new TestTerminal();
 	const ui = new TUI(terminal, false);
 	const keybindings = new KeybindingsManager(
@@ -134,9 +140,46 @@ async function createFixture(customToggle = false) {
 		activeToolTraceCard: card,
 		operationRailExpanded: false,
 		keybindings,
-		// No approved plan: ⌃O stays the operations index.
 		runtimeHost: {
-			session: { isStreaming: false, getPlanStepSnapshot: () => undefined },
+			session: {
+				isStreaming: false,
+				getPlanStepSnapshot: () =>
+					ownList
+						? {
+								source: "own",
+								listId: "own:navigation",
+								planLabel: "Work",
+								steps: [
+									{ id: "1", label: "Inspect captured work", status: "active" },
+								],
+							}
+						: undefined,
+				getPlanStepEffects: () =>
+					new Map([
+						[
+							"1",
+							{
+								changed: [],
+								checked: [],
+								read: [],
+								ran: [
+									{
+										toolCallId: "first",
+										target: "test-first",
+										label: "command",
+										failed: true,
+									},
+									{
+										toolCallId: "second",
+										target: "test-second",
+										label: "command",
+										failed: false,
+									},
+								],
+							},
+						],
+					]),
+			},
 		},
 		maybeFlushDeferredViewportUpdatesAtBottom: vi.fn(),
 	}) as ModeFixture;
@@ -185,6 +228,7 @@ afterEach(() => {
 	for (const mode of fixtures.splice(0)) {
 		mode.operationRailInputUnsubscribe?.();
 		mode.clearOperationRail();
+		mode.planTodo?.dispose();
 		mode.ui.stop();
 	}
 	setKeybindings(new KeybindingsManager());
@@ -426,6 +470,68 @@ describe("operations index focus and transcript navigation", () => {
 		overlay.hide();
 		await settle();
 		expect(rail.focused).toBe(true);
+	});
+
+	it.each([false, true])(
+		"opens an own-list receipt in the existing result reader (remapped toggle=%s)",
+		async (remapped) => {
+			const f = await createFixture(remapped, true);
+			f.terminal.input(f.toggle);
+			await settle();
+			const todo = f.mode.planTodo;
+			expect(todo).toBeInstanceOf(PlanTodoComponent);
+			expect(todo?.focused).toBe(true);
+			expect(todo?.isInspectingResult()).toBe(false);
+			f.terminal.input("\r"); // disclose evidence explicitly
+			await settle();
+			expect(f.submit).not.toHaveBeenCalled();
+			f.terminal.input("\x1b[B"); // active step → first Ran receipt
+			f.terminal.input("\r");
+			await settle();
+			expect(todo?.isInspectingResult()).toBe(true);
+			expect(f.first.isExpanded()).toBe(true);
+			expect(f.second.isExpanded()).toBe(false);
+			expect(
+				f.ui
+					.getPaintedContentFrame()
+					?.lines.some((line) =>
+						stripAnsiForHitTest(line).includes("first-captured-line-10"),
+					),
+			).toBe(true);
+			f.terminal.input("\r");
+			expect(f.submit).not.toHaveBeenCalled();
+			f.terminal.input(f.toggle);
+			await settle();
+			expect(todo?.isInspectingResult()).toBe(false);
+			f.terminal.input("\x1b");
+			await settle();
+			expect(f.editor.focused).toBe(true);
+			expect(f.editor.getText()).toBe("untouched draft");
+			expect(f.submit).not.toHaveBeenCalled();
+		},
+	);
+
+	it("completion keeps an explicitly held list focused until Chief closes it", async () => {
+		const f = await createFixture(false, true);
+		f.terminal.input(f.toggle);
+		await settle();
+		const todo = f.mode.planTodo;
+		f.mode.session.getPlanStepSnapshot = () => ({
+			source: "own",
+			listId: "own:navigation",
+			planLabel: "Work",
+			steps: [{ id: "1", label: "Inspect captured work", status: "done" }],
+		});
+		f.mode.syncOperationRail();
+		await settle();
+		expect(f.mode.planTodo).toBe(todo);
+		expect(todo?.focused).toBe(true);
+		f.terminal.input("\r");
+		expect(f.submit).not.toHaveBeenCalled();
+		f.terminal.input(f.toggle);
+		await settle();
+		expect(f.editor.focused).toBe(true);
+		expect(f.editor.getText()).toBe("untouched draft");
 	});
 
 	it("uses a remapped toggle in both the editor and the index", async () => {

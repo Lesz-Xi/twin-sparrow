@@ -1,17 +1,14 @@
 /**
- * Plan steps — the approved plan's steps and where the work is (⌃O todo, T3).
+ * Steps for ⌃O: a human-approved plan or the companion's own list.
  *
- * Authority, in order:
- * 1. Steps exist only for the latest human-approved plan version in the
- *    session (bound to its digest). Revising and re-approving a plan starts a
- *    fresh list; nothing is remapped across digests.
- * 2. Step identity comes from the plan's explicit `Phase TODO Ledger` block
- *    (the format `/plan` already asks for). Without that block the agent may
- *    declare the steps once, under that approval. Steps are never guessed from
- *    headings or from the transcript.
- * 3. Status moves only through explicit events (agent tool calls), persisted
- *    as session custom entries and replayed in order. At most one step is
- *    active; `done` is the agent's claim, not verification.
+ * The newest approval/declaration wins (approval wins ties). Plan progress
+ * remains digest-bound; own-list progress has a separate identity and never
+ * implies approval. An approved plan with work left cannot be replaced by an
+ * own declaration. Plans without a ledger still accept one legacy declaration.
+ *
+ * Steps are explicit, never guessed from headings or tool calls. Status moves
+ * through persisted events, replayed in branch order. At most one step is
+ * active; `done` is the companion's claim, not verification.
  *
  * Pure module: no session, TUI or tool dependencies.
  */
@@ -26,7 +23,7 @@ export const MAX_PLAN_STEPS = 30;
 export const MAX_PLAN_STEP_LABEL_LENGTH = 120;
 
 export type PlanStepStatus = "open" | "active" | "done";
-export type PlanStepSource = "ledger" | "declared";
+export type PlanStepSource = "ledger" | "declared" | "own";
 
 export interface PlanStepDefinition {
 	readonly id: string;
@@ -49,13 +46,20 @@ export interface ApprovedPlanRef {
 	readonly approvedAt: string;
 }
 
-export interface PlanStepSnapshot {
-	readonly planArtifactId: string;
-	readonly planDigest: string;
+export type PlanStepSnapshot = {
 	readonly planLabel: string;
-	readonly source: PlanStepSource;
 	readonly steps: readonly PlanStep[];
-}
+} & (
+	| {
+			readonly source: "ledger" | "declared";
+			readonly planArtifactId: string;
+			readonly planDigest: string;
+	  }
+	| {
+			readonly source: "own";
+			readonly listId: string;
+	  }
+);
 
 export type PlanStepEvent =
 	| {
@@ -72,6 +76,24 @@ export type PlanStepEvent =
 			readonly schemaVersion: 1;
 			readonly type: "plan_step.status";
 			readonly planDigest: string;
+			readonly stepId: string;
+			readonly status: Exclude<PlanStepStatus, "open">;
+			readonly at: string;
+	  }
+	| {
+			readonly schemaVersion: 1;
+			readonly type: "plan_step.list_declared";
+			readonly listId: string;
+			readonly steps: readonly {
+				readonly id: string;
+				readonly label: string;
+			}[];
+			readonly at: string;
+	  }
+	| {
+			readonly schemaVersion: 1;
+			readonly type: "plan_step.list_status";
+			readonly listId: string;
 			readonly stepId: string;
 			readonly status: Exclude<PlanStepStatus, "open">;
 			readonly at: string;
@@ -187,7 +209,10 @@ function baseSteps(
 	plan: ApprovedPlanRef,
 	events: readonly PlanStepEvent[],
 ):
-	| { source: PlanStepSource; steps: readonly PlanStepDefinition[] }
+	| {
+			source: Exclude<PlanStepSource, "own">;
+			steps: readonly PlanStepDefinition[];
+	  }
 	| undefined {
 	const ledger = parsePhaseTodoLedger(plan.body);
 	if (ledger.length > 0) return { source: "ledger", steps: ledger };
@@ -211,7 +236,7 @@ export function planTitle(plan: ApprovedPlanRef): string {
 	return plan.label;
 }
 
-export function projectPlanSteps(
+function projectApprovedPlanSteps(
 	plan: ApprovedPlanRef | undefined,
 	events: readonly PlanStepEvent[],
 ): PlanStepSnapshot | undefined {
@@ -224,10 +249,8 @@ export function projectPlanSteps(
 	for (const event of events) {
 		if (event.type !== "plan_step.status") continue;
 		if (event.planDigest !== plan.digest || !status.has(event.stepId)) continue;
-		if (event.status === "active") {
-			for (const [id, current] of status) {
-				if (current === "active") status.set(id, "open");
-			}
+		for (const [id, current] of status) {
+			if (current === "active") status.set(id, "open");
 		}
 		status.set(event.stepId, event.status);
 	}
@@ -242,6 +265,46 @@ export function projectPlanSteps(
 			status: status.get(step.id) ?? "open",
 		})),
 	};
+}
+
+/** Newest authority wins, including an approval whose plan has no list yet. */
+export function projectPlanSteps(
+	plan: ApprovedPlanRef | undefined,
+	events: readonly PlanStepEvent[],
+): PlanStepSnapshot | undefined {
+	let declared:
+		| Extract<PlanStepEvent, { type: "plan_step.list_declared" }>
+		| undefined;
+	let declarationIndex = -1;
+	for (const [index, event] of events.entries()) {
+		if (event.type !== "plan_step.list_declared") continue;
+		if (declared && event.at < declared.at) continue;
+		declared = event;
+		declarationIndex = index;
+	}
+	if (!declared || (plan && plan.approvedAt >= declared.at)) {
+		return projectApprovedPlanSteps(plan, events);
+	}
+	const steps: PlanStep[] = declared.steps.map((step) => ({
+		...step,
+		status: "open",
+	}));
+	for (const event of events.slice(declarationIndex + 1)) {
+		if (
+			event.type !== "plan_step.list_status" ||
+			event.listId !== declared.listId
+		)
+			continue;
+		const target = steps.find((step) => step.id === event.stepId);
+		if (!target) continue;
+		for (const [index, step] of steps.entries()) {
+			if (step.id === target.id)
+				steps[index] = { ...step, status: event.status };
+			else if (step.status === "active")
+				steps[index] = { ...step, status: "open" };
+		}
+	}
+	return { source: "own", listId: declared.listId, planLabel: "Work", steps };
 }
 
 // ---------------------------------------------------------------------------
@@ -288,22 +351,16 @@ export function applyPlanStepCommand(
 	command: PlanStepCommand,
 	at: string,
 ): PlanStepCommandResult {
-	if (!plan) {
-		return { ok: false, error: "No approved plan in this session." };
-	}
 	const snapshot = projectPlanSteps(plan, events);
 	if (command.action === "declare") {
-		if (snapshot?.source === "ledger") {
+		const approved = projectApprovedPlanSteps(plan, events);
+		if (approved?.steps.some((step) => step.status !== "done")) {
 			return {
 				ok: false,
 				error:
-					"The approved plan already lists its steps in its Phase TODO Ledger; use start and done.",
-			};
-		}
-		if (snapshot) {
-			return {
-				ok: false,
-				error: "Steps were already declared for this approved plan.",
+					approved.source === "ledger"
+						? "The approved plan already lists its steps in its Phase TODO Ledger and has steps left; use start and done."
+						: "Steps were already declared for this approved plan and it has steps left; use start and done.",
 			};
 		}
 		const labels = command.steps.map(cleanLabel).filter(Boolean);
@@ -316,22 +373,34 @@ export function applyPlanStepCommand(
 				error: `Declare at most ${MAX_PLAN_STEPS} steps.`,
 			};
 		}
+		const steps = declaredSteps(labels);
 		return {
 			ok: true,
-			event: {
-				schemaVersion: 1,
-				type: "plan_step.declared",
-				planDigest: plan.digest,
-				steps: declaredSteps(labels),
-				at,
-			},
+			event:
+				plan && !approved && snapshot?.source !== "own"
+					? {
+							schemaVersion: 1,
+							type: "plan_step.declared",
+							planDigest: plan.digest,
+							steps,
+							at,
+						}
+					: {
+							schemaVersion: 1,
+							type: "plan_step.list_declared",
+							// Pure, branch-local identity, unique even for equal clock ticks.
+							listId: `own:${at}:${events.length}`,
+							steps,
+							at,
+						},
 		};
 	}
 	if (!snapshot) {
 		return {
 			ok: false,
-			error:
-				"The approved plan has no step list yet. Declare its steps first (action: declare).",
+			error: plan
+				? "The approved plan has no step list yet. Declare its steps first (action: declare)."
+				: "No step list in this session. Declare a list first (action: declare).",
 		};
 	}
 	const stepId = resolveStepId(snapshot, command.step);
@@ -344,17 +413,32 @@ export function applyPlanStepCommand(
 	}
 	const target = command.action === "start" ? "active" : "done";
 	const current = snapshot.steps.find((step) => step.id === stepId)?.status;
-	if (current === target) return { ok: true, event: undefined };
+	if (
+		current === target &&
+		(target === "active" ||
+			!snapshot.steps.some((step) => step.status === "active"))
+	)
+		return { ok: true, event: undefined };
 	return {
 		ok: true,
-		event: {
-			schemaVersion: 1,
-			type: "plan_step.status",
-			planDigest: plan.digest,
-			stepId,
-			status: target,
-			at,
-		},
+		event:
+			snapshot.source === "own"
+				? {
+						schemaVersion: 1,
+						type: "plan_step.list_status",
+						listId: snapshot.listId,
+						stepId,
+						status: target,
+						at,
+					}
+				: {
+						schemaVersion: 1,
+						type: "plan_step.status",
+						planDigest: snapshot.planDigest,
+						stepId,
+						status: target,
+						at,
+					},
 	};
 }
 
@@ -378,15 +462,24 @@ function isNonEmptyString(value: unknown): value is string {
 
 export function isPlanStepEvent(value: unknown): value is PlanStepEvent {
 	if (!isRecord(value) || value.schemaVersion !== 1) return false;
-	if (!isNonEmptyString(value.planDigest) || !isNonEmptyString(value.at))
-		return false;
-	if (value.type === "plan_step.status") {
+	if (!isNonEmptyString(value.at)) return false;
+	const own =
+		value.type === "plan_step.list_status" ||
+		value.type === "plan_step.list_declared";
+	if (!isNonEmptyString(own ? value.listId : value.planDigest)) return false;
+	if (
+		value.type === "plan_step.status" ||
+		value.type === "plan_step.list_status"
+	) {
 		return (
 			isNonEmptyString(value.stepId) &&
 			(value.status === "active" || value.status === "done")
 		);
 	}
-	if (value.type === "plan_step.declared") {
+	if (
+		value.type === "plan_step.declared" ||
+		value.type === "plan_step.list_declared"
+	) {
 		return (
 			Array.isArray(value.steps) &&
 			value.steps.length > 0 &&
@@ -396,7 +489,9 @@ export function isPlanStepEvent(value: unknown): value is PlanStepEvent {
 					isRecord(step) &&
 					isNonEmptyString(step.id) &&
 					isNonEmptyString(step.label),
-			)
+			) &&
+			(!own ||
+				new Set(value.steps.map((step) => step.id)).size === value.steps.length)
 		);
 	}
 	return false;
@@ -424,6 +519,8 @@ export function formatPlanStepsText(snapshot: PlanStepSnapshot): string {
 	const lines = [
 		`${snapshot.planLabel} · ${done} of ${snapshot.steps.length} done`,
 	];
+	if (snapshot.source === "own")
+		lines.push("its own list · not an approved plan");
 	for (const step of snapshot.steps) {
 		const mark = step.status === "done" ? "[x]" : "[ ]";
 		const now = step.status === "active" ? "  ← now" : "";

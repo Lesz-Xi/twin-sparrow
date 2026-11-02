@@ -15,6 +15,24 @@ function fakeUi(): TUI {
 }
 
 describe("readable operation row grammar", () => {
+	it.each([
+		["git status --short", "execute"],
+		["git diff", "execute"],
+		["node_modules/.bin/tsgo --noEmit", "verify"],
+		["tsc --noEmit", "verify"],
+	])("uses shared classification for %s", (command, section) => {
+		const tool = new ToolExecutionComponent(
+			"bash",
+			"section",
+			{ command },
+			{},
+			undefined,
+			fakeUi(),
+			"/tmp",
+		);
+		expect(tool.getTraceSection()).toBe(section);
+	});
+
 	it("renders a collapsed action-first row with a lightweight disclosure", () => {
 		const tool = new ToolExecutionComponent(
 			"write",

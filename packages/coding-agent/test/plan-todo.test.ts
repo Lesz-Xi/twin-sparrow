@@ -2,6 +2,7 @@ import { Container, type TUI, visibleWidth } from "@twin-sparrow/tui";
 import stripAnsi from "strip-ansi";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { PlanStepSnapshot } from "../src/core/plan-steps/plan-steps.js";
+import type { StepEffects } from "../src/core/plan-steps/step-effects.js";
 import {
 	PlanTodoComponent,
 	planTodoApplies,
@@ -33,10 +34,14 @@ function todo(options?: {
 	live?: boolean;
 	onClose?: () => void;
 	onReturnToComposer?: (input?: string) => void;
+	effects?: ReadonlyMap<string, StepEffects>;
+	onOpenResult?: (id: string) => boolean;
 }) {
 	const component = new PlanTodoComponent({
 		ui,
 		getSnapshot: () => options?.snapshot ?? SNAPSHOT,
+		getEffects: () => options?.effects ?? new Map(),
+		onOpenResult: options?.onOpenResult,
 		isLive: () => options?.live ?? true,
 		onClose: options?.onClose,
 		onReturnToComposer: options?.onReturnToComposer,
@@ -48,20 +53,38 @@ function todo(options?: {
 const plain = (lines: string[]) => lines.map((line) => stripAnsi(line));
 
 describe("PlanTodoComponent (T3)", () => {
-	it("expanded: title, tally, rule, two marks and one lit row", () => {
+	it("expanded: quiet header, explicit provenance, two marks and one lit row", () => {
 		const component = todo();
 		component.setExpanded(true);
 		const lines = plain(component.render(120));
-		expect(lines[0]).toMatch(/^ {2}Todo · Native artifacts\s+1 of 6 done$/);
-		expect(lines[1]).toMatch(/^ {2}─+$/);
-		expect(lines[2]).toBe("    [x] P0  Freeze the native contract");
-		expect(lines[3]).toMatch(
+		expect(lines[0]).toMatch(/^ {2}Todo · Native artifacts\s+1 of 6$/);
+		expect(lines[1]).toBe("  approved plan");
+		expect(lines[2]).toBe("");
+		expect(lines[3]).toBe("    [x] P0  Freeze the native contract");
+		expect(lines[4]).toMatch(
 			/^ {2}› \[ \] P1 {2}Create and keep a real object\s+now$/,
 		);
-		expect(lines[4]).toBe("    [ ] P2  Preview a saved revision");
-		expect(lines.at(-1)).toBe("  Esc Composer · ctrl+o Close");
-		// No tool calls, no gates: one row per step plus header, rule and keys.
-		expect(lines).toHaveLength(SNAPSHOT.steps.length + 3);
+		expect(lines[5]).toBe("    [ ] P2  Preview a saved revision");
+		expect(lines.at(-1)).toBe("  ↑↓ select · Enter details · Esc");
+		// No tool calls, no gates: only steps, provenance, spacing and one key line.
+		expect(lines).toHaveLength(SNAPSHOT.steps.length + 5);
+	});
+
+	it("keeps own-list provenance distinct from approved plans at narrow widths", () => {
+		const component = todo({
+			snapshot: {
+				source: "own",
+				listId: "own:1",
+				planLabel: "Work",
+				steps: SNAPSHOT.steps,
+			},
+		});
+		component.setExpanded(true);
+		expect(plain(component.render(120))).toContain("  own list");
+		for (const width of [24, 40, 80, 120]) {
+			for (const line of component.render(width))
+				expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+		}
 	});
 
 	it("never paints wider than the terminal", () => {
@@ -78,7 +101,7 @@ describe("PlanTodoComponent (T3)", () => {
 
 	it("collapsed: one line while work is live, nothing at rest", () => {
 		expect(plain(todo({ live: true }).render(120))).toEqual([
-			"  Todo  P1 Create and keep a real object · 1 of 6 done  ctrl+o",
+			"  Todo  Create and keep a real object · 1/6  ctrl+o",
 		]);
 		expect(todo({ live: false }).render(120)).toEqual([]);
 	});
@@ -134,7 +157,11 @@ describe("⌃O chooses the todo over the operations index", () => {
 			},
 			editor: {},
 			runtimeHost: {
-				session: { isStreaming: false, getPlanStepSnapshot: () => snapshot },
+				session: {
+					isStreaming: false,
+					getPlanStepSnapshot: () => snapshot,
+					getPlanStepEffects: () => new Map(),
+				},
 			},
 			keybindings: { matches: () => false },
 			operationDockContainer: new Container(),
@@ -166,6 +193,20 @@ describe("⌃O chooses the todo over the operations index", () => {
 		expect(h.showStatus).toHaveBeenCalledWith(
 			"No operations in this session yet.",
 		);
+	});
+
+	it("opens an own list without implying a human approval", () => {
+		const { h, setFocus } = mode({
+			source: "own",
+			listId: "own:1",
+			planLabel: "Work",
+			steps: SNAPSHOT.steps,
+		});
+		call(h, "toggleOperationRail");
+		const dock = (h.operationDockContainer as Container).children[0];
+		expect(dock).toBeInstanceOf(PlanTodoComponent);
+		expect(setFocus).toHaveBeenCalledWith(dock);
+		expect(plain(dock?.render(120) ?? [])).toContain("  own list");
 	});
 
 	it("closing unmounts it at rest", () => {

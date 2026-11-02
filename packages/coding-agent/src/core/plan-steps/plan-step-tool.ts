@@ -19,7 +19,7 @@ const schema = Type.Object(
 			[Type.Literal("start"), Type.Literal("done"), Type.Literal("declare")],
 			{
 				description:
-					"start: the step you are working on now. done: you finished it. declare: list the approved plan's steps once, only when the plan has no Phase TODO Ledger.",
+					"start: the step you are working on now. done: you finished it. declare: create your own list when no approved plan has steps left, or list an approved plan's steps once when it has no Phase TODO Ledger.",
 			},
 		),
 		step: Type.Optional(
@@ -30,7 +30,7 @@ const schema = Type.Object(
 		),
 		steps: Type.Optional(
 			Type.Array(Type.String({ maxLength: MAX_PLAN_STEP_LABEL_LENGTH }), {
-				description: "Step labels in plan order, for declare.",
+				description: "Step labels in work order, for declare.",
 				maxItems: MAX_PLAN_STEPS,
 			}),
 		),
@@ -48,7 +48,7 @@ export interface PlanStepToolHost {
 function toCommand(params: Static<typeof schema>): PlanStepCommand {
 	if (params.action === "declare") {
 		if (!params.steps?.length)
-			throw new Error("declare needs steps: the plan's step labels in order.");
+			throw new Error("declare needs steps: short step labels in work order.");
 		return { action: "declare", steps: params.steps };
 	}
 	if (!params.step?.trim())
@@ -57,7 +57,7 @@ function toCommand(params: Static<typeof schema>): PlanStepCommand {
 }
 
 /**
- * Moves the approved plan's steps. It records claims only: `done` is what
+ * Moves the shown list's steps. It records claims only: `done` is what
  * the agent says, not a verification, and the tool touches no files.
  */
 export function createPlanStepToolDefinition(
@@ -67,9 +67,11 @@ export function createPlanStepToolDefinition(
 		name: PLAN_STEP_TOOL_NAME,
 		label: "Plan step",
 		description:
-			"Mark progress through the plan Chief approved in this session: start a step before working on it, mark it done when finished. Records progress only; it does not verify work or change files.",
-		promptSnippet: "Mark progress through the approved plan's steps",
+			"Declare your own work list or mark progress through the plan Chief approved: start a step before working on it, mark it done when finished. An own list is not an approved plan. Records claims only; it does not verify work or change files.",
+		promptSnippet:
+			"Declare a work list or mark progress through the shown steps",
 		promptGuidelines: [
+			"For a request needing three or more steps, when no approved plan has steps left, first declare a short own list with plan_step. Never declare a list for a one-answer request. An own list is not an approved plan. Start each step before its tools run and mark it done afterward; calls without an active step appear before the list. Replace an own list only with an explicit new declare.",
 			"While executing a plan Chief approved, call plan_step with action start before working on a step and action done after finishing it, so Chief's step list stays true. If plan_step reports the plan has no step list, declare the steps once from the approved plan.",
 		],
 		parameters: schema,

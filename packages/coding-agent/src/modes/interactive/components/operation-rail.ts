@@ -1,11 +1,11 @@
 import {
 	type Component,
 	matchesKey,
-	sliceByColumn,
 	type TUI,
 	truncateToWidth,
 	visibleWidth,
 } from "@twin-sparrow/tui";
+import { bashPurpose } from "../../../core/tool-effects.js";
 import { theme } from "../theme/theme.js";
 import { stripAnsiForHitTest } from "./sgr-mouse.js";
 import type {
@@ -40,29 +40,17 @@ function cleanLabel(value: string): string {
 	return cleanToolReadingText(value).replace(/\s+/g, " ").trim();
 }
 
-/** Keep both command identity and its ending target when a column must be shortened. */
-function middleFit(value: string, width: number): string {
-	if (visibleWidth(value) <= width) return value;
-	if (width < 8) return truncateToWidth(value, Math.max(0, width));
-	const head = Math.floor((width - 1) / 3);
-	const tail = width - head - 1;
-	return `${sliceByColumn(value, 0, head, true)}…${sliceByColumn(value, visibleWidth(value) - tail, tail, true)}`;
-}
-
-function describeOperation(item: OperationDockItem): {
-	primary: string;
-	target: string;
-} {
+/** A display-only summary; commands and full targets stay in the existing result reader. */
+function describeOperation(item: OperationDockItem): string {
 	const name = item.toolName.charAt(0).toUpperCase() + item.toolName.slice(1);
-	const target = cleanLabel(item.target ?? item.summary).replace(/^\$\s+/, "");
+	if (item.toolName === "bash")
+		return `${name}  ${cleanLabel(bashPurpose(item.target ?? item.summary) ?? "command")}`;
+	const target = cleanLabel(item.target ?? item.summary);
 	const isFile = ["read", "write", "edit"].includes(item.toolName);
-	const basename = target.split(/[/\\]/).filter(Boolean).at(-1) ?? target;
-	return {
-		primary: `${name}  ${isFile ? basename : cleanLabel(item.summary).replace(/^\$\s+/, "")}`,
-		target: isFile
-			? target.slice(0, Math.max(0, target.length - basename.length))
-			: target,
-	};
+	const label = isFile
+		? (target.split(/[/\\]/).filter(Boolean).at(-1) ?? target)
+		: cleanLabel(item.summary);
+	return `${name}  ${label}`;
 }
 
 /**
@@ -345,37 +333,21 @@ export class OperationRailComponent implements Component {
 				items.find((item) => item.status === "running") ??
 				items.find((item) => item.status === "queued");
 			if (!active) return [];
-			const tally = [
-				counts.running ? `${counts.running} running` : "",
-				counts.queued ? `${counts.queued} queued` : "",
-			]
-				.filter(Boolean)
-				.join(" · ");
+			const prefix = `  ${theme.fg("muted", width < 40 ? "Ops" : "Operations")}  `;
+			const tail = ` · ${counts.error ? `${theme.fg("error", `${counts.error} failed`)} · ` : ""}${active.status === "running" ? "now" : "queued"}  ${theme.fg("dim", hint)}`;
+			const label = truncateToWidth(
+				describeOperation(active),
+				Math.max(0, width - visibleWidth(prefix) - visibleWidth(tail)),
+			);
 			return [
-				truncateToWidth(
-					`  ${theme.fg("muted", "Operations")}  ${theme.fg("text", describeOperation(active).primary)}  ${theme.fg("muted", tally)}  ${theme.fg("dim", hint)}`,
-					width,
-				),
+				truncateToWidth(`${prefix}${theme.fg("text", label)}${tail}`, width),
 			];
 		}
 		const lines: string[] = [];
 		const rowIds = new Map<number, string>();
 		const available = Math.max(1, width - 2);
 		const latest = this.traceCard === this.latestTraceCard;
-		const title = `Operations · ${latest ? "latest group" : "pinned group"}`;
-		const tally = `${counts.running} running · ${counts.queued} queued · ${counts.done} completed · ${counts.error} failed`;
-		lines.push(`  ${theme.fg("text", theme.bold(title))}`);
-		if (visibleWidth(tally) <= available)
-			lines.push(`  ${theme.fg("muted", tally)}`);
-		else {
-			lines.push(
-				`  ${theme.fg("muted", `${counts.running} running · ${counts.queued} queued`)}`,
-			);
-			lines.push(
-				`  ${theme.fg("muted", `${counts.done} completed · ${counts.error} failed`)}`,
-			);
-		}
-		lines.push(`  ${theme.fg("borderMuted", "─".repeat(available))}`);
+		const title = latest ? "Operations" : "Operations · earlier";
 		const selected = Math.max(
 			0,
 			items.findIndex((item) => item.id === this.selectedId),
@@ -389,58 +361,81 @@ export class OperationRailComponent implements Component {
 		if (selected >= this.windowStart + capacity)
 			this.windowStart = selected - capacity + 1;
 		const visible = items.slice(this.windowStart, this.windowStart + capacity);
+		const count =
+			items.length > capacity
+				? `${this.windowStart + 1}–${this.windowStart + visible.length}/${items.length}`
+				: String(items.length);
+		const tally = `${counts.error ? `${counts.error} failed · ` : ""}${count}`;
+		const heading = truncateToWidth(
+			title,
+			Math.max(0, available - visibleWidth(tally) - 2),
+		);
+		const gap = Math.max(
+			2,
+			available - visibleWidth(heading) - visibleWidth(tally),
+		);
+		lines.push(
+			`  ${theme.fg("text", theme.bold(heading))}${" ".repeat(gap)}${theme.fg(counts.error ? "error" : "muted", tally)}`,
+			"",
+		);
 		for (const item of visible) {
 			const selected = this.focused && item.id === this.selectedId;
-			const label = describeOperation(item);
 			const status =
 				item.status === "error"
-					? "× Failed  "
+					? "failed"
 					: item.status === "running"
-						? "Running  "
+						? "now"
 						: item.status === "queued"
-							? "Queued  "
+							? "queued"
 							: "";
-			const lead = `${selected ? "›" : " "} ${status}${label.primary}`;
-			const primaryWidth = Math.max(
-				12,
-				Math.min(visibleWidth(lead), Math.floor(available * 0.55)),
+			const prefix = `  ${selected ? "›" : " "} `;
+			const label = truncateToWidth(
+				describeOperation(item),
+				Math.max(
+					0,
+					width -
+						visibleWidth(prefix) -
+						visibleWidth(status) -
+						(status ? 2 : 0),
+				),
 			);
-			const primary = truncateToWidth(
-				lead,
-				label.target && width >= 55 ? primaryWidth : available,
-			);
-			const primaryText = theme.fg(
-				item.status === "error" ? "error" : "text",
-				selected ? theme.bold(primary) : primary,
-			);
-			const row =
-				label.target && width >= 55
-					? `${primaryText}${" ".repeat(Math.max(2, primaryWidth - visibleWidth(primary) + 2))}${theme.fg("muted", middleFit(label.target, Math.max(1, available - primaryWidth - 2)))}`
-					: primaryText;
+			const gap = status
+				? " ".repeat(
+						Math.max(
+							2,
+							width -
+								visibleWidth(prefix) -
+								visibleWidth(label) -
+								visibleWidth(status),
+						),
+					)
+				: "";
+			const color =
+				item.status === "error"
+					? "error"
+					: item.status === "done"
+						? "dim"
+						: "text";
 			rowIds.set(lines.length, item.id);
-			lines.push(`  ${row}`);
+			lines.push(
+				`${prefix}${theme.fg(color, label)}${gap}${theme.fg(item.status === "error" ? "error" : "muted", status)}`,
+			);
 		}
 		if (!items.length)
 			lines.push(`  ${theme.fg("muted", "No operations in this group.")}`);
-		const current = items.find((item) => item.id === this.selectedId);
-		if (current)
-			lines.push(
-				`  ${theme.fg("dim", middleFit(`Target: ${cleanLabel(current.target ?? current.summary)}`, available))}`,
-			);
-		lines.push(
-			`  ${theme.fg("muted", `Showing ${visible.length ? this.windowStart + 1 : 0}–${this.windowStart + visible.length} of ${items.length}${!latest ? " · L Latest group" : ""}`)}`,
-		);
 		if (this.feedback) lines.push(`  ${theme.fg("warning", this.feedback)}`);
-		if (width >= 85)
-			lines.push(
-				`  ${theme.fg("dim", `↑↓ Select · Enter Open result · F Next failed · Esc Composer · ${hint} Close`)}`,
-			);
-		else {
-			lines.push(`  ${theme.fg("dim", "↑↓ Select · Enter Open result")}`);
-			lines.push(
-				`  ${theme.fg("dim", `F Failed · Esc Composer · ${hint} Close`)}`,
-			);
-		}
+		const keys = this.inspecting
+			? width >= 40
+				? `↑↓ scroll · ${hint} list · Esc`
+				: `↑↓ · ${hint} · Esc`
+			: width >= 40
+				? "↑↓ select · Enter result · Esc"
+				: "↑↓ · Enter · Esc";
+		const footer =
+			width < 40 && !latest && !this.inspecting
+				? "↑↓ · Enter · L · Esc"
+				: `${keys}${!latest ? " · L latest" : ""}`;
+		lines.push("", `  ${theme.fg("dim", footer)}`);
 		const fitted = lines.map((line) => truncateToWidth(line, width));
 		this.painted = {
 			lines: fitted.map((line) => stripAnsiForHitTest(line).trimEnd()),

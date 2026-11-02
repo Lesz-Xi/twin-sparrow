@@ -142,6 +142,10 @@ import {
 	restorePlanStepEvents,
 } from "./plan-steps/plan-steps.js";
 import {
+	projectStepEffects,
+	type StepEffects,
+} from "./plan-steps/step-effects.js";
+import {
 	expandPromptTemplate,
 	type PromptTemplate,
 } from "./prompt-templates.js";
@@ -579,8 +583,15 @@ export class AgentSession {
 	private _workingState: WorkingState;
 	private _runtimeClaimStore = new RuntimeClaimStore();
 	private _reviewableArtifactLedger = new ReviewableArtifactLedger();
-	/** Step progress for the latest approved plan; rebuilt with the artifact ledger. */
+	/** Explicit plan/own-list progress, rebuilt with the artifact ledger. */
 	private _planStepEvents: PlanStepEvent[] = [];
+	private _planStepEffectsCache:
+		| {
+				readonly sessionId: string;
+				readonly leafId: string | null;
+				readonly effects: ReadonlyMap<string, StepEffects>;
+		  }
+		| undefined;
 	private _activeCompanion: AssistantCompanion | undefined = undefined;
 	/** The routing decision behind `_activeCompanion`, made when Chief's prompt arrived. */
 	private _activeCompanionDecision: CompanionRoutingDecision | undefined =
@@ -1025,19 +1036,37 @@ export class AgentSession {
 		this._reviewableArtifactLedger.rebuild(
 			restoreReviewableArtifactEvents(branch),
 		);
-		// Plan step progress is bound to approved plan versions: same lifecycle.
 		this._planStepEvents = restorePlanStepEvents(branch);
+		this._planStepEffectsCache = undefined;
 	}
 
 	/**
-	 * The latest approved plan's steps and their status, or undefined when no
-	 * approved plan has a step list. `done` is the agent's claim.
+	 * The newest approved-plan/own-list authority, or undefined without explicit
+	 * steps. `done` is the companion's claim, not a verification.
 	 */
 	getPlanStepSnapshot(): PlanStepSnapshot | undefined {
 		return projectPlanSteps(
 			findLatestApprovedPlan(this._reviewableArtifactLedger.project()),
 			this._planStepEvents,
 		);
+	}
+
+	/** Persisted effects; repeated paints of one branch leaf do not re-walk it. */
+	getPlanStepEffects(): ReadonlyMap<string, StepEffects> {
+		const sessionId = this.sessionManager.getSessionId();
+		const leafId = this.sessionManager.getLeafId();
+		if (
+			this._planStepEffectsCache?.sessionId === sessionId &&
+			this._planStepEffectsCache.leafId === leafId
+		) {
+			return this._planStepEffectsCache.effects;
+		}
+		const snapshot = this.getPlanStepSnapshot();
+		const effects: ReadonlyMap<string, StepEffects> = snapshot
+			? projectStepEffects(this.sessionManager.getBranch(), snapshot)
+			: new Map();
+		this._planStepEffectsCache = { sessionId, leafId, effects };
+		return effects;
 	}
 
 	private _createPlanStepToolDefinition(): ToolDefinition {
