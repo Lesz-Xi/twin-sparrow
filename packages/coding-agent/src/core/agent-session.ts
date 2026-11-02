@@ -187,6 +187,7 @@ import {
 	SessionManager,
 } from "./session-manager.js";
 import { SettingsManager } from "./settings-manager.js";
+import { noteShellEvidence } from "./shell-evidence.js";
 import { shouldIncludeSidecarContextForPrompt } from "./sidecar-prompt-policy.js";
 import { type SidecarContext, sidecarWatcher } from "./sidecar-watcher.js";
 import {
@@ -3325,6 +3326,9 @@ export class AgentSession {
 			deliverAs?: "steer" | "followUp" | "nextTurn";
 		},
 	): Promise<void> {
+		// A command that ran outside the bash tool (a background run) counts
+		// as evidence the way a bash result does, whenever it is delivered.
+		this._workingState = noteShellEvidence(this._workingState, message.details);
 		const appMessage = {
 			role: "custom" as const,
 			customType: message.customType,

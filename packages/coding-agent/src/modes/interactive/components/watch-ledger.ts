@@ -57,7 +57,8 @@ function formatBytes(bytes: number): string {
 function runOutcome(run: BackgroundRun, now: number): string {
 	switch (run.status) {
 		case "running":
-			return `running · ${formatElapsed(run.elapsed(now))}`;
+			if (run.stopping) return `stopping · ${formatElapsed(run.elapsed(now))}`;
+			return `${run.outlivedShell ? "shell exited, still running" : "running"} · ${formatElapsed(run.elapsed(now))}`;
 		case "stopped":
 			return `stopped · ${formatElapsed(run.elapsed(now))}`;
 		case "failed":
@@ -68,11 +69,16 @@ function runOutcome(run: BackgroundRun, now: number): string {
 }
 
 function runMark(run: BackgroundRun): string {
-	if (run.status === "running") return theme.fg("muted", "◦");
-	if (run.status === "stopped") return theme.fg("dim", "·");
-	return run.status === "failed" || (run.exitCode ?? 0) !== 0
-		? theme.fg("error", "✕")
-		: theme.fg("muted", "✓");
+	switch (run.outcome) {
+		case "running":
+			return theme.fg("muted", "◦");
+		case "stopped":
+			return theme.fg("dim", "·");
+		case "failed":
+			return theme.fg("error", "✕");
+		default:
+			return theme.fg("muted", "✓");
+	}
 }
 
 function landingState(landing: ComsLanding): string {
@@ -440,7 +446,7 @@ export class WatchLedgerComponent implements Component {
 		lines.push(
 			field(
 				"log",
-				`${tildePath(run.logPath)}  ${theme.fg("dim", formatBytes(run.logSize()))}`,
+				`${tildePath(run.logPath)}  ${theme.fg("dim", formatBytes(run.logSize()))}${run.logResets > 0 ? theme.fg("warning", `  emptied ${run.logResets}× at the size cap`) : ""}`,
 			),
 		);
 		lines.push(

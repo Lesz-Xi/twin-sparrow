@@ -11,6 +11,7 @@
  * when it is busy. A message that is not for this seat is never delivered.
  */
 
+import { join } from "node:path";
 import { Type } from "@sinclair/typebox";
 import { Text } from "@twin-sparrow/tui";
 import {
@@ -24,9 +25,14 @@ import type {
 	ExtensionContext,
 	MessageRenderer,
 } from "../extensions/types.js";
+import type { ShellEvidence } from "../shell-evidence.js";
 import { resolveReadPath } from "../tools/path-utils.js";
 import type { ComsLanding, MailboxWatch } from "./coms-mailbox.js";
-import { findMailbox } from "./coms-mailbox.js";
+import {
+	attributeShellPosts,
+	findMailbox,
+	listMessageNames,
+} from "./coms-mailbox.js";
 import {
 	type ArrivalDelivery,
 	CATCHWORD_STATUS_KEY,
@@ -54,6 +60,8 @@ export type WatchArrivalDetails =
 			readonly outcome: string;
 			readonly failed: boolean;
 			readonly logPath: string;
+			/** Read by the session as bash evidence; absent for a stopped run. */
+			readonly shellEvidence?: ShellEvidence;
 	  }
 	| {
 			readonly kind: "coms";
@@ -80,17 +88,31 @@ export function formatRunArrival(run: LabelledRun): {
 	details: WatchArrivalDetails;
 } {
 	const outcome = runOutcomeText(run);
-	const failed = run.status === "failed" || (run.exitCode ?? 0) !== 0;
+	const failed = run.outcome === "failed";
 	const tail = run.tail(TAIL_LINES);
 	const lines = [
 		`Background run ${run.id} (${describeRun(run)}) ended: ${outcome} after ${formatElapsed(run.elapsed())}.`,
 		`Started by ${run.origin === "chief" ? "Chief" : "you"}. command: ${run.command}`,
 		`cwd: ${run.cwd}`,
 		`log: ${run.logPath} (the full output; read it for more than the tail below)`,
+	];
+	if (run.ranPastShell)
+		lines.push(
+			`Its shell exited first (${run.shellExit?.signal ?? `code ${run.shellExit?.code ?? "?"}`}); processes it started kept the run going until they ended.`,
+		);
+	if (run.logResets > 0)
+		lines.push(
+			`The log passed its size cap and was emptied ${run.logResets}×; earlier output is gone.`,
+		);
+	if (run.status === "stopped")
+		lines.push(
+			"It was stopped before it finished, so it proves nothing either way.",
+		);
+	lines.push(
 		tail.length > 0
 			? `last ${tail.length} lines:\n${tail.join("\n")}`
 			: "No output was written.",
-	];
+	);
 	return {
 		content: lines.join("\n"),
 		details: {
@@ -100,6 +122,17 @@ export function formatRunArrival(run: LabelledRun): {
 			outcome: `${outcome} · ${formatElapsed(run.elapsed())}`,
 			failed,
 			logPath: run.logPath,
+			// A finished run is evidence like a bash result; a stopped one is not.
+			...(run.outcome === "succeeded" || run.outcome === "failed"
+				? {
+						shellEvidence: {
+							command: run.command,
+							output: tail.join("\n"),
+							isError: failed,
+							fullOutputPath: run.logPath,
+						},
+					}
+				: {}),
 		},
 	};
 }
@@ -522,9 +555,43 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 		return undefined;
 	});
 
+	// A coms this seat writes through bash teaches the seat too: the mailbox
+	// is listed as each bash call starts, and what the command both named and
+	// produced is this seat's post (attributeShellPosts).
+	const listedBeforeShell = new Map<string, Map<string, Set<string>>>();
+	pi.on("tool_call", async (event) => {
+		if (event.toolName !== "bash" || registry.mailboxes.length === 0)
+			return undefined;
+		listedBeforeShell.set(
+			event.toolCallId,
+			new Map(
+				registry.mailboxes.map((mailbox) => [
+					mailbox.dir,
+					new Set(listMessageNames(mailbox.dir)),
+				]),
+			),
+		);
+		return undefined;
+	});
+
 	// A full read of a landed message makes it read; a post into the mailbox
 	// teaches this seat its name. A ranged or truncated read is not a full read.
 	pi.on("tool_result", async (event) => {
+		if (event.toolName === "bash") {
+			const before = listedBeforeShell.get(event.toolCallId);
+			listedBeforeShell.delete(event.toolCallId);
+			const command = (event.input as { command?: unknown }).command;
+			if (!before || typeof command !== "string") return undefined;
+			// Even a failing command may have written its post before failing.
+			for (const [dir, names] of before) {
+				const appeared = listMessageNames(dir).filter(
+					(name) => !names.has(name),
+				);
+				for (const name of attributeShellPosts(command, appeared))
+					registry.noteWrite(join(dir, name));
+			}
+			return undefined;
+		}
 		if (event.isError) return undefined;
 		const input = event.input as {
 			path?: unknown;

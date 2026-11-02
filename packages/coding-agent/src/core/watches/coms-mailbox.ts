@@ -181,6 +181,44 @@ export function observeMessages(dir: string): Map<string, MessageObservation> {
 	return observed;
 }
 
+/** Names of the top-level, non-hidden `*.md` messages, unread (cheap). */
+export function listMessageNames(dir: string): string[] {
+	try {
+		return readdirSync(dir, { withFileTypes: true })
+			.filter(
+				(entry) =>
+					entry.isFile() &&
+					!entry.name.startsWith(".") &&
+					entry.name.toLowerCase().endsWith(".md"),
+			)
+			.map((entry) => entry.name);
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Which of the messages that `appeared` while one shell command ran did that
+ * command write? Those whose name it spells out; failing that, when exactly
+ * one conforming message appeared and the command spells its route
+ * (`--from-to-to--`, e.g. built from a variable number), that one. A message
+ * that merely appeared during the command — another seat posting at the same
+ * moment — is never claimed, so a seat is never learned from someone else.
+ */
+export function attributeShellPosts(
+	command: string,
+	appeared: readonly string[],
+): string[] {
+	const named = appeared.filter((name) => command.includes(name));
+	if (named.length > 0) return named;
+	const conforming = appeared.filter((name) => parseComsName(name));
+	const only = conforming.length === 1 ? conforming[0] : undefined;
+	const coms = only ? parseComsName(only) : undefined;
+	if (!only || !coms) return [];
+	const route = `-${coms.from}-to-${coms.to}--`;
+	return command.toLowerCase().includes(route) ? [only] : [];
+}
+
 /**
  * The mailbox a round keeps in this project: a real `Coms`/`coms` directory
  * directly under `cwd` holding at least one conforming coms filename.

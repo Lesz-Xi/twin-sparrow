@@ -9,11 +9,14 @@
  * shown by what it is for, a mailbox by who it is waiting to hear from.
  */
 
+import { readdirSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { bashPurpose } from "../tool-effects.js";
 import {
 	BackgroundRun,
 	type BackgroundRunOptions,
 	type RunOrigin,
+	runLogRoot,
 } from "./background-run.js";
 import {
 	type ComsLanding,
@@ -21,9 +24,67 @@ import {
 	MailboxWatch,
 	newestLandingFirst,
 } from "./coms-mailbox.js";
+import { RunWatchdog } from "./run-watchdog.js";
 
 /** The footer draws this extension status in its lower-right corner. */
 export const CATCHWORD_STATUS_KEY = "catchword";
+
+/** A live run's log is emptied past this size; the disk is not the run's. */
+export const MAX_RUN_LOG_BYTES = 64 * 1024 * 1024;
+const LOG_CAP_CHECK_MS = 5000;
+
+/** Another process's run logs are kept this long after it is gone. */
+export const RUN_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+function pidAlive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+/**
+ * Remove run-log folders under `root` that belong to processes no longer
+ * running and are older than `maxAgeMs`. Only all-digit folder names (one per
+ * process id) are considered, never this process's own; a folder whose pid is
+ * alive — even if reused by another program — is kept. Returns what was removed.
+ */
+export function pruneRunLogs(
+	root: string,
+	options: {
+		readonly now?: number;
+		readonly maxAgeMs?: number;
+		readonly isAlive?: (pid: number) => boolean;
+	} = {},
+): string[] {
+	const now = options.now ?? Date.now();
+	const maxAge = options.maxAgeMs ?? RUN_LOG_RETENTION_MS;
+	const isAlive = options.isAlive ?? pidAlive;
+	const removed: string[] = [];
+	let names: string[];
+	try {
+		names = readdirSync(root);
+	} catch {
+		return removed;
+	}
+	for (const name of names) {
+		if (!/^\d+$/.test(name)) continue;
+		const pid = Number(name);
+		if (pid === process.pid || isAlive(pid)) continue;
+		const dir = join(root, name);
+		try {
+			const stats = statSync(dir);
+			if (!stats.isDirectory() || now - stats.mtimeMs < maxAge) continue;
+			rmSync(dir, { recursive: true, force: true });
+			removed.push(dir);
+		} catch {
+			// Gone already, or not ours to remove: leave it.
+		}
+	}
+	return removed;
+}
 
 /** Same cadence as the canonical observer's default `--interval 2`. */
 export const MAILBOX_POLL_MS = 2000;
@@ -118,10 +179,26 @@ export class WatchRegistry {
 	private nextRunNumber = 1;
 	private wakes = MAX_CONSECUTIVE_WAKES;
 	private exitHookInstalled = false;
+	private logsPruned = false;
+	private logCapTicker: ReturnType<typeof setInterval> | undefined;
 	private readonly now: () => number;
+	private readonly watchdog: RunWatchdog | undefined;
+	private readonly maxLogBytes: number;
 
-	constructor(options: { now?: () => number } = {}) {
+	constructor(
+		options: {
+			now?: () => number;
+			/** False disables the watchdog (tests that must not leave one behind). */
+			watchdog?: RunWatchdog | false;
+			maxLogBytes?: number;
+		} = {},
+	) {
 		this.now = options.now ?? Date.now;
+		this.watchdog =
+			options.watchdog === false
+				? undefined
+				: (options.watchdog ?? new RunWatchdog());
+		this.maxLogBytes = options.maxLogBytes ?? MAX_RUN_LOG_BYTES;
 	}
 
 	get runs(): readonly LabelledRun[] {
@@ -164,6 +241,10 @@ export class WatchRegistry {
 		},
 	): LabelledRun {
 		this.installExitHook();
+		if (!this.logsPruned && options.logDir === undefined) {
+			this.logsPruned = true;
+			pruneRunLogs(runLogRoot());
+		}
 		const id = `r${this.nextRunNumber++}`;
 		const run: LabelledRun = new BackgroundRun({
 			...options,
@@ -171,9 +252,17 @@ export class WatchRegistry {
 			now: this.now,
 		});
 		if (options.label?.trim()) run.label = options.label.trim();
+		const pgid = run.pid;
+		if (pgid !== undefined && run.status === "running")
+			this.watchdog?.register(pgid);
 		this.runList.push(run);
+		this.ensureLogCap();
 		this.emit({ type: "run-started", run });
-		run.onExit((ended) => this.emit({ type: "run-ended", run: ended }));
+		run.onExit((ended) => {
+			// Unregister before the group id could be reused by anything else.
+			if (pgid !== undefined) this.watchdog?.unregister(pgid);
+			this.emit({ type: "run-ended", run: ended });
+		});
 		return run;
 	}
 
@@ -318,7 +407,7 @@ export class WatchRegistry {
 		}
 		const ended = held[0];
 		if (ended) {
-			const failed = ended.status === "failed" || (ended.exitCode ?? 0) !== 0;
+			const failed = ended.outcome === "failed";
 			const outcome =
 				ended.status === "stopped"
 					? "stopped"
@@ -353,10 +442,35 @@ export class WatchRegistry {
 		return undefined;
 	}
 
-	/** Stop every live run and every mailbox poll. */
+	/** Empty any live run's log that has passed the cap. */
+	enforceLogCaps(): void {
+		for (const run of this.runningRuns()) {
+			if (run.enforceLogCap(this.maxLogBytes)) this.emit({ type: "changed" });
+		}
+	}
+
+	/**
+	 * Stop every live run (gracefully: SIGTERM, then SIGKILL after the grace
+	 * period — by the run's own timer, or by the watchdog once this process
+	 * has exited) and every mailbox poll.
+	 */
 	dispose(): void {
 		for (const run of this.runList) run.stop();
 		this.stopPoller();
+		if (this.logCapTicker) clearInterval(this.logCapTicker);
+		this.logCapTicker = undefined;
+	}
+
+	private ensureLogCap(): void {
+		if (this.logCapTicker) return;
+		this.logCapTicker = setInterval(() => {
+			this.enforceLogCaps();
+			if (this.runningRuns().length === 0 && this.logCapTicker) {
+				clearInterval(this.logCapTicker);
+				this.logCapTicker = undefined;
+			}
+		}, LOG_CAP_CHECK_MS);
+		this.logCapTicker.unref?.();
 	}
 
 	private ensurePoller(): void {
