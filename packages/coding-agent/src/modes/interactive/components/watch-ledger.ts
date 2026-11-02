@@ -9,6 +9,7 @@ import {
 } from "@twin-sparrow/tui";
 import type { BackgroundRun } from "../../../core/watches/background-run.js";
 import {
+	awaitsReading,
 	type ComsLanding,
 	type MailboxWatch,
 	newestLandingFirst,
@@ -17,8 +18,10 @@ import {
 	type Catchword,
 	describeLanding,
 	describeRun,
+	describeWakes,
 	formatElapsed,
 	type LabelledRun,
+	WATCH_MARKS,
 	type WatchRegistry,
 } from "../../../core/watches/watch-registry.js";
 import { theme } from "../theme/theme.js";
@@ -71,21 +74,44 @@ function runOutcome(run: BackgroundRun, now: number): string {
 function runMark(run: BackgroundRun): string {
 	switch (run.outcome) {
 		case "running":
-			return theme.fg("muted", "◦");
+			return theme.fg("muted", WATCH_MARKS.live);
 		case "stopped":
-			return theme.fg("dim", "·");
+			return theme.fg("dim", WATCH_MARKS.quiet);
 		case "failed":
-			return theme.fg("error", "✕");
+			return theme.fg("error", WATCH_MARKS.failed);
 		default:
-			return theme.fg("muted", "✓");
+			return theme.fg("muted", WATCH_MARKS.succeeded);
 	}
+}
+
+/** The account's read line: whose message it is, and what was observed. */
+function readState(landing: ComsLanding): string {
+	if (landing.own) return "your post — this seat wrote it";
+	if (landing.addressed === false)
+		return `for ${landing.coms?.to ?? "another seat"} — not this seat's to read`;
+	if (landing.read) return "a full read was observed (or marked)";
+	const delivery =
+		landing.delivery === "held"
+			? " · waits for you"
+			: landing.delivery === "woke"
+				? " · the companion was told"
+				: "";
+	return theme.fg("accent", `not yet — observed, not read${delivery}`);
 }
 
 function landingState(landing: ComsLanding): string {
 	if (landing.own) return "your post";
 	if (landing.addressed === false && landing.coms)
 		return `to ${landing.coms.to}`;
-	return landing.read ? "read" : "unread";
+	if (landing.read) return "read";
+	return landing.delivery === "held" ? "unread · waits for you" : "unread";
+}
+
+/** `wakes 2/3`, warning-coloured once arrivals would wait for Chief. */
+function wakeCount(registry: WatchRegistry): string {
+	if (registry.wakeLimit === 0) return theme.fg("warning", "wakes off");
+	const text = `wakes ${registry.wakesLeft}/${registry.wakeLimit}`;
+	return theme.fg(registry.wakesLeft === 0 ? "warning" : "dim", text);
 }
 
 type LedgerRow =
@@ -115,10 +141,7 @@ export function ledgerRows(registry: WatchRegistry): LedgerRow[] {
 	const newest = <T extends { landing: ComsLanding }>(a: T, b: T) =>
 		newestLandingFirst(a.landing, b.landing);
 	const pressing = landings
-		.filter(
-			({ landing }) =>
-				!landing.read && !landing.own && landing.addressed !== false,
-		)
+		.filter(({ landing }) => awaitsReading(landing))
 		.sort(newest);
 	const rest = landings
 		.filter((row) => !pressing.includes(row))
@@ -226,7 +249,8 @@ export class WatchLedgerComponent implements Component {
 			this.open = undefined;
 		} else if (data === "x") {
 			this.act(row, "stop");
-		} else if (row.kind === "landing") {
+		} else if (row.kind === "landing" && awaitsReading(row.landing)) {
+			// Only a message waiting for this seat can be handed over or marked.
 			if (matchesKey(data, "enter")) {
 				this.actions.onHand(row.landing);
 				this.actions.onClose();
@@ -288,9 +312,12 @@ export class WatchLedgerComponent implements Component {
 		const now = this.now();
 		if (row.kind === "landing") {
 			const { landing } = row;
-			const pressing =
-				!landing.read && !landing.own && landing.addressed !== false;
-			const mark = pressing ? theme.fg("accent", "●") : theme.fg("dim", "·");
+			const pressing = awaitsReading(landing);
+			const mark = !pressing
+				? theme.fg("dim", WATCH_MARKS.quiet)
+				: landing.delivery === "held"
+					? theme.fg("warning", WATCH_MARKS.held)
+					: theme.fg("accent", WATCH_MARKS.awaits);
 			const slug = landing.coms?.slug ?? "";
 			const change = landing.change === "modified" ? " · edited" : "";
 			return [
@@ -307,8 +334,8 @@ export class WatchLedgerComponent implements Component {
 				? `as ${mailbox.seat}`
 				: theme.fg("warning", "seat unknown");
 			return [
-				`${theme.fg("dim", "◦")} ${theme.fg("text", "coms")}  ${theme.fg("muted", `${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`)}  ${seat}`,
-				theme.fg("dim", `watching · ${mailbox.messageCount} messages`),
+				`${theme.fg("dim", WATCH_MARKS.live)} ${theme.fg("text", "coms")}  ${theme.fg("muted", `${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`)}  ${seat}`,
+				`${theme.fg("dim", `watching · ${mailbox.messageCount} messages · `)}${wakeCount(this.registry)}`,
 			];
 		}
 		const { run } = row;
@@ -333,14 +360,15 @@ export class WatchLedgerComponent implements Component {
 			const head = coms
 				? `${theme.bold(`${coms.number}`)}  ${coms.from} → ${coms.to}  ${theme.fg("muted", coms.slug)}`
 				: theme.bold(landing.name);
+			const waiting = awaitsReading(landing);
 			lines.push(
 				this.spread(
 					head,
 					theme.fg(
 						"dim",
-						landing.read
-							? "esc back"
-							: "↵ hand to companion · d mark read · esc",
+						waiting
+							? "↵ ask companion to read · d mark read · esc"
+							: "esc back",
 					),
 					width,
 				),
@@ -354,14 +382,7 @@ export class WatchLedgerComponent implements Component {
 					`${formatAgo(now - landing.landedAt)} · ${landing.change === "added" ? "new" : "edited after posting"} · ${formatBytes(landing.size)}`,
 				),
 			);
-			lines.push(
-				field(
-					"read",
-					landing.read
-						? "a full read was observed (or marked)"
-						: theme.fg("accent", "not yet — observed, not read"),
-				),
-			);
+			lines.push(field("read", readState(landing)));
 			if (landing.addressed === undefined && !landing.own) {
 				lines.push(
 					field(
@@ -409,6 +430,7 @@ export class WatchLedgerComponent implements Component {
 					`since ${formatAgo(now - mailbox.startedAt)} · ${mailbox.baselineCount} messages then · ${mailbox.messageCount} now`,
 				),
 			);
+			lines.push(field("wakes", describeWakes(this.registry)));
 			const last = mailbox.lastLandingAt;
 			lines.push(
 				field(

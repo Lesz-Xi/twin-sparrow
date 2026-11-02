@@ -29,6 +29,23 @@ import { RunWatchdog } from "./run-watchdog.js";
 /** The footer draws this extension status in its lower-right corner. */
 export const CATCHWORD_STATUS_KEY = "catchword";
 
+/**
+ * The watch surface's marks (Chief's choice, "sharp geometry": angular, no
+ * circles). One table, so the corner, the ledger and the transcript agree.
+ */
+export const WATCH_MARKS = {
+	/** A message waiting to be read by this seat. */
+	awaits: "◆",
+	/** A message held for Chief: posture or the wake limit kept it from waking. */
+	held: "◈",
+	/** Something live: a mailbox watched, a run running. */
+	live: "◇",
+	succeeded: "✓",
+	failed: "✗",
+	/** Quiet history: read, this seat's own post, another seat's, a stopped run. */
+	quiet: "·",
+} as const;
+
 /** A live run's log is emptied past this size; the disk is not the run's. */
 export const MAX_RUN_LOG_BYTES = 64 * 1024 * 1024;
 const LOG_CAP_CHECK_MS = 5000;
@@ -92,9 +109,11 @@ export const MAILBOX_POLL_MS = 2000;
 /**
  * Arrivals may wake the companion at most this many times in a row without
  * Chief's own input in between, so two seats in auto posture cannot keep
- * waking each other indefinitely.
+ * waking each other indefinitely. Chief sets it with `/watch wakes <n>`;
+ * 0 turns waking off. There is no unlimited: a loop always ends at Chief.
  */
-export const MAX_CONSECUTIVE_WAKES = 3;
+export const DEFAULT_WAKE_LIMIT = 3;
+export const MAX_WAKE_LIMIT = 99;
 
 export type WatchEvent =
 	| { readonly type: "run-started"; readonly run: BackgroundRun }
@@ -177,7 +196,8 @@ export class WatchRegistry {
 	private readonly undelivered: WatchEvent[] = [];
 	private poller: ReturnType<typeof setInterval> | undefined;
 	private nextRunNumber = 1;
-	private wakes = MAX_CONSECUTIVE_WAKES;
+	private limit = DEFAULT_WAKE_LIMIT;
+	private wakes = DEFAULT_WAKE_LIMIT;
 	private exitHookInstalled = false;
 	private logsPruned = false;
 	private logCapTicker: ReturnType<typeof setInterval> | undefined;
@@ -289,14 +309,41 @@ export class WatchRegistry {
 
 	/** Chief spoke: held arrivals go out with that prompt, and wakes are restored. */
 	noteChiefInput(): void {
-		const changed = this.held.size > 0;
+		const changed = this.held.size > 0 || this.wakes !== this.limit;
 		this.held.clear();
-		this.wakes = MAX_CONSECUTIVE_WAKES;
+		this.wakes = this.limit;
 		if (changed) this.emit({ type: "changed" });
 	}
 
 	get wakesLeft(): number {
 		return this.wakes;
+	}
+
+	get wakeLimit(): number {
+		return this.limit;
+	}
+
+	/**
+	 * Chief sets how many arrivals in a row may wake the companion before one
+	 * waits for him; setting it refills the count. Returns false (and changes
+	 * nothing) unless `limit` is a whole number from 0 to MAX_WAKE_LIMIT.
+	 */
+	setWakeLimit(limit: number): boolean {
+		if (!Number.isInteger(limit) || limit < 0 || limit > MAX_WAKE_LIMIT)
+			return false;
+		this.limit = limit;
+		this.wakes = limit;
+		this.emit({ type: "changed" });
+		return true;
+	}
+
+	/** Record how landings were delivered: they woke the companion, or wait for Chief. */
+	markDelivery(
+		landings: readonly ComsLanding[],
+		delivery: "woke" | "held",
+	): void {
+		for (const landing of landings) landing.delivery = delivery;
+		if (landings.length > 0) this.emit({ type: "changed" });
 	}
 
 	consumeWake(): void {
@@ -399,8 +446,11 @@ export class WatchRegistry {
 		const first = unread[0];
 		if (first) {
 			return {
-				mark: "●",
-				label: describeLanding(first),
+				mark: first.delivery === "held" ? WATCH_MARKS.held : WATCH_MARKS.awaits,
+				label:
+					first.delivery === "held"
+						? `${describeLanding(first)} · waits for you`
+						: describeLanding(first),
 				tone: "accent",
 				more: notable - 1,
 			};
@@ -415,7 +465,7 @@ export class WatchRegistry {
 						? "failed"
 						: `exit ${ended.exitCode ?? "?"}`;
 			return {
-				mark: failed ? "✕" : "✓",
+				mark: failed ? WATCH_MARKS.failed : WATCH_MARKS.succeeded,
 				label: `${describeRun(ended)} · ${outcome}`,
 				tone: failed ? "error" : "muted",
 				more: notable - 1,
@@ -424,7 +474,7 @@ export class WatchRegistry {
 		const live = running[0];
 		if (live) {
 			return {
-				mark: "◦",
+				mark: WATCH_MARKS.live,
 				label: `${describeRun(live)} ${formatElapsed(live.elapsed(this.now()))}`,
 				tone: "muted",
 				more: notable - 1,
@@ -433,7 +483,7 @@ export class WatchRegistry {
 		const mailbox = this.mailboxList[0];
 		if (mailbox) {
 			return {
-				mark: "◦",
+				mark: WATCH_MARKS.live,
 				label: mailbox.seat ? `coms as ${mailbox.seat}` : "coms",
 				tone: "dim",
 				more: this.mailboxList.length - 1,
@@ -552,4 +602,18 @@ export function currentWatchPosture(): string | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/** The wake limit as Chief reads it: what is left, and what refills it. */
+export function describeWakes(registry: WatchRegistry): string {
+	const limit = registry.wakeLimit;
+	if (limit === 0)
+		return "Wakes are off: arrivals wait for you. `/watch wakes <n>` turns them on.";
+	const posture = currentWatchPosture();
+	const acting = posture === "auto" || posture === "always-approve";
+	const held =
+		posture === undefined
+			? " Outside the interactive mode every arrival waits for you anyway."
+			: ` Posture ${posture} holds every arrival for you anyway.`;
+	return `${registry.wakesLeft} of ${limit} wakes left; your next message refills them.${acting ? "" : held}`;
 }

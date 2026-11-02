@@ -17,6 +17,7 @@ import {
 	MailboxWatch,
 	parseComsName,
 	readDeliveredPointers,
+	shownInFull,
 } from "../src/core/watches/coms-mailbox.js";
 import {
 	bindWatches,
@@ -27,9 +28,10 @@ import {
 } from "../src/core/watches/watch-extension.js";
 import {
 	CATCHWORD_STATUS_KEY,
+	DEFAULT_WAKE_LIMIT,
 	decideDelivery,
+	describeWakes,
 	formatElapsed,
-	MAX_CONSECUTIVE_WAKES,
 	setWatchPostureProvider,
 	WatchRegistry,
 } from "../src/core/watches/watch-registry.js";
@@ -295,7 +297,7 @@ describe("the catchword and the delivery rule", () => {
 
 		registry.watchMailbox(coms, "pi");
 		expect(registry.catchword()).toMatchObject({
-			mark: "◦",
+			mark: "◇",
 			label: "coms as pi",
 			tone: "dim",
 		});
@@ -307,7 +309,7 @@ describe("the catchword and the delivery rule", () => {
 			origin: "companion",
 			logDir: join(root, "logs"),
 		});
-		expect(registry.catchword()).toMatchObject({ mark: "◦", tone: "muted" });
+		expect(registry.catchword()).toMatchObject({ mark: "◇", tone: "muted" });
 		expect(registry.catchword()?.label).toMatch(/^dev server \d+s$/);
 
 		writeFileSync(join(coms, "02--claude-to-pi--reply.md"), "r");
@@ -319,7 +321,7 @@ describe("the catchword and the delivery rule", () => {
 			expect.objectContaining({ type: "landed" }),
 		);
 		expect(registry.catchword()).toEqual({
-			mark: "●",
+			mark: "◆",
 			label: "2 claude→pi",
 			tone: "accent",
 			more: 1,
@@ -341,10 +343,10 @@ describe("the catchword and the delivery rule", () => {
 		expect(decideDelivery({ posture: "auto", wakesLeft: 0 })).toBe("hold");
 
 		const registry = new WatchRegistry();
-		for (let i = 0; i < MAX_CONSECUTIVE_WAKES + 2; i++) registry.consumeWake();
+		for (let i = 0; i < DEFAULT_WAKE_LIMIT + 2; i++) registry.consumeWake();
 		expect(registry.wakesLeft).toBe(0);
 		registry.noteChiefInput();
-		expect(registry.wakesLeft).toBe(MAX_CONSECUTIVE_WAKES);
+		expect(registry.wakesLeft).toBe(DEFAULT_WAKE_LIMIT);
 	});
 });
 
@@ -363,6 +365,11 @@ describe("/watch arguments and arrival text", () => {
 		});
 		expect(parseWatchArgs("stop r2")).toEqual({ kind: "stop", target: "r2" });
 		expect(parseWatchArgs("coms as").kind).toBe("invalid");
+		expect(parseWatchArgs("wakes")).toEqual({ kind: "wakes" });
+		expect(parseWatchArgs("wakes 0")).toEqual({ kind: "wakes", limit: 0 });
+		expect(parseWatchArgs("wakes 20")).toEqual({ kind: "wakes", limit: 20 });
+		for (const bad of ["wakes 100", "wakes -1", "wakes 2.5", "wakes all"])
+			expect(parseWatchArgs(bad).kind).toBe("invalid");
 		expect(parseWatchArgs("shells").kind).toBe("invalid");
 	});
 
@@ -407,6 +414,7 @@ describe("/watch arguments and arrival text", () => {
 /** A minimal extension host: records handlers, tools, commands and sends. */
 function fakeHost() {
 	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+	const commands = new Map<string, (args: string, ctx: unknown) => unknown>();
 	const sent: { message: { customType: string }; options: unknown }[] = [];
 	const statuses = new Map<string, string | undefined>();
 	let idle = true;
@@ -414,7 +422,10 @@ function fakeHost() {
 		on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) =>
 			handlers.set(name, handler),
 		registerTool: () => {},
-		registerCommand: () => {},
+		registerCommand: (
+			name: string,
+			options: { handler: (args: string, ctx: unknown) => unknown },
+		) => commands.set(name, options.handler),
 		registerMessageRenderer: () => {},
 		sendMessage: (message: { customType: string }, options?: unknown) =>
 			sent.push({ message, options }),
@@ -433,6 +444,7 @@ function fakeHost() {
 	return {
 		api,
 		handlers,
+		commands,
 		sent,
 		statuses,
 		ctx,
@@ -505,20 +517,20 @@ describe("watch extension delivery", () => {
 	it("stops waking after the consecutive budget until Chief speaks, and a full read clears the catchword", async () => {
 		const { registry, host, land, coms } = await boundRound("auto");
 		registry.watchMailbox(registry.mailboxes[0]?.dir ?? "", "pi");
-		for (let n = 3; n < 3 + MAX_CONSECUTIVE_WAKES + 1; n++)
+		for (let n = 3; n < 3 + DEFAULT_WAKE_LIMIT + 1; n++)
 			land(`${n}--claude-to-pi--m${n}.md`);
 		const wakes = host.sent.filter(
 			(entry) =>
 				(entry.options as { triggerTurn?: boolean } | undefined)?.triggerTurn,
 		);
-		expect(wakes).toHaveLength(MAX_CONSECUTIVE_WAKES);
+		expect(wakes).toHaveLength(DEFAULT_WAKE_LIMIT);
 		expect(host.sent.at(-1)?.options).toBeUndefined();
 
 		await host.handlers.get("input")?.(
 			{ source: "interactive", text: "go" },
 			{},
 		);
-		expect(registry.wakesLeft).toBe(MAX_CONSECUTIVE_WAKES);
+		expect(registry.wakesLeft).toBe(DEFAULT_WAKE_LIMIT);
 
 		for (const landing of registry.mailboxes[0]?.landings ?? []) {
 			await host.handlers.get("tool_result")?.(
@@ -591,5 +603,147 @@ describe("watch extension delivery", () => {
 				host.ctx(root),
 			),
 		).toBeUndefined();
+	});
+});
+
+describe("the wake limit Chief sets", () => {
+	it("is set from 0 to 99, refills to the limit when Chief speaks, and rejects the rest", () => {
+		const registry = new WatchRegistry({ watchdog: false });
+		expect(registry.wakeLimit).toBe(DEFAULT_WAKE_LIMIT);
+		expect(registry.setWakeLimit(5)).toBe(true);
+		expect(registry.wakesLeft).toBe(5);
+		for (let i = 0; i < 7; i++) registry.consumeWake();
+		expect(registry.wakesLeft).toBe(0);
+		registry.noteChiefInput();
+		expect(registry.wakesLeft).toBe(5);
+		for (const bad of [-1, 100, 2.5, Number.NaN])
+			expect(registry.setWakeLimit(bad)).toBe(false);
+		expect(registry.wakeLimit).toBe(5);
+		expect(registry.setWakeLimit(0)).toBe(true);
+		expect(
+			decideDelivery({ posture: "auto", wakesLeft: registry.wakesLeft }),
+		).toBe("hold");
+	});
+
+	async function delegatedRound() {
+		const { root, coms } = round();
+		writeFileSync(join(coms, "02--pi-to-claude--asked.md"), "q");
+		const registry = new WatchRegistry({ watchdog: false });
+		const host = fakeHost();
+		bindWatches(host.api, registry);
+		setWatchPostureProvider(() => "auto");
+		const ctx = { ...host.ctx(root), isIdle: () => true };
+		await host.handlers.get("session_start")?.({}, ctx);
+		registry.watchMailbox(coms, "pi");
+		const land = (name: string) => {
+			writeFileSync(join(coms, name), "reply");
+			registry.pollNow();
+			registry.pollNow();
+		};
+		const watch = (args: string) => host.commands.get("watch")?.(args, ctx);
+		const wakes = () =>
+			host.sent.filter(
+				(entry) =>
+					(entry.options as { triggerTurn?: boolean } | undefined)?.triggerTurn,
+			).length;
+		return { registry, host, land, watch, wakes };
+	}
+
+	it("lets a long delegation run: `/watch wakes 5` wakes the companion five times in a row", async () => {
+		const { registry, host, land, watch, wakes } = await delegatedRound();
+		await watch("wakes 5");
+		for (let n = 3; n < 9; n++) land(`${n}--claude-to-pi--m${n}.md`);
+		expect(wakes()).toBe(5);
+		expect(host.sent.at(-1)?.options).toBeUndefined();
+		expect(registry.mailboxes[0]?.landings.at(-1)?.delivery).toBe("held");
+		expect(host.statuses.get(CATCHWORD_STATUS_KEY)).toContain(
+			"◈ 8 claude→pi · waits for you",
+		);
+	});
+
+	it("`/watch wakes 0` turns waking off: every arrival waits for Chief, and says so", async () => {
+		const { registry, host, land, watch, wakes } = await delegatedRound();
+		await watch("wakes 0");
+		land("03--claude-to-pi--a.md");
+		expect(wakes()).toBe(0);
+		expect(host.sent).toHaveLength(1);
+		expect(registry.mailboxes[0]?.landings[0]?.delivery).toBe("held");
+		expect(host.statuses.get(CATCHWORD_STATUS_KEY)).toContain("waits for you");
+		await host.handlers.get("input")?.(
+			{ source: "interactive", text: "go" },
+			{},
+		);
+		expect(registry.wakesLeft).toBe(0);
+	});
+
+	it("a message that woke the companion does not claim to wait for Chief", async () => {
+		const { registry, host, land } = await delegatedRound();
+		land("03--claude-to-pi--a.md");
+		expect(registry.mailboxes[0]?.landings[0]?.delivery).toBe("woke");
+		expect(host.statuses.get(CATCHWORD_STATUS_KEY)).not.toContain(
+			"waits for you",
+		);
+	});
+
+	it("tells Chief what is left and what refills it", () => {
+		const registry = new WatchRegistry({ watchdog: false });
+		setWatchPostureProvider(() => "auto");
+		registry.consumeWake();
+		expect(describeWakes(registry)).toBe(
+			"2 of 3 wakes left; your next message refills them.",
+		);
+		setWatchPostureProvider(() => "plan");
+		expect(describeWakes(registry)).toContain(
+			"Posture plan holds every arrival",
+		);
+		registry.setWakeLimit(0);
+		expect(describeWakes(registry)).toMatch(/^Wakes are off/);
+	});
+});
+
+describe("reads through bash", () => {
+	it("count only when the output showed the whole message", () => {
+		const { coms } = round();
+		const path = join(coms, "02--claude-to-pi--reply.md");
+		writeFileSync(path, "# Reply\n\nline one\nline two\n");
+		expect(
+			shownInFull("$ cat x\n# Reply\n\nline one\nline two\n\n", path),
+		).toBe(true);
+		expect(shownInFull("# Reply\n\nline one\n", path)).toBe(false);
+		expect(shownInFull("anything", join(coms, "missing.md"))).toBe(false);
+		writeFileSync(join(coms, "03--claude-to-pi--empty.md"), "  \n");
+		expect(shownInFull("", join(coms, "03--claude-to-pi--empty.md"))).toBe(
+			false,
+		);
+	});
+
+	it("mark a landed message read when the companion's bash output showed it whole", async () => {
+		const { root, coms } = round();
+		const registry = new WatchRegistry({ watchdog: false });
+		const host = fakeHost();
+		bindWatches(host.api, registry);
+		await host.handlers.get("session_start")?.({}, host.ctx(root));
+		registry.watchMailbox(coms, "pi");
+		const path = join(coms, "02--claude-to-pi--reply.md");
+		writeFileSync(path, "# Reply\nplease verify 2a\n");
+		registry.pollNow();
+		registry.pollNow();
+		const result = (text: string) =>
+			host.handlers.get("tool_result")?.(
+				{
+					type: "tool_result",
+					toolCallId: `t-${text.length}`,
+					toolName: "bash",
+					isError: false,
+					input: { command: "python3 show_new_coms.py" },
+					content: [{ type: "text", text }],
+				},
+				{},
+			);
+		await result("# Reply\n");
+		expect(registry.mailboxes[0]?.unreadForSeat()).toHaveLength(1);
+		await result("== new coms ==\n# Reply\nplease verify 2a\n== end ==");
+		expect(registry.mailboxes[0]?.unreadForSeat()).toHaveLength(0);
+		expect(host.statuses.get(CATCHWORD_STATUS_KEY)).toContain("coms as pi");
 	});
 });

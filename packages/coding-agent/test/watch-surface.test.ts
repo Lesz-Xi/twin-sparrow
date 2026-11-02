@@ -60,25 +60,25 @@ describe("the catchword at the foot of the prompt", () => {
 		const empty = footer(undefined);
 		for (const width of [24, 48, 90, 160])
 			expect(empty.render(width)).toEqual(statusless.render(width));
-		expect(plain(statusless.render(160)[0])).not.toMatch(/[◦●]/);
+		expect(plain(statusless.render(160)[0])).not.toMatch(/[◆◈◇]/);
 	});
 
 	it("takes the lower-right corner and is the last thing on the line", () => {
 		const word = formatCatchword({
-			mark: "●",
+			mark: "◆",
 			label: "55 claude→pi",
 			tone: "accent",
 			more: 1,
 		});
 		const line = plain(footer(word).render(160)[0]).trimEnd();
-		expect(line.endsWith("● 55 claude→pi +1")).toBe(true);
+		expect(line.endsWith("◆ 55 claude→pi +1")).toBe(true);
 		expect(line).toContain("59% ctx");
 		expect(line).toContain("? keys");
 	});
 
 	it("outlasts every hint as the terminal narrows, and every line fits", () => {
 		const word = formatCatchword({
-			mark: "◦",
+			mark: "◇",
 			label: "full tests 1:42",
 			tone: "muted",
 			more: 0,
@@ -89,14 +89,14 @@ describe("the catchword at the foot of the prompt", () => {
 			expect(visibleWidth(line ?? "")).toBeLessThanOrEqual(width);
 		}
 		const narrow = plain(component.render(48)[0]);
-		expect(narrow).toContain("◦ full tests 1:42");
+		expect(narrow).toContain("◇ full tests 1:42");
 		expect(narrow).not.toContain("? keys");
 		expect(narrow).toContain("ctx");
 	});
 
 	it("is a click target that opens the ledger", () => {
 		const word = formatCatchword({
-			mark: "●",
+			mark: "◆",
 			label: "55 claude→pi",
 			tone: "accent",
 			more: 0,
@@ -104,7 +104,7 @@ describe("the catchword at the foot of the prompt", () => {
 		const component = footer(word);
 		const [line] = component.render(120);
 		const text = plain(line);
-		const column = text.indexOf("●");
+		const column = text.indexOf("◆");
 		expect(component.isCatchwordAt(line, column)).toBe(true);
 		expect(component.isCatchwordAt(line, text.indexOf("59% ctx"))).toBe(false);
 		expect(component.isCatchwordAt("some other line", column)).toBe(false);
@@ -176,12 +176,27 @@ describe("the /watch ledger", () => {
 		const { component } = ledger(registry);
 		const list = text(component.render(120));
 		expect(list).toContain("Watches  4");
-		expect(list).toMatch(/● 2 claude→pi\s+universe-pushed\s+unread · just now/);
-		expect(list).toMatch(/◦ r2\s+dev server\s+sleep 30\s+running · \d+s/);
+		expect(list).toMatch(/◆ 2 claude→pi\s+universe-pushed\s+unread · just now/);
+		expect(list).toMatch(/◇ r2\s+dev server\s+sleep 30\s+running · \d+s/);
 		expect(list).toMatch(
-			/coms\s+watch-ui-\w+\/coms\s+as pi\s+watching · 2 messages/,
+			/coms\s+watch-ui-\w+\/coms\s+as pi\s+watching · 2 messages · wakes 3\/3/,
 		);
 		expect(list).toMatch(/✓ r1\s+echo done\s+echo done\s+exit 0/);
+		component.dispose();
+	});
+
+	it("marks a message held for Chief, and an exhausted wake count, in the list", () => {
+		const { registry } = round();
+		const landing = registry.mailboxes[0]?.landings[0];
+		if (landing) registry.markDelivery([landing], "held");
+		registry.setWakeLimit(1);
+		registry.consumeWake();
+		const { component } = ledger(registry);
+		const list = text(component.render(140));
+		expect(list).toMatch(
+			/◈ 2 claude→pi\s+universe-pushed\s+unread · waits for you/,
+		);
+		expect(list).toMatch(/wakes 0\/1/);
 		component.dispose();
 	});
 
@@ -231,6 +246,49 @@ describe("the /watch ledger", () => {
 		component.dispose();
 	});
 
+	it("offers no hand-over for this seat's own post or another seat's message", () => {
+		const { coms, registry } = round();
+		writeFileSync(join(coms, "03--pi-to-claude--our-answer.md"), "ours");
+		writeFileSync(join(coms, "04--claude-to-chief--for-chief.md"), "chief");
+		registry.pollNow();
+		registry.pollNow();
+		const { component, actions } = ledger(registry);
+		// Rows: 2 (awaits), mailbox, then history newest first: 4 (chief), 3 (ours).
+		component.handleInput("\x1b[B");
+		component.handleInput("\x1b[B");
+		component.handleInput("\r");
+		const chief = text(component.render(140));
+		expect(chief).toContain("4  claude → chief");
+		expect(chief).toContain("for chief — not this seat's to read");
+		expect(chief).not.toContain("ask companion");
+		component.handleInput("\r");
+		expect(actions.onHand).not.toHaveBeenCalled();
+		component.handleInput("\x1b");
+		component.handleInput("\x1b[B");
+		component.handleInput("\r");
+		const ours = text(component.render(140));
+		expect(ours).toContain("3  pi → claude");
+		expect(ours).toContain("your post — this seat wrote it");
+		expect(ours).toMatch(/esc back$/m);
+		component.handleInput("d");
+		expect(actions.onMarkRead).not.toHaveBeenCalled();
+		component.dispose();
+	});
+
+	it("offers to ask the companion to read a message that awaits this seat", () => {
+		const { registry } = round();
+		const landing = registry.mailboxes[0]?.landings[0];
+		if (landing) registry.markDelivery([landing], "woke");
+		const { component } = ledger(registry);
+		component.handleInput("\r");
+		const detail = text(component.render(140));
+		expect(detail).toContain("↵ ask companion to read · d mark read · esc");
+		expect(detail).toContain(
+			"not yet — observed, not read · the companion was told",
+		);
+		component.dispose();
+	});
+
 	it("explains the mailbox watch and its limit", () => {
 		const { registry } = round();
 		const { component } = ledger(registry);
@@ -242,6 +300,33 @@ describe("the /watch ledger", () => {
 			/watching\s+since just now · 1 messages then · 2 now/,
 		);
 		expect(detail).toContain("A landing is not a read receipt or an approval.");
+		expect(detail).toMatch(
+			/wakes\s+3 of 3 wakes left; your next message refills them\./,
+		);
+		component.dispose();
+	});
+
+	it("marks a failed run ✗ and a succeeded one ✓", async () => {
+		const { root, registry } = round();
+		const failing = registry.startRun({
+			command: "exit 2",
+			cwd: root,
+			origin: "companion",
+			logDir: join(root, "logs"),
+		});
+		await ended(failing);
+		const passing = registry.startRun({
+			command: "true",
+			cwd: root,
+			origin: "companion",
+			logDir: join(root, "logs"),
+		});
+		await ended(passing);
+		const { component } = ledger(registry);
+		const list = text(component.render(140));
+		expect(list).toMatch(/✗ r1\s+exit 2/);
+		expect(list).toMatch(/✓ r2\s+true/);
+		expect(list).not.toMatch(/[●◦✕]/);
 		component.dispose();
 	});
 

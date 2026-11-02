@@ -257,6 +257,31 @@ export interface ComsLanding {
 	own: boolean;
 	/** A full read of this exact file was observed. */
 	read: boolean;
+	/** It woke the companion, or waits for Chief (posture or wake limit). */
+	delivery: "woke" | "held" | undefined;
+}
+
+/**
+ * A message waits to be read by this seat: unread, not its own post, and not
+ * addressed to another seat (an unknown seat claims nothing either way).
+ */
+export function awaitsReading(landing: ComsLanding): boolean {
+	return !landing.read && !landing.own && landing.addressed !== false;
+}
+
+/**
+ * Did `output` show the whole message at `path`? True when it contains the
+ * file's full text — how a read through bash (`cat`, a script) is observed.
+ * A partial or truncated print, or a file edited since, does not count.
+ */
+export function shownInFull(output: string, path: string): boolean {
+	let body: string;
+	try {
+		body = readFileSync(path, "utf8").trim();
+	} catch {
+		return false;
+	}
+	return body.length > 0 && output.includes(body);
 }
 
 export type SeatSource = "set" | "learned";
@@ -317,9 +342,7 @@ export class MailboxWatch {
 
 	/** Unread landings that may be for this seat (addressed, or seat unknown). */
 	unreadForSeat(): ComsLanding[] {
-		return this.landingList.filter(
-			(landing) => !landing.read && !landing.own && landing.addressed !== false,
-		);
+		return this.landingList.filter(awaitsReading);
 	}
 
 	setSeat(seat: string, source: SeatSource = "set", from?: string): void {
@@ -431,6 +454,7 @@ export class MailboxWatch {
 			addressed: undefined,
 			own: false,
 			read: false,
+			delivery: undefined,
 		};
 		this.classify(landing);
 		this.landingList.push(landing);

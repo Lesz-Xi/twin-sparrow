@@ -5,10 +5,12 @@
  * delivered as messages, and the catchword at the foot of the prompt.
  *
  * Delivery rule. An arrival for this seat wakes the companion only in an
- * acting posture (auto, always-approve) and only MAX_CONSECUTIVE_WAKES times
- * without Chief's own input; otherwise it is held — appended to the
- * transcript when the companion is idle, attached to Chief's next prompt
- * when it is busy. A message that is not for this seat is never delivered.
+ * acting posture (auto, always-approve) and only as many times in a row as
+ * the wake limit allows (`/watch wakes <n>`, default 3, 0 = never) without
+ * Chief's own input; otherwise it is held — appended to the transcript when
+ * the companion is idle, attached to Chief's next prompt when it is busy —
+ * and the catchword says it waits for him. A message that is not for this
+ * seat is never delivered.
  */
 
 import { join } from "node:path";
@@ -32,6 +34,7 @@ import {
 	attributeShellPosts,
 	findMailbox,
 	listMessageNames,
+	shownInFull,
 } from "./coms-mailbox.js";
 import {
 	type ArrivalDelivery,
@@ -40,9 +43,12 @@ import {
 	decideDelivery,
 	describeLanding,
 	describeRun,
+	describeWakes,
 	formatElapsed,
 	getWatchRegistry,
 	type LabelledRun,
+	MAX_WAKE_LIMIT,
+	WATCH_MARKS,
 	type WatchEvent,
 	type WatchRegistry,
 } from "./watch-registry.js";
@@ -186,12 +192,12 @@ const renderArrival: MessageRenderer<WatchArrivalDetails> = (
 	const summary: string[] = [];
 	if (details?.kind === "run") {
 		summary.push(
-			`${details.failed ? theme.fg("error", "✕") : theme.fg("muted", "✓")} ${theme.fg("text", `${details.id} ${details.label}`)} ${theme.fg("muted", `· ${details.outcome}`)}`,
+			`${details.failed ? theme.fg("error", WATCH_MARKS.failed) : theme.fg("muted", WATCH_MARKS.succeeded)} ${theme.fg("text", `${details.id} ${details.label}`)} ${theme.fg("muted", `· ${details.outcome}`)}`,
 		);
 	} else if (details?.kind === "coms") {
 		for (const item of details.items) {
 			summary.push(
-				`${theme.fg("accent", "●")} ${theme.fg("text", item.label)}  ${theme.fg("muted", item.slug)} ${theme.fg("dim", `· landed${item.change === "modified" ? " (edited)" : ""}, unread`)}`,
+				`${theme.fg("accent", WATCH_MARKS.awaits)} ${theme.fg("text", item.label)}  ${theme.fg("muted", item.slug)} ${theme.fg("dim", `· landed${item.change === "modified" ? " (edited)" : ""}, unread`)}`,
 			);
 		}
 	}
@@ -207,7 +213,10 @@ const renderArrival: MessageRenderer<WatchArrivalDetails> = (
 	return new Text(body, 1, 0);
 };
 
-/** `/watch` argument grammar: `coms [dir] [as <seat>]`, `as <seat>`, `stop <id|coms>`. */
+/**
+ * `/watch` argument grammar: `coms [dir] [as <seat>]`, `as <seat>`,
+ * `stop <id|coms>`, `wakes [n]`.
+ */
 export function parseWatchArgs(
 	args: string,
 ):
@@ -215,6 +224,7 @@ export function parseWatchArgs(
 	| { readonly kind: "coms"; readonly dir?: string; readonly seat?: string }
 	| { readonly kind: "seat"; readonly seat: string }
 	| { readonly kind: "stop"; readonly target: string }
+	| { readonly kind: "wakes"; readonly limit?: number }
 	| { readonly kind: "invalid"; readonly reason: string } {
 	const words = args.trim().split(/\s+/).filter(Boolean);
 	const [verb, ...rest] = words;
@@ -237,10 +247,21 @@ export function parseWatchArgs(
 			? { kind: "stop", target: rest[0] }
 			: { kind: "invalid", reason: "`/watch stop <run id | coms>`" };
 	}
+	if (verb === "wakes") {
+		const value = rest[0];
+		if (value === undefined) return { kind: "wakes" };
+		const limit = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+		return Number.isInteger(limit) && limit <= MAX_WAKE_LIMIT
+			? { kind: "wakes", limit }
+			: {
+					kind: "invalid",
+					reason: `\`/watch wakes <0–${MAX_WAKE_LIMIT}>\`: how many arrivals in a row may wake the companion (0 = none)`,
+				};
+	}
 	return {
 		kind: "invalid",
 		reason:
-			"use `/watch`, `/watch coms [dir] [as <seat>]`, `/watch as <seat>`, or `/watch stop <id|coms>`",
+			"use `/watch`, `/watch coms [dir] [as <seat>]`, `/watch as <seat>`, `/watch wakes [n]`, or `/watch stop <id|coms>`",
 	};
 }
 
@@ -329,15 +350,15 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 			);
 			if (forSeat.length > 0) {
 				const addressed = forSeat.some((landing) => landing.addressed === true);
-				send(
-					formatComsArrival(event.mailbox, forSeat),
-					addressed
-						? decideDelivery({
-								posture: currentWatchPosture(),
-								wakesLeft: registry.wakesLeft,
-							})
-						: "hold",
-				);
+				const delivery = addressed
+					? decideDelivery({
+							posture: currentWatchPosture(),
+							wakesLeft: registry.wakesLeft,
+						})
+					: "hold";
+				send(formatComsArrival(event.mailbox, forSeat), delivery);
+				// The corner and ledger say when a message waits for Chief.
+				registry.markDelivery(forSeat, delivery === "wake" ? "woke" : "held");
 			}
 		}
 		publish();
@@ -452,6 +473,21 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 							"error",
 						);
 					}
+					publish();
+					return;
+				}
+				case "wakes": {
+					if (parsed.limit === undefined) {
+						commandCtx.ui.notify(describeWakes(registry), "info");
+						return;
+					}
+					registry.setWakeLimit(parsed.limit);
+					commandCtx.ui.notify(
+						parsed.limit === 0
+							? "Arrivals will not wake the companion; each one waits for you."
+							: `Up to ${parsed.limit} arrival${parsed.limit === 1 ? "" : "s"} in a row may wake the companion; your next message refills the count.`,
+						"info",
+					);
 					publish();
 					return;
 				}
@@ -581,14 +617,26 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 			const before = listedBeforeShell.get(event.toolCallId);
 			listedBeforeShell.delete(event.toolCallId);
 			const command = (event.input as { command?: unknown }).command;
-			if (!before || typeof command !== "string") return undefined;
-			// Even a failing command may have written its post before failing.
-			for (const [dir, names] of before) {
-				const appeared = listMessageNames(dir).filter(
-					(name) => !names.has(name),
-				);
-				for (const name of attributeShellPosts(command, appeared))
-					registry.noteWrite(join(dir, name));
+			if (before && typeof command === "string") {
+				// Even a failing command may have written its post before failing.
+				for (const [dir, names] of before) {
+					const appeared = listMessageNames(dir).filter(
+						(name) => !names.has(name),
+					);
+					for (const name of attributeShellPosts(command, appeared))
+						registry.noteWrite(join(dir, name));
+				}
+			}
+			// Seats read coms through bash too (`cat`, a script): a message is
+			// read once a command's output has shown it whole.
+			const output = (event.content ?? [])
+				.map((part) => (part.type === "text" ? part.text : ""))
+				.join("\n");
+			if (output) {
+				for (const mailbox of registry.mailboxes)
+					for (const landing of mailbox.unreadForSeat())
+						if (shownInFull(output, landing.path))
+							registry.noteRead(landing.path);
 			}
 			return undefined;
 		}
