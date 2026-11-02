@@ -295,6 +295,7 @@ import { ExtensionInputComponent } from "./components/extension-input.js";
 import { ExtensionSelectorComponent } from "./components/extension-selector.js";
 import { FocusModeSelectorComponent } from "./components/focus-mode-selector.js";
 import { FooterComponent } from "./components/footer.js";
+import { setWatchPostureProvider } from "../../core/watches/watch-registry.js";
 import { HelpCardComponent } from "./components/help-card.js";
 import type { HelpSection } from "./components/help-instrument.js";
 import { keyText } from "./components/keybinding-hints.js";
@@ -2789,6 +2790,9 @@ export class InteractiveMode {
 		this.defaultEditor.contextAperture = this.contextAperture;
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
 		this.footer.setAutonomyPosture(this.settingsManager.getAutonomyPosture());
+		// Watches decide whether an arrival may wake the companion from the
+		// live posture; only the interactive mode lends it.
+		setWatchPostureProvider(() => this.settingsManager.getAutonomyPosture());
 		// Resumed sessions may already have a blocked/stale artifact — show the
 		// signal on launch, not just after the next turn completes.
 		this.updateArtifactGateSignal();
@@ -5107,6 +5111,17 @@ export class InteractiveMode {
 		if (this.ui.hasVisibleExclusiveOverlay()) return undefined;
 		const frame = this.ui.getPaintedContentFrame();
 		const line = frame?.lines[frame.viewportTop + click.row - 1];
+		if (frame && this.footer.isCatchwordAt(line, click.col - 1)) {
+			// The catchword opens the ledger of what this session waits on.
+			this.footerFocusPressed = click.press;
+			if (click.press)
+				this.session.prompt("/watch").catch((error: unknown) =>
+					this.showError(
+						`Could not open the watch ledger: ${error instanceof Error ? error.message : String(error)}`,
+					),
+				);
+			return { consume: true };
+		}
 		if (!frame || !this.footer.isFocusItemAt(line, click.col - 1))
 			return undefined;
 		this.footerFocusPressed = click.press;

@@ -38,6 +38,7 @@ import {
 import type { Skill } from "./skills.js";
 import { loadSkills } from "./skills.js";
 import { createSourceInfo, type SourceInfo } from "./source-info.js";
+import watchExtension from "./watches/watch-extension.js";
 
 export interface ResourceExtensionPaths {
 	skillPaths?: Array<{ path: string; metadata: PathMetadata }>;
@@ -296,6 +297,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 		this.extensionFactories.push(mcpExtension);
 		this.extensionFactories.push(drawExtension);
 		this.extensionFactories.push(computerUseExtension);
+		this.extensionFactories.push(watchExtension);
 
 		this.extensionsResult = {
 			extensions: [],

@@ -12,6 +12,7 @@ import {
 import { getContextPressureLevel } from "../../../core/context-pressure.js";
 import type { FocusMode } from "../../../core/focus-mode-context.js";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.js";
+import { CATCHWORD_STATUS_KEY } from "../../../core/watches/watch-registry.js";
 import { theme } from "../theme/theme.js";
 import { bandInset } from "./composer-card.js";
 import {
@@ -29,13 +30,18 @@ export class FooterComponent implements Component {
 		| { readonly line: string; readonly start: number; readonly end: number }
 		| undefined;
 	private focusSpan: { start: number; end: number } | undefined;
+	/** Where the catchword was last drawn, for a click to open the ledger. */
+	private catchwordTarget:
+		| { readonly line: string; readonly start: number; readonly end: number }
+		| undefined;
+	private catchwordSpan: { start: number; end: number } | undefined;
 	setComposerSurface(enabled: boolean): void {
 		this.composerSurface = enabled;
 	}
 
 	constructor(
 		private session: AgentSession,
-		_footerData: ReadonlyFooterDataProvider,
+		private readonly footerData: ReadonlyFooterDataProvider,
 	) {}
 
 	setSession(session: AgentSession): void {
@@ -65,15 +71,37 @@ export class FooterComponent implements Component {
 		const lines = this.renderSignals(Math.max(0, width - inset * 2)).map(
 			(line) => pad + line,
 		);
-		const span = this.focusSpan;
-		this.focusTarget = span
-			? {
-					line: stripAnsiForHitTest(lines[0] ?? "").trimEnd(),
-					start: span.start + inset,
-					end: span.end + inset,
-				}
-			: undefined;
+		const painted = stripAnsiForHitTest(lines[0] ?? "").trimEnd();
+		const target = (span: { start: number; end: number } | undefined) =>
+			span
+				? { line: painted, start: span.start + inset, end: span.end + inset }
+				: undefined;
+		this.focusTarget = target(this.focusSpan);
+		this.catchwordTarget = target(this.catchwordSpan);
 		return lines;
+	}
+
+	/** True when `column` (0-based) of a painted line falls on the catchword. */
+	isCatchwordAt(paintedLine: string | undefined, column: number): boolean {
+		const target = this.catchwordTarget;
+		if (!target || paintedLine === undefined) return false;
+		return (
+			stripAnsiForHitTest(paintedLine).trimEnd() === target.line &&
+			column >= target.start &&
+			column < target.end
+		);
+	}
+
+	/**
+	 * The nearest arrival (background run, Coms landing), published by the
+	 * watch extension. Absent at rest: nothing watched, nothing drawn.
+	 */
+	private catchword(): string | undefined {
+		const text = this.footerData
+			?.getExtensionStatuses?.()
+			.get(CATCHWORD_STATUS_KEY)
+			?.replace(/[\r\n\t]/g, " ");
+		return text && visibleWidth(text) > 0 ? text : undefined;
 	}
 
 	/**
@@ -92,6 +120,7 @@ export class FooterComponent implements Component {
 
 	private renderSignals(width: number): string[] {
 		this.focusSpan = undefined;
+		this.catchwordSpan = undefined;
 		const columns = Math.max(0, Math.floor(width));
 		if (columns === 0) return [""];
 		// At rest the line is identity and context only: model · level · ctx.
@@ -148,7 +177,15 @@ export class FooterComponent implements Component {
 			[...signals, context].join(separator),
 			[...signals, context].join(" "),
 		];
+		// The catchword takes the lower-right corner, where a folio prints the
+		// word that begins the next page; identity yields before it does.
+		const catchword = this.catchword();
+		const cornerGap = 3;
+		const cornerReserve = catchword ? visibleWidth(catchword) + cornerGap : 0;
 		const leftLine =
+			candidates.find(
+				(line) => visibleWidth(line) + cornerReserve <= columns,
+			) ??
 			candidates.find((line) => visibleWidth(line) <= columns) ??
 			candidates[candidates.length - 1] ??
 			"";
@@ -156,7 +193,18 @@ export class FooterComponent implements Component {
 		// Hints yield one at a time, least specific first: the key list, then
 		// the reference key, then the posture key; the focus item is the last
 		// to go, since it says what the companion is working in.
-		const remaining = columns - visibleWidth(left) - 2;
+		const free = columns - visibleWidth(left) - 2;
+		// A live signal outlasts every hint: hints yield first; then the
+		// catchword is shortened, never dropped while a column is left for it.
+		const corner =
+			catchword && free > 0
+				? truncateToWidth(
+						catchword,
+						Math.min(visibleWidth(catchword), free),
+						"…",
+					)
+				: undefined;
+		const remaining = corner ? free - visibleWidth(corner) - cornerGap : free;
 		const all = this.keyHints();
 		const yieldOrder = [all.hotkeys, all.reference, all.autonomy, all.focus];
 		let shown = [all.focus, all.reference, all.autonomy, all.hotkeys].filter(
@@ -167,14 +215,26 @@ export class FooterComponent implements Component {
 			if (visibleWidth(join(shown)) <= remaining) break;
 			shown = shown.filter((hint) => hint !== drop);
 		}
-		const hints = join(shown);
-		if (!hints || visibleWidth(hints) > remaining) return [left];
-		if (all.focus && shown[0] === all.focus) {
-			const start = columns - visibleWidth(hints);
+		let hints = join(shown);
+		if (!hints || visibleWidth(hints) > remaining) hints = "";
+		const right = corner
+			? hints
+				? `${hints}${" ".repeat(cornerGap)}${corner}`
+				: corner
+			: hints;
+		if (!right) return [left];
+		if (corner) {
+			this.catchwordSpan = {
+				start: columns - visibleWidth(corner),
+				end: columns,
+			};
+		}
+		if (hints && all.focus && shown[0] === all.focus) {
+			const start = columns - visibleWidth(right);
 			this.focusSpan = { start, end: start + visibleWidth(all.focus) };
 		}
 		return [
-			`${left}${" ".repeat(columns - visibleWidth(left) - visibleWidth(hints))}${hints}`,
+			`${left}${" ".repeat(Math.max(0, columns - visibleWidth(left) - visibleWidth(right)))}${right}`,
 		];
 	}
 

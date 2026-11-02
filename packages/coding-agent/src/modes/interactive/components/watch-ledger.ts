@@ -1,0 +1,472 @@
+import { homedir } from "node:os";
+import { basename, dirname, relative } from "node:path";
+import {
+	type Component,
+	matchesKey,
+	type TUI,
+	truncateToWidth,
+	visibleWidth,
+} from "@twin-sparrow/tui";
+import type { BackgroundRun } from "../../../core/watches/background-run.js";
+import {
+	type ComsLanding,
+	type MailboxWatch,
+	newestLandingFirst,
+} from "../../../core/watches/coms-mailbox.js";
+import {
+	type Catchword,
+	describeLanding,
+	describeRun,
+	formatElapsed,
+	type LabelledRun,
+	type WatchRegistry,
+} from "../../../core/watches/watch-registry.js";
+import { theme } from "../theme/theme.js";
+import { bandInset, bandRow } from "./composer-card.js";
+
+/** The catchword as the footer's lower-right corner draws it. */
+export function formatCatchword(catchword: Catchword): string {
+	const body = theme.fg(catchword.tone, `${catchword.mark} ${catchword.label}`);
+	return catchword.more > 0
+		? `${body}${theme.fg("dim", ` +${catchword.more}`)}`
+		: body;
+}
+
+function tildePath(path: string): string {
+	const home = homedir();
+	return path === home || path.startsWith(`${home}/`)
+		? `~${path.slice(home.length)}`
+		: path;
+}
+
+function formatAgo(ms: number): string {
+	const seconds = Math.max(0, Math.floor(ms / 1000));
+	if (seconds < 60) return "just now";
+	const minutes = Math.floor(seconds / 60);
+	if (minutes < 60) return `${minutes}m ago`;
+	const hours = Math.floor(minutes / 60);
+	return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
+}
+
+function formatBytes(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function runOutcome(run: BackgroundRun, now: number): string {
+	switch (run.status) {
+		case "running":
+			return `running · ${formatElapsed(run.elapsed(now))}`;
+		case "stopped":
+			return `stopped · ${formatElapsed(run.elapsed(now))}`;
+		case "failed":
+			return `could not start`;
+		default:
+			return `exit ${run.exitCode ?? run.signal ?? "?"} · ${formatElapsed(run.elapsed(now))}`;
+	}
+}
+
+function runMark(run: BackgroundRun): string {
+	if (run.status === "running") return theme.fg("muted", "◦");
+	if (run.status === "stopped") return theme.fg("dim", "·");
+	return run.status === "failed" || (run.exitCode ?? 0) !== 0
+		? theme.fg("error", "✕")
+		: theme.fg("muted", "✓");
+}
+
+function landingState(landing: ComsLanding): string {
+	if (landing.own) return "your post";
+	if (landing.addressed === false && landing.coms)
+		return `to ${landing.coms.to}`;
+	return landing.read ? "read" : "unread";
+}
+
+type LedgerRow =
+	| {
+			readonly kind: "landing";
+			readonly mailbox: MailboxWatch;
+			readonly landing: ComsLanding;
+	  }
+	| { readonly kind: "mailbox"; readonly mailbox: MailboxWatch }
+	| { readonly kind: "run"; readonly run: LabelledRun };
+
+function rowKey(row: LedgerRow): string {
+	if (row.kind === "run") return `run:${row.run.id}`;
+	if (row.kind === "mailbox") return `mailbox:${row.mailbox.dir}`;
+	return `landing:${row.landing.path}:${row.landing.landedAt}`;
+}
+
+/** Most pressing first: unread messages for this seat, live runs, watches, then history. */
+export function ledgerRows(registry: WatchRegistry): LedgerRow[] {
+	const landings = registry.mailboxes.flatMap((mailbox) =>
+		mailbox.landings.map((landing) => ({
+			kind: "landing" as const,
+			mailbox,
+			landing,
+		})),
+	);
+	const newest = <T extends { landing: ComsLanding }>(a: T, b: T) =>
+		newestLandingFirst(a.landing, b.landing);
+	const pressing = landings
+		.filter(
+			({ landing }) =>
+				!landing.read && !landing.own && landing.addressed !== false,
+		)
+		.sort(newest);
+	const rest = landings
+		.filter((row) => !pressing.includes(row))
+		.sort(newest)
+		.slice(0, 20);
+	const runs = [...registry.runs].reverse();
+	return [
+		...pressing,
+		...runs
+			.filter((run) => run.status === "running")
+			.map((run) => ({ kind: "run" as const, run })),
+		...registry.mailboxes.map((mailbox) => ({
+			kind: "mailbox" as const,
+			mailbox,
+		})),
+		...runs
+			.filter((run) => run.status !== "running")
+			.map((run) => ({ kind: "run" as const, run })),
+		...rest,
+	];
+}
+
+export interface WatchLedgerActions {
+	/** Give an unread message to the companion to read in full. */
+	readonly onHand: (landing: ComsLanding) => void;
+	readonly onStopRun: (run: LabelledRun) => void;
+	readonly onUnwatch: (mailbox: MailboxWatch) => void;
+	readonly onMarkRead: (landing: ComsLanding) => void;
+	readonly onClose: () => void;
+}
+
+/**
+ * `/watch`: the ledger of what this session is waiting on, drawn in the
+ * prompt band's own material. A list, then one item's account: a run shows
+ * its command, log and last lines; a message shows its route, read state and
+ * delivered pointers; a mailbox shows its seat and baseline.
+ */
+export class WatchLedgerComponent implements Component {
+	private selectedKey: string | undefined;
+	private open: LedgerRow | undefined;
+	private readonly unsubscribe: () => void;
+	private readonly ticker: ReturnType<typeof setInterval>;
+
+	constructor(
+		private readonly registry: WatchRegistry,
+		private readonly tui: TUI,
+		private readonly actions: WatchLedgerActions,
+		private readonly now: () => number = Date.now,
+	) {
+		this.unsubscribe = registry.subscribe(() => tui.requestRender());
+		this.ticker = setInterval(() => {
+			if (registry.runningRuns().length > 0) tui.requestRender();
+		}, 1000);
+		this.ticker.unref?.();
+	}
+
+	dispose(): void {
+		this.unsubscribe();
+		clearInterval(this.ticker);
+	}
+
+	invalidate(): void {}
+
+	handleInput(data: string): void {
+		const rows = ledgerRows(this.registry);
+		if (this.open) {
+			this.handleDetailInput(data);
+			return;
+		}
+		if (matchesKey(data, "escape")) {
+			this.actions.onClose();
+			return;
+		}
+		if (rows.length === 0) return;
+		let index = Math.max(
+			0,
+			rows.findIndex((row) => rowKey(row) === this.selectedKey),
+		);
+		if (matchesKey(data, "up")) index = (index - 1 + rows.length) % rows.length;
+		else if (matchesKey(data, "down")) index = (index + 1) % rows.length;
+		else if (matchesKey(data, "enter") || matchesKey(data, "right")) {
+			this.open = rows[index];
+		} else if (data === "x") {
+			this.act(rows[index], "stop");
+		}
+		const current = rows[index];
+		this.selectedKey = current ? rowKey(current) : undefined;
+		this.tui.requestRender();
+	}
+
+	render(width: number): string[] {
+		const columns = Math.max(0, Math.floor(width));
+		if (columns === 0) return [];
+		const inner = Math.max(0, columns - bandInset(columns) * 2);
+		const body = this.open
+			? this.renderDetail(this.open, inner)
+			: this.renderList(inner);
+		return ["", ...body, ""].map((line) => bandRow(line, columns));
+	}
+
+	private handleDetailInput(data: string): void {
+		const row = this.open;
+		if (!row) return;
+		if (matchesKey(data, "escape") || matchesKey(data, "left")) {
+			this.open = undefined;
+		} else if (data === "x") {
+			this.act(row, "stop");
+		} else if (row.kind === "landing") {
+			if (matchesKey(data, "enter")) {
+				this.actions.onHand(row.landing);
+				this.actions.onClose();
+				return;
+			}
+			if (data === "d") this.actions.onMarkRead(row.landing);
+		}
+		this.tui.requestRender();
+	}
+
+	private act(row: LedgerRow | undefined, action: "stop"): void {
+		if (!row || action !== "stop") return;
+		if (row.kind === "run" && row.run.status === "running")
+			this.actions.onStopRun(row.run);
+		else if (row.kind === "mailbox") {
+			this.actions.onUnwatch(row.mailbox);
+			this.open = undefined;
+		}
+	}
+
+	private renderList(width: number): string[] {
+		const rows = ledgerRows(this.registry);
+		const clip = (line: string) => truncateToWidth(line, width, "…");
+		const title = `${theme.bold("Watches")}${theme.fg("dim", `  ${rows.length}`)}`;
+		const hints = theme.fg(
+			"dim",
+			rows.length > 0 ? "↑↓ · ↵ open · x stop · esc" : "esc",
+		);
+		const lines = [this.spread(title, hints, width)];
+		if (rows.length === 0) {
+			lines.push(
+				clip(
+					theme.fg(
+						"muted",
+						"Nothing is being watched. `!& <command>` runs in the background; `/watch coms` watches a mailbox.",
+					),
+				),
+			);
+			return lines;
+		}
+		const firstRow = rows[0];
+		if (firstRow && !rows.some((row) => rowKey(row) === this.selectedKey))
+			this.selectedKey = rowKey(firstRow);
+		const visible = rows.slice(0, 12);
+		for (const row of visible) {
+			const selected = rowKey(row) === this.selectedKey;
+			const [left, right] = this.rowParts(row);
+			const line = clip(this.spread(left, right, width));
+			// The selected row is a band of its own, edge to edge.
+			const fill = " ".repeat(Math.max(0, width - visibleWidth(line)));
+			lines.push(selected ? theme.bg("selectedBg", line + fill) : line);
+		}
+		if (rows.length > visible.length)
+			lines.push(theme.fg("dim", `+${rows.length - visible.length} more`));
+		return lines;
+	}
+
+	private rowParts(row: LedgerRow): [string, string] {
+		const now = this.now();
+		if (row.kind === "landing") {
+			const { landing } = row;
+			const pressing =
+				!landing.read && !landing.own && landing.addressed !== false;
+			const mark = pressing ? theme.fg("accent", "●") : theme.fg("dim", "·");
+			const slug = landing.coms?.slug ?? "";
+			const change = landing.change === "modified" ? " · edited" : "";
+			return [
+				`${mark} ${theme.fg("text", describeLanding(landing))}  ${theme.fg("muted", slug)}`,
+				theme.fg(
+					pressing ? "accent" : "dim",
+					`${landingState(landing)}${change} · ${formatAgo(now - landing.landedAt)}`,
+				),
+			];
+		}
+		if (row.kind === "mailbox") {
+			const { mailbox } = row;
+			const seat = mailbox.seat
+				? `as ${mailbox.seat}`
+				: theme.fg("warning", "seat unknown");
+			return [
+				`${theme.fg("dim", "◦")} ${theme.fg("text", "coms")}  ${theme.fg("muted", `${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`)}  ${seat}`,
+				theme.fg("dim", `watching · ${mailbox.messageCount} messages`),
+			];
+		}
+		const { run } = row;
+		return [
+			`${runMark(run)} ${theme.fg("dim", run.id)}  ${theme.fg("text", describeRun(run))}  ${theme.fg("muted", run.command.split("\n")[0] ?? "")}`,
+			theme.fg(
+				run.status === "running" ? "muted" : "dim",
+				runOutcome(run, now),
+			),
+		];
+	}
+
+	private renderDetail(row: LedgerRow, width: number): string[] {
+		const clip = (line: string) => truncateToWidth(line, width, "…");
+		const field = (name: string, value: string) =>
+			clip(`${theme.fg("dim", name.padEnd(9))} ${value}`);
+		const now = this.now();
+		const lines: string[] = [];
+		if (row.kind === "landing") {
+			const { landing, mailbox } = row;
+			const coms = landing.coms;
+			const head = coms
+				? `${theme.bold(`${coms.number}`)}  ${coms.from} → ${coms.to}  ${theme.fg("muted", coms.slug)}`
+				: theme.bold(landing.name);
+			lines.push(
+				this.spread(
+					head,
+					theme.fg(
+						"dim",
+						landing.read
+							? "esc back"
+							: "↵ hand to companion · d mark read · esc",
+					),
+					width,
+				),
+			);
+			lines.push(
+				field("path", tildePath(relativeOrFull(mailbox.root, landing.path))),
+			);
+			lines.push(
+				field(
+					"landed",
+					`${formatAgo(now - landing.landedAt)} · ${landing.change === "added" ? "new" : "edited after posting"} · ${formatBytes(landing.size)}`,
+				),
+			);
+			lines.push(
+				field(
+					"read",
+					landing.read
+						? "a full read was observed (or marked)"
+						: theme.fg("accent", "not yet — observed, not read"),
+				),
+			);
+			if (landing.addressed === undefined && !landing.own) {
+				lines.push(
+					field(
+						"for",
+						theme.fg("warning", "seat unknown — `/watch as <seat>` to tell"),
+					),
+				);
+			}
+			if (landing.delivers.length > 0) {
+				const pointers = landing.delivers
+					.map((pointer) =>
+						pointer.state === "resolves"
+							? `${pointer.path} ${theme.fg("success", "resolves")}`
+							: `${pointer.path} ${theme.fg("error", `broken (${pointer.reason})`)}`,
+					)
+					.join(theme.fg("dim", " · "));
+				lines.push(field("delivers", pointers));
+			}
+			return lines;
+		}
+		if (row.kind === "mailbox") {
+			const { mailbox } = row;
+			lines.push(
+				this.spread(
+					`${theme.bold("coms")}  ${theme.fg("muted", tildePath(mailbox.dir))}`,
+					theme.fg("dim", "x stop watching · esc back"),
+					width,
+				),
+			);
+			const source = mailbox.seatSource;
+			lines.push(
+				field(
+					"seat",
+					mailbox.seat
+						? `${mailbox.seat}${theme.fg("dim", source?.source === "learned" ? `  learned from your post ${source.from ?? ""}` : "  set by you")}`
+						: theme.fg(
+								"warning",
+								"unknown — learned from this seat's next post, or `/watch as <seat>`",
+							),
+				),
+			);
+			lines.push(
+				field(
+					"watching",
+					`since ${formatAgo(now - mailbox.startedAt)} · ${mailbox.baselineCount} messages then · ${mailbox.messageCount} now`,
+				),
+			);
+			const last = mailbox.lastLandingAt;
+			lines.push(
+				field(
+					"last",
+					last === undefined
+						? theme.fg("dim", "nothing has landed since the watch began")
+						: formatAgo(now - last),
+				),
+			);
+			lines.push(
+				clip(
+					theme.fg(
+						"dim",
+						"Observes changes only. A landing is not a read receipt or an approval.",
+					),
+				),
+			);
+			return lines;
+		}
+		const { run } = row;
+		lines.push(
+			this.spread(
+				`${theme.bold(run.id)}  ${describeRun(run)}  ${runMark(run)} ${theme.fg("muted", runOutcome(run, now))}`,
+				theme.fg(
+					"dim",
+					run.status === "running" ? "x stop · esc back" : "esc back",
+				),
+				width,
+			),
+		);
+		lines.push(
+			field("command", theme.fg("text", run.command.replace(/\s+/g, " "))),
+		);
+		lines.push(field("cwd", tildePath(run.cwd)));
+		lines.push(
+			field(
+				"log",
+				`${tildePath(run.logPath)}  ${theme.fg("dim", formatBytes(run.logSize()))}`,
+			),
+		);
+		lines.push(
+			field(
+				"started",
+				`by ${run.origin === "chief" ? "you" : "the companion"}${run.pid ? ` · pid ${run.pid}` : ""}`,
+			),
+		);
+		if (run.error) lines.push(field("error", theme.fg("error", run.error)));
+		const tail = run.tail(10);
+		lines.push(
+			clip(theme.fg("dim", tail.length > 0 ? "last lines" : "no output yet")),
+		);
+		for (const output of tail)
+			lines.push(clip(theme.fg("toolOutput", output.replace(/\t/g, "  "))));
+		return lines;
+	}
+
+	private spread(left: string, right: string, width: number): string {
+		const gap = width - visibleWidth(left) - visibleWidth(right);
+		if (gap < 2) return truncateToWidth(left, width, "…");
+		return `${left}${" ".repeat(gap)}${right}`;
+	}
+}
+
+function relativeOrFull(root: string, path: string): string {
+	const rel = relative(root, path);
+	return rel && !rel.startsWith("..") ? rel : path;
+}

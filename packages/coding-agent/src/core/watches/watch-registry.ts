@@ -1,0 +1,441 @@
+/**
+ * Watches: what this session is waiting on. A watch is an awaited arrival
+ * with a defined landing — a background run lands when it exits; a Coms
+ * mailbox lands when a message appears. The registry is process-owned: runs
+ * outlive a session switch or reload and are killed when the process exits.
+ *
+ * The foot of the prompt names the nearest arrival (the catchword); the
+ * ledger (`/watch`) lists them all. Neither is a process manager: a run is
+ * shown by what it is for, a mailbox by who it is waiting to hear from.
+ */
+
+import { bashPurpose } from "../tool-effects.js";
+import {
+	BackgroundRun,
+	type BackgroundRunOptions,
+	type RunOrigin,
+} from "./background-run.js";
+import {
+	type ComsLanding,
+	canonicalPath,
+	MailboxWatch,
+	newestLandingFirst,
+} from "./coms-mailbox.js";
+
+/** The footer draws this extension status in its lower-right corner. */
+export const CATCHWORD_STATUS_KEY = "catchword";
+
+/** Same cadence as the canonical observer's default `--interval 2`. */
+export const MAILBOX_POLL_MS = 2000;
+
+/**
+ * Arrivals may wake the companion at most this many times in a row without
+ * Chief's own input in between, so two seats in auto posture cannot keep
+ * waking each other indefinitely.
+ */
+export const MAX_CONSECUTIVE_WAKES = 3;
+
+export type WatchEvent =
+	| { readonly type: "run-started"; readonly run: BackgroundRun }
+	| { readonly type: "run-ended"; readonly run: BackgroundRun }
+	| {
+			readonly type: "landed";
+			readonly mailbox: MailboxWatch;
+			readonly landings: readonly ComsLanding[];
+	  }
+	| { readonly type: "changed" };
+
+export type ArrivalDelivery = "wake" | "hold";
+
+/**
+ * Whether an arrival for this seat may start a companion turn. Only an
+ * acting posture may; without a posture (headless modes) nothing wakes.
+ */
+export function decideDelivery(input: {
+	readonly posture: string | undefined;
+	readonly wakesLeft: number;
+}): ArrivalDelivery {
+	const acting = input.posture === "auto" || input.posture === "always-approve";
+	return acting && input.wakesLeft > 0 ? "wake" : "hold";
+}
+
+/** `48s`, `1:42`, `1:02:03`. */
+export function formatElapsed(ms: number): string {
+	const total = Math.max(0, Math.floor(ms / 1000));
+	if (total < 60) return `${total}s`;
+	const hours = Math.floor(total / 3600);
+	const minutes = Math.floor((total % 3600) / 60);
+	const seconds = String(total % 60).padStart(2, "0");
+	return hours > 0
+		? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`
+		: `${minutes}:${seconds}`;
+}
+
+/** What a run is for: its given label, a recognised purpose, else its command. */
+export function describeRun(run: {
+	readonly command: string;
+	readonly label?: string;
+}): string {
+	const label = run.label?.trim();
+	if (label) return label;
+	const purpose = bashPurpose(run.command);
+	if (purpose) return purpose;
+	const firstLine =
+		run.command.trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "";
+	return firstLine.length > 28 ? `${firstLine.slice(0, 27)}…` : firstLine;
+}
+
+/** `55 claude→pi`, or the raw name for a non-conforming message. */
+export function describeLanding(landing: ComsLanding): string {
+	const coms = landing.coms;
+	if (!coms) return landing.name.replace(/\.md$/i, "");
+	return `${coms.number} ${coms.from}→${coms.to}`;
+}
+
+export type CatchwordTone = "accent" | "muted" | "error" | "dim";
+
+export interface Catchword {
+	readonly mark: string;
+	readonly label: string;
+	readonly tone: CatchwordTone;
+	/** Other arrivals not shown. */
+	readonly more: number;
+}
+
+export interface LabelledRun extends BackgroundRun {
+	label?: string;
+}
+
+export class WatchRegistry {
+	private readonly runList: LabelledRun[] = [];
+	private readonly mailboxList: MailboxWatch[] = [];
+	private readonly listeners = new Set<(event: WatchEvent) => void>();
+	/** Ended runs whose arrival waits for Chief's next prompt. */
+	private readonly held = new Set<string>();
+	private deliverer: ((event: WatchEvent) => void) | undefined;
+	private readonly undelivered: WatchEvent[] = [];
+	private poller: ReturnType<typeof setInterval> | undefined;
+	private nextRunNumber = 1;
+	private wakes = MAX_CONSECUTIVE_WAKES;
+	private exitHookInstalled = false;
+	private readonly now: () => number;
+
+	constructor(options: { now?: () => number } = {}) {
+		this.now = options.now ?? Date.now;
+	}
+
+	get runs(): readonly LabelledRun[] {
+		return this.runList;
+	}
+
+	get mailboxes(): readonly MailboxWatch[] {
+		return this.mailboxList;
+	}
+
+	subscribe(listener: (event: WatchEvent) => void): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	/**
+	 * Bind the one session that delivers arrivals to the companion. An
+	 * arrival with no session bound — a run ending during a reload or a
+	 * session switch — is kept and handed to the next binding, not lost.
+	 */
+	bindDeliverer(deliver: (event: WatchEvent) => void): () => void {
+		this.deliverer = deliver;
+		for (const event of this.undelivered.splice(0)) this.deliver(event);
+		return () => {
+			if (this.deliverer === deliver) this.deliverer = undefined;
+		};
+	}
+
+	/** Arrivals waiting for a session to bind. */
+	get undeliveredCount(): number {
+		return this.undelivered.length;
+	}
+
+	// ── Runs ────────────────────────────────────────────────────────────
+
+	startRun(
+		options: Omit<BackgroundRunOptions, "id" | "now"> & {
+			readonly label?: string;
+			readonly origin: RunOrigin;
+		},
+	): LabelledRun {
+		this.installExitHook();
+		const id = `r${this.nextRunNumber++}`;
+		const run: LabelledRun = new BackgroundRun({
+			...options,
+			id,
+			now: this.now,
+		});
+		if (options.label?.trim()) run.label = options.label.trim();
+		this.runList.push(run);
+		this.emit({ type: "run-started", run });
+		run.onExit((ended) => this.emit({ type: "run-ended", run: ended }));
+		return run;
+	}
+
+	getRun(id: string): LabelledRun | undefined {
+		return this.runList.find((run) => run.id === id.trim().toLowerCase());
+	}
+
+	stopRun(id: string): boolean {
+		return this.getRun(id)?.stop() ?? false;
+	}
+
+	runningRuns(): LabelledRun[] {
+		return this.runList.filter((run) => run.status === "running");
+	}
+
+	hold(runId: string): void {
+		this.held.add(runId);
+		this.emit({ type: "changed" });
+	}
+
+	isHeld(runId: string): boolean {
+		return this.held.has(runId);
+	}
+
+	/** Chief spoke: held arrivals go out with that prompt, and wakes are restored. */
+	noteChiefInput(): void {
+		const changed = this.held.size > 0;
+		this.held.clear();
+		this.wakes = MAX_CONSECUTIVE_WAKES;
+		if (changed) this.emit({ type: "changed" });
+	}
+
+	get wakesLeft(): number {
+		return this.wakes;
+	}
+
+	consumeWake(): void {
+		this.wakes = Math.max(0, this.wakes - 1);
+	}
+
+	// ── Mailboxes ───────────────────────────────────────────────────────
+
+	watchMailbox(dir: string, seat?: string): MailboxWatch {
+		const existing = this.findMailbox(dir);
+		if (existing) {
+			if (seat) {
+				existing.setSeat(seat);
+				this.emit({ type: "changed" });
+			}
+			return existing;
+		}
+		const mailbox = new MailboxWatch({ dir, seat, now: this.now });
+		this.mailboxList.push(mailbox);
+		this.ensurePoller();
+		this.emit({ type: "changed" });
+		return mailbox;
+	}
+
+	findMailbox(dir: string): MailboxWatch | undefined {
+		const target = canonicalPath(dir);
+		return this.mailboxList.find((mailbox) => mailbox.dir === target);
+	}
+
+	unwatchMailbox(dir?: string): boolean {
+		const before = this.mailboxList.length;
+		const target = dir === undefined ? undefined : canonicalPath(dir);
+		for (let index = this.mailboxList.length - 1; index >= 0; index--) {
+			const mailbox = this.mailboxList[index];
+			if (mailbox && (target === undefined || mailbox.dir === target))
+				this.mailboxList.splice(index, 1);
+		}
+		if (this.mailboxList.length === 0) this.stopPoller();
+		const changed = this.mailboxList.length !== before;
+		if (changed) this.emit({ type: "changed" });
+		return changed;
+	}
+
+	/** Observe every mailbox once (the poller's tick; tests call it directly). */
+	pollNow(): void {
+		for (const mailbox of [...this.mailboxList]) {
+			let landings: ComsLanding[];
+			try {
+				landings = mailbox.poll();
+			} catch {
+				// The directory vanished or became unreadable: keep watching;
+				// the ledger still shows the last observation.
+				continue;
+			}
+			if (landings.length > 0) this.emit({ type: "landed", mailbox, landings });
+		}
+	}
+
+	/** A read of `path` was observed; returns true when a landing became read. */
+	noteRead(path: string): boolean {
+		let changed = false;
+		for (const mailbox of this.mailboxList)
+			changed = mailbox.markRead(path) || changed;
+		if (changed) this.emit({ type: "changed" });
+		return changed;
+	}
+
+	/** This seat wrote `path`; returns the mailbox whose seat it taught, if any. */
+	noteWrite(path: string): MailboxWatch | undefined {
+		for (const mailbox of this.mailboxList) {
+			if (mailbox.noteOwnPost(path)) {
+				this.emit({ type: "changed" });
+				return mailbox;
+			}
+		}
+		return undefined;
+	}
+
+	dismissLanding(path: string): void {
+		let changed = false;
+		for (const mailbox of this.mailboxList)
+			changed = mailbox.dismiss(path) || changed;
+		if (changed) this.emit({ type: "changed" });
+	}
+
+	// ── The foot of the page ───────────────────────────────────────────
+
+	/**
+	 * The nearest arrival, by what it means for Chief: an unread message that
+	 * may be for this seat; then an ended run still waiting to be delivered;
+	 * then the latest live run; then a quiet mark that a mailbox is watched.
+	 */
+	catchword(): Catchword | undefined {
+		const unread = this.mailboxList
+			.flatMap((mailbox) => mailbox.unreadForSeat())
+			.sort(newestLandingFirst);
+		const held = this.runList.filter((run) => this.held.has(run.id)).reverse();
+		const running = this.runningRuns().reverse();
+		const notable = unread.length + held.length + running.length;
+		const first = unread[0];
+		if (first) {
+			return {
+				mark: "●",
+				label: describeLanding(first),
+				tone: "accent",
+				more: notable - 1,
+			};
+		}
+		const ended = held[0];
+		if (ended) {
+			const failed = ended.status === "failed" || (ended.exitCode ?? 0) !== 0;
+			const outcome =
+				ended.status === "stopped"
+					? "stopped"
+					: ended.status === "failed"
+						? "failed"
+						: `exit ${ended.exitCode ?? "?"}`;
+			return {
+				mark: failed ? "✕" : "✓",
+				label: `${describeRun(ended)} · ${outcome}`,
+				tone: failed ? "error" : "muted",
+				more: notable - 1,
+			};
+		}
+		const live = running[0];
+		if (live) {
+			return {
+				mark: "◦",
+				label: `${describeRun(live)} ${formatElapsed(live.elapsed(this.now()))}`,
+				tone: "muted",
+				more: notable - 1,
+			};
+		}
+		const mailbox = this.mailboxList[0];
+		if (mailbox) {
+			return {
+				mark: "◦",
+				label: mailbox.seat ? `coms as ${mailbox.seat}` : "coms",
+				tone: "dim",
+				more: this.mailboxList.length - 1,
+			};
+		}
+		return undefined;
+	}
+
+	/** Stop every live run and every mailbox poll. */
+	dispose(): void {
+		for (const run of this.runList) run.stop();
+		this.stopPoller();
+	}
+
+	private ensurePoller(): void {
+		if (this.poller) return;
+		this.poller = setInterval(() => this.pollNow(), MAILBOX_POLL_MS);
+		this.poller.unref?.();
+	}
+
+	private stopPoller(): void {
+		if (!this.poller) return;
+		clearInterval(this.poller);
+		this.poller = undefined;
+	}
+
+	private installExitHook(): void {
+		if (this.exitHookInstalled) return;
+		this.exitHookInstalled = true;
+		// Runs belong to this process; none outlives it. A closed terminal
+		// (SIGHUP) or a plain kill (SIGTERM) ends node without "exit", and a
+		// detached run would survive as an orphan, so stop runs there too.
+		// Then always re-raise, this listener already removed: the signal keeps
+		// its meaning. signal-exit (loaded by proper-lockfile) acts only when it
+		// is the sole listener, so on the re-raise it releases its locks and
+		// ends the process as before; with no listener the default action does.
+		process.once("exit", () => this.dispose());
+		for (const signal of ["SIGHUP", "SIGTERM"] as const) {
+			process.once(signal, () => {
+				this.dispose();
+				process.kill(process.pid, signal);
+			});
+		}
+	}
+
+	private emit(event: WatchEvent): void {
+		for (const listener of [...this.listeners]) {
+			try {
+				listener(event);
+			} catch {
+				// A listener's failure must not stop the others from hearing.
+			}
+		}
+		if (this.deliverer) this.deliver(event);
+		else if (event.type === "run-ended" || event.type === "landed")
+			this.undelivered.push(event);
+	}
+
+	private deliver(event: WatchEvent): void {
+		try {
+			this.deliverer?.(event);
+		} catch {
+			// Delivery failure is the session's to report; the registry goes on.
+		}
+	}
+}
+
+let shared: WatchRegistry | undefined;
+
+/** The process's registry: one set of watches across sessions. */
+export function getWatchRegistry(): WatchRegistry {
+	shared ??= new WatchRegistry();
+	return shared;
+}
+
+let postureProvider: (() => string) | undefined;
+
+/**
+ * The interactive mode lends the autonomy posture so arrivals can decide
+ * whether to wake the companion. No provider (print/RPC) means never wake.
+ */
+export function setWatchPostureProvider(
+	provider: (() => string) | undefined,
+): void {
+	postureProvider = provider;
+}
+
+export function currentWatchPosture(): string | undefined {
+	try {
+		return postureProvider?.();
+	} catch {
+		return undefined;
+	}
+}

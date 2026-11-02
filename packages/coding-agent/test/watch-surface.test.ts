@@ -1,0 +1,272 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setKeybindings, type TUI, visibleWidth } from "@twin-sparrow/tui";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AgentSession } from "../src/core/agent-session.js";
+import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.js";
+import { KeybindingsManager } from "../src/core/keybindings.js";
+import type { BackgroundRun } from "../src/core/watches/background-run.js";
+import {
+	CATCHWORD_STATUS_KEY,
+	WatchRegistry,
+} from "../src/core/watches/watch-registry.js";
+import { FooterComponent } from "../src/modes/interactive/components/footer.js";
+import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
+import {
+	formatCatchword,
+	ledgerRows,
+	WatchLedgerComponent,
+} from "../src/modes/interactive/components/watch-ledger.js";
+import { initTheme } from "../src/modes/interactive/theme/theme.js";
+
+beforeAll(() => {
+	initTheme("dark", true);
+	setKeybindings(new KeybindingsManager());
+});
+
+const roots: string[] = [];
+const registries: WatchRegistry[] = [];
+afterEach(() => {
+	for (const registry of registries.splice(0)) registry.dispose();
+	for (const root of roots.splice(0))
+		rmSync(root, { recursive: true, force: true });
+});
+
+function footer(catchword?: string): FooterComponent {
+	const session = {
+		state: {
+			model: { id: "gpt-6.1-sol", reasoning: true },
+			thinkingLevel: "xhigh",
+		},
+		getContextUsage: () => ({ percent: 59 }),
+		sessionManager: { getCwd: () => "/tmp/w", getSessionName: () => undefined },
+	} as unknown as AgentSession;
+	const statuses = new Map<string, string>();
+	if (catchword) statuses.set(CATCHWORD_STATUS_KEY, catchword);
+	const data = {
+		getGitBranch: () => "main",
+		getSidecarContextDisplay: () => undefined,
+		getExtensionStatuses: () => statuses,
+	} as unknown as ReadonlyFooterDataProvider;
+	return new FooterComponent(session, data);
+}
+
+const plain = (line: string | undefined) => stripAnsiForHitTest(line ?? "");
+
+describe("the catchword at the foot of the prompt", () => {
+	it("draws nothing new at rest: no watch, the footer is byte-for-byte unchanged", () => {
+		const statusless = footer();
+		const empty = footer(undefined);
+		for (const width of [24, 48, 90, 160])
+			expect(empty.render(width)).toEqual(statusless.render(width));
+		expect(plain(statusless.render(160)[0])).not.toMatch(/[◦●]/);
+	});
+
+	it("takes the lower-right corner and is the last thing on the line", () => {
+		const word = formatCatchword({
+			mark: "●",
+			label: "55 claude→pi",
+			tone: "accent",
+			more: 1,
+		});
+		const line = plain(footer(word).render(160)[0]).trimEnd();
+		expect(line.endsWith("● 55 claude→pi +1")).toBe(true);
+		expect(line).toContain("59% ctx");
+		expect(line).toContain("? keys");
+	});
+
+	it("outlasts every hint as the terminal narrows, and every line fits", () => {
+		const word = formatCatchword({
+			mark: "◦",
+			label: "full tests 1:42",
+			tone: "muted",
+			more: 0,
+		});
+		const component = footer(word);
+		for (const width of [1, 12, 24, 36, 48, 60, 90, 120, 160]) {
+			const [line] = component.render(width);
+			expect(visibleWidth(line ?? "")).toBeLessThanOrEqual(width);
+		}
+		const narrow = plain(component.render(48)[0]);
+		expect(narrow).toContain("◦ full tests 1:42");
+		expect(narrow).not.toContain("? keys");
+		expect(narrow).toContain("ctx");
+	});
+
+	it("is a click target that opens the ledger", () => {
+		const word = formatCatchword({
+			mark: "●",
+			label: "55 claude→pi",
+			tone: "accent",
+			more: 0,
+		});
+		const component = footer(word);
+		const [line] = component.render(120);
+		const text = plain(line);
+		const column = text.indexOf("●");
+		expect(component.isCatchwordAt(line, column)).toBe(true);
+		expect(component.isCatchwordAt(line, text.indexOf("59% ctx"))).toBe(false);
+		expect(component.isCatchwordAt("some other line", column)).toBe(false);
+	});
+});
+
+function round() {
+	const root = mkdtempSync(join(tmpdir(), "watch-ui-"));
+	roots.push(root);
+	const coms = join(root, "coms");
+	mkdirSync(coms);
+	writeFileSync(join(coms, "01--pi-to-claude--opening.md"), "o");
+	writeFileSync(join(root, "plan.md"), "plan");
+	const registry = new WatchRegistry();
+	registries.push(registry);
+	registry.watchMailbox(coms, "pi");
+	writeFileSync(
+		join(coms, "02--claude-to-pi--universe-pushed.md"),
+		"**Delivers:** `plan.md` (sha256 `a96407d8…`)\n",
+	);
+	registry.pollNow();
+	registry.pollNow();
+	return { root, coms, registry };
+}
+
+function ended(run: BackgroundRun): Promise<BackgroundRun> {
+	return new Promise((resolve) => run.onExit(resolve));
+}
+
+function ledger(registry: WatchRegistry) {
+	const tui = { requestRender: vi.fn() } as unknown as TUI;
+	const actions = {
+		onHand: vi.fn(),
+		onStopRun: vi.fn((run: BackgroundRun) => run.stop()),
+		onUnwatch: vi.fn(),
+		onMarkRead: vi.fn(),
+		onClose: vi.fn(),
+	};
+	const component = new WatchLedgerComponent(registry, tui, actions);
+	return { component, actions };
+}
+
+const text = (lines: string[]) =>
+	lines.map((line) => plain(line).trimEnd()).join("\n");
+
+describe("the /watch ledger", () => {
+	it("leads with the unread message for this seat, then live runs, the watch, and history", async () => {
+		const { root, registry } = round();
+		const done = registry.startRun({
+			command: "echo done",
+			cwd: root,
+			origin: "chief",
+			logDir: join(root, "logs"),
+		});
+		await ended(done);
+		registry.startRun({
+			command: "sleep 30",
+			label: "dev server",
+			cwd: root,
+			origin: "companion",
+			logDir: join(root, "logs"),
+		});
+		expect(ledgerRows(registry).map((row) => row.kind)).toEqual([
+			"landing",
+			"run",
+			"mailbox",
+			"run",
+		]);
+		const { component } = ledger(registry);
+		const list = text(component.render(120));
+		expect(list).toContain("Watches  4");
+		expect(list).toMatch(/● 2 claude→pi\s+universe-pushed\s+unread · just now/);
+		expect(list).toMatch(/◦ r2\s+dev server\s+sleep 30\s+running · \d+s/);
+		expect(list).toMatch(
+			/coms\s+watch-ui-\w+\/coms\s+as pi\s+watching · 2 messages/,
+		);
+		expect(list).toMatch(/✓ r1\s+echo done\s+echo done\s+exit 0/);
+		component.dispose();
+	});
+
+	it("opens a message's account: route, read state, delivered pointers; ↵ hands it over", () => {
+		const { registry } = round();
+		const { component, actions } = ledger(registry);
+		component.handleInput("\r");
+		const detail = text(component.render(120));
+		expect(detail).toContain("2  claude → pi  universe-pushed");
+		expect(detail).toContain("not yet — observed, not read");
+		expect(detail).toMatch(/delivers\s+plan\.md resolves$/m);
+		expect(detail).not.toContain("a96407d8");
+		component.handleInput("\r");
+		expect(actions.onHand).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "02--claude-to-pi--universe-pushed.md" }),
+		);
+		expect(actions.onClose).toHaveBeenCalled();
+		component.dispose();
+	});
+
+	it("shows a run's last lines — never 'no output available' while the log has output — and x stops it", async () => {
+		const { root, registry } = round();
+		const run = registry.startRun({
+			command: "echo warming; echo listening on 5173; sleep 30",
+			label: "dev server",
+			cwd: root,
+			origin: "companion",
+			logDir: join(root, "logs"),
+		});
+		await vi.waitFor(() => expect(run.tail(5)).toContain("listening on 5173"));
+		const { component, actions } = ledger(registry);
+		component.handleInput("\x1b[B");
+		component.handleInput("\r");
+		const detail = text(component.render(120));
+		expect(detail).toMatch(/r1\s+dev server/);
+		expect(detail).toContain("last lines");
+		expect(detail).toContain("listening on 5173");
+		expect(detail).toMatch(/log\s+\S+r1\.log/);
+		expect(detail).toContain("by the companion");
+		const exit = ended(run);
+		component.handleInput("x");
+		expect(actions.onStopRun).toHaveBeenCalledWith(run);
+		await exit;
+		expect(run.status).toBe("stopped");
+		component.handleInput("\x1b");
+		expect(text(component.render(120))).toContain("Watches");
+		component.dispose();
+	});
+
+	it("explains the mailbox watch and its limit", () => {
+		const { registry } = round();
+		const { component } = ledger(registry);
+		component.handleInput("\x1b[B");
+		component.handleInput("\r");
+		const detail = text(component.render(120));
+		expect(detail).toMatch(/seat\s+pi\s+set by you/);
+		expect(detail).toMatch(
+			/watching\s+since just now · 1 messages then · 2 now/,
+		);
+		expect(detail).toContain("A landing is not a read receipt or an approval.");
+		component.dispose();
+	});
+
+	it("fits every width, empty or full", async () => {
+		const empty = new WatchRegistry();
+		registries.push(empty);
+		const { registry, root } = round();
+		registry.startRun({
+			command: "sleep 30",
+			cwd: root,
+			origin: "companion",
+			logDir: join(root, "logs"),
+		});
+		for (const target of [empty, registry]) {
+			const { component } = ledger(target);
+			for (const width of [1, 4, 12, 24, 40, 80, 120]) {
+				for (const line of component.render(width))
+					expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+			}
+			component.handleInput("\r");
+			for (const width of [1, 12, 40, 120]) {
+				for (const line of component.render(width))
+					expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+			}
+			component.dispose();
+		}
+	});
+});
