@@ -48,6 +48,7 @@ import type {
 } from "./coms-mailbox.js";
 import {
 	attributeShellPosts,
+	awaitsReading,
 	canonicalPath,
 	findMailbox,
 	listMessageNames,
@@ -65,6 +66,7 @@ import {
 	describeWakes,
 	formatElapsed,
 	getWatchRegistry,
+	type InFlightArrival,
 	type LabelledRun,
 	MAX_WAKE_LIMIT,
 	WATCH_MARKS,
@@ -113,6 +115,14 @@ export function parseSeatRecord(entry: unknown): WatchSeatRecord | undefined {
 }
 
 const TAIL_LINES = 20;
+/**
+ * A prompt's preparation (compaction, capture, extension hooks) rarely takes
+ * this long; past it, a prompt that never reached the agent no longer holds
+ * arrivals back from waking the companion.
+ */
+const PROMPT_PREPARING_MS = 120_000;
+/** After a run ends, how long a queued arrival is given to be taken up. */
+const FOLLOW_SETTLE_MS = 1000;
 
 /**
  * An arrival carries a letter whole up to this size, and all its letters up
@@ -476,6 +486,10 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 	let ticker: ReturnType<typeof setInterval> | undefined;
 	/** Per mailbox, the seat (and how it is known) this session last recorded. */
 	const recorded = new Map<string, string>();
+	/** A prompt went in while idle and its run has not started yet. */
+	let promptSince: number | undefined;
+	const promptPreparing = (): boolean =>
+		promptSince !== undefined && Date.now() - promptSince < PROMPT_PREPARING_MS;
 
 	/** The seat this session last recorded for `dir`, from its own branch. */
 	const recordedSeat = (
@@ -551,12 +565,26 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 			details: arrival.details,
 		};
 		const idle = ctx?.isIdle() ?? true;
+		const inFlight = (kind: InFlightArrival["kind"]) =>
+			registry.noteInFlight({
+				content: arrival.content,
+				details: arrival.details,
+				kind,
+			});
 		if (delivery === "wake") {
+			if (idle && promptPreparing()) {
+				// A prompt is on its way to the agent: the arrival rides with its
+				// turn instead of starting one, which would take the agent from
+				// under that prompt and fail it.
+				pi.sendMessage(message);
+				return;
+			}
 			registry.consumeWake();
-			pi.sendMessage(
-				message,
-				idle ? { triggerTurn: true } : { deliverAs: "followUp" },
-			);
+			if (idle) pi.sendMessage(message, { triggerTurn: true });
+			else {
+				pi.sendMessage(message, { deliverAs: "followUp" });
+				inFlight("follow");
+			}
 			return;
 		}
 		if (idle) {
@@ -564,7 +592,31 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 			return;
 		}
 		pi.sendMessage(message, { deliverAs: "nextTurn" });
+		inFlight("next");
 		if (heldRun) registry.hold(heldRun.id);
+	};
+
+	/**
+	 * Send again, held, arrivals the session lost before its model was given
+	 * them: a queue cleared by Esc, or a session replaced by `/new` or
+	 * `/resume`. A letter read meanwhile is not sent again.
+	 */
+	const resend = (arrivals: readonly InFlightArrival[]): void => {
+		for (const arrival of arrivals) {
+			const details = arrival.details as WatchArrivalDetails;
+			if (
+				details.kind === "coms" &&
+				!details.items.some((item) =>
+					registry.mailboxes.some((mailbox) =>
+						mailbox.landings.some(
+							(landing) => landing.path === item.path && awaitsReading(landing),
+						),
+					),
+				)
+			)
+				continue;
+			send({ content: arrival.content, details }, "hold");
+		}
 	};
 
 	const handle = (event: WatchEvent): void => {
@@ -612,17 +664,19 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 				(landing) => !landing.own && landing.addressed !== false,
 			);
 			if (forSeat.length > 0) {
-				const addressed = forSeat.some((landing) => landing.addressed === true);
-				// Letters found on start (landed while Twin was down) never wake
-				// the companion: Chief has just arrived and sees them first.
-				const fresh = forSeat.some((landing) => !landing.caughtUp);
-				const delivery =
-					addressed && fresh
-						? decideDelivery({
-								posture: currentWatchPosture(),
-								wakesLeft: registry.wakesLeft,
-							})
-						: "hold";
+				// Only a letter both addressed to this seat and new since Twin
+				// started may wake the companion — judged letter by letter, never
+				// across a batch. Letters found on start (landed while Twin was
+				// down) never wake it: Chief has just arrived and sees them first.
+				const wakes = forSeat.some(
+					(landing) => landing.addressed === true && !landing.caughtUp,
+				);
+				const delivery = wakes
+					? decideDelivery({
+							posture: currentWatchPosture(),
+							wakesLeft: registry.wakesLeft,
+						})
+					: "hold";
 				const arrival = formatComsArrival(event.mailbox, forSeat);
 				send(arrival, delivery);
 				if (arrival.details.kind === "coms")
@@ -849,7 +903,28 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 
 	pi.on("input", async (event) => {
 		if (event.source === "interactive") registry.noteChiefInput();
+		// A prompt is on its way to the agent; until its run starts, an
+		// arrival rides with it instead of starting a turn (see send).
+		if (ctx?.isIdle() ?? true) promptSince = Date.now();
 		return undefined;
+	});
+
+	pi.on("agent_start", async () => {
+		promptSince = undefined;
+	});
+
+	// A run ended. An arrival queued to follow it that its model was never
+	// given was dropped with the queue (Esc, or Chief taking queued messages
+	// back): it waits for Chief's next message instead. Checked a moment
+	// later, so one the agent is still about to take up is not sent twice.
+	pi.on("agent_end", async () => {
+		promptSince = undefined;
+		const settle = setTimeout(() => {
+			if (!(ctx?.isIdle() ?? false)) return;
+			resend(registry.takeInFlight("follow"));
+			publish();
+		}, FOLLOW_SETTLE_MS);
+		settle.unref?.();
 	});
 
 	// A coms this seat writes through bash teaches the seat too: the mailbox
@@ -906,12 +981,16 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 	// the model receives, so a `limit` past the end still reads the letter,
 	// and an aborted turn that never reached the model does not.
 	pi.on("context", async (event) => {
-		if (registry.awaitingRead) registry.noteSeen(seenTexts(event.messages));
+		const seen = seenTexts(event.messages);
+		// An arrival the model is given is no longer in flight.
+		registry.settleInFlight(seen.map((entry) => entry.text));
+		if (registry.awaitingRead) registry.noteSeen(seen);
 		return undefined;
 	});
 
-	pi.on("session_start", async (_event, sessionCtx) => {
+	pi.on("session_start", async (event, sessionCtx) => {
 		recorded.clear();
+		promptSince = undefined;
 		// A round's mailbox in this project is watched without asking; the
 		// watch only observes, and `/watch stop coms` ends it. The seat is the
 		// one this session recorded, never the seat that saved the mailbox
@@ -933,6 +1012,10 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 		}
 		attach(sessionCtx);
 		recordSeats();
+		// `/new` and `/resume` replace the session, and with it any arrival
+		// it held in memory: the new session is given them, held.
+		if (event.reason === "new" || event.reason === "resume")
+			resend(registry.takeInFlight());
 		publish();
 	});
 

@@ -12,9 +12,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fauxAssistantMessage } from "@twin-sparrow/ai";
 import { type TUI, visibleWidth } from "@twin-sparrow/tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ExtensionAPI } from "../src/core/extensions/types.js";
+import { normalizeAutonomyPosture } from "../src/core/autonomy-posture.js";
+import type {
+	ExtensionAPI,
+	ExtensionFactory,
+} from "../src/core/extensions/types.js";
 import {
 	attributeShellPosts,
 	MailboxWatch,
@@ -33,11 +38,14 @@ import {
 	WATCH_SEAT_ENTRY,
 } from "../src/core/watches/watch-extension.js";
 import {
+	decideDelivery,
+	postureWakes,
 	setWatchPostureProvider,
 	WatchRegistry,
 } from "../src/core/watches/watch-registry.js";
 import { WatchCard } from "../src/modes/interactive/components/watch-card.js";
 import { initTheme } from "../src/modes/interactive/theme/theme.js";
+import { createHarness, type Harness } from "./suite/harness.js";
 
 beforeAll(() => initTheme("dark", true));
 
@@ -358,5 +366,233 @@ describe("F3 · F2 · F12 · seats: whose a mailbox's memory is, and how a seat 
 		expect(mailbox.unreadForSeat().map((l) => l.name)).toEqual([
 			"02--claude-to-pi--mine.md",
 		]);
+	});
+});
+
+/** A host whose session is busy or idle on demand, recording what it is sent. */
+function busyHost() {
+	const sent: { content: string; options: unknown }[] = [];
+	const handlers = new Map<string, (e: unknown, c: unknown) => unknown>();
+	let idle = true;
+	const api = {
+		on: (name: string, handler: never) => handlers.set(name, handler),
+		registerTool: () => {},
+		registerCommand: () => {},
+		registerMessageRenderer: () => {},
+		sendMessage: (message: { content: string }, options?: unknown) =>
+			sent.push({ content: message.content, options }),
+		sendUserMessage: () => {},
+		appendEntry: () => {},
+	} as unknown as ExtensionAPI;
+	const start = async (root: string, reason = "startup") =>
+		handlers.get("session_start")?.(
+			{ type: "session_start", reason },
+			{
+				cwd: root,
+				hasUI: false,
+				isIdle: () => idle,
+				ui: { setStatus: () => {}, notify: () => {} },
+				sessionManager: { getBranch: () => [] },
+			},
+		);
+	return {
+		api,
+		handlers,
+		sent,
+		start,
+		setIdle: (value: boolean) => {
+			idle = value;
+		},
+	};
+}
+
+describe("F6 · F7 · F8 · F13 · F14 · delivery: an arrival never fails a prompt, and is never lost unseen", () => {
+	const harnesses: Harness[] = [];
+	afterEach(() => {
+		for (const harness of harnesses.splice(0)) harness.cleanup();
+	});
+
+	async function watchedSession(extra: ExtensionFactory[] = []) {
+		const made = registry();
+		const harness = await createHarness({
+			extensionFactories: [(pi) => bindWatches(pi, made), ...extra],
+		});
+		harnesses.push(harness);
+		const coms = join(harness.tempDir, "coms");
+		mkdirSync(coms, { recursive: true });
+		writeFileSync(join(coms, "01--pi-to-claude--opening.md"), "o\n");
+		await harness.session.bindExtensions({});
+		made.watchMailbox(coms, "pi");
+		setWatchPostureProvider(() => "default");
+		const land = (name: string, body: string) => {
+			writeFileSync(join(coms, name), body);
+			made.pollNow();
+			made.pollNow();
+		};
+		return { made, harness, coms, land };
+	}
+
+	it("F8 · a letter landing while Chief's prompt is prepared rides with that prompt, which never fails", async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let entered: () => void = () => {};
+		const inGate = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
+		const slowPreparation: ExtensionFactory = (pi) => {
+			pi.on("before_agent_start", async () => {
+				entered();
+				await gate;
+			});
+		};
+		const { made, harness, land } = await watchedSession([slowPreparation]);
+		const contexts: string[] = [];
+		harness.setResponses([
+			(context) => {
+				contexts.push(JSON.stringify(context.messages));
+				return fauxAssistantMessage("answered");
+			},
+		]);
+		const prompt = harness.session.prompt("Chief's question");
+		await inGate;
+		land("02--claude-to-pi--mid.md", "MID LETTER\n");
+		release();
+		await expect(prompt).resolves.toBeUndefined();
+		expect(contexts).toHaveLength(1);
+		expect(contexts[0]).toContain("MID LETTER");
+		expect(contexts[0]).toContain("Chief's question");
+		// It rode with Chief's turn; it did not spend a wake of its own.
+		expect(made.wakesLeft).toBe(3);
+	});
+
+	it("F7 · a letter queued behind a busy turn survives Esc: it waits for Chief's next message", async () => {
+		const { harness, land } = await watchedSession();
+		let release: () => void = () => {};
+		const hold = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const contexts: string[] = [];
+		harness.setResponses([
+			async () => {
+				await hold;
+				return fauxAssistantMessage("first");
+			},
+			(context) => {
+				contexts.push(JSON.stringify(context.messages));
+				return fauxAssistantMessage("second");
+			},
+		]);
+		const first = harness.session.prompt("start");
+		await vi.waitFor(() => expect(harness.session.isStreaming).toBe(true));
+		land("02--claude-to-pi--late.md", "LATE LETTER\n");
+		// What Esc does: take the queue back, then abort the turn.
+		harness.session.clearQueue();
+		const aborted = harness.session.abort();
+		release();
+		await aborted;
+		await first.catch(() => {});
+		await vi.waitFor(
+			() =>
+				expect(
+					JSON.stringify(harness.session.messages).includes("LATE LETTER"),
+				).toBe(true),
+			{ timeout: 4000 },
+		);
+		await harness.session.prompt("next");
+		expect(contexts.at(-1)).toContain("LATE LETTER");
+	}, 15_000);
+
+	it("F7 · a follow-up the agent took up is not sent twice", async () => {
+		const { root, coms } = round();
+		const made = registry();
+		const host = busyHost();
+		bindWatches(host.api, made);
+		await host.start(root);
+		made.watchMailbox(coms, "pi");
+		setWatchPostureProvider(() => "default");
+		host.setIdle(false);
+		writeFileSync(join(coms, "02--claude-to-pi--x.md"), "X LETTER\n");
+		made.pollNow();
+		made.pollNow();
+		expect(host.sent.map((entry) => entry.options)).toEqual([
+			{ deliverAs: "followUp" },
+		]);
+		await host.handlers.get("context")?.(
+			{ messages: [{ role: "custom", content: host.sent[0]?.content }] },
+			{},
+		);
+		host.setIdle(true);
+		await host.handlers.get("agent_end")?.({}, {});
+		await new Promise((resolve) => setTimeout(resolve, 1100));
+		expect(host.sent).toHaveLength(1);
+	});
+
+	it("F14 · `/new` or `/resume` gives the new session the arrivals the old one held in memory", async () => {
+		const { root, coms } = round();
+		const made = registry();
+		const old = busyHost();
+		bindWatches(old.api, made);
+		await old.start(root);
+		made.watchMailbox(coms, "pi");
+		setWatchPostureProvider(() => "plan");
+		old.setIdle(false);
+		writeFileSync(join(coms, "02--claude-to-pi--held.md"), "HELD LETTER\n");
+		made.pollNow();
+		made.pollNow();
+		expect(old.sent.map((entry) => entry.options)).toEqual([
+			{ deliverAs: "nextTurn" },
+		]);
+		// A reload keeps the session object: nothing is sent again.
+		const reloaded = busyHost();
+		bindWatches(reloaded.api, made);
+		await reloaded.start(root, "reload");
+		expect(reloaded.sent).toEqual([]);
+		// `/new` replaces it: the new session is given the letter, held.
+		const fresh = busyHost();
+		bindWatches(fresh.api, made);
+		await fresh.start(root, "new");
+		expect(fresh.sent).toHaveLength(1);
+		expect(fresh.sent[0]?.content).toContain("HELD LETTER");
+		expect(fresh.sent[0]?.options).toBeUndefined();
+	});
+
+	it("F6 · a letter caught up at start, landing with any other, never wakes the companion", async () => {
+		const { root, coms } = round();
+		const stateDir = mkdtempSync(join(tmpdir(), "watch-hardening-state-"));
+		roots.push(stateDir);
+		const store = new FileMailboxStore(join(stateDir, "mailboxes"));
+		new MailboxWatch({ dir: coms, seat: "pi", store }); // saved, then Twin exits
+		writeFileSync(join(coms, "02--claude-to-pi--while-down.md"), "down\n");
+		const made = new WatchRegistry({ watchdog: false, store });
+		registries.push(made);
+		const host = busyHost();
+		bindWatches(host.api, made);
+		setWatchPostureProvider(() => "auto");
+		made.watchMailbox(coms, "pi");
+		await host.start(root);
+		writeFileSync(join(coms, "notes.md"), "a non-conforming file\n");
+		made.pollNow();
+		made.pollNow();
+		expect(host.sent).toHaveLength(1);
+		expect(host.sent[0]?.options).toBeUndefined();
+	});
+
+	it("F13 · the posture is judged as the app applies it, never by its raw spelling", () => {
+		for (const posture of [
+			"default",
+			"plan",
+			"auto",
+			"always-approve",
+			"Plan",
+			" plan",
+			"bogus",
+		])
+			expect(postureWakes(posture), posture).toBe(
+				normalizeAutonomyPosture(posture) !== "plan",
+			);
+		expect(decideDelivery({ posture: "plan", wakesLeft: 3 })).toBe("hold");
+		expect(decideDelivery({ posture: undefined, wakesLeft: 3 })).toBe("hold");
 	});
 });

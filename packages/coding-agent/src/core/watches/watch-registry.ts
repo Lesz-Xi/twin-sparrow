@@ -16,6 +16,7 @@
 import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "../../config.js";
+import { normalizeAutonomyPosture } from "../autonomy-posture.js";
 import { bashPurpose } from "../tool-effects.js";
 import {
 	BackgroundRun,
@@ -157,6 +158,18 @@ export interface WatchSurface {
 export type ArrivalDelivery = "wake" | "hold";
 
 /**
+ * An arrival sent while the companion was busy lives in the session's
+ * memory until its model is given it: to follow the current turn, or with
+ * Chief's next message. Kept here, process-wide, so neither a cleared queue
+ * nor a session switch can drop it unseen.
+ */
+export interface InFlightArrival {
+	readonly content: string;
+	readonly details: unknown;
+	readonly kind: "follow" | "next";
+}
+
+/**
  * Postures that hold every arrival for Chief. A letter for this seat means
  * it is this seat's move: the posture shapes how far the companion acts in
  * that move, and only `plan` — "nothing runs until I approve" — says the
@@ -164,9 +177,16 @@ export type ArrivalDelivery = "wake" | "hold";
  */
 const HOLDING_POSTURES: ReadonlySet<string> = new Set(["plan"]);
 
-/** True when `posture` lets an arrival start a turn (the wake count allowing). */
+/**
+ * True when `posture` lets an arrival start a turn (the wake count
+ * allowing). Judged on the posture the app applies — the setting
+ * normalised as everywhere else — never on its raw spelling.
+ */
 export function postureWakes(posture: string | undefined): boolean {
-	return posture !== undefined && !HOLDING_POSTURES.has(posture);
+	return (
+		posture !== undefined &&
+		!HOLDING_POSTURES.has(normalizeAutonomyPosture(posture))
+	);
 }
 
 /**
@@ -243,6 +263,7 @@ export class WatchRegistry {
 	private readonly held = new Set<string>();
 	private deliverer: ((event: WatchEvent) => void) | undefined;
 	private readonly undelivered: WatchEvent[] = [];
+	private readonly inFlight = new Map<string, InFlightArrival>();
 	private surface: WatchSurface | undefined;
 	private poller: ReturnType<typeof setInterval> | undefined;
 	private nextRunNumber = 1;
@@ -467,6 +488,26 @@ export class WatchRegistry {
 
 	consumeWake(): void {
 		this.wakes = Math.max(0, this.wakes - 1);
+	}
+
+	/** An arrival was sent to follow the current turn, or with Chief's next message. */
+	noteInFlight(arrival: InFlightArrival): void {
+		this.inFlight.set(arrival.content, arrival);
+	}
+
+	/** The model is being given these texts: arrivals among them have landed. */
+	settleInFlight(contents: Iterable<string>): void {
+		if (this.inFlight.size === 0) return;
+		for (const content of contents) this.inFlight.delete(content);
+	}
+
+	/** Arrivals still in flight (of one kind), taken out to be sent again. */
+	takeInFlight(kind?: InFlightArrival["kind"]): InFlightArrival[] {
+		const taken = [...this.inFlight.values()].filter(
+			(arrival) => kind === undefined || arrival.kind === kind,
+		);
+		for (const arrival of taken) this.inFlight.delete(arrival.content);
+		return taken;
 	}
 
 	// ── Mailboxes ───────────────────────────────────────────────────────
@@ -777,6 +818,6 @@ export function describeWakes(registry: WatchRegistry): string {
 	const held =
 		posture === undefined
 			? " Outside the interactive mode every arrival waits for you anyway."
-			: ` Posture ${posture} holds every arrival for you anyway.`;
+			: ` Posture ${normalizeAutonomyPosture(posture)} holds every arrival for you anyway.`;
 	return `${registry.wakesLeft} of ${limit} wakes left; your next message refills them.${postureWakes(posture) ? "" : held}`;
 }
