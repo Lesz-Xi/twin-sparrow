@@ -295,7 +295,10 @@ import { ExtensionInputComponent } from "./components/extension-input.js";
 import { ExtensionSelectorComponent } from "./components/extension-selector.js";
 import { FocusModeSelectorComponent } from "./components/focus-mode-selector.js";
 import { FooterComponent } from "./components/footer.js";
-import { setWatchPostureProvider } from "../../core/watches/watch-registry.js";
+import {
+	getWatchRegistry,
+	setWatchPostureProvider,
+} from "../../core/watches/watch-registry.js";
 import { HelpCardComponent } from "./components/help-card.js";
 import type { HelpSection } from "./components/help-instrument.js";
 import { keyText } from "./components/keybinding-hints.js";
@@ -369,6 +372,7 @@ import {
 	getUserMessageImageBlocks,
 	UserMessageComponent,
 } from "./components/user-message.js";
+import { WatchHead } from "./components/watch-head.js";
 import {
 	formatShapingGlyph,
 	formatWorkingWave,
@@ -2793,6 +2797,12 @@ export class InteractiveMode {
 		// Watches decide whether an arrival may wake the companion from the
 		// live posture; only the interactive mode lends it.
 		setWatchPostureProvider(() => this.settingsManager.getAutonomyPosture());
+		// The prompt card's head: what is open, and the ledger opened in place.
+		this.defaultEditor.bandHead = new WatchHead(
+			getWatchRegistry(),
+			this.ui,
+			() => this.editor === this.defaultEditor,
+		);
 		// Resumed sessions may already have a blocked/stale artifact — show the
 		// signal on launch, not just after the next turn completes.
 		this.updateArtifactGateSignal();

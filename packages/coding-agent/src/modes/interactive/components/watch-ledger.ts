@@ -89,12 +89,19 @@ function readState(landing: ComsLanding): string {
 	if (landing.own) return "your post — this seat wrote it";
 	if (landing.addressed === false)
 		return `for ${landing.coms?.to ?? "another seat"} — not this seat's to read`;
-	if (landing.read) return "a full read was observed (or marked)";
+	if (landing.read)
+		return landing.readBy === "chief"
+			? "marked read by you — the companion was not seen to read it"
+			: landing.carried
+				? "read — its arrival carried it whole to the companion"
+				: "read — the companion was shown it whole";
 	const delivery =
 		landing.delivery === "held"
-			? " · waits for you"
+			? landing.carried
+				? " · carried, waits for your next message"
+				: " · waits for you"
 			: landing.delivery === "woke"
-				? " · the companion was told"
+				? " · the companion was woken with it"
 				: "";
 	return theme.fg("accent", `not yet — observed, not read${delivery}`);
 }
@@ -114,7 +121,7 @@ function wakeCount(registry: WatchRegistry): string {
 	return theme.fg(registry.wakesLeft === 0 ? "warning" : "dim", text);
 }
 
-type LedgerRow =
+export type LedgerRow =
 	| {
 			readonly kind: "landing";
 			readonly mailbox: MailboxWatch;
@@ -123,7 +130,7 @@ type LedgerRow =
 	| { readonly kind: "mailbox"; readonly mailbox: MailboxWatch }
 	| { readonly kind: "run"; readonly run: LabelledRun };
 
-function rowKey(row: LedgerRow): string {
+export function rowKey(row: LedgerRow): string {
 	if (row.kind === "run") return `run:${row.run.id}`;
 	if (row.kind === "mailbox") return `mailbox:${row.mailbox.dir}`;
 	return `landing:${row.landing.path}:${row.landing.landedAt}`;
@@ -164,6 +171,62 @@ export function ledgerRows(registry: WatchRegistry): LedgerRow[] {
 	];
 }
 
+/** One ledger row: what it is on the left, its state on the right. */
+export function ledgerRowParts(
+	row: LedgerRow,
+	registry: WatchRegistry,
+	now: number,
+): [string, string] {
+	if (row.kind === "landing") {
+		const { landing } = row;
+		const pressing = awaitsReading(landing);
+		const mark = !pressing
+			? theme.fg("dim", WATCH_MARKS.quiet)
+			: landing.delivery === "held"
+				? theme.fg("warning", WATCH_MARKS.held)
+				: theme.fg("accent", WATCH_MARKS.awaits);
+		const slug = landing.coms?.slug ?? "";
+		const change = landing.change === "modified" ? " · edited" : "";
+		return [
+			`${mark} ${theme.fg("text", describeLanding(landing))}  ${theme.fg("muted", slug)}`,
+			theme.fg(
+				pressing ? "accent" : "dim",
+				`${landingState(landing)}${change} · ${formatAgo(now - landing.landedAt)}`,
+			),
+		];
+	}
+	if (row.kind === "mailbox") {
+		const { mailbox } = row;
+		const seat = mailbox.seat
+			? `as ${mailbox.seat}`
+			: theme.fg("warning", "seat unknown");
+		return [
+			`${theme.fg("dim", WATCH_MARKS.live)} ${theme.fg("text", "coms")}  ${theme.fg("muted", `${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`)}  ${seat}`,
+			`${theme.fg("dim", `watching · ${mailbox.messageCount} messages · `)}${wakeCount(registry)}`,
+		];
+	}
+	const { run } = row;
+	return [
+		`${runMark(run)} ${theme.fg("dim", run.id)}  ${theme.fg("text", describeRun(run))}  ${theme.fg("muted", run.command.split("\n")[0] ?? "")}`,
+		theme.fg(run.status === "running" ? "muted" : "dim", runOutcome(run, now)),
+	];
+}
+
+/**
+ * What is open, for the prompt's head: letters waiting for this seat, runs
+ * still going, and ended runs whose arrival waits for Chief. History and
+ * the standing watch stay in the ledger.
+ */
+export function openRows(registry: WatchRegistry): LedgerRow[] {
+	return ledgerRows(registry).filter((row) =>
+		row.kind === "landing"
+			? awaitsReading(row.landing)
+			: row.kind === "run"
+				? row.run.status === "running" || registry.isHeld(row.run.id)
+				: false,
+	);
+}
+
 export interface WatchLedgerActions {
 	/** Give an unread message to the companion to read in full. */
 	readonly onHand: (landing: ComsLanding) => void;
@@ -171,6 +234,22 @@ export interface WatchLedgerActions {
 	readonly onUnwatch: (mailbox: MailboxWatch) => void;
 	readonly onMarkRead: (landing: ComsLanding) => void;
 	readonly onClose: () => void;
+}
+
+/** The ledger's actions, done through the registry (no session needed). */
+export function registryLedgerActions(
+	registry: WatchRegistry,
+	onClose: () => void,
+): WatchLedgerActions {
+	return {
+		onHand: (landing) => registry.handOver(landing),
+		onStopRun: (run) => {
+			run.stop();
+		},
+		onUnwatch: (mailbox) => registry.unwatchMailbox(mailbox.dir),
+		onMarkRead: (landing) => registry.dismissLanding(landing.path),
+		onClose,
+	};
 }
 
 /**
@@ -236,10 +315,25 @@ export class WatchLedgerComponent implements Component {
 		const columns = Math.max(0, Math.floor(width));
 		if (columns === 0) return [];
 		const inner = Math.max(0, columns - bandInset(columns) * 2);
-		const body = this.open
+		return ["", ...this.renderBody(inner), ""].map((line) =>
+			bandRow(line, columns),
+		);
+	}
+
+	/** The list or the open account, unbanded: the prompt's head draws it in its own band. */
+	renderBody(width: number): string[] {
+		const inner = Math.max(0, Math.floor(width));
+		if (inner === 0) return [];
+		return this.open
 			? this.renderDetail(this.open, inner)
 			: this.renderList(inner);
-		return ["", ...body, ""].map((line) => bandRow(line, columns));
+	}
+
+	/** Select a row by key (the head opens the ledger on the row clicked). */
+	select(key: string | undefined): void {
+		this.open = undefined;
+		this.selectedKey = key;
+		this.tui.requestRender();
 	}
 
 	private handleDetailInput(data: string): void {
@@ -297,7 +391,7 @@ export class WatchLedgerComponent implements Component {
 		const visible = rows.slice(0, 12);
 		for (const row of visible) {
 			const selected = rowKey(row) === this.selectedKey;
-			const [left, right] = this.rowParts(row);
+			const [left, right] = ledgerRowParts(row, this.registry, this.now());
 			const line = clip(this.spread(left, right, width));
 			// The selected row is a band of its own, edge to edge.
 			const fill = " ".repeat(Math.max(0, width - visibleWidth(line)));
@@ -306,46 +400,6 @@ export class WatchLedgerComponent implements Component {
 		if (rows.length > visible.length)
 			lines.push(theme.fg("dim", `+${rows.length - visible.length} more`));
 		return lines;
-	}
-
-	private rowParts(row: LedgerRow): [string, string] {
-		const now = this.now();
-		if (row.kind === "landing") {
-			const { landing } = row;
-			const pressing = awaitsReading(landing);
-			const mark = !pressing
-				? theme.fg("dim", WATCH_MARKS.quiet)
-				: landing.delivery === "held"
-					? theme.fg("warning", WATCH_MARKS.held)
-					: theme.fg("accent", WATCH_MARKS.awaits);
-			const slug = landing.coms?.slug ?? "";
-			const change = landing.change === "modified" ? " · edited" : "";
-			return [
-				`${mark} ${theme.fg("text", describeLanding(landing))}  ${theme.fg("muted", slug)}`,
-				theme.fg(
-					pressing ? "accent" : "dim",
-					`${landingState(landing)}${change} · ${formatAgo(now - landing.landedAt)}`,
-				),
-			];
-		}
-		if (row.kind === "mailbox") {
-			const { mailbox } = row;
-			const seat = mailbox.seat
-				? `as ${mailbox.seat}`
-				: theme.fg("warning", "seat unknown");
-			return [
-				`${theme.fg("dim", WATCH_MARKS.live)} ${theme.fg("text", "coms")}  ${theme.fg("muted", `${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`)}  ${seat}`,
-				`${theme.fg("dim", `watching · ${mailbox.messageCount} messages · `)}${wakeCount(this.registry)}`,
-			];
-		}
-		const { run } = row;
-		return [
-			`${runMark(run)} ${theme.fg("dim", run.id)}  ${theme.fg("text", describeRun(run))}  ${theme.fg("muted", run.command.split("\n")[0] ?? "")}`,
-			theme.fg(
-				run.status === "running" ? "muted" : "dim",
-				runOutcome(run, now),
-			),
-		];
 	}
 
 	private renderDetail(row: LedgerRow, width: number): string[] {

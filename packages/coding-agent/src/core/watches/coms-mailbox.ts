@@ -251,15 +251,36 @@ export interface ComsLanding {
 	readonly landedAt: number;
 	readonly size: number;
 	readonly delivers: readonly DeliveredPointer[];
+	/** The letter as it landed (settled over two observations). */
+	readonly text: string;
 	/** Undefined while this seat is unknown: nothing is claimed either way. */
 	addressed: boolean | undefined;
 	/** This seat wrote it. */
 	own: boolean;
-	/** A full read of this exact file was observed. */
+	/** The companion was shown it whole, or Chief marked it read. */
 	read: boolean;
+	/** Who made it read: the companion saw it whole, or Chief marked it. */
+	readBy: "companion" | "chief" | undefined;
+	/** Its arrival carried the whole letter to the companion. */
+	carried: boolean;
 	/** It woke the companion, or waits for Chief (posture or wake limit). */
 	delivery: "woke" | "held" | undefined;
 }
+
+/**
+ * What the companion was shown, and when: the text of one message in the
+ * context it was given (a tool result, an arrival, Chief's own words).
+ */
+export interface SeenText {
+	readonly text: string;
+	readonly at: number;
+}
+
+/**
+ * A letter shown before it landed still counts: it settles over two polls,
+ * and a seat may print a mailbox in that window.
+ */
+export const SEEN_BEFORE_LANDING_MS = 60_000;
 
 /**
  * A message waits to be read by this seat: unread, not its own post, and not
@@ -270,18 +291,35 @@ export function awaitsReading(landing: ComsLanding): boolean {
 }
 
 /**
- * Did `output` show the whole message at `path`? True when it contains the
- * file's full text — how a read through bash (`cat`, a script) is observed.
- * A partial or truncated print, or a file edited since, does not count.
+ * Did `shown` contain the whole letter? This is the one read rule: a letter
+ * is read once something the companion was shown held all of it — an
+ * arrival that carried it, a `read`, a `cat`, a script's output — whatever
+ * the tool or its arguments. A partial or truncated print does not count.
  */
+export function containsLetter(shown: string, letter: string): boolean {
+	const body = letter.trim();
+	if (body.length === 0) return false;
+	// Whole lines only: a short letter ("ack") is not read because a longer
+	// line ("back") happens to contain it.
+	for (
+		let at = shown.indexOf(body);
+		at >= 0;
+		at = shown.indexOf(body, at + 1)
+	) {
+		const before = at === 0 ? "\n" : shown[at - 1];
+		const after = shown[at + body.length] ?? "\n";
+		if (/\s/.test(before ?? "") && /\s/.test(after)) return true;
+	}
+	return false;
+}
+
+/** Did `output` show the whole message now at `path`? */
 export function shownInFull(output: string, path: string): boolean {
-	let body: string;
 	try {
-		body = readFileSync(path, "utf8").trim();
+		return containsLetter(output, readFileSync(path, "utf8"));
 	} catch {
 		return false;
 	}
-	return body.length > 0 && output.includes(body);
 }
 
 export type SeatSource = "set" | "learned";
@@ -340,6 +378,11 @@ export class MailboxWatch {
 		return this.announced.size;
 	}
 
+	/** Some landing still waits to be read by this seat. */
+	get hasUnread(): boolean {
+		return this.landingList.some(awaitsReading);
+	}
+
 	/** Unread landings that may be for this seat (addressed, or seat unknown). */
 	unreadForSeat(): ComsLanding[] {
 		return this.landingList.filter(awaitsReading);
@@ -391,6 +434,33 @@ export class MailboxWatch {
 		for (const landing of this.landingList) {
 			if (landing.path === target && !landing.read) {
 				landing.read = true;
+				landing.readBy = "companion";
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	/**
+	 * The companion is being shown `seen`: every unread landing whose whole
+	 * letter is in a text shown around or after it landed becomes read.
+	 */
+	markSeen(seen: readonly SeenText[]): boolean {
+		let changed = false;
+		// Only letters waiting for this seat are tracked: another seat's
+		// message is never delivered here, and scanning for it would cost
+		// every model call for the rest of the process.
+		for (const landing of this.landingList) {
+			if (!awaitsReading(landing)) continue;
+			const since = landing.landedAt - SEEN_BEFORE_LANDING_MS;
+			if (
+				seen.some(
+					(entry) =>
+						entry.at >= since && containsLetter(entry.text, landing.text),
+				)
+			) {
+				landing.read = true;
+				landing.readBy = "companion";
 				changed = true;
 			}
 		}
@@ -406,6 +476,7 @@ export class MailboxWatch {
 				!landing.read
 			) {
 				landing.read = true;
+				landing.readBy = "chief";
 				changed = true;
 			}
 		}
@@ -451,9 +522,12 @@ export class MailboxWatch {
 			landedAt: this.now(),
 			size: observation.size,
 			delivers: readDeliveredPointers(content, this.root),
+			text: content,
 			addressed: undefined,
 			own: false,
 			read: false,
+			readBy: undefined,
+			carried: false,
 			delivery: undefined,
 		};
 		this.classify(landing);

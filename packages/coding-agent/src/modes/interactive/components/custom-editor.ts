@@ -15,13 +15,28 @@ import type { ContextAperture } from "./context-aperture.js";
 import { stripAnsiForHitTest } from "./sgr-mouse.js";
 
 /**
+ * Rows drawn inside the prompt band, above the prompt: the prompt card's
+ * head. It draws nothing at rest; while `active` it holds the keyboard.
+ */
+export interface BandHead {
+	readonly active: boolean;
+	render(width: number): string[];
+	/** Keys while active; true when consumed. */
+	handleInput(data: string): boolean;
+	/** A press on its row `row` (0-based). */
+	handleClick?(row: number): void;
+}
+
+/**
  * Custom editor that handles app-level keybindings for coding-agent.
  */
 export class CustomEditor extends Editor {
 	private keybindings: KeybindingsManager;
 	private readonly quietCard: boolean;
 	public contextAperture?: ContextAperture;
+	public bandHead?: BandHead;
 	private apertureFrame: readonly string[] = [];
+	private headRows = 0;
 	private apertureRows = 0;
 	private apertureWidth = 0;
 	private apertureInset = 0;
@@ -76,8 +91,10 @@ export class CustomEditor extends Editor {
 		// The band pads every row itself; erase-to-EOL would repaint past it.
 		this.surfaceEraseToEol = !band;
 		const focused = this.focused;
-		// The native path input owns the caret while admission is open.
-		if (this.contextAperture?.active) this.focused = false;
+		// The native path input owns the caret while admission is open, and
+		// the head while its ledger is open.
+		if (this.contextAperture?.active || this.bandHead?.active)
+			this.focused = false;
 		let lines: string[];
 		try {
 			lines = super.render(contentWidth);
@@ -85,8 +102,10 @@ export class CustomEditor extends Editor {
 			this.focused = focused;
 		}
 		if (!band) return lines;
-		// The reference aperture takes rows only while it has something to
-		// show; at rest the band is one quiet row, the prompt, one quiet row.
+		// The head and the reference aperture take rows only while they have
+		// something to show; at rest the band is one quiet row, the prompt,
+		// one quiet row. A quiet row parts the head from what follows.
+		const head = this.bandHead?.render(contentWidth) ?? [];
 		const aperture =
 			this.contextAperture && !this.contextAperture.idle
 				? this.contextAperture.render(contentWidth, this.focused)
@@ -94,10 +113,13 @@ export class CustomEditor extends Editor {
 		// The prompt marker and native caret own focus feedback.
 		const result = [
 			bandRow("", width),
+			...head.map((line) => bandRow(line, width)),
+			...(head.length > 0 ? [bandRow("", width)] : []),
 			...aperture.map((line) => bandRow(line, width)),
 			...lines.map((line) => bandRow(line, width)),
 			bandRow("", width),
 		];
+		this.headRows = head.length;
 		this.apertureRows = aperture.length;
 		this.apertureWidth = contentWidth;
 		this.apertureInset = inset;
@@ -113,8 +135,7 @@ export class CustomEditor extends Editor {
 		press: boolean,
 	): boolean {
 		if (
-			!this.contextAperture ||
-			!this.apertureRows ||
+			!(this.headRows || (this.contextAperture && this.apertureRows)) ||
 			!this.apertureFrame.length
 		)
 			return false;
@@ -129,8 +150,19 @@ export class CustomEditor extends Editor {
 			)
 				continue;
 			const local = row - start;
-			if (local < 1 || local > this.apertureRows) return false;
-			if (local === 1 && press) {
+			if (this.headRows && local >= 1 && local <= this.headRows) {
+				if (press) this.bandHead?.handleClick?.(local - 1);
+				return true;
+			}
+			// The aperture starts below the head and its parting row.
+			const apertureLocal = local - (this.headRows ? this.headRows + 1 : 0);
+			if (
+				!this.contextAperture ||
+				apertureLocal < 1 ||
+				apertureLocal > this.apertureRows
+			)
+				return false;
+			if (apertureLocal === 1 && press) {
 				this.contextAperture.handleHeaderClick(
 					col - this.apertureInset,
 					this.apertureWidth,
@@ -158,6 +190,8 @@ export class CustomEditor extends Editor {
 		if (this.onExtensionShortcut?.(data)) {
 			return;
 		}
+		// The head's open ledger holds the keys until Esc folds it.
+		if (this.bandHead?.active && this.bandHead.handleInput(data)) return;
 
 		if (
 			this.contextAperture &&

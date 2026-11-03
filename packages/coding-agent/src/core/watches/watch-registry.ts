@@ -4,9 +4,12 @@
  * mailbox lands when a message appears. The registry is process-owned: runs
  * outlive a session switch or reload and are killed when the process exits.
  *
- * The foot of the prompt names the nearest arrival (the catchword); the
- * ledger (`/watch`) lists them all. Neither is a process manager: a run is
- * shown by what it is for, a mailbox by who it is waiting to hear from.
+ * The head of the prompt card lists what is open — letters waiting for this
+ * seat, runs still going or waiting for Chief — and opens into the ledger
+ * (`/watch`) in place, above the prompt. The foot of the prompt (the
+ * catchword) names the standing watch, or the nearest arrival where there
+ * is no head. Neither is a process manager: a run is shown by what it is
+ * for, a mailbox by who it is waiting to hear from.
  */
 
 import { readdirSync, rmSync, statSync } from "node:fs";
@@ -23,6 +26,7 @@ import {
 	canonicalPath,
 	MailboxWatch,
 	newestLandingFirst,
+	type SeenText,
 } from "./coms-mailbox.js";
 import { RunWatchdog } from "./run-watchdog.js";
 
@@ -123,7 +127,16 @@ export type WatchEvent =
 			readonly mailbox: MailboxWatch;
 			readonly landings: readonly ComsLanding[];
 	  }
+	/** Chief hands a waiting letter to the companion now. */
+	| { readonly type: "hand"; readonly landing: ComsLanding }
 	| { readonly type: "changed" };
+
+/** A place on screen that can open the ledger in place (the prompt's head). */
+export interface WatchSurface {
+	/** False while it is off screen (an extension's editor replaced the prompt). */
+	readonly shown: boolean;
+	open(): void;
+}
 
 export type ArrivalDelivery = "wake" | "hold";
 
@@ -194,6 +207,7 @@ export class WatchRegistry {
 	private readonly held = new Set<string>();
 	private deliverer: ((event: WatchEvent) => void) | undefined;
 	private readonly undelivered: WatchEvent[] = [];
+	private surface: WatchSurface | undefined;
 	private poller: ReturnType<typeof setInterval> | undefined;
 	private nextRunNumber = 1;
 	private limit = DEFAULT_WAKE_LIMIT;
@@ -250,6 +264,29 @@ export class WatchRegistry {
 	/** Arrivals waiting for a session to bind. */
 	get undeliveredCount(): number {
 		return this.undelivered.length;
+	}
+
+	/** The prompt's head mounts here; `/watch` then opens the ledger in it. */
+	mountSurface(surface: WatchSurface): () => void {
+		this.surface = surface;
+		this.emit({ type: "changed" });
+		return () => {
+			if (this.surface !== surface) return;
+			this.surface = undefined;
+			this.emit({ type: "changed" });
+		};
+	}
+
+	/** A head is mounted and on screen. */
+	get hasSurface(): boolean {
+		return this.surface?.shown === true;
+	}
+
+	/** Open the ledger in place; false when no head on screen can show it. */
+	openSurface(): boolean {
+		if (!this.surface?.shown) return false;
+		this.surface.open();
+		return true;
 	}
 
 	// ── Runs ────────────────────────────────────────────────────────────
@@ -402,13 +439,27 @@ export class WatchRegistry {
 		}
 	}
 
-	/** A read of `path` was observed; returns true when a landing became read. */
-	noteRead(path: string): boolean {
+	/**
+	 * The companion is about to be shown `seen`. A letter it holds whole is
+	 * read; returns true when a landing became read.
+	 */
+	noteSeen(seen: readonly SeenText[]): boolean {
+		if (!this.awaitingRead) return false;
 		let changed = false;
 		for (const mailbox of this.mailboxList)
-			changed = mailbox.markRead(path) || changed;
+			changed = mailbox.markSeen(seen) || changed;
 		if (changed) this.emit({ type: "changed" });
 		return changed;
+	}
+
+	/** Some letter still waits to be read by this seat. */
+	get awaitingRead(): boolean {
+		return this.mailboxList.some((mailbox) => mailbox.hasUnread);
+	}
+
+	/** Hand a letter that waits for this seat to the companion now. */
+	handOver(landing: ComsLanding): void {
+		this.emit({ type: "hand", landing });
 	}
 
 	/** This seat wrote `path`; returns the mailbox whose seat it taught, if any. */
@@ -435,8 +486,13 @@ export class WatchRegistry {
 	 * The nearest arrival, by what it means for Chief: an unread message that
 	 * may be for this seat; then an ended run still waiting to be delivered;
 	 * then the latest live run; then a quiet mark that a mailbox is watched.
+	 * With `standing`, only that quiet mark: the prompt's head already lists
+	 * what is open, and the foot must not say it twice.
 	 */
-	catchword(): Catchword | undefined {
+	catchword(
+		options: { readonly standing?: boolean } = {},
+	): Catchword | undefined {
+		if (options.standing) return this.standingMark();
 		const unread = this.mailboxList
 			.flatMap((mailbox) => mailbox.unreadForSeat())
 			.sort(newestLandingFirst);
@@ -480,16 +536,18 @@ export class WatchRegistry {
 				more: notable - 1,
 			};
 		}
+		return this.standingMark();
+	}
+
+	private standingMark(): Catchword | undefined {
 		const mailbox = this.mailboxList[0];
-		if (mailbox) {
-			return {
-				mark: WATCH_MARKS.live,
-				label: mailbox.seat ? `coms as ${mailbox.seat}` : "coms",
-				tone: "dim",
-				more: this.mailboxList.length - 1,
-			};
-		}
-		return undefined;
+		if (!mailbox) return undefined;
+		return {
+			mark: WATCH_MARKS.live,
+			label: mailbox.seat ? `coms as ${mailbox.seat}` : "coms",
+			tone: "dim",
+			more: this.mailboxList.length - 1,
+		};
 	}
 
 	/** Empty any live run's log that has passed the cap. */
