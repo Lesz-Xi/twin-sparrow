@@ -497,18 +497,21 @@ export function awaitsReading(landing: ComsLanding): boolean {
  * the tool or its arguments. A partial or truncated print does not count.
  */
 export function containsLetter(shown: string, letter: string): boolean {
-	const body = letter.trim();
+	// Line endings are compared as lines: a tool that shows a CRLF letter with
+	// LF endings (or the reverse) still shows all of it.
+	const text = shown.replace(/\r\n?/g, "\n");
+	const body = letter.replace(/\r\n?/g, "\n").trim();
 	if (body.length === 0) return false;
-	// Whole lines only: a short letter ("ack") is not read because a longer
-	// line ("back") happens to contain it.
-	for (
-		let at = shown.indexOf(body);
-		at >= 0;
-		at = shown.indexOf(body, at + 1)
-	) {
-		const before = at === 0 ? "\n" : shown[at - 1];
-		const after = shown[at + body.length] ?? "\n";
-		if (/\s/.test(before ?? "") && /\s/.test(after)) return true;
+	// Whole lines only: the letter starts and ends its lines (indentation
+	// aside), so a short letter ("ok") is not read because a longer line
+	// ("CI says: ok 12 passed") happens to contain it.
+	for (let at = text.indexOf(body); at >= 0; at = text.indexOf(body, at + 1)) {
+		const lineStart = at === 0 ? 0 : text.lastIndexOf("\n", at - 1) + 1;
+		const end = at + body.length;
+		const lineEnd = text.indexOf("\n", end);
+		const before = text.slice(lineStart, at);
+		const after = text.slice(end, lineEnd === -1 ? text.length : lineEnd);
+		if (/^[ \t]*$/.test(before) && /^[ \t]*$/.test(after)) return true;
 	}
 	return false;
 }

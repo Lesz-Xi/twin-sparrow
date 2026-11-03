@@ -442,39 +442,51 @@ export class WatchLedgerComponent implements Component {
 			return;
 		}
 		const separator = " · ";
-		const spans: ControlSpan[] = [];
-		let text = "";
-		let at = 0;
-		for (const [index, [label, control]] of controls.entries()) {
-			if (index > 0) {
-				text += theme.fg("dim", separator);
-				at += separator.length;
+		const all = controls
+			.map(([label]) => visibleWidth(label))
+			.reduce(
+				(sum, size, index) => sum + size + (index > 0 ? separator.length : 0),
+				0,
+			);
+		const gap = width - visibleWidth(left) - all;
+		const rows: { text: string; spans: ControlSpan[]; width: number }[] = [];
+		// The words on one line when they fit after `left`; else on lines of
+		// their own, wrapped, so none is cut off however narrow the card.
+		const room = gap >= 2 ? all : width;
+		for (const [label, control] of controls) {
+			const size = Math.min(visibleWidth(label), room);
+			let row = rows.at(-1);
+			if (row && row.width + separator.length + size > room) row = undefined;
+			if (!row) {
+				row = { text: "", spans: [], width: 0 };
+				rows.push(row);
+			} else {
+				row.text += theme.fg("dim", separator);
+				row.width += separator.length;
 			}
-			const size = visibleWidth(label);
-			spans.push({ start: at, end: at + size, control });
-			text += theme.fg("muted", label);
-			at += size;
+			row.spans.push({ start: row.width, end: row.width + size, control });
+			row.text += theme.fg("muted", truncateToWidth(label, size, "…"));
+			row.width += size;
 		}
-		const gap = width - visibleWidth(left) - at;
 		if (gap >= 2) {
-			const offset = width - at;
+			const offset = width - all;
+			const [only] = rows;
 			this.targets[lines.length] = {
 				kind: "controls",
-				spans: spans.map((span) => ({
+				spans: (only?.spans ?? []).map((span) => ({
 					...span,
 					start: span.start + offset,
 					end: span.end + offset,
 				})),
 			};
-			lines.push(`${left}${" ".repeat(gap)}${text}`);
+			lines.push(`${left}${" ".repeat(gap)}${only?.text ?? ""}`);
 			return;
 		}
 		lines.push(truncateToWidth(left, width, "…"));
-		this.targets[lines.length] = {
-			kind: "controls",
-			spans: spans.filter((span) => span.end <= width),
-		};
-		lines.push(truncateToWidth(text, width, ""));
+		for (const row of rows) {
+			this.targets[lines.length] = { kind: "controls", spans: row.spans };
+			lines.push(row.text);
+		}
 	}
 
 	private handleDetailInput(data: string): void {

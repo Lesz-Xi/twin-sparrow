@@ -30,6 +30,7 @@ import {
 } from "../src/core/watches/background-run.js";
 import {
 	attributeShellPosts,
+	containsLetter,
 	MailboxWatch,
 	parseComsName,
 	writeTargets,
@@ -44,6 +45,7 @@ import {
 	bindWatches,
 	formatComsArrival,
 	formatRunArrival,
+	seenTexts,
 	WATCH_SEAT_ENTRY,
 } from "../src/core/watches/watch-extension.js";
 import {
@@ -717,5 +719,111 @@ describe("F10 · F11 · Q5 · background runs: what a run proves, and what it ma
 		expect(run.stop()).toBe(false);
 		expect(run.status).toBe("exited");
 		expect(run.outcome).toBe("ended");
+	});
+});
+
+describe("F4 · F5 · Q6 · the read rule and the card", () => {
+	it("F4 · a letter is read only as whole lines, whatever the line endings", () => {
+		expect(containsLetter("CI says: ok 12 passed", "ok")).toBe(false);
+		expect(containsLetter("Approved by the linter", "Approved")).toBe(false);
+		expect(containsLetter("before\nok\nafter", "ok")).toBe(true);
+		expect(containsLetter("  ok  \n", "ok")).toBe(true);
+		const letter = "# COMS 12\r\nline two\r\n";
+		expect(containsLetter("# COMS 12\nline two\n", letter)).toBe(true);
+		expect(containsLetter("x# COMS 12\nline two\n", letter)).toBe(false);
+	});
+
+	it("F5 · Chief's `!cat` of a letter counts as shown, `!!` (kept out of the context) does not", () => {
+		const at = Date.now();
+		expect(
+			seenTexts([
+				{ role: "bashExecution", output: "the whole letter", timestamp: at },
+			]),
+		).toEqual([{ text: "the whole letter", at }]);
+		expect(
+			seenTexts([
+				{
+					role: "bashExecution",
+					output: "the whole letter",
+					excludeFromContext: true,
+					timestamp: at,
+				},
+			]),
+		).toEqual([]);
+	});
+
+	function cardOn(made: WatchRegistry, shown: () => boolean = () => true) {
+		return new WatchCard(
+			made,
+			{ requestRender: vi.fn() } as unknown as TUI,
+			shown,
+		);
+	}
+	function lettered() {
+		const { coms } = round();
+		const made = registry();
+		made.watchMailbox(coms, "pi");
+		writeFileSync(join(coms, "02--claude-to-pi--a-letter.md"), "a letter\n");
+		made.pollNow();
+		made.pollNow();
+		return made;
+	}
+	const plainRows = (lines: string[]) =>
+		lines.map((line) => withoutColour(line).trimEnd());
+
+	it("Q6-2 · the foot is told when the card hides behind an extension's editor, and when it is back", async () => {
+		const made = lettered();
+		let shown = true;
+		const card = cardOn(made, () => shown);
+		card.render(100);
+		const changes = vi.fn();
+		made.subscribe((event) => {
+			if (event.type === "changed") changes();
+		});
+		shown = false;
+		expect(card.render(100)).toEqual([]);
+		await Promise.resolve();
+		expect(changes).toHaveBeenCalledTimes(1);
+		expect(made.hasSurface).toBe(false);
+		shown = true;
+		card.render(100);
+		await Promise.resolve();
+		expect(changes).toHaveBeenCalledTimes(2);
+		card.dispose();
+	});
+
+	it("Q6-3 · however narrow the card, a letter's account keeps every word, `back` too", () => {
+		const made = lettered();
+		const card = cardOn(made);
+		card.open(
+			`landing:${made.mailboxes[0]?.landings[0]?.path}:${made.mailboxes[0]?.landings[0]?.landedAt}`,
+		);
+		for (const width of [20, 30, 44, 60]) {
+			const text = plainRows(card.render(width)).join("\n");
+			for (const word of ["ask companion", "mark read", "back"])
+				expect(text, `${width}: ${word}`).toContain(word);
+		}
+		const frame = card.render(24);
+		const rows = plainRows(frame);
+		const row = rows.findIndex((line) => /\bback\b/.test(line));
+		expect(
+			card.handleClick(frame, row, (rows[row] ?? "").indexOf("back") + 1, true),
+		).toBe(true);
+		expect(plainRows(card.render(100)).join("\n")).toContain("Watches");
+		card.dispose();
+	});
+
+	it("Q6-4 · on a terminal that sends presses, a release over the card is consumed and never opens a row", () => {
+		const made = lettered();
+		const card = cardOn(made);
+		const frame = card.render(100);
+		const rows = plainRows(frame);
+		const row = rows.findIndex((line) => line.includes("a-letter"));
+		expect(card.handleClick(frame, row, 5, false, false)).toBe(true);
+		expect(card.isOpen).toBe(false);
+		// Where the terminal sends releases only, the release is the click.
+		expect(card.handleClick(frame, row, 5, false, true)).toBe(true);
+		expect(card.isOpen).toBe(true);
+		card.dispose();
 	});
 });

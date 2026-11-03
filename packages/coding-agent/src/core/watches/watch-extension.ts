@@ -373,17 +373,30 @@ export function formatComsArrival(
 	};
 }
 
-/** The text of every message the companion is about to be shown. */
+/**
+ * The text of every message the companion is about to be shown — Chief's
+ * own `!command` output too, unless `!!` kept it out of the context.
+ */
 export function seenTexts(
 	messages: readonly {
 		readonly role?: string;
 		readonly content?: unknown;
+		readonly output?: unknown;
+		readonly excludeFromContext?: unknown;
 		readonly timestamp?: number;
 	}[],
 ): SeenText[] {
 	const seen: SeenText[] = [];
 	for (const message of messages) {
 		const at = typeof message.timestamp === "number" ? message.timestamp : 0;
+		if (message.role === "bashExecution") {
+			if (
+				message.excludeFromContext !== true &&
+				typeof message.output === "string"
+			)
+				seen.push({ text: message.output, at });
+			continue;
+		}
 		const content = message.content;
 		if (typeof content === "string") {
 			seen.push({ text: content, at });

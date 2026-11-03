@@ -2451,6 +2451,8 @@ export class InteractiveMode {
 	private promptInputSpacer: Component;
 	/** The watches card: its own band above the prompt card, never a key-taker. */
 	private watchCard?: WatchCard;
+	/** This terminal sends a press for a click (some send only the release). */
+	private pointerPressSeen = false;
 	private viewportBottomSpacer: Component;
 	private footer: FooterComponent;
 	private contextAperture?: ContextAperture;
@@ -3127,8 +3129,13 @@ export class InteractiveMode {
 		this.setupEditorSubmitHandler();
 		// First: a click on the start screen's marks is theirs, before the
 		// transcript's handler, which takes every left click.
+		// Before everything: note whether this terminal sends presses.
+		this.ui.addInputListener((data) => this.notePointerPress(data));
 		this.ui.addInputListener((data) => this.handleStartScreenMarkClick(data));
 		this.ui.addInputListener((data) => this.handleFooterFocusClick(data));
+		// The watches card's clicks, before the operation rail's: the release
+		// after a press on the card reaches the card, wherever it lands.
+		this.ui.addInputListener((data) => this.handleWatchCardClick(data));
 		this.setupOperationRailInputHandler();
 		this.setupToolRowClickHandler();
 
@@ -5207,6 +5214,41 @@ export class InteractiveMode {
 		const settled = this.focusModeChanged;
 		this.focusModeChanged = false;
 		if (declined || settled) this.refreshContinuityRibbon();
+	}
+
+	/** Some terminals send only a click's release; a press seen means this one sends presses. */
+	private notePointerPress(data: string): undefined {
+		if (!this.pointerPressSeen && parseSgrMouseClick(data)?.press)
+			this.pointerPressSeen = true;
+		return undefined;
+	}
+
+	/**
+	 * A left click on the watches card: it answers the pointer, and the
+	 * prompt keeps the keys. A release acts only on a terminal that sends
+	 * no presses; elsewhere a stray release over the card is consumed.
+	 */
+	private handleWatchCardClick(data: string): { consume: true } | undefined {
+		const click = parseSgrMouseClick(data);
+		if (!click || !this.watchCard) return undefined;
+		if (this.ui.hasVisibleExclusiveOverlay()) return undefined;
+		const painted =
+			typeof this.ui.getPaintedContentFrame === "function"
+				? this.ui.getPaintedContentFrame()
+				: null;
+		const contentLine = this.ui.getViewportMetrics().top + (click.row - 1);
+		if (
+			!this.watchCard.handleClick(
+				painted?.lines ?? [],
+				contentLine,
+				click.col - 1,
+				click.press,
+				!this.pointerPressSeen,
+			)
+		)
+			return undefined;
+		this.ui.requestRender();
+		return { consume: true };
 	}
 
 	/**
@@ -10119,18 +10161,6 @@ export class InteractiveMode {
 			const lines = painted?.lines ?? [];
 			const viewportTop = metrics.top;
 			const contentLine = viewportTop + (click.row - 1);
-			// The watches card answers the pointer; the prompt keeps the keys.
-			if (
-				this.watchCard?.handleClick(
-					lines,
-					contentLine,
-					click.col - 1,
-					click.press,
-				)
-			) {
-				this.ui.requestRender();
-				return consume;
-			}
 			if (
 				this.editor === this.defaultEditor &&
 				this.defaultEditor.handleContextClick(

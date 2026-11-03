@@ -45,6 +45,8 @@ export class WatchCard implements Component {
 	private headTargets: (string | typeof MORE)[] = [];
 	/** A press landed on the card: its release is the same gesture. */
 	private pressed = false;
+	/** Whether the card was on screen at its last render. */
+	private lastShown: boolean | undefined;
 	private readonly unsubscribe: () => void;
 	private readonly unmount: () => void;
 
@@ -111,7 +113,15 @@ export class WatchCard implements Component {
 	render(width: number): string[] {
 		this.painted = [];
 		const columns = Math.max(0, Math.floor(width));
-		if (columns === 0 || this.disposed || !this.isShown()) return [];
+		const shown = !this.disposed && this.isShown();
+		if (this.lastShown !== undefined && shown !== this.lastShown)
+			// Hidden behind an extension's editor, or back: the foot shows what
+			// waits only while there is no card. Republished after this render.
+			queueMicrotask(() => {
+				if (!this.disposed) this.registry.surfaceChanged();
+			});
+		this.lastShown = shown;
+		if (columns === 0 || !shown) return [];
 		const inset = bandInset(columns);
 		const inner = Math.max(0, columns - inset * 2);
 		const body = this.ledger
@@ -133,13 +143,16 @@ export class WatchCard implements Component {
 	 * A left click at line `row` of the painted content `frame`, column
 	 * `column` (0-based): true when it was the card's. The release after a
 	 * press on the card is the same gesture and is consumed wherever it
-	 * lands — the press may have reshaped the card under it.
+	 * lands — the press may have reshaped the card under it. A release acts
+	 * only where the host sends no presses (`releaseActs`); elsewhere a
+	 * release whose press went to something else is consumed, never acted on.
 	 */
 	handleClick(
 		frame: readonly string[],
 		row: number,
 		column: number,
 		press: boolean,
+		releaseActs = true,
 	): boolean {
 		if (!press && this.pressed) {
 			this.pressed = false;
@@ -147,6 +160,7 @@ export class WatchCard implements Component {
 		}
 		const local = this.locate(frame, row);
 		if (local === undefined) return false;
+		if (!press && !releaseActs) return true;
 		this.pressed = press;
 		const line = local - 1;
 		// The quiet rows above and below the body belong to the card too.
