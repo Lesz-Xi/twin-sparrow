@@ -483,7 +483,9 @@ describe("the watches card", () => {
 		expect(card.isOpen).toBe(true);
 		expect(registry.surfaceOpen).toBe(true);
 		const open = rows(frame());
-		expect(open[1]).toMatch(/^ {2}Watches {2}2\s+close$/);
+		expect(open[1]).toMatch(/^ {2}Watches {2}2\s+\[x\]$/);
+		// A quiet row parts the header from the list.
+		expect(open[2]).toBe("");
 		expect(open.some((line) => /⯌ 2 claude→pi/.test(line))).toBe(true);
 		expect(registry.toggleSurface()).toBe(true);
 		expect(card.isOpen).toBe(false);
@@ -499,17 +501,17 @@ describe("the watches card", () => {
 		expect(click(card, frame(), "⯌ 2 claude→pi")).toBe(true);
 		const account = rows(frame()).join("\n");
 		expect(account).toContain("2  claude → pi  universe-pushed");
-		expect(account).toMatch(/ask companion to read · mark read · back$/m);
+		expect(account).toMatch(/ask companion to read · mark read · \[←\]$/m);
 		expect(account).not.toContain("↵");
 		// The release of the same gesture is consumed, never acted on twice.
-		expect(click(card, frame(), "back", false)).toBe(true);
+		expect(click(card, frame(), "[←]", false)).toBe(true);
 		expect(rows(frame()).join("\n")).toContain("universe-pushed");
 		click(card, frame(), "mark read");
 		expect(registry.mailboxes[0]?.landings[0]?.read).toBe(true);
-		expect(rows(frame()).join("\n")).toMatch(/universe-pushed\s+back$/m);
-		click(card, frame(), /back$/);
+		expect(rows(frame()).join("\n")).toMatch(/universe-pushed\s+\[←\]$/m);
+		click(card, frame(), "[←]");
 		expect(rows(frame())[1]).toMatch(/Watches/);
-		click(card, frame(), "close");
+		click(card, frame(), "[x]");
 		expect(card.isOpen).toBe(false);
 		card.dispose();
 	});
@@ -553,7 +555,7 @@ describe("the watches card", () => {
 		expect(card.isOpen).toBe(true);
 		expect(rows(frame()).join("\n")).toContain("command   sleep 30");
 		const exit = ended(run);
-		click(card, frame(), /stop · back$/);
+		click(card, frame(), /stop · \[←\]$/);
 		await exit;
 		expect(run.status).toBe("stopped");
 		card.dispose();

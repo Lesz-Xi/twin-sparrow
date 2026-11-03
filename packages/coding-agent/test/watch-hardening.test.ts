@@ -800,14 +800,14 @@ describe("F4 · F5 · Q6 · the read rule and the card", () => {
 		);
 		for (const width of [20, 30, 44, 60]) {
 			const text = plainRows(card.render(width)).join("\n");
-			for (const word of ["ask companion", "mark read", "back"])
+			for (const word of ["ask companion", "mark read", "[←]"])
 				expect(text, `${width}: ${word}`).toContain(word);
 		}
 		const frame = card.render(24);
 		const rows = plainRows(frame);
-		const row = rows.findIndex((line) => /\bback\b/.test(line));
+		const row = rows.findIndex((line) => line.includes("[←]"));
 		expect(
-			card.handleClick(frame, row, (rows[row] ?? "").indexOf("back") + 1, true),
+			card.handleClick(frame, row, (rows[row] ?? "").indexOf("[←]") + 1, true),
 		).toBe(true);
 		expect(plainRows(card.render(100)).join("\n")).toContain("Watches");
 		card.dispose();

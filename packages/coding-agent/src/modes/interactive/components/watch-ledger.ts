@@ -262,6 +262,10 @@ export function registryLedgerActions(
 /** What a word in a header does when clicked. */
 type LedgerControl = "close" | "back" | "hand" | "read" | "stop";
 
+/** The pointer's close and back: marks in brackets, like keys to press. */
+const CLOSE_LABEL = "[x]";
+const BACK_LABEL = "[←]";
+
 interface ControlSpan {
 	/** Columns of the line it sits on, 0-based, end exclusive. */
 	readonly start: number;
@@ -428,9 +432,21 @@ export class WatchLedgerComponent implements Component {
 	/**
 	 * A header line: `left`, and on its right what can be done — the keys,
 	 * or for the pointer the words to click. Where both do not fit, the
-	 * words take a line of their own rather than vanish.
+	 * words take a line of their own rather than vanish. A quiet row parts
+	 * the header from what it heads.
 	 */
 	private header(
+		lines: string[],
+		left: string,
+		keys: string,
+		controls: readonly (readonly [string, LedgerControl])[],
+		width: number,
+	): void {
+		this.headerLines(lines, left, keys, controls, width);
+		lines.push("");
+	}
+
+	private headerLines(
 		lines: string[],
 		left: string,
 		keys: string,
@@ -527,7 +543,7 @@ export class WatchLedgerComponent implements Component {
 			lines,
 			title,
 			rows.length > 0 ? "↑↓ · ↵ open · x stop · esc" : "esc",
-			[["close", "close"]],
+			[[CLOSE_LABEL, "close"]],
 			width,
 		);
 		if (rows.length === 0) {
@@ -581,9 +597,9 @@ export class WatchLedgerComponent implements Component {
 					? [
 							["ask companion to read", "hand"],
 							["mark read", "read"],
-							["back", "back"],
+							[BACK_LABEL, "back"],
 						]
-					: [["back", "back"]],
+					: [[BACK_LABEL, "back"]],
 				width,
 			);
 			lines.push(
@@ -629,7 +645,7 @@ export class WatchLedgerComponent implements Component {
 				"x stop watching · esc back",
 				[
 					["stop watching", "stop"],
-					["back", "back"],
+					[BACK_LABEL, "back"],
 				],
 				width,
 			);
@@ -681,9 +697,9 @@ export class WatchLedgerComponent implements Component {
 			live
 				? [
 						["stop", "stop"],
-						["back", "back"],
+						[BACK_LABEL, "back"],
 					]
-				: [["back", "back"]],
+				: [[BACK_LABEL, "back"]],
 			width,
 		);
 		lines.push(
