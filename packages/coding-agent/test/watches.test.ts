@@ -310,7 +310,7 @@ describe("the catchword and the delivery rule", () => {
 
 		registry.watchMailbox(coms, "pi");
 		expect(registry.catchword()).toMatchObject({
-			mark: "◇",
+			mark: "⯎",
 			label: "coms as pi",
 			tone: "dim",
 		});
@@ -334,7 +334,7 @@ describe("the catchword and the delivery rule", () => {
 			expect.objectContaining({ type: "landed" }),
 		);
 		expect(registry.catchword()).toEqual({
-			mark: "◆",
+			mark: "⯌",
 			label: "2 claude→pi",
 			tone: "accent",
 			more: 1,
@@ -727,7 +727,7 @@ describe("the wake limit Chief sets", () => {
 		expect(host.sent.at(-1)?.options).toBeUndefined();
 		expect(registry.mailboxes[0]?.landings.at(-1)?.delivery).toBe("held");
 		expect(host.statuses.get(CATCHWORD_STATUS_KEY)).toContain(
-			"◈ 8 claude→pi · waits for you",
+			"⯍ 8 claude→pi · waits for you",
 		);
 	});
 

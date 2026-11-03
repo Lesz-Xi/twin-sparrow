@@ -36,15 +36,21 @@ import { RunWatchdog } from "./run-watchdog.js";
 export const CATCHWORD_STATUS_KEY = "catchword";
 
 /**
- * The watch surface's marks (Chief's choice, "sharp geometry": angular, no
- * circles). One table, so the corner, the ledger and the transcript agree.
+ * The watch surface's marks. One table, so the head, the corner, the ledger
+ * and the transcript agree. Coms are four-pointed cusps (Chief's choice,
+ * U+2BCC–2BCE): filled when a letter awaits, rotated when it is held, open
+ * while the mailbox is only watched. Runs keep the diamond, so a letter and
+ * a run never share a shape. All are one cell wide (East Asian width N);
+ * on macOS the cusps come from a fallback font when the terminal's lacks them.
  */
 export const WATCH_MARKS = {
 	/** A message waiting to be read by this seat. */
-	awaits: "◆",
+	awaits: "⯌",
 	/** A message held for Chief: posture or the wake limit kept it from waking. */
-	held: "◈",
-	/** Something live: a mailbox watched, a run running. */
+	held: "⯍",
+	/** A mailbox watched, nothing waiting. */
+	watching: "⯎",
+	/** A run running. */
 	live: "◇",
 	succeeded: "✓",
 	failed: "✗",
@@ -579,7 +585,7 @@ export class WatchRegistry {
 		const mailbox = this.mailboxList[0];
 		if (!mailbox) return undefined;
 		return {
-			mark: WATCH_MARKS.live,
+			mark: WATCH_MARKS.watching,
 			label: mailbox.seat ? `coms as ${mailbox.seat}` : "coms",
 			tone: "dim",
 			more: this.mailboxList.length - 1,

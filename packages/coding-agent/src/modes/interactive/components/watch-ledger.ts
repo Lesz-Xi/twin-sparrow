@@ -201,7 +201,7 @@ export function ledgerRowParts(
 			? `as ${mailbox.seat}`
 			: theme.fg("warning", "seat unknown");
 		return [
-			`${theme.fg("dim", WATCH_MARKS.live)} ${theme.fg("text", "coms")}  ${theme.fg("muted", `${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`)}  ${seat}`,
+			`${theme.fg("dim", WATCH_MARKS.watching)} ${theme.fg("text", "coms")}  ${theme.fg("muted", `${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`)}  ${seat}`,
 			`${theme.fg("dim", `watching · ${mailbox.messageCount} messages · `)}${wakeCount(registry)}`,
 		];
 	}

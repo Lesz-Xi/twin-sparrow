@@ -9,6 +9,7 @@ import { KeybindingsManager } from "../src/core/keybindings.js";
 import type { BackgroundRun } from "../src/core/watches/background-run.js";
 import {
 	CATCHWORD_STATUS_KEY,
+	WATCH_MARKS,
 	WatchRegistry,
 } from "../src/core/watches/watch-registry.js";
 import { CustomEditor } from "../src/modes/interactive/components/custom-editor.js";
@@ -65,18 +66,18 @@ describe("the catchword at the foot of the prompt", () => {
 		const empty = footer(undefined);
 		for (const width of [24, 48, 90, 160])
 			expect(empty.render(width)).toEqual(statusless.render(width));
-		expect(plain(statusless.render(160)[0])).not.toMatch(/[◆◈◇]/);
+		expect(plain(statusless.render(160)[0])).not.toMatch(/[⯌⯍⯎◇]/);
 	});
 
 	it("takes the lower-right corner and is the last thing on the line", () => {
 		const word = formatCatchword({
-			mark: "◆",
+			mark: "⯌",
 			label: "55 claude→pi",
 			tone: "accent",
 			more: 1,
 		});
 		const line = plain(footer(word).render(160)[0]).trimEnd();
-		expect(line.endsWith("◆ 55 claude→pi +1")).toBe(true);
+		expect(line.endsWith("⯌ 55 claude→pi +1")).toBe(true);
 		expect(line).toContain("59% ctx");
 		expect(line).toContain("? keys");
 	});
@@ -101,7 +102,7 @@ describe("the catchword at the foot of the prompt", () => {
 
 	it("is a click target that opens the ledger", () => {
 		const word = formatCatchword({
-			mark: "◆",
+			mark: "⯌",
 			label: "55 claude→pi",
 			tone: "accent",
 			more: 0,
@@ -109,7 +110,7 @@ describe("the catchword at the foot of the prompt", () => {
 		const component = footer(word);
 		const [line] = component.render(120);
 		const text = plain(line);
-		const column = text.indexOf("◆");
+		const column = text.indexOf("⯌");
 		expect(component.isCatchwordAt(line, column)).toBe(true);
 		expect(component.isCatchwordAt(line, text.indexOf("59% ctx"))).toBe(false);
 		expect(component.isCatchwordAt("some other line", column)).toBe(false);
@@ -155,6 +156,34 @@ function ledger(registry: WatchRegistry) {
 const text = (lines: string[]) =>
 	lines.map((line) => plain(line).trimEnd()).join("\n");
 
+describe("the coms marks", () => {
+	it("are four-pointed cusps, one cell each, never a run's shape", () => {
+		expect([
+			WATCH_MARKS.awaits,
+			WATCH_MARKS.held,
+			WATCH_MARKS.watching,
+		]).toEqual(["\u2BCC", "\u2BCD", "\u2BCE"]);
+		for (const mark of Object.values(WATCH_MARKS))
+			expect(visibleWidth(mark)).toBe(1);
+		const runs = [WATCH_MARKS.live, WATCH_MARKS.succeeded, WATCH_MARKS.failed];
+		for (const coms of [
+			WATCH_MARKS.awaits,
+			WATCH_MARKS.held,
+			WATCH_MARKS.watching,
+		])
+			expect(runs).not.toContain(coms);
+	});
+
+	it("open the mailbox row with ⯎", () => {
+		const { registry } = round();
+		const { component } = ledger(registry);
+		expect(text(component.render(140))).toMatch(
+			/⯎ coms\s+watch-ui-\w+\/coms\s+as pi/,
+		);
+		component.dispose();
+	});
+});
+
 describe("the /watch ledger", () => {
 	it("leads with the unread message for this seat, then live runs, the watch, and history", async () => {
 		const { root, registry } = round();
@@ -181,7 +210,7 @@ describe("the /watch ledger", () => {
 		const { component } = ledger(registry);
 		const list = text(component.render(120));
 		expect(list).toContain("Watches  4");
-		expect(list).toMatch(/◆ 2 claude→pi\s+universe-pushed\s+unread · just now/);
+		expect(list).toMatch(/⯌ 2 claude→pi\s+universe-pushed\s+unread · just now/);
 		expect(list).toMatch(/◇ r2\s+dev server\s+sleep 30\s+running · \d+s/);
 		expect(list).toMatch(
 			/coms\s+watch-ui-\w+\/coms\s+as pi\s+watching · 2 messages · wakes 3\/3/,
@@ -199,7 +228,7 @@ describe("the /watch ledger", () => {
 		const { component } = ledger(registry);
 		const list = text(component.render(140));
 		expect(list).toMatch(
-			/◈ 2 claude→pi\s+universe-pushed\s+unread · waits for you/,
+			/⯍ 2 claude→pi\s+universe-pushed\s+unread · waits for you/,
 		);
 		expect(list).toMatch(/wakes 0\/1/);
 		component.dispose();
@@ -392,7 +421,7 @@ describe("the prompt card's head", () => {
 		const lines = editor.render(100).map((line) => plain(line).trimEnd());
 		expect(lines[0]).toBe("");
 		expect(lines[1]).toMatch(
-			/^ {2}◆ 2 claude→pi\s+universe-pushed\s+unread · just now$/,
+			/^ {2}⯌ 2 claude→pi\s+universe-pushed\s+unread · just now$/,
 		);
 		expect(lines[2]).toBe("");
 		expect(lines[3]).toMatch(/^ {2}›/);
@@ -419,7 +448,7 @@ describe("the prompt card's head", () => {
 		const { editor, head } = card(registry);
 		const text = editor.render(100).map((line) => plain(line).trimEnd());
 		// Four letters and one run: the newest letter, and the run, stay in view.
-		expect(text[1]).toContain("◆ 5 claude→pi");
+		expect(text[1]).toContain("⯌ 5 claude→pi");
 		expect(text[2]).toMatch(/◇ r\d\s+full gate\s+sleep 30\s+running/);
 		expect(text[3]).toBe("  +3 more · /watch opens the ledger");
 		expect(text[4]).toBe("");
@@ -443,7 +472,7 @@ describe("the prompt card's head", () => {
 		expect(head?.active).toBe(true);
 		const open = editor.render(100).map((line) => plain(line).trimEnd());
 		expect(open[1]).toMatch(/^ {2}Watches {2}2/);
-		expect(open.some((line) => /◆ 2 claude→pi/.test(line))).toBe(true);
+		expect(open.some((line) => /⯌ 2 claude→pi/.test(line))).toBe(true);
 		expect(open.at(-2)).toContain("› draft for claude");
 		// A letter typed while the ledger is open never reaches the prompt.
 		editor.handleInput("x");
