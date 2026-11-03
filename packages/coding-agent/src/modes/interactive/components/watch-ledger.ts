@@ -213,7 +213,7 @@ export function ledgerRowParts(
 }
 
 /**
- * What is open, for the prompt's head: letters waiting for this seat, runs
+ * What is open, for the shut watches card: letters waiting for this seat, runs
  * still going, and ended runs whose arrival waits for Chief. History and
  * the standing watch stay in the ledger.
  */
@@ -252,6 +252,30 @@ export function registryLedgerActions(
 	};
 }
 
+/** What a word in a header does when clicked. */
+type LedgerControl = "close" | "back" | "hand" | "read" | "stop";
+
+interface ControlSpan {
+	/** Columns of the line it sits on, 0-based, end exclusive. */
+	readonly start: number;
+	readonly end: number;
+	readonly control: LedgerControl;
+}
+
+/** What a line of the last body drawn answers to. */
+type LineTarget =
+	| { readonly kind: "row"; readonly key: string }
+	| { readonly kind: "controls"; readonly spans: readonly ControlSpan[] };
+
+export interface WatchLedgerOptions {
+	/**
+	 * Driven by the pointer, never the keyboard: a row is clicked to open
+	 * its account and the account's words are clicked to act. The watches
+	 * card uses it, so the prompt keeps every key.
+	 */
+	readonly pointer?: boolean;
+}
+
 /**
  * `/watch`: the ledger of what this session is waiting on, drawn in the
  * prompt band's own material. A list, then one item's account: a run shows
@@ -261,6 +285,8 @@ export function registryLedgerActions(
 export class WatchLedgerComponent implements Component {
 	private selectedKey: string | undefined;
 	private open: LedgerRow | undefined;
+	private targets: (LineTarget | undefined)[] = [];
+	private readonly pointer: boolean;
 	private readonly unsubscribe: () => void;
 	private readonly ticker: ReturnType<typeof setInterval>;
 
@@ -269,7 +295,9 @@ export class WatchLedgerComponent implements Component {
 		private readonly tui: TUI,
 		private readonly actions: WatchLedgerActions,
 		private readonly now: () => number = Date.now,
+		options: WatchLedgerOptions = {},
 	) {
+		this.pointer = options.pointer === true;
 		this.unsubscribe = registry.subscribe(() => tui.requestRender());
 		this.ticker = setInterval(() => {
 			if (registry.runningRuns().length > 0) tui.requestRender();
@@ -320,8 +348,9 @@ export class WatchLedgerComponent implements Component {
 		);
 	}
 
-	/** The list or the open account, unbanded: the prompt's head draws it in its own band. */
+	/** The list or the open account, unbanded: the watches card draws it in its own band. */
 	renderBody(width: number): string[] {
+		this.targets = [];
 		const inner = Math.max(0, Math.floor(width));
 		if (inner === 0) return [];
 		return this.open
@@ -329,11 +358,116 @@ export class WatchLedgerComponent implements Component {
 			: this.renderList(inner);
 	}
 
-	/** Select a row by key (the head opens the ledger on the row clicked). */
-	select(key: string | undefined): void {
-		this.open = undefined;
+	/** Open `key`'s account (the card opens on the row clicked); the list when it is gone. */
+	openRow(key: string): void {
+		this.open = ledgerRows(this.registry).find((row) => rowKey(row) === key);
 		this.selectedKey = key;
 		this.tui.requestRender();
+	}
+
+	/**
+	 * A click on `line` of the last body drawn, at `column` (0-based): a row
+	 * opens its account, a header word does what it says. True when
+	 * something answered.
+	 */
+	handleClick(line: number, column: number): boolean {
+		const target = this.targets[line];
+		if (!target) return false;
+		if (target.kind === "row") {
+			const row = ledgerRows(this.registry).find(
+				(candidate) => rowKey(candidate) === target.key,
+			);
+			if (!row) return false;
+			this.open = row;
+			this.selectedKey = target.key;
+			this.tui.requestRender();
+			return true;
+		}
+		const span = target.spans.find(
+			(candidate) => column >= candidate.start && column < candidate.end,
+		);
+		if (!span) return false;
+		this.control(span.control);
+		return true;
+	}
+
+	private control(control: LedgerControl): void {
+		const row = this.open;
+		switch (control) {
+			case "close":
+				this.actions.onClose();
+				return;
+			case "back":
+				this.open = undefined;
+				break;
+			case "stop":
+				this.act(row, "stop");
+				break;
+			case "hand":
+				if (row?.kind === "landing" && awaitsReading(row.landing)) {
+					this.actions.onHand(row.landing);
+					this.actions.onClose();
+					return;
+				}
+				break;
+			case "read":
+				if (row?.kind === "landing" && awaitsReading(row.landing))
+					this.actions.onMarkRead(row.landing);
+				break;
+		}
+		this.tui.requestRender();
+	}
+
+	/**
+	 * A header line: `left`, and on its right what can be done — the keys,
+	 * or for the pointer the words to click. Where both do not fit, the
+	 * words take a line of their own rather than vanish.
+	 */
+	private header(
+		lines: string[],
+		left: string,
+		keys: string,
+		controls: readonly (readonly [string, LedgerControl])[],
+		width: number,
+	): void {
+		if (!this.pointer) {
+			lines.push(this.spread(left, theme.fg("dim", keys), width));
+			return;
+		}
+		const separator = " · ";
+		const spans: ControlSpan[] = [];
+		let text = "";
+		let at = 0;
+		for (const [index, [label, control]] of controls.entries()) {
+			if (index > 0) {
+				text += theme.fg("dim", separator);
+				at += separator.length;
+			}
+			const size = visibleWidth(label);
+			spans.push({ start: at, end: at + size, control });
+			text += theme.fg("muted", label);
+			at += size;
+		}
+		const gap = width - visibleWidth(left) - at;
+		if (gap >= 2) {
+			const offset = width - at;
+			this.targets[lines.length] = {
+				kind: "controls",
+				spans: spans.map((span) => ({
+					...span,
+					start: span.start + offset,
+					end: span.end + offset,
+				})),
+			};
+			lines.push(`${left}${" ".repeat(gap)}${text}`);
+			return;
+		}
+		lines.push(truncateToWidth(left, width, "…"));
+		this.targets[lines.length] = {
+			kind: "controls",
+			spans: spans.filter((span) => span.end <= width),
+		};
+		lines.push(truncateToWidth(text, width, ""));
 	}
 
 	private handleDetailInput(data: string): void {
@@ -369,11 +503,14 @@ export class WatchLedgerComponent implements Component {
 		const rows = ledgerRows(this.registry);
 		const clip = (line: string) => truncateToWidth(line, width, "…");
 		const title = `${theme.bold("Watches")}${theme.fg("dim", `  ${rows.length}`)}`;
-		const hints = theme.fg(
-			"dim",
+		const lines: string[] = [];
+		this.header(
+			lines,
+			title,
 			rows.length > 0 ? "↑↓ · ↵ open · x stop · esc" : "esc",
+			[["close", "close"]],
+			width,
 		);
-		const lines = [this.spread(title, hints, width)];
 		if (rows.length === 0) {
 			lines.push(
 				clip(
@@ -390,11 +527,13 @@ export class WatchLedgerComponent implements Component {
 			this.selectedKey = rowKey(firstRow);
 		const visible = rows.slice(0, 12);
 		for (const row of visible) {
-			const selected = rowKey(row) === this.selectedKey;
+			// The pointer selects nothing: a click opens the row it lands on.
+			const selected = !this.pointer && rowKey(row) === this.selectedKey;
 			const [left, right] = ledgerRowParts(row, this.registry, this.now());
 			const line = clip(this.spread(left, right, width));
 			// The selected row is a band of its own, edge to edge.
 			const fill = " ".repeat(Math.max(0, width - visibleWidth(line)));
+			this.targets[lines.length] = { kind: "row", key: rowKey(row) };
 			lines.push(selected ? theme.bg("selectedBg", line + fill) : line);
 		}
 		if (rows.length > visible.length)
@@ -415,17 +554,18 @@ export class WatchLedgerComponent implements Component {
 				? `${theme.bold(`${coms.number}`)}  ${coms.from} → ${coms.to}  ${theme.fg("muted", coms.slug)}`
 				: theme.bold(landing.name);
 			const waiting = awaitsReading(landing);
-			lines.push(
-				this.spread(
-					head,
-					theme.fg(
-						"dim",
-						waiting
-							? "↵ ask companion to read · d mark read · esc"
-							: "esc back",
-					),
-					width,
-				),
+			this.header(
+				lines,
+				head,
+				waiting ? "↵ ask companion to read · d mark read · esc" : "esc back",
+				waiting
+					? [
+							["ask companion to read", "hand"],
+							["mark read", "read"],
+							["back", "back"],
+						]
+					: [["back", "back"]],
+				width,
 			);
 			lines.push(
 				field("path", tildePath(relativeOrFull(mailbox.root, landing.path))),
@@ -464,12 +604,15 @@ export class WatchLedgerComponent implements Component {
 		}
 		if (row.kind === "mailbox") {
 			const { mailbox } = row;
-			lines.push(
-				this.spread(
-					`${theme.bold("coms")}  ${theme.fg("muted", tildePath(mailbox.dir))}`,
-					theme.fg("dim", "x stop watching · esc back"),
-					width,
-				),
+			this.header(
+				lines,
+				`${theme.bold("coms")}  ${theme.fg("muted", tildePath(mailbox.dir))}`,
+				"x stop watching · esc back",
+				[
+					["stop watching", "stop"],
+					["back", "back"],
+				],
+				width,
 			);
 			const source = mailbox.seatSource;
 			lines.push(
@@ -511,15 +654,18 @@ export class WatchLedgerComponent implements Component {
 			return lines;
 		}
 		const { run } = row;
-		lines.push(
-			this.spread(
-				`${theme.bold(run.id)}  ${describeRun(run)}  ${runMark(run)} ${theme.fg("muted", runOutcome(run, now))}`,
-				theme.fg(
-					"dim",
-					run.status === "running" ? "x stop · esc back" : "esc back",
-				),
-				width,
-			),
+		const live = run.status === "running";
+		this.header(
+			lines,
+			`${theme.bold(run.id)}  ${describeRun(run)}  ${runMark(run)} ${theme.fg("muted", runOutcome(run, now))}`,
+			live ? "x stop · esc back" : "esc back",
+			live
+				? [
+						["stop", "stop"],
+						["back", "back"],
+					]
+				: [["back", "back"]],
+			width,
 		);
 		lines.push(
 			field("command", theme.fg("text", run.command.replace(/\s+/g, " "))),

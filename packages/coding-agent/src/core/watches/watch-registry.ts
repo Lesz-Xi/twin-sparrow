@@ -4,12 +4,13 @@
  * mailbox lands when a message appears. The registry is process-owned: runs
  * outlive a session switch or reload and are killed when the process exits.
  *
- * The head of the prompt card lists what is open — letters waiting for this
- * seat, runs still going or waiting for Chief — and opens into the ledger
- * (`/watch`) in place, above the prompt. The foot of the prompt (the
- * catchword) names the standing watch, or the nearest arrival where there
- * is no head. Neither is a process manager: a run is shown by what it is
- * for, a mailbox by who it is waiting to hear from.
+ * The watches card, its own band above the prompt card, lists what is open —
+ * letters waiting for this seat, runs still going or waiting for Chief — and
+ * opens into the ledger (`/watch`, or a click on the catchword). It never
+ * takes a key: the prompt keeps every letter typed. The foot of the prompt
+ * (the catchword) names the standing watch, or the nearest arrival where
+ * there is no card. Neither is a process manager: a run is shown by what it
+ * is for, a mailbox by who it is waiting to hear from.
  */
 
 import { readdirSync, rmSync, statSync } from "node:fs";
@@ -36,7 +37,7 @@ import { RunWatchdog } from "./run-watchdog.js";
 export const CATCHWORD_STATUS_KEY = "catchword";
 
 /**
- * The watch surface's marks. One table, so the head, the corner, the ledger
+ * The watch surface's marks. One table, so the card, the corner, the ledger
  * and the transcript agree. Coms are four-pointed cusps (Chief's choice,
  * U+2BCC–2BCE): filled when a letter awaits, rotated when it is held, open
  * while the mailbox is only watched. Runs keep the diamond, so a letter and
@@ -120,8 +121,8 @@ export const MAILBOX_POLL_MS = 2000;
 
 /**
  * Arrivals may wake the companion at most this many times in a row without
- * Chief's own input in between, so two seats in auto posture cannot keep
- * waking each other indefinitely. Chief sets it with `/watch wakes <n>`;
+ * Chief's own input in between, so two seats cannot keep waking each other
+ * indefinitely. Chief sets it with `/watch wakes <n>`;
  * 0 turns waking off. There is no unlimited: a loop always ends at Chief.
  */
 export const DEFAULT_WAKE_LIMIT = 3;
@@ -139,11 +140,14 @@ export type WatchEvent =
 	| { readonly type: "hand"; readonly landing: ComsLanding }
 	| { readonly type: "changed" };
 
-/** A place on screen that can open the ledger in place (the prompt's head). */
+/** A place on screen that shows the ledger (the watches card). */
 export interface WatchSurface {
 	/** False while it is off screen (an extension's editor replaced the prompt). */
 	readonly shown: boolean;
+	/** True while it shows the ledger. */
+	readonly isOpen: boolean;
 	open(): void;
+	close(): void;
 	/** Another surface took its place: let go of the registry. */
 	replaced?(): void;
 }
@@ -151,15 +155,28 @@ export interface WatchSurface {
 export type ArrivalDelivery = "wake" | "hold";
 
 /**
- * Whether an arrival for this seat may start a companion turn. Only an
- * acting posture may; without a posture (headless modes) nothing wakes.
+ * Postures that hold every arrival for Chief. A letter for this seat means
+ * it is this seat's move: the posture shapes how far the companion acts in
+ * that move, and only `plan` — "nothing runs until I approve" — says the
+ * move waits for Chief. `default` is ordinary work, not a restraint.
+ */
+const HOLDING_POSTURES: ReadonlySet<string> = new Set(["plan"]);
+
+/** True when `posture` lets an arrival start a turn (the wake count allowing). */
+export function postureWakes(posture: string | undefined): boolean {
+	return posture !== undefined && !HOLDING_POSTURES.has(posture);
+}
+
+/**
+ * Whether an arrival for this seat may start a companion turn: in any
+ * posture but `plan`, while wakes are left. Without a posture (headless
+ * modes, where no one is watching) nothing wakes.
  */
 export function decideDelivery(input: {
 	readonly posture: string | undefined;
 	readonly wakesLeft: number;
 }): ArrivalDelivery {
-	const acting = input.posture === "auto" || input.posture === "always-approve";
-	return acting && input.wakesLeft > 0 ? "wake" : "hold";
+	return postureWakes(input.posture) && input.wakesLeft > 0 ? "wake" : "hold";
 }
 
 /** `48s`, `1:42`, `1:02:03`. */
@@ -195,7 +212,7 @@ export function describeLanding(landing: ComsLanding): string {
 	return `${coms.number} ${coms.from}→${coms.to}`;
 }
 
-export type CatchwordTone = "accent" | "muted" | "error" | "dim";
+export type CatchwordTone = "accent" | "muted" | "error" | "dim" | "text";
 
 export interface Catchword {
 	readonly mark: string;
@@ -281,9 +298,10 @@ export class WatchRegistry {
 	}
 
 	/**
-	 * The prompt's head mounts here; `/watch` then opens the ledger in it.
-	 * One head per process: a new one retires the last (whose interactive
-	 * mode may never have been stopped), so heads cannot pile up listeners.
+	 * The watches card mounts here; `/watch` and the catchword then open and
+	 * close the ledger in it. One card per process: a new one retires the
+	 * last (whose interactive mode may never have been stopped), so cards
+	 * cannot pile up listeners.
 	 */
 	mountSurface(surface: WatchSurface): () => void {
 		const previous = this.surface;
@@ -303,16 +321,34 @@ export class WatchRegistry {
 		};
 	}
 
-	/** A head is mounted and on screen. */
+	/** A card is mounted and on screen. */
 	get hasSurface(): boolean {
 		return this.surface?.shown === true;
 	}
 
-	/** Open the ledger in place; false when no head on screen can show it. */
+	/** The card on screen shows the ledger. */
+	get surfaceOpen(): boolean {
+		return this.surface?.shown === true && this.surface.isOpen;
+	}
+
+	/** Open the ledger in the card; false when no card on screen can show it. */
 	openSurface(): boolean {
 		if (!this.surface?.shown) return false;
 		this.surface.open();
 		return true;
+	}
+
+	/** Open the ledger, or fold it if open; false when no card is on screen. */
+	toggleSurface(): boolean {
+		if (!this.surface?.shown) return false;
+		if (this.surface.isOpen) this.surface.close();
+		else this.surface.open();
+		return true;
+	}
+
+	/** The card opened or folded: the foot redraws its mark. */
+	surfaceChanged(): void {
+		this.emit({ type: "changed" });
 	}
 
 	// ── Runs ────────────────────────────────────────────────────────────
@@ -528,7 +564,7 @@ export class WatchRegistry {
 	 * The nearest arrival, by what it means for Chief: an unread message that
 	 * may be for this seat; then an ended run still waiting to be delivered;
 	 * then the latest live run; then a quiet mark that a mailbox is watched.
-	 * With `standing`, only that quiet mark: the prompt's head already lists
+	 * With `standing`, only that quiet mark: the watches card already lists
 	 * what is open, and the foot must not say it twice.
 	 */
 	catchword(
@@ -712,10 +748,9 @@ export function describeWakes(registry: WatchRegistry): string {
 	if (limit === 0)
 		return "Wakes are off: arrivals wait for you. `/watch wakes <n>` turns them on.";
 	const posture = currentWatchPosture();
-	const acting = posture === "auto" || posture === "always-approve";
 	const held =
 		posture === undefined
 			? " Outside the interactive mode every arrival waits for you anyway."
 			: ` Posture ${posture} holds every arrival for you anyway.`;
-	return `${registry.wakesLeft} of ${limit} wakes left; your next message refills them.${acting ? "" : held}`;
+	return `${registry.wakesLeft} of ${limit} wakes left; your next message refills them.${postureWakes(posture) ? "" : held}`;
 }

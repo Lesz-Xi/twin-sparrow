@@ -183,17 +183,25 @@ export function parseMailboxState(raw: unknown, dir: string): MailboxStateLoad {
 const landingKey = (landing: SavedLanding) =>
 	`${landing.name}\0${landing.digest}`;
 
-/** The newest KEPT_UNREAD unread and KEPT_LANDINGS read landings, oldest first. */
+/**
+ * The newest KEPT_UNREAD unread and KEPT_LANDINGS read landings, oldest
+ * first. Letters found by one poll share a landing time; they keep the
+ * order they were given in, so a restart never reorders them.
+ */
 function keep(landings: readonly SavedLanding[]): SavedLanding[] {
-	const unread = landings
-		.filter((landing) => !landing.read)
-		.sort((a, b) => b.landedAt - a.landedAt)
-		.slice(0, KEPT_UNREAD);
-	const read = landings
-		.filter((landing) => landing.read)
-		.sort((a, b) => b.landedAt - a.landedAt)
-		.slice(0, KEPT_LANDINGS);
-	return [...unread, ...read].sort((a, b) => a.landedAt - b.landedAt);
+	const newest = (read: boolean, count: number) =>
+		landings
+			.filter((landing) => landing.read === read)
+			.sort((a, b) => b.landedAt - a.landedAt)
+			.slice(0, count);
+	const kept = new Set([
+		...newest(false, KEPT_UNREAD),
+		...newest(true, KEPT_LANDINGS),
+	]);
+	// Array.prototype.sort is stable: equal times stay in the given order.
+	return landings
+		.filter((landing) => kept.has(landing))
+		.sort((a, b) => a.landedAt - b.landedAt);
 }
 
 /**

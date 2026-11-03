@@ -381,7 +381,7 @@ import {
 	getUserMessageImageBlocks,
 	UserMessageComponent,
 } from "./components/user-message.js";
-import { WatchHead } from "./components/watch-head.js";
+import { WatchCard } from "./components/watch-card.js";
 import {
 	formatShapingGlyph,
 	formatWorkingWave,
@@ -2449,6 +2449,8 @@ export class InteractiveMode {
 	private fdPath: string | undefined;
 	private editorContainer: Container;
 	private promptInputSpacer: Component;
+	/** The watches card: its own band above the prompt card, never a key-taker. */
+	private watchCard?: WatchCard;
 	private viewportBottomSpacer: Component;
 	private footer: FooterComponent;
 	private contextAperture?: ContextAperture;
@@ -2771,6 +2773,16 @@ export class InteractiveMode {
 		this.editorContainer = new Container();
 		this.editorContainer.addChild(this.editor as Component);
 		this.promptInputSpacer = new PromptInputSpacer(this.ui);
+		// What is open, and the ledger, in a card of its own above the prompt
+		// card — shown only while the default prompt stands in its place.
+		this.watchCard = new WatchCard(
+			getWatchRegistry(),
+			this.ui,
+			() =>
+				this.editor === this.defaultEditor &&
+				this.editorContainer.children.includes(this.defaultEditor),
+		);
+		const watchCard = this.watchCard;
 		this.viewportBottomSpacer = new ViewportBottomSpacer(
 			this.ui,
 			() => [
@@ -2783,6 +2795,7 @@ export class InteractiveMode {
 			() => [
 				this.operationDockContainer,
 				this.promptInputSpacer,
+				watchCard,
 				this.editorContainer,
 				this.widgetContainerBelow,
 				this.customFooter ?? this.footer,
@@ -2821,12 +2834,6 @@ export class InteractiveMode {
 		// Watches decide whether an arrival may wake the companion from the
 		// live posture; only the interactive mode lends it.
 		setWatchPostureProvider(() => this.settingsManager.getAutonomyPosture());
-		// The prompt card's head: what is open, and the ledger opened in place.
-		this.defaultEditor.bandHead = new WatchHead(
-			getWatchRegistry(),
-			this.ui,
-			() => this.editor === this.defaultEditor,
-		);
 		// Resumed sessions may already have a blocked/stale artifact — show the
 		// signal on launch, not just after the next turn completes.
 		this.updateArtifactGateSignal();
@@ -3110,6 +3117,7 @@ export class InteractiveMode {
 		// selectors and extension widgets inherit the same width contract.
 		this.ui.addChild(this.operationDockContainer, { fullWidth: true });
 		this.ui.addChild(this.promptInputSpacer, { fullWidth: true });
+		if (this.watchCard) this.ui.addChild(this.watchCard, { fullWidth: true });
 		this.ui.addChild(this.editorContainer, { fullWidth: true });
 		this.ui.addChild(this.widgetContainerBelow, { fullWidth: true });
 		this.ui.addChild(this.footer, { fullWidth: true });
@@ -5218,14 +5226,17 @@ export class InteractiveMode {
 		const frame = this.ui.getPaintedContentFrame();
 		const line = frame?.lines[frame.viewportTop + click.row - 1];
 		if (frame && this.footer.isCatchwordAt(line, click.col - 1)) {
-			// The catchword opens the ledger of what this session waits on.
+			// The catchword opens the watches card's ledger, and folds it again.
+			// Without the card on screen, /watch opens the ledger over the prompt.
 			this.footerFocusPressed = click.press;
-			if (click.press)
-				this.session.prompt("/watch").catch((error: unknown) =>
-					this.showError(
-						`Could not open the watch ledger: ${error instanceof Error ? error.message : String(error)}`,
-					),
-				);
+			if (!getWatchRegistry().toggleSurface())
+				this.session
+					.prompt("/watch")
+					.catch((error: unknown) =>
+						this.showError(
+							`Could not open the watch ledger: ${error instanceof Error ? error.message : String(error)}`,
+						),
+					);
 			return { consume: true };
 		}
 		if (!frame || !this.footer.isFocusItemAt(line, click.col - 1))
@@ -10108,6 +10119,18 @@ export class InteractiveMode {
 			const lines = painted?.lines ?? [];
 			const viewportTop = metrics.top;
 			const contentLine = viewportTop + (click.row - 1);
+			// The watches card answers the pointer; the prompt keeps the keys.
+			if (
+				this.watchCard?.handleClick(
+					lines,
+					contentLine,
+					click.col - 1,
+					click.press,
+				)
+			) {
+				this.ui.requestRender();
+				return consume;
+			}
 			if (
 				this.editor === this.defaultEditor &&
 				this.defaultEditor.handleContextClick(
@@ -14180,13 +14203,9 @@ export class InteractiveMode {
 		this.clearOperationRail(false);
 		this.clearDeferredViewportUpdates();
 		this.goalController?.destroy();
-		// The watch head lets go of the process-wide registry. Stop may run
-		// before the editor exists (a failed start), so nothing is assumed.
-		const watchHead = this.defaultEditor?.bandHead;
-		if (watchHead) {
-			watchHead.dispose?.();
-			this.defaultEditor.bandHead = undefined;
-		}
+		// The watches card lets go of the process-wide registry. Stop may run
+		// before the card exists (a failed start), so nothing is assumed.
+		this.watchCard?.dispose();
 		if (this.loadingAnimation) {
 			this.loadingAnimation.stop();
 			this.loadingAnimation = undefined;

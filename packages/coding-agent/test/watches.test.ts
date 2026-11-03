@@ -345,13 +345,15 @@ describe("the catchword and the delivery rule", () => {
 		await exit;
 	});
 
-	it("wakes only in an acting posture, and only so many times without Chief", () => {
+	it("wakes in every posture but plan, and only so many times without Chief", () => {
 		expect(decideDelivery({ posture: "auto", wakesLeft: 1 })).toBe("wake");
 		expect(decideDelivery({ posture: "always-approve", wakesLeft: 1 })).toBe(
 			"wake",
 		);
+		// Default is ordinary work: a letter for this seat is its move.
+		expect(decideDelivery({ posture: "default", wakesLeft: 3 })).toBe("wake");
 		expect(decideDelivery({ posture: "plan", wakesLeft: 3 })).toBe("hold");
-		expect(decideDelivery({ posture: "default", wakesLeft: 3 })).toBe("hold");
+		expect(decideDelivery({ posture: "default", wakesLeft: 0 })).toBe("hold");
 		expect(decideDelivery({ posture: undefined, wakesLeft: 3 })).toBe("hold");
 		expect(decideDelivery({ posture: "auto", wakesLeft: 0 })).toBe("hold");
 
@@ -572,6 +574,24 @@ describe("watch extension delivery", () => {
 		registry.watchMailbox(registry.mailboxes[0]?.dir ?? "", "pi");
 		land("04--claude-to-chief--not-for-pi.md");
 		expect(host.sent).toHaveLength(1);
+	});
+
+	it("in default posture a letter for this seat wakes the companion: at once when idle, after the turn when busy", async () => {
+		const { registry, host, land } = await boundRound("default");
+		registry.watchMailbox(registry.mailboxes[0]?.dir ?? "", "pi");
+		land("03--claude-to-pi--a.md");
+		expect(host.sent[0]?.options).toEqual({ triggerTurn: true });
+		host.setIdle(false);
+		land("04--claude-to-pi--b.md");
+		expect(host.sent[1]?.options).toEqual({ deliverAs: "followUp" });
+		const landings = registry.mailboxes[0]?.landings ?? [];
+		expect(landings.map((landing) => landing.delivery)).toEqual([
+			"woke",
+			"woke",
+		]);
+		expect(describeWakes(registry)).toBe(
+			"1 of 3 wakes left; your next message refills them.",
+		);
 	});
 
 	it("holds in plan posture: appended when idle, attached to Chief's next prompt when busy", async () => {
@@ -1316,6 +1336,32 @@ describe("a mailbox remembers across restarts", () => {
 		expect(kept.filter((l) => !l.read)).toHaveLength(KEPT_UNREAD);
 		expect(kept.filter((l) => l.read)).toHaveLength(KEPT_LANDINGS);
 		expect(kept.at(-1)?.landedAt).toBe(449);
+	});
+
+	it("keeps letters that landed in one poll in their order: a restart never swaps them", () => {
+		const letter = (name: string, read: boolean) => ({
+			name,
+			digest: "a".repeat(64),
+			change: "added" as const,
+			landedAt: 1000,
+			read,
+		});
+		const order = (landings: readonly { name: string }[]) =>
+			landings.map((l) => l.name);
+		const given = [
+			letter("02--claude-to-pi--read.md", true),
+			letter("03--claude-to-pi--unread.md", false),
+			letter("04--claude-to-pi--read-too.md", true),
+		];
+		const saved = mergeMailboxStates(
+			{ version: 1, dir: "/d", savedAt: 1, cursor: {}, landings: given },
+			undefined,
+		);
+		expect(order(saved.landings)).toEqual(order(given));
+		// Saved again over itself (a second save, another process): still in order.
+		expect(order(mergeMailboxStates(saved, saved).landings)).toEqual(
+			order(given),
+		);
 	});
 
 	it("writes atomically and privately, and reports a failed save without throwing", () => {

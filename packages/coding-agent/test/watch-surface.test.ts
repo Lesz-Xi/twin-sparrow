@@ -15,7 +15,7 @@ import {
 import { CustomEditor } from "../src/modes/interactive/components/custom-editor.js";
 import { FooterComponent } from "../src/modes/interactive/components/footer.js";
 import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
-import { WatchHead } from "../src/modes/interactive/components/watch-head.js";
+import { WatchCard } from "../src/modes/interactive/components/watch-card.js";
 import {
 	formatCatchword,
 	ledgerRows,
@@ -390,8 +390,8 @@ describe("the /watch ledger", () => {
 	});
 });
 
-describe("the prompt card's head", () => {
-	function card(registry: WatchRegistry, mounted = true) {
+describe("the watches card", () => {
+	function stage(registry: WatchRegistry, shown: () => boolean = () => true) {
 		const kb = new KeybindingsManager();
 		setKeybindings(kb);
 		const tui = {
@@ -399,119 +399,221 @@ describe("the prompt card's head", () => {
 			requestRender: vi.fn(),
 		} as unknown as TUI;
 		const editor = new CustomEditor(tui, getEditorTheme(), kb);
-		const head = mounted ? new WatchHead(registry, tui) : undefined;
-		if (head) editor.bandHead = head;
 		editor.focused = true;
-		return { editor, head };
+		const card = new WatchCard(registry, tui, shown);
+		// The interactive mode stacks them: the card, its parting row, the prompt.
+		const frame = (width = 100) => [
+			...card.render(width),
+			...editor.render(width),
+		];
+		return { card, editor, frame };
+	}
+	const rows = (lines: string[]) => lines.map((line) => plain(line).trimEnd());
+	/** Click the first occurrence of `word` in the frame. */
+	function click(
+		card: WatchCard,
+		frame: string[],
+		word: string | RegExp,
+		press = true,
+	): boolean {
+		const lines = rows(frame);
+		const row = lines.findIndex((line) =>
+			typeof word === "string" ? line.includes(word) : word.test(line),
+		);
+		expect(row, `no line with ${String(word)}`).toBeGreaterThanOrEqual(0);
+		const line = lines[row] ?? "";
+		const column =
+			typeof word === "string" ? line.indexOf(word) : line.search(word);
+		return card.handleClick(frame, row, column + 1, press);
 	}
 
-	it("draws nothing at rest: a watched mailbox alone leaves the band byte-for-byte unchanged", () => {
+	it("draws nothing at rest: a watched mailbox alone adds no rows", () => {
 		const { registry } = round();
 		const landing = registry.mailboxes[0]?.landings[0];
 		if (landing) registry.dismissLanding(landing.path);
-		const bare = card(registry, false).editor.render(100);
-		const { editor, head } = card(registry);
-		expect(editor.render(100)).toEqual(bare);
-		head?.dispose();
+		const { card } = stage(registry);
+		expect(card.render(100)).toEqual([]);
+		card.dispose();
 	});
 
-	it("lists what is open above the prompt, inside the band, parted by one quiet row", () => {
+	it("is a band of its own above the prompt card, parted from it by one row of the terminal's background", () => {
 		const { registry } = round();
-		const { editor, head } = card(registry);
-		const lines = editor.render(100).map((line) => plain(line).trimEnd());
+		const { card, editor, frame } = stage(registry);
+		const painted = card.render(100);
+		const lines = rows(painted);
 		expect(lines[0]).toBe("");
 		expect(lines[1]).toMatch(
 			/^ {2}⯌ 2 claude→pi\s+universe-pushed\s+unread · just now$/,
 		);
 		expect(lines[2]).toBe("");
-		expect(lines[3]).toMatch(/^ {2}›/);
-		// The foot names only the standing watch while the head is mounted.
+		// The parting row is bare: no band surface, nothing drawn.
+		expect(painted.at(-1)).toBe("");
+		// The prompt card holds only the prompt.
+		expect(rows(editor.render(100))).toEqual([
+			"",
+			expect.stringMatching(/^ {2}›/),
+			"",
+		]);
+		expect(rows(frame()).slice(4)).toEqual(rows(editor.render(100)));
+		// The foot names only the standing watch while the card is mounted.
 		expect(registry.hasSurface).toBe(true);
 		expect(registry.catchword({ standing: true })?.label).toBe("coms as pi");
-		head?.dispose();
+		card.dispose();
 		expect(registry.hasSurface).toBe(false);
 	});
 
-	it("folds more than three open items into two rows and a count, never hiding a kind", async () => {
+	it("never takes a key: with the ledger open the prompt keeps every letter typed", () => {
+		const { registry } = round();
+		const { card, editor } = stage(registry);
+		expect(registry.openSurface()).toBe(true);
+		expect(card.isOpen).toBe(true);
+		expect("handleInput" in card).toBe(false);
+		for (const key of ["x", "d", " ", "o", "k"]) editor.handleInput(key);
+		editor.handleInput("!");
+		expect(editor.getText()).toBe("xd ok!");
+		expect(card.isOpen).toBe(true);
+		card.dispose();
+	});
+
+	it("the catchword toggles it: open, then folded, and the registry says which", () => {
+		const { registry } = round();
+		const { card, frame } = stage(registry);
+		expect(registry.surfaceOpen).toBe(false);
+		expect(registry.toggleSurface()).toBe(true);
+		expect(card.isOpen).toBe(true);
+		expect(registry.surfaceOpen).toBe(true);
+		const open = rows(frame());
+		expect(open[1]).toMatch(/^ {2}Watches {2}2\s+close$/);
+		expect(open.some((line) => /⯌ 2 claude→pi/.test(line))).toBe(true);
+		expect(registry.toggleSurface()).toBe(true);
+		expect(card.isOpen).toBe(false);
+		expect(registry.surfaceOpen).toBe(false);
+		expect(rows(frame())[1]).toMatch(/^ {2}⯌ 2 claude→pi/);
+		card.dispose();
+	});
+
+	it("answers the pointer: a row opens its account, its words act, back and close fold it", () => {
+		const { registry } = round();
+		const { card, frame } = stage(registry);
+		registry.openSurface();
+		expect(click(card, frame(), "⯌ 2 claude→pi")).toBe(true);
+		const account = rows(frame()).join("\n");
+		expect(account).toContain("2  claude → pi  universe-pushed");
+		expect(account).toMatch(/ask companion to read · mark read · back$/m);
+		expect(account).not.toContain("↵");
+		// The release of the same gesture is consumed, never acted on twice.
+		expect(click(card, frame(), "back", false)).toBe(true);
+		expect(rows(frame()).join("\n")).toContain("universe-pushed");
+		click(card, frame(), "mark read");
+		expect(registry.mailboxes[0]?.landings[0]?.read).toBe(true);
+		expect(rows(frame()).join("\n")).toMatch(/universe-pushed\s+back$/m);
+		click(card, frame(), /back$/);
+		expect(rows(frame())[1]).toMatch(/Watches/);
+		click(card, frame(), "close");
+		expect(card.isOpen).toBe(false);
+		card.dispose();
+	});
+
+	it("hands a waiting letter to the companion with one click, and folds", () => {
+		const { registry } = round();
+		const handed: string[] = [];
+		const unbind = registry.bindDeliverer((event) => {
+			if (event.type === "hand") handed.push(event.landing.name);
+		});
+		const { card, frame } = stage(registry);
+		registry.openSurface();
+		click(card, frame(), "⯌ 2 claude→pi");
+		click(card, frame(), "ask companion to read");
+		expect(handed).toEqual(["02--claude-to-pi--universe-pushed.md"]);
+		expect(card.isOpen).toBe(false);
+		unbind();
+		card.dispose();
+	});
+
+	it("a click on a shut card's row opens that row's account; stop stops a live run", async () => {
 		const { root, coms, registry } = round();
 		for (const n of [3, 4, 5])
 			writeFileSync(join(coms, `0${n}--claude-to-pi--more-${n}.md`), `m${n}`);
 		registry.pollNow();
 		registry.pollNow();
-		registry.startRun({
+		const run = registry.startRun({
 			command: "sleep 30",
 			label: "full gate",
 			cwd: root,
 			origin: "companion",
 			logDir: join(root, "logs"),
 		});
-		const { editor, head } = card(registry);
-		const text = editor.render(100).map((line) => plain(line).trimEnd());
+		const { card, frame } = stage(registry);
+		const shut = rows(card.render(100));
 		// Four letters and one run: the newest letter, and the run, stay in view.
-		expect(text[1]).toContain("⯌ 5 claude→pi");
-		expect(text[2]).toMatch(/◇ r\d\s+full gate\s+sleep 30\s+running/);
-		expect(text[3]).toBe("  +3 more · /watch opens the ledger");
-		expect(text[4]).toBe("");
-		// A click on the run's row opens the ledger on the run.
-		editor.handleContextClick(editor.render(100), 2, 5, true);
-		editor.handleInput("\r");
-		expect(
-			editor
-				.render(100)
-				.map((line) => plain(line))
-				.join("\n"),
-		).toContain("command   sleep 30");
-		head?.dispose();
+		expect(shut[1]).toContain("⯌ 5 claude→pi");
+		expect(shut[2]).toMatch(/◇ r\d\s+full gate\s+sleep 30\s+running/);
+		expect(shut[3]).toBe("  +3 more · /watch opens the ledger");
+		click(card, frame(), "full gate");
+		expect(card.isOpen).toBe(true);
+		expect(rows(frame()).join("\n")).toContain("command   sleep 30");
+		const exit = ended(run);
+		click(card, frame(), /stop · back$/);
+		await exit;
+		expect(run.status).toBe("stopped");
+		card.dispose();
 	});
 
-	it("/watch opens the ledger in place: the prompt and its draft stay in view, keys stay with the ledger", () => {
-		const { registry } = round();
-		const { editor, head } = card(registry);
-		editor.setText("draft for claude");
-		expect(registry.openSurface()).toBe(true);
-		expect(head?.active).toBe(true);
-		const open = editor.render(100).map((line) => plain(line).trimEnd());
-		expect(open[1]).toMatch(/^ {2}Watches {2}2/);
-		expect(open.some((line) => /⯌ 2 claude→pi/.test(line))).toBe(true);
-		expect(open.at(-2)).toContain("› draft for claude");
-		// A letter typed while the ledger is open never reaches the prompt.
-		editor.handleInput("x");
-		editor.handleInput("\x1b");
-		expect(head?.active).toBe(false);
-		expect(editor.getText()).toBe("draft for claude");
-		head?.dispose();
+	it("the +N more line opens the whole ledger", () => {
+		const { coms, registry } = round();
+		for (const n of [3, 4, 5])
+			writeFileSync(join(coms, `0${n}--claude-to-pi--more-${n}.md`), `m${n}`);
+		registry.pollNow();
+		registry.pollNow();
+		const { card, frame } = stage(registry);
+		click(card, frame(), "+2 more");
+		expect(rows(frame())[1]).toMatch(/^ {2}Watches {2}5/);
+		card.dispose();
 	});
 
-	it("yields to an extension's editor: /watch then opens the ledger as before, and the foot says what waits", () => {
+	it("misses nothing outside it: a click on the prompt or the transcript is not the card's", () => {
 		const { registry } = round();
-		const tui = { requestRender: vi.fn() } as unknown as TUI;
+		const { card, frame } = stage(registry);
+		const painted = frame();
+		const prompt = rows(painted).findIndex((line) => line.includes("›"));
+		expect(card.handleClick(painted, prompt, 5, true)).toBe(false);
+		expect(card.handleClick(["transcript", ...painted], 0, 2, true)).toBe(
+			false,
+		);
+		expect(card.isOpen).toBe(false);
+		card.dispose();
+	});
+
+	it("yields while something stands in for the prompt: no card, and /watch opens the ledger over the prompt", () => {
+		const { registry } = round();
 		let shown = false;
-		const head = new WatchHead(registry, tui, () => shown);
+		const { card } = stage(registry, () => shown);
+		expect(card.render(100)).toEqual([]);
 		expect(registry.hasSurface).toBe(false);
-		expect(registry.openSurface()).toBe(false);
-		expect(head.active).toBe(false);
+		expect(registry.toggleSurface()).toBe(false);
+		expect(card.isOpen).toBe(false);
 		shown = true;
-		expect(registry.openSurface()).toBe(true);
-		expect(head.active).toBe(true);
-		head.dispose();
+		expect(registry.toggleSurface()).toBe(true);
+		expect(card.isOpen).toBe(true);
+		card.dispose();
 	});
 
-	it("lets go of the registry: a newer head retires the last, and dispose is final and idempotent", () => {
+	it("lets go of the registry: a newer card retires the last, and dispose is final and idempotent", () => {
 		const { registry } = round();
 		const oldTui = { requestRender: vi.fn() } as unknown as TUI;
 		const newTui = { requestRender: vi.fn() } as unknown as TUI;
-		const old = new WatchHead(registry, oldTui);
-		const fresh = new WatchHead(registry, newTui);
+		const old = new WatchCard(registry, oldTui);
+		const fresh = new WatchCard(registry, newTui);
 		vi.mocked(oldTui.requestRender).mockClear();
-		// A registry change reaches only the head on screen.
+		// A registry change reaches only the card on screen.
 		registry.setWakeLimit(5);
 		registry.watchMailbox(registry.mailboxes[0]?.dir ?? "", "pi");
 		expect(oldTui.requestRender).not.toHaveBeenCalled();
 		expect(newTui.requestRender).toHaveBeenCalled();
 		expect(old.render(100)).toEqual([]);
 		old.open();
-		expect(old.active).toBe(false);
-		// The retired head's late dispose must not unmount its successor.
+		expect(old.isOpen).toBe(false);
+		// The retired card's late dispose must not unmount its successor.
 		old.dispose();
 		expect(registry.hasSurface).toBe(true);
 		fresh.dispose();
@@ -522,45 +624,26 @@ describe("the prompt card's head", () => {
 		expect(newTui.requestRender).not.toHaveBeenCalled();
 	});
 
-	it("the editor's band drops the head once it is disposed (the interactive mode stopping)", () => {
+	it("fits every width, open or shut, and keeps its words clickable when narrow", () => {
 		const { registry } = round();
-		const { editor, head } = card(registry);
-		expect(editor.render(100).length).toBeGreaterThan(3);
-		editor.bandHead?.dispose?.();
-		editor.bandHead = undefined;
-		expect(registry.hasSurface).toBe(false);
-		expect(editor.render(100).map((line) => plain(line).trimEnd())[1]).toMatch(
-			/^ {2}›/,
+		const { card, frame } = stage(registry);
+		for (const width of [12, 30, 60, 100, 160]) {
+			for (const line of card.render(width))
+				expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+		}
+		card.open();
+		for (const width of [12, 30, 60, 100, 160]) {
+			for (const line of card.render(width))
+				expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+		}
+		click(card, frame(60), "⯌ 2");
+		// Too narrow for the route and the words: the words take their own line.
+		const narrow = frame(60);
+		expect(rows(narrow).join("\n")).toMatch(
+			/^ {2}ask companion to read · mark/m,
 		);
-		head?.dispose();
-	});
-
-	it("a click on a head row opens the ledger on that row", () => {
-		const { registry } = round();
-		const { editor, head } = card(registry);
-		const frame = editor.render(100);
-		expect(editor.handleContextClick(frame, 1, 5, true)).toBe(true);
-		expect(head?.active).toBe(true);
-		const open = editor.render(100).map((line) => plain(line).trimEnd());
-		editor.handleInput("\r");
-		const detail = editor.render(100).map((line) => plain(line).trimEnd());
-		expect(open.join("\n")).toContain("Watches");
-		expect(detail.join("\n")).toContain("2  claude → pi  universe-pushed");
-		head?.dispose();
-	});
-
-	it("fits every width, open or shut", () => {
-		const { registry } = round();
-		const { editor, head } = card(registry);
-		for (const width of [12, 30, 60, 100, 160]) {
-			for (const line of editor.render(width))
-				expect(visibleWidth(line)).toBeLessThanOrEqual(width);
-		}
-		head?.open();
-		for (const width of [12, 30, 60, 100, 160]) {
-			for (const line of editor.render(width))
-				expect(visibleWidth(line)).toBeLessThanOrEqual(width);
-		}
-		head?.dispose();
+		click(card, narrow, "ask companion to read");
+		expect(card.isOpen).toBe(false);
+		card.dispose();
 	});
 });

@@ -4,13 +4,14 @@
  * session — tools for the companion, `/watch` and `!&` for Chief, arrivals
  * delivered as messages, and the catchword at the foot of the prompt.
  *
- * Delivery rule. An arrival for this seat wakes the companion only in an
- * acting posture (auto, always-approve) and only as many times in a row as
- * the wake limit allows (`/watch wakes <n>`, default 3, 0 = never) without
- * Chief's own input; otherwise it is held — appended to the transcript when
- * the companion is idle, attached to Chief's next prompt when it is busy —
- * and the prompt's head says it waits for him. A message that is not for
- * this seat is never delivered.
+ * Delivery rule. A letter for this seat is this seat's move: its arrival
+ * wakes the companion — at once when idle, after the current turn when busy
+ * — in every posture but plan, and only as many times in a row as the wake
+ * limit allows (`/watch wakes <n>`, default 3, 0 = never) without Chief's
+ * own input. Otherwise it is held — appended to the transcript when the
+ * companion is idle, attached to Chief's next prompt when it is busy — and
+ * the watches card says it waits for Chief. A message that is not for this
+ * seat is never delivered.
  *
  * Read rule. An arrival carries each letter whole (within a size budget), so
  * the companion reads it as it wakes. A letter is read once the companion is
@@ -430,11 +431,16 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 			ticker = undefined;
 		}
 		if (!ctx?.hasUI) return;
-		// With the prompt's head mounted, the foot names only the standing watch.
+		// With the watches card mounted, the foot names only the standing
+		// watch, in full ink while the card it opens is open.
 		const catchword = registry.catchword({ standing: registry.hasSurface });
 		ctx.ui.setStatus(
 			CATCHWORD_STATUS_KEY,
-			catchword ? formatCatchword(catchword) : undefined,
+			catchword
+				? formatCatchword(
+						registry.surfaceOpen ? { ...catchword, tone: "text" } : catchword,
+					)
+				: undefined,
 		);
 	};
 
@@ -700,8 +706,8 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 						);
 						return;
 					}
-					// The prompt's head opens it in place, above the prompt.
-					if (registry.openSurface()) return;
+					// The watches card above the prompt opens it, or folds it if open.
+					if (registry.toggleSurface()) return;
 					await commandCtx.ui.custom<void>((tui, _theme, _keys, done) => {
 						return new WatchLedgerComponent(
 							registry,
