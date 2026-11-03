@@ -18,14 +18,18 @@
 
 import { spawn } from "node:child_process";
 import {
-	appendFileSync,
 	closeSync,
+	constants,
 	existsSync,
 	fstatSync,
+	ftruncateSync,
+	lstatSync,
 	mkdirSync,
 	openSync,
 	readSync,
-	truncateSync,
+	renameSync,
+	rmSync,
+	writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,14 +44,27 @@ export type RunStatus = "running" | "exited" | "stopped" | "failed";
 /**
  * What a finished run proves. `failed` covers a non-zero exit, a death by a
  * signal we did not send, and a run that never started; `stopped` (by us)
- * proves nothing either way.
+ * proves nothing either way. `ended`: its shell exited cleanly but
+ * processes it started kept running, and when they ended no exit status
+ * reached us — it proves nothing either way either.
  */
-export type RunOutcome = "running" | "succeeded" | "failed" | "stopped";
+export type RunOutcome =
+	| "running"
+	| "succeeded"
+	| "failed"
+	| "stopped"
+	| "ended";
 
 /** Time a stopped group gets to exit on SIGTERM before SIGKILL. */
 export const STOP_GRACE_MS = 3000;
 const GROUP_POLL_MS = 500;
 const POSIX = process.platform !== "win32";
+/** Symlinks are never followed into or out of a run's log (0 where unsupported). */
+const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+/** A tail line longer than this keeps its end (what was written last). */
+const TAIL_LINE_CHARS = 2000;
+/** A finished run's log past its cap keeps its last this many bytes. */
+const KEPT_LOG_BYTES = 4 * 1024 * 1024;
 
 export interface BackgroundRunOptions {
 	readonly id: string;
@@ -63,13 +80,44 @@ export interface BackgroundRunOptions {
 	readonly groupPollMs?: number;
 }
 
-/** Every process's run logs live under one root, one folder per process. */
+/**
+ * Every process's run logs live under one root per user, one folder per
+ * process. On a shared temp directory (Linux `/tmp`) the user id keeps the
+ * root apart from another user's, and `privateDir` refuses one they made.
+ */
 export function runLogRoot(): string {
-	return join(tmpdir(), "twin-sparrow-runs");
+	const uid = typeof process.getuid === "function" ? process.getuid() : -1;
+	return join(
+		tmpdir(),
+		uid >= 0 ? `twin-sparrow-runs-${uid}` : "twin-sparrow-runs",
+	);
 }
 
 export function defaultRunLogDir(): string {
 	return join(runLogRoot(), String(process.pid));
+}
+
+/**
+ * Make `dir` (0700) and check it is a real directory, not a symlink, that
+ * only this user can enter; throws otherwise, so a run never writes its log
+ * where another user could read it or redirect it.
+ */
+export function privateDir(dir: string): void {
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
+	const stats = lstatSync(dir);
+	const uid = typeof process.getuid === "function" ? process.getuid() : -1;
+	if (
+		!stats.isDirectory() ||
+		stats.isSymbolicLink() ||
+		(uid >= 0 && stats.uid !== uid) ||
+		(POSIX && (stats.mode & 0o077) !== 0)
+	)
+		throw new Error(`The run log folder ${dir} is not private to this user.`);
+}
+
+/** Open `path` without following a symlink at it. */
+function openNoFollow(path: string, flags: number, mode?: number): number {
+	return openSync(path, flags | NOFOLLOW, mode);
 }
 
 /** True while any process is in group `pgid` (EPERM still means present). */
@@ -126,9 +174,21 @@ export class BackgroundRun {
 		this.stopGraceMs = options.stopGraceMs ?? STOP_GRACE_MS;
 		this.groupPollMs = options.groupPollMs ?? GROUP_POLL_MS;
 		const logDir = options.logDir ?? defaultRunLogDir();
-		mkdirSync(logDir, { recursive: true });
 		this.logPath = join(logDir, `${options.id}.log`);
 		this.startedAt = this.now();
+		try {
+			if (options.logDir === undefined) {
+				privateDir(runLogRoot());
+				privateDir(logDir);
+			} else mkdirSync(logDir, { recursive: true, mode: 0o700 });
+		} catch (error) {
+			this.finish(
+				null,
+				null,
+				error instanceof Error ? error.message : String(error),
+			);
+			return;
+		}
 		this.start(options.env);
 	}
 
@@ -147,7 +207,9 @@ export class BackgroundRun {
 			case "failed":
 				return "failed";
 			default:
-				return this.signal || this.exitCode !== 0 ? "failed" : "succeeded";
+				if (this.signal || this.exitCode !== 0) return "failed";
+				// A clean shell exit says nothing of what it left running.
+				return this.ranPastShell ? "ended" : "succeeded";
 		}
 	}
 
@@ -188,6 +250,12 @@ export class BackgroundRun {
 	stop(): boolean {
 		if (this.endedAt !== undefined || this.pid === undefined) return false;
 		const pgid = this.pid;
+		// The group emptied a moment ago, before its poll noticed: the run
+		// ended on its own, and a stop now must not claim it.
+		if (POSIX && this.shellExit && !processGroupAlive(pgid)) {
+			this.finish(this.shellExit.code, this.shellExit.signal);
+			return false;
+		}
 		this.stopRequested = true;
 		if (!POSIX) {
 			killProcessTree(pgid);
@@ -205,7 +273,7 @@ export class BackgroundRun {
 	/** Bytes written to the log so far. */
 	logSize(): number {
 		try {
-			const fd = openSync(this.logPath, "r");
+			const fd = openNoFollow(this.logPath, constants.O_RDONLY);
 			try {
 				return fstatSync(fd).size;
 			} finally {
@@ -224,34 +292,93 @@ export class BackgroundRun {
 	enforceLogCap(maxBytes: number): boolean {
 		const size = this.logSize();
 		if (size <= maxBytes) return false;
+		let fd: number | undefined;
 		try {
-			truncateSync(this.logPath, 0);
+			fd = openNoFollow(this.logPath, constants.O_WRONLY | constants.O_APPEND);
+			ftruncateSync(fd, 0);
 			this.resets += 1;
-			appendFileSync(
-				this.logPath,
+			writeSync(
+				fd,
 				`[twin-sparrow: the log passed ${Math.round(maxBytes / 1024 / 1024)} MB and was emptied (${this.resets}×); earlier output is gone]\n`,
 			);
 			return true;
 		} catch {
 			return false;
+		} finally {
+			if (fd !== undefined) closeSync(fd);
 		}
 	}
 
-	/** The last `count` lines of output, read from the log's final 64 KB. */
+	/**
+	 * A finished run's log past `maxBytes` keeps only its last part (and a
+	 * line saying so): nothing writes to it any more, so the end — what the
+	 * arrival and Chief read — survives. Returns true when it was trimmed.
+	 */
+	trimEndedLog(maxBytes: number): boolean {
+		if (this.endedAt === undefined) return false;
+		const size = this.logSize();
+		if (size <= maxBytes) return false;
+		const keep = Math.min(maxBytes, KEPT_LOG_BYTES);
+		const temp = `${this.logPath}.${process.pid}.trim`;
+		let input: number | undefined;
+		let output: number | undefined;
+		try {
+			input = openNoFollow(this.logPath, constants.O_RDONLY);
+			const buffer = Buffer.alloc(keep);
+			readSync(input, buffer, 0, keep, size - keep);
+			output = openNoFollow(
+				temp,
+				constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+				0o600,
+			);
+			this.resets += 1;
+			writeSync(
+				output,
+				`[twin-sparrow: the log passed ${Math.round(maxBytes / 1024 / 1024)} MB; only its last ${Math.round(keep / 1024)} KB are kept]\n`,
+			);
+			writeSync(output, buffer);
+			closeSync(output);
+			output = undefined;
+			renameSync(temp, this.logPath);
+			return true;
+		} catch {
+			rmSync(temp, { force: true });
+			return false;
+		} finally {
+			if (input !== undefined) closeSync(input);
+			if (output !== undefined) closeSync(output);
+		}
+	}
+
+	/**
+	 * The last `count` lines of output, read from the log's final 64 KB, as
+	 * a terminal would show them: a carriage return redraws its line (a
+	 * progress bar keeps its last state), and a very long line keeps its end.
+	 */
 	tail(count: number): string[] {
 		if (count <= 0 || !existsSync(this.logPath)) return [];
 		let fd: number | undefined;
 		try {
-			fd = openSync(this.logPath, "r");
+			fd = openNoFollow(this.logPath, constants.O_RDONLY);
 			const size = fstatSync(fd).size;
 			const length = Math.min(size, 64 * 1024);
 			const buffer = Buffer.alloc(length);
 			readSync(fd, buffer, 0, length, size - length);
-			const lines = buffer.toString("utf8").replace(/\r/g, "").split("\n");
+			const lines = buffer.toString("utf8").replace(/\r\n/g, "\n").split("\n");
 			if (lines.at(-1) === "") lines.pop();
-			// A cut at the 64 KB boundary leaves a partial first line: drop it.
-			if (size > length) lines.shift();
-			return lines.slice(-count);
+			// A cut at the 64 KB boundary leaves a partial first line: drop it,
+			// unless it is all there is (one line longer than the window).
+			if (size > length && lines.length > 1) lines.shift();
+			return lines.slice(-count).map((line) => {
+				const shown =
+					line
+						.split("\r")
+						.filter((part) => part.length > 0)
+						.at(-1) ?? "";
+				return shown.length > TAIL_LINE_CHARS
+					? `…${shown.slice(-TAIL_LINE_CHARS)}`
+					: shown;
+			});
 		} catch {
 			return [];
 		} finally {
@@ -265,7 +392,11 @@ export class BackgroundRun {
 			if (!existsSync(this.cwd)) {
 				throw new Error(`Working directory does not exist: ${this.cwd}`);
 			}
-			fd = openSync(this.logPath, "a");
+			fd = openNoFollow(
+				this.logPath,
+				constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND,
+				0o600,
+			);
 			const { shell, args } = getShellConfig();
 			const child = spawn(shell, [...args, this.command], {
 				cwd: this.cwd,

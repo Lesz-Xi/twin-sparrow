@@ -122,8 +122,12 @@ describe("a run is its process group, not its shell", () => {
 		await ended(job);
 		expect(job.ranPastShell).toBe(true);
 		expect(job.tail(5)).toEqual(["early", "late"]);
-		expect(job.outcome).toBe("succeeded");
-		expect(formatRunArrival(job).content).toContain("Its shell exited first");
+		// Its shell's clean exit says nothing of what it left running: no
+		// status reached us for that, so it proves nothing either way.
+		expect(job.outcome).toBe("ended");
+		const arrival = formatRunArrival(job);
+		expect(arrival.content).toContain("Its shell exited first");
+		expect(arrival.details).not.toHaveProperty("shellEvidence");
 	});
 
 	it("reaches what the shell left behind when stopped", async () => {

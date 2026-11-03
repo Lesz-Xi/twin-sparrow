@@ -71,7 +71,9 @@ function runOutcome(run: BackgroundRun, now: number): string {
 		case "failed":
 			return `could not start`;
 		default:
-			return `exit ${run.exitCode ?? run.signal ?? "?"} · ${formatElapsed(run.elapsed(now))}`;
+			return run.outcome === "ended"
+				? `ended · status unknown · ${formatElapsed(run.elapsed(now))}`
+				: `exit ${run.exitCode ?? run.signal ?? "?"} · ${formatElapsed(run.elapsed(now))}`;
 	}
 }
 
@@ -80,6 +82,7 @@ function runMark(run: BackgroundRun): string {
 		case "running":
 			return theme.fg("muted", WATCH_MARKS.live);
 		case "stopped":
+		case "ended":
 			return theme.fg("dim", WATCH_MARKS.quiet);
 		case "failed":
 			return theme.fg("error", WATCH_MARKS.failed);

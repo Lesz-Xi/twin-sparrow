@@ -3,11 +3,14 @@
  * the review showed and holds the fix.
  */
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +23,11 @@ import type {
 	ExtensionAPI,
 	ExtensionFactory,
 } from "../src/core/extensions/types.js";
+import {
+	BackgroundRun,
+	privateDir,
+	runLogRoot,
+} from "../src/core/watches/background-run.js";
 import {
 	attributeShellPosts,
 	MailboxWatch,
@@ -35,6 +43,7 @@ import {
 import {
 	bindWatches,
 	formatComsArrival,
+	formatRunArrival,
 	WATCH_SEAT_ENTRY,
 } from "../src/core/watches/watch-extension.js";
 import {
@@ -594,5 +603,119 @@ describe("F6 · F7 · F8 · F13 · F14 · delivery: an arrival never fails a pro
 			);
 		expect(decideDelivery({ posture: "plan", wakesLeft: 3 })).toBe("hold");
 		expect(decideDelivery({ posture: undefined, wakesLeft: 3 })).toBe("hold");
+	});
+});
+
+describe("F10 · F11 · Q5 · background runs: what a run proves, and what it may leave on disk", () => {
+	const started: BackgroundRun[] = [];
+	afterEach(() => {
+		for (const run of started.splice(0)) run.stop();
+	});
+	function background(
+		command: string,
+		options: { groupPollMs?: number; logDir?: string } = {},
+	) {
+		const { root } = round();
+		const run = new BackgroundRun({
+			id: `r${started.length + 1}`,
+			command,
+			cwd: root,
+			origin: "companion",
+			logDir: options.logDir ?? join(root, "logs"),
+			groupPollMs: options.groupPollMs ?? 50,
+		});
+		started.push(run);
+		return run;
+	}
+	const ended = (run: BackgroundRun) =>
+		new Promise<BackgroundRun>((resolve) => run.onExit(resolve));
+
+	it("F10 · a clean shell exit that left work running proves nothing; a failing shell still fails", async () => {
+		const outlived = background("(sleep 0.3; exit 1) & echo started");
+		await ended(outlived);
+		expect(outlived.outcome).toBe("ended");
+		const arrival = formatRunArrival(outlived);
+		expect(arrival.details).not.toHaveProperty("shellEvidence");
+		expect(arrival.details).toMatchObject({ failed: false, unknown: true });
+		expect(arrival.content).toContain("exit status unknown");
+
+		const failing = background("(sleep 0.3) & exit 3");
+		await ended(failing);
+		expect(failing.outcome).toBe("failed");
+		const plain = background("echo done");
+		await ended(plain);
+		expect(plain.outcome).toBe("succeeded");
+		expect(formatRunArrival(plain).details).toHaveProperty("shellEvidence");
+	});
+
+	it("F11 · a finished run's log past the cap keeps only its end", async () => {
+		const made = new WatchRegistry({ watchdog: false, maxLogBytes: 64 * 1024 });
+		registries.push(made);
+		const { root } = round();
+		const run = made.startRun({
+			command: "head -c 3000000 /dev/zero | tr '\\0' 'x'; echo; echo LAST LINE",
+			cwd: root,
+			origin: "companion",
+			logDir: join(root, "logs"),
+		});
+		await ended(run);
+		expect(run.logSize()).toBeLessThan(64 * 1024 + 200);
+		expect(run.tail(1)).toEqual(["LAST LINE"]);
+		expect(readFileSync(run.logPath, "utf8")).toMatch(
+			/^\[twin-sparrow: the log passed/,
+		);
+	});
+
+	it("Q5-3 · a line longer than the tail's window, and a progress bar, still show", async () => {
+		const long = background("head -c 100000 /dev/zero | tr '\\0' 'y'");
+		await ended(long);
+		const [line] = long.tail(5);
+		expect(line?.startsWith("…")).toBe(true);
+		expect(line?.endsWith("yyyy")).toBe(true);
+		const progress = background("printf '10%%\\r50%%\\r100%%\\r\\ndone\\n'");
+		await ended(progress);
+		expect(progress.tail(5)).toEqual(["100%", "done"]);
+	});
+
+	it("Q5-4 · logs go under a per-user root that only this user can enter, and never through a symlink", async () => {
+		const uid = typeof process.getuid === "function" ? process.getuid() : -1;
+		if (uid >= 0) expect(runLogRoot()).toContain(`twin-sparrow-runs-${uid}`);
+		const { root } = round();
+		const open = join(root, "open");
+		mkdirSync(open, { mode: 0o755 });
+		chmodSync(open, 0o755);
+		expect(() => privateDir(open)).toThrow(/not private/);
+		const link = join(root, "link");
+		symlinkSync(join(root, "elsewhere"), link);
+		mkdirSync(join(root, "elsewhere"), { mode: 0o700 });
+		expect(() => privateDir(link)).toThrow(/not private/);
+		const run = background("echo ok");
+		await ended(run);
+		expect(statSync(run.logPath).mode & 0o777).toBe(0o600);
+		// A log path that is a symlink is never written through.
+		const logDir = join(root, "logs-linked");
+		mkdirSync(logDir, { mode: 0o700 });
+		writeFileSync(join(root, "victim.txt"), "keep me\n");
+		symlinkSync(join(root, "victim.txt"), join(logDir, "r9.log"));
+		const redirected = new BackgroundRun({
+			id: "r9",
+			command: "echo overwrite",
+			cwd: root,
+			origin: "companion",
+			logDir,
+		});
+		started.push(redirected);
+		await ended(redirected);
+		expect(redirected.status).toBe("failed");
+		expect(readFileSync(join(root, "victim.txt"), "utf8")).toBe("keep me\n");
+	});
+
+	it("Q5-5 · a stop that comes after the group emptied does not mark a finished run stopped", async () => {
+		const run = background("sleep 0.2 & echo started", { groupPollMs: 60_000 });
+		await vi.waitFor(() => expect(run.outlivedShell).toBe(true));
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		expect(run.stop()).toBe(false);
+		expect(run.status).toBe("exited");
+		expect(run.outcome).toBe("ended");
 	});
 });

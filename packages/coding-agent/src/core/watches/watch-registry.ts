@@ -62,9 +62,14 @@ export const WATCH_MARKS = {
 	quiet: "·",
 } as const;
 
-/** A live run's log is emptied past this size; the disk is not the run's. */
+/**
+ * A live run's log is emptied past this size, checked every
+ * LOG_CAP_CHECK_MS (so a fast writer can pass it by about a second of its
+ * output); a finished run's log past it keeps only its end. The disk is not
+ * the run's.
+ */
 export const MAX_RUN_LOG_BYTES = 64 * 1024 * 1024;
-const LOG_CAP_CHECK_MS = 5000;
+const LOG_CAP_CHECK_MS = 1000;
 
 /** Another process's run logs are kept this long after it is gone. */
 export const RUN_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -410,6 +415,8 @@ export class WatchRegistry {
 		run.onExit((ended) => {
 			// Unregister before the group id could be reused by anything else.
 			if (pgid !== undefined) this.watchdog?.unregister(pgid);
+			// Whatever it wrote since the last check is bounded now too.
+			ended.trimEndedLog(this.maxLogBytes);
 			this.emit({ type: "run-ended", run: ended });
 		});
 		return run;
@@ -659,14 +666,21 @@ export class WatchRegistry {
 		const ended = held[0];
 		if (ended) {
 			const failed = ended.outcome === "failed";
+			const unknown = ended.outcome === "ended";
 			const outcome =
 				ended.status === "stopped"
 					? "stopped"
 					: ended.status === "failed"
 						? "failed"
-						: `exit ${ended.exitCode ?? "?"}`;
+						: unknown
+							? "ended"
+							: `exit ${ended.exitCode ?? "?"}`;
 			return {
-				mark: failed ? WATCH_MARKS.failed : WATCH_MARKS.succeeded,
+				mark: failed
+					? WATCH_MARKS.failed
+					: unknown
+						? WATCH_MARKS.quiet
+						: WATCH_MARKS.succeeded,
 				label: `${describeRun(ended)} · ${outcome}`,
 				tone: failed ? "error" : "muted",
 				more: notable - 1,

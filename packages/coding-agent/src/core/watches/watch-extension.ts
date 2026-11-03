@@ -144,6 +144,8 @@ export type WatchArrivalDetails =
 			readonly label: string;
 			readonly outcome: string;
 			readonly failed: boolean;
+			/** It ended with no exit status: proves nothing either way. */
+			readonly unknown?: boolean;
 			readonly logPath: string;
 			/** Read by the session as bash evidence; absent for a stopped run. */
 			readonly shellEvidence?: ShellEvidence;
@@ -170,6 +172,8 @@ function runOutcomeText(run: LabelledRun): string {
 	if (run.status === "failed")
 		return `could not start (${run.error ?? "unknown error"})`;
 	if (run.signal) return `killed by ${run.signal}`;
+	if (run.outcome === "ended")
+		return "ended, exit status unknown (its shell exited 0 first)";
 	return `exit ${run.exitCode ?? "?"}`;
 }
 
@@ -216,6 +220,7 @@ export function formatRunArrival(run: LabelledRun): {
 			label: describeRun(run),
 			outcome: `${outcome} · ${formatElapsed(run.elapsed())}`,
 			failed,
+			...(run.outcome === "ended" ? { unknown: true } : {}),
 			logPath: run.logPath,
 			// A finished run is evidence like a bash result; a stopped one is not.
 			...(run.outcome === "succeeded" || run.outcome === "failed"
@@ -401,7 +406,7 @@ const renderArrival: MessageRenderer<WatchArrivalDetails> = (
 	const summary: string[] = [];
 	if (details?.kind === "run") {
 		summary.push(
-			`${details.failed ? theme.fg("error", WATCH_MARKS.failed) : theme.fg("muted", WATCH_MARKS.succeeded)} ${theme.fg("text", `${details.id} ${printable(details.label)}`)} ${theme.fg("muted", `· ${details.outcome}`)}`,
+			`${details.failed ? theme.fg("error", WATCH_MARKS.failed) : details.unknown ? theme.fg("dim", WATCH_MARKS.quiet) : theme.fg("muted", WATCH_MARKS.succeeded)} ${theme.fg("text", `${details.id} ${printable(details.label)}`)} ${theme.fg("muted", `· ${details.outcome}`)}`,
 		);
 	} else if (details?.kind === "coms") {
 		for (const item of details.items) {
