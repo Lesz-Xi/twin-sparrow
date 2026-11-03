@@ -33,27 +33,27 @@ function header(
 describe("the companions' marks", () => {
 	it.each([
 		["solaris", "◌", "Solaris"],
-		["atoman", "◉", "Atoman"],
-	] as const)("marks %s's turns with its ring", (companion, mark, name) => {
+		["atoman", "◭", "Atoman"],
+	] as const)("marks %s's turns with its mark", (companion, mark, name) => {
 		expect(header(companion, name).trim()).toBe(`${mark}  ${name}`);
 	});
 
-	it("sets both names in the same column, the rings in one family", () => {
+	it("sets both names in the same column, whatever their marks", () => {
 		const solaris = header("solaris", "Solaris");
 		const atoman = header("atoman", "Atoman");
 		expect(atoman.indexOf("Atoman")).toBe(solaris.indexOf("Solaris"));
 		expect(atoman).not.toContain("›");
 	});
 
-	it("marks a shared turn with both rings and the joined name, in the same column", () => {
+	it("marks a shared turn with both marks and the joined name, in the same column", () => {
 		const shared = header("blended", "Twin-Sparrow");
-		expect(shared.trim()).toBe("◌◉ Twin-Sparrow");
+		expect(shared.trim()).toBe("◌◭ Twin-Sparrow");
 		expect(shared.indexOf("Twin-Sparrow")).toBe(
 			header("solaris", "Solaris").indexOf("Solaris"),
 		);
 	});
 
 	it("never leaves a turn without a header: an unstamped turn is the whole companion", () => {
-		expect(header(undefined, "Twin-Sparrow").trim()).toBe("◌◉ Twin-Sparrow");
+		expect(header(undefined, "Twin-Sparrow").trim()).toBe("◌◭ Twin-Sparrow");
 	});
 });

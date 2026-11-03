@@ -16,7 +16,7 @@
 
  ⏵ Which glyph should mark my prompt?
 
-◉  Atoman
+◭  Atoman
  ▸ Weighing which glyph the font really… · The profile ...
 
  The triangle ⏵: single-width in every terminal.

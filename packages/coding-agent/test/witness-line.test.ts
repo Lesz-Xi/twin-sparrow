@@ -69,7 +69,7 @@ describe("the witness line", () => {
 			rows(REPLY, "solaris")
 				.map((row) => stripAnsi(row).trim())
 				.find((row) => row.includes("migration")),
-		).toBe("◉ The migration has no down step.");
+		).toBe("◭ The migration has no down step.");
 	});
 
 	it("is plain text everywhere else: the tag unwrapped to its sentence", () => {

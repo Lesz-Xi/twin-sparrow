@@ -158,7 +158,7 @@ function resolveTurnCompanion(
 		return selfIdentified;
 	}
 
-	// No stamp, no lock, no self-id: the whole companion speaks (◌◉ Twin-Sparrow),
+	// No stamp, no lock, no self-id: the whole companion speaks (◌◭ Twin-Sparrow),
 	// rather than re-routing body text to guess a pole.
 	return "blended";
 }
@@ -174,14 +174,14 @@ function shouldRenderWitnessLine(): boolean {
 	return process.env.TWIN_TUI_SHOW_WITNESS_LINE !== "0";
 }
 
-/** One dim line under the reply, marked with the witness's ring (the companion that did not lead). */
+/** One dim line under the reply, marked with the witness's mark (the companion that did not lead). */
 function formatWitnessLine(
 	witness: string,
 	companion: AssistantCompanionVoice,
 ): string {
-	const ring =
-		companion === "solaris" ? "◉" : companion === "atoman" ? "◌" : "◌◉";
-	return theme.fg("dim", `${ring} ${witness}`);
+	const mark =
+		companion === "solaris" ? "◭" : companion === "atoman" ? "◌" : "◌◭";
+	return theme.fg("dim", `${mark} ${witness}`);
 }
 
 function shouldRenderCompanionDescriptor(): boolean {
@@ -196,18 +196,19 @@ function formatCompanionDescriptor(
 	}
 
 	// Quiet companion instrument — breath / edge (no tangerine costume).
-	// ◌ Solaris (open ring — hold) · ◉ Atoman (ring with a centre — move) ·
-	// ◌◉ Twin-Sparrow (both rings — a turn the two share, as /twin asks).
-	// One family, every ring single-width in every terminal (East Asian Width
-	// N), so the names line up. Name uses body text so it reads; mark stays
+	// ◌ Solaris (open ring — hold) · ◭ Atoman (pyramid, one face lit — move) ·
+	// ◌◭ Twin-Sparrow (both marks — a turn the two share, as /twin asks).
+	// Every mark single-width in every terminal (East Asian Width N — not
+	// ▲/△, which are Ambiguous and go double-width in CJK locales), so the
+	// names line up. Name uses body text so it reads; mark stays
 	// softer so chrome stays thin. A turn always shows who leads it.
 	switch (companion) {
 		case "solaris":
 			return `${theme.fg("dim", "◌")}  ${theme.fg("text", "Solaris")}`;
 		case "atoman":
-			return `${theme.fg("dim", "◉")}  ${theme.fg("text", "Atoman")}`;
+			return `${theme.fg("dim", "◭")}  ${theme.fg("text", "Atoman")}`;
 		case "blended":
-			return `${theme.fg("dim", "◌◉")} ${theme.fg("text", "Twin-Sparrow")}`;
+			return `${theme.fg("dim", "◌◭")} ${theme.fg("text", "Twin-Sparrow")}`;
 	}
 }
 

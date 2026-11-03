@@ -98,7 +98,7 @@ describe("one breath between Chief's prompt and the first tool row", () => {
 		expect(lines()).toEqual([
 			" ⏵ find me this paper",
 			"",
-			"◌◉ Twin-Sparrow",
+			"◌◭ Twin-Sparrow",
 			" Looking.",
 			"",
 			"▸ Read a.md",

@@ -13,7 +13,7 @@
 
  ⏵ Which glyph should mark my prompt?
 
-◉  Atoman
+◭  Atoman
  The triangle ⏵: single-width in every terminal.
 
  ◌ It is borrowed from a fallback font; look at it in

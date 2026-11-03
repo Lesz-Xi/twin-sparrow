@@ -1,6 +1,6 @@
  ⏵ Create a native binary search study.
 
-◌◉ Twin-Sparrow
+◌◭ Twin-Sparrow
  The native source is saved. Opening it does not execute it; source inspection is available from the shelf.
 
 Artifacts  /workspace/Twin-Sparrow                                                                                                              ← all projects
