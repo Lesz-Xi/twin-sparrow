@@ -11,8 +11,12 @@
  * What this adds over the shell wait loop: a landing is held until its bytes
  * are stable across two observations (a seat mid-write is not a landing), it
  * carries who wrote it to whom, whether it is addressed to this seat, and
- * whether its delivered pointers resolve — and it stays `unread` until a read
- * of that exact file is observed.
+ * whether its delivered pointers resolve — and it stays `unread` until the
+ * companion is shown the whole letter.
+ *
+ * With a store, a watch also remembers across restarts (mailbox-store.ts):
+ * the seat, what was read, and the cursor, so a letter that lands while
+ * Twin is not running lands when it starts again ("caught up").
  */
 
 import { createHash } from "node:crypto";
@@ -31,6 +35,13 @@ import {
 	relative,
 	resolve,
 } from "node:path";
+import {
+	MAILBOX_STATE_VERSION,
+	type MailboxState,
+	type MailboxStore,
+	RESTORE_WINDOW_MS,
+	type SavedLanding,
+} from "./mailbox-store.js";
 
 /**
  * One spelling per file: the on-disk case and no symlinked prefixes, so
@@ -123,9 +134,10 @@ export function readDeliveredPointers(
 ): DeliveredPointer[] {
 	const path = content.match(DELIVERS)?.[1];
 	if (!path) return [];
-	const absolute = resolve(root, path);
-	const rel = relative(root, absolute);
-	if (rel.startsWith("..") || isAbsolute(rel)) {
+	// Like check.py (`Path.resolve()`), symlinks are followed before the
+	// containment test: a link inside the root that leads out of it is outside.
+	const absolute = resolvedInside(root, path);
+	if (!absolute) {
 		return [{ path, state: "broken", reason: "outside-root" }];
 	}
 	try {
@@ -138,6 +150,65 @@ export function readDeliveredPointers(
 			: [{ path, state: "resolves" }];
 	} catch {
 		return [{ path, state: "broken", reason: "missing" }];
+	}
+}
+
+/**
+ * `path` (relative to `root`, or absolute) with symlinks followed, when it
+ * lies inside `root`; undefined when it leads outside.
+ */
+function resolvedInside(root: string, path: string): string | undefined {
+	const realRoot = canonicalPath(root);
+	const target = canonicalPath(resolve(realRoot, path));
+	const rel = relative(realRoot, target);
+	return rel.startsWith("..") || isAbsolute(rel) ? undefined : target;
+}
+
+/** Why a delivered file was not carried to the companion. */
+export type NotCarried =
+	| "outside-root"
+	| "missing"
+	| "directory"
+	| "too-large"
+	| "not-text";
+
+/**
+ * A delivered file's text, to carry with its letter: a regular UTF-8 file
+ * inside the round's root (symlinks followed first), within `maxBytes`.
+ */
+export function readDeliveredText(
+	root: string,
+	path: string,
+	maxBytes: number,
+):
+	| { readonly text: string; readonly bytes: number }
+	| { readonly skipped: NotCarried; readonly bytes?: number } {
+	const target = resolvedInside(root, path);
+	if (!target) return { skipped: "outside-root" };
+	let size: number;
+	try {
+		const stats = statSync(target);
+		if (stats.isDirectory()) return { skipped: "directory" };
+		if (!stats.isFile()) return { skipped: "missing" };
+		size = stats.size;
+	} catch {
+		return { skipped: "missing" };
+	}
+	if (size > maxBytes) return { skipped: "too-large", bytes: size };
+	let bytes: Buffer;
+	try {
+		bytes = readFileSync(target);
+	} catch {
+		return { skipped: "missing" };
+	}
+	if (bytes.length > maxBytes)
+		return { skipped: "too-large", bytes: bytes.length };
+	if (bytes.includes(0)) return { skipped: "not-text", bytes: bytes.length };
+	try {
+		const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		return { text, bytes: bytes.length };
+	} catch {
+		return { skipped: "not-text", bytes: bytes.length };
 	}
 }
 
@@ -250,9 +321,15 @@ export interface ComsLanding {
 	readonly change: "added" | "modified";
 	readonly landedAt: number;
 	readonly size: number;
+	/** SHA-256 of the bytes that landed. */
+	readonly digest: string;
 	readonly delivers: readonly DeliveredPointer[];
 	/** The letter as it landed (settled over two observations). */
 	readonly text: string;
+	/** It landed while Twin was not running, and was found when it started. */
+	readonly caughtUp: boolean;
+	/** It was remembered from before this process started. */
+	readonly restored: boolean;
 	/** Undefined while this seat is unknown: nothing is claimed either way. */
 	addressed: boolean | undefined;
 	/** This seat wrote it. */
@@ -263,6 +340,8 @@ export interface ComsLanding {
 	readBy: "companion" | "chief" | undefined;
 	/** Its arrival carried the whole letter to the companion. */
 	carried: boolean;
+	/** Delivered files (pointer paths) its arrival carried whole. */
+	carriedDelivers: readonly string[];
 	/** It woke the companion, or waits for Chief (posture or wake limit). */
 	delivery: "woke" | "held" | undefined;
 }
@@ -330,7 +409,21 @@ export interface MailboxWatchOptions {
 	readonly root?: string;
 	readonly seat?: string;
 	readonly now?: () => number;
+	/** Remember across restarts; without one the watch forgets on exit. */
+	readonly store?: MailboxStore;
 }
+
+/** What the watch's memory did, for the ledger. */
+export type MailboxMemory =
+	| { readonly kind: "none" }
+	| { readonly kind: "fresh"; readonly path: string; readonly note?: string }
+	| {
+			readonly kind: "restored";
+			readonly path: string;
+			readonly landings: number;
+			readonly caughtUp: number;
+			readonly dropped: number;
+	  };
 
 export class MailboxWatch {
 	readonly dir: string;
@@ -345,6 +438,11 @@ export class MailboxWatch {
 	private readonly landingList: ComsLanding[] = [];
 	private readonly now: () => number;
 	private lastChangeAt: number | undefined;
+	private readonly store: MailboxStore | undefined;
+	/** Names changed since the saved cursor: their first landing is caught up. */
+	private readonly catchUp = new Set<string>();
+	private memoryState: MailboxMemory = { kind: "none" };
+	private lastSaveError: string | undefined;
 	readonly baselineCount: number;
 
 	constructor(options: MailboxWatchOptions) {
@@ -352,9 +450,26 @@ export class MailboxWatch {
 		this.root = canonicalPath(options.root ?? dirname(this.dir));
 		this.now = options.now ?? Date.now;
 		this.startedAt = this.now();
-		this.announced = observeMessages(this.dir);
+		this.store = options.store;
+		const current = observeMessages(this.dir);
+		this.announced =
+			this.restore(current, options.seat?.trim().toLowerCase() || undefined) ??
+			current;
 		this.baselineCount = this.announced.size;
 		if (options.seat) this.setSeat(options.seat);
+		// The cursor is saved from the start: a letter that lands before the
+		// next restart, while Twin is down, is then caught up, not lost.
+		else this.persist();
+	}
+
+	/** What this watch remembered, or why it started fresh. */
+	get memory(): MailboxMemory {
+		return this.memoryState;
+	}
+
+	/** Why the last save failed; undefined once a save succeeds. */
+	get saveError(): string | undefined {
+		return this.lastSaveError;
 	}
 
 	get seat(): string | undefined {
@@ -394,6 +509,7 @@ export class MailboxWatch {
 		this.seatName = name;
 		this.seatOrigin = { source, ...(from && { from }) };
 		for (const landing of this.landingList) this.classify(landing);
+		this.persist();
 	}
 
 	/**
@@ -419,11 +535,17 @@ export class MailboxWatch {
 			);
 			if (landing) fresh.push(landing);
 		}
+		let removed = false;
 		for (const name of this.announced.keys()) {
-			if (!current.has(name)) this.announced.delete(name);
+			if (!current.has(name)) {
+				this.announced.delete(name);
+				this.catchUp.delete(name);
+				removed = true;
+			}
 		}
 		this.settling = nextSettling;
 		if (fresh.length > 0) this.lastChangeAt = this.now();
+		if (fresh.length > 0 || removed) this.persist();
 		return fresh;
 	}
 
@@ -438,6 +560,7 @@ export class MailboxWatch {
 				changed = true;
 			}
 		}
+		if (changed) this.persist();
 		return changed;
 	}
 
@@ -464,6 +587,7 @@ export class MailboxWatch {
 				changed = true;
 			}
 		}
+		if (changed) this.persist();
 		return changed;
 	}
 
@@ -480,7 +604,31 @@ export class MailboxWatch {
 				changed = true;
 			}
 		}
+		if (changed) this.persist();
 		return changed;
+	}
+
+	/** How these landings (of this mailbox) were delivered. */
+	markDelivery(
+		landings: readonly ComsLanding[],
+		delivery: "woke" | "held",
+	): boolean {
+		const own = new Set(this.landingList);
+		let changed = false;
+		for (const landing of landings) {
+			if (!own.has(landing)) continue;
+			landing.delivery = delivery;
+			changed = true;
+		}
+		return changed;
+	}
+
+	/** An arrival carried this landing's letter (and these delivered files) whole. */
+	markCarried(landing: ComsLanding, delivers: readonly string[]): boolean {
+		if (!this.landingList.includes(landing)) return false;
+		landing.carried = true;
+		landing.carriedDelivers = delivers;
+		return true;
 	}
 
 	/**
@@ -521,18 +669,178 @@ export class MailboxWatch {
 			change,
 			landedAt: this.now(),
 			size: observation.size,
+			digest: observation.digest,
 			delivers: readDeliveredPointers(content, this.root),
 			text: content,
+			caughtUp: this.catchUp.delete(name),
+			restored: false,
 			addressed: undefined,
 			own: false,
 			read: false,
 			readBy: undefined,
 			carried: false,
+			carriedDelivers: [],
 			delivery: undefined,
 		};
 		this.classify(landing);
 		this.landingList.push(landing);
 		return landing;
+	}
+
+	/**
+	 * Take up what was saved for this mailbox. Returns the cursor to announce
+	 * from, or undefined to start from what is there now. Landings come back
+	 * only while their file still has the bytes that landed; a letter edited
+	 * or added since is caught up by the next polls instead.
+	 */
+	private restore(
+		current: Map<string, MessageObservation>,
+		seat: string | undefined,
+	): Map<string, MessageObservation> | undefined {
+		const store = this.store;
+		if (!store) return undefined;
+		const path = store.locate(this.dir);
+		let loaded: ReturnType<MailboxStore["load"]>;
+		try {
+			loaded = store.load(this.dir);
+		} catch (error) {
+			loaded = { problem: (error as Error).message };
+		}
+		if (!loaded) {
+			this.memoryState = { kind: "fresh", path };
+			return undefined;
+		}
+		if ("problem" in loaded) {
+			this.memoryState = {
+				kind: "fresh",
+				path,
+				note: `saved state ignored: ${loaded.problem}`,
+			};
+			return undefined;
+		}
+		const { state, dropped } = loaded;
+		if (this.now() - state.savedAt > RESTORE_WINDOW_MS) {
+			this.memoryState = {
+				kind: "fresh",
+				path,
+				note: "saved state is over 7 days old; started from the mailbox as it is",
+			};
+			return undefined;
+		}
+		// What was read belongs to the seat that read it: an explicit other
+		// seat keeps the cursor (what landed is seat-free) but not the reads.
+		const otherSeat =
+			seat !== undefined &&
+			state.seat !== undefined &&
+			state.seat.name !== seat;
+		if (state.seat && !otherSeat) {
+			this.seatName = state.seat.name;
+			this.seatOrigin = {
+				source: state.seat.source,
+				...(state.seat.from && { from: state.seat.from }),
+			};
+		}
+		const cursor = new Map<string, MessageObservation>();
+		for (const [name, observation] of current) {
+			const saved = state.cursor[name];
+			if (saved === observation.digest) cursor.set(name, observation);
+			else {
+				// Added or edited while Twin was down: lands on the next polls.
+				if (saved !== undefined) cursor.set(name, { digest: saved, size: 0 });
+				this.catchUp.add(name);
+			}
+		}
+		let restored = 0;
+		for (const saved of otherSeat ? [] : state.landings) {
+			if (current.get(saved.name)?.digest !== saved.digest) continue;
+			this.landingList.push(this.revive(saved));
+			restored++;
+		}
+		this.memoryState = {
+			kind: "restored",
+			path,
+			landings: restored,
+			caughtUp: this.catchUp.size,
+			dropped,
+		};
+		if (restored > 0)
+			this.lastChangeAt = Math.max(
+				...this.landingList.map((landing) => landing.landedAt),
+			);
+		return cursor;
+	}
+
+	/** A saved landing, as a landing again. Its arrival belonged to another process. */
+	private revive(saved: SavedLanding): ComsLanding {
+		const path = join(this.dir, saved.name);
+		let content = "";
+		try {
+			content = readFileSync(path, "utf8");
+		} catch {}
+		const landing: ComsLanding = {
+			name: saved.name,
+			path,
+			coms: parseComsName(saved.name),
+			change: saved.change,
+			landedAt: saved.landedAt,
+			size: Buffer.byteLength(content),
+			digest: saved.digest,
+			delivers: readDeliveredPointers(content, this.root),
+			text: content,
+			caughtUp: false,
+			restored: true,
+			addressed: undefined,
+			own: false,
+			read: saved.read,
+			readBy: saved.read ? saved.readBy : undefined,
+			// This process cannot vouch for an earlier arrival's context; an
+			// unread letter waits for Chief again.
+			carried: false,
+			carriedDelivers: [],
+			delivery: saved.read ? undefined : "held",
+		};
+		this.classify(landing);
+		return landing;
+	}
+
+	/** Save what this watch knows; a failure is kept for the ledger, never thrown. */
+	private persist(): void {
+		const store = this.store;
+		if (!store) return;
+		const state: MailboxState = {
+			version: MAILBOX_STATE_VERSION,
+			dir: this.dir,
+			savedAt: this.now(),
+			...(this.seatName && this.seatOrigin
+				? {
+						seat: {
+							name: this.seatName,
+							source: this.seatOrigin.source,
+							...(this.seatOrigin.from && { from: this.seatOrigin.from }),
+						},
+					}
+				: {}),
+			cursor: Object.fromEntries(
+				[...this.announced].map(([name, observation]) => [
+					name,
+					observation.digest,
+				]),
+			),
+			landings: this.landingList.map((landing) => ({
+				name: landing.name,
+				digest: landing.digest,
+				change: landing.change,
+				landedAt: landing.landedAt,
+				read: landing.read,
+				...(landing.read && landing.readBy ? { readBy: landing.readBy } : {}),
+			})),
+		};
+		try {
+			store.save(state);
+			this.lastSaveError = undefined;
+		} catch (error) {
+			this.lastSaveError = (error as Error).message;
+		}
 	}
 
 	private classify(landing: ComsLanding): void {

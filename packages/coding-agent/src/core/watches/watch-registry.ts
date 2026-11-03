@@ -14,6 +14,7 @@
 
 import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { getAgentDir } from "../../config.js";
 import { bashPurpose } from "../tool-effects.js";
 import {
 	BackgroundRun,
@@ -28,6 +29,7 @@ import {
 	newestLandingFirst,
 	type SeenText,
 } from "./coms-mailbox.js";
+import { FileMailboxStore, type MailboxStore } from "./mailbox-store.js";
 import { RunWatchdog } from "./run-watchdog.js";
 
 /** The footer draws this extension status in its lower-right corner. */
@@ -136,6 +138,8 @@ export interface WatchSurface {
 	/** False while it is off screen (an extension's editor replaced the prompt). */
 	readonly shown: boolean;
 	open(): void;
+	/** Another surface took its place: let go of the registry. */
+	replaced?(): void;
 }
 
 export type ArrivalDelivery = "wake" | "hold";
@@ -218,6 +222,7 @@ export class WatchRegistry {
 	private readonly now: () => number;
 	private readonly watchdog: RunWatchdog | undefined;
 	private readonly maxLogBytes: number;
+	private readonly store: MailboxStore | undefined;
 
 	constructor(
 		options: {
@@ -225,8 +230,11 @@ export class WatchRegistry {
 			/** False disables the watchdog (tests that must not leave one behind). */
 			watchdog?: RunWatchdog | false;
 			maxLogBytes?: number;
+			/** Mailboxes remember across restarts here; none = forget on exit. */
+			store?: MailboxStore;
 		} = {},
 	) {
+		this.store = options.store;
 		this.now = options.now ?? Date.now;
 		this.watchdog =
 			options.watchdog === false
@@ -266,9 +274,21 @@ export class WatchRegistry {
 		return this.undelivered.length;
 	}
 
-	/** The prompt's head mounts here; `/watch` then opens the ledger in it. */
+	/**
+	 * The prompt's head mounts here; `/watch` then opens the ledger in it.
+	 * One head per process: a new one retires the last (whose interactive
+	 * mode may never have been stopped), so heads cannot pile up listeners.
+	 */
 	mountSurface(surface: WatchSurface): () => void {
+		const previous = this.surface;
 		this.surface = surface;
+		if (previous && previous !== surface) {
+			try {
+				previous.replaced?.();
+			} catch {
+				// A head that fails to let go must not stop the new one mounting.
+			}
+		}
 		this.emit({ type: "changed" });
 		return () => {
 			if (this.surface !== surface) return;
@@ -379,8 +399,19 @@ export class WatchRegistry {
 		landings: readonly ComsLanding[],
 		delivery: "woke" | "held",
 	): void {
-		for (const landing of landings) landing.delivery = delivery;
-		if (landings.length > 0) this.emit({ type: "changed" });
+		let changed = false;
+		for (const mailbox of this.mailboxList)
+			changed = mailbox.markDelivery(landings, delivery) || changed;
+		if (changed) this.emit({ type: "changed" });
+	}
+
+	/** An arrival carried `landing` whole, with these delivered files. */
+	markCarried(landing: ComsLanding, delivers: readonly string[]): void {
+		for (const mailbox of this.mailboxList)
+			if (mailbox.markCarried(landing, delivers)) {
+				this.emit({ type: "changed" });
+				return;
+			}
 	}
 
 	consumeWake(): void {
@@ -398,7 +429,12 @@ export class WatchRegistry {
 			}
 			return existing;
 		}
-		const mailbox = new MailboxWatch({ dir, seat, now: this.now });
+		const mailbox = new MailboxWatch({
+			dir,
+			seat,
+			now: this.now,
+			store: this.store,
+		});
 		this.mailboxList.push(mailbox);
 		this.ensurePoller();
 		this.emit({ type: "changed" });
@@ -638,7 +674,9 @@ let shared: WatchRegistry | undefined;
 
 /** The process's registry: one set of watches across sessions. */
 export function getWatchRegistry(): WatchRegistry {
-	shared ??= new WatchRegistry();
+	shared ??= new WatchRegistry({
+		store: new FileMailboxStore(join(getAgentDir(), "watches", "mailboxes")),
+	});
 	return shared;
 }
 

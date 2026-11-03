@@ -14065,6 +14065,13 @@ export class InteractiveMode {
 		this.clearOperationRail(false);
 		this.clearDeferredViewportUpdates();
 		this.goalController?.destroy();
+		// The watch head lets go of the process-wide registry. Stop may run
+		// before the editor exists (a failed start), so nothing is assumed.
+		const watchHead = this.defaultEditor?.bandHead;
+		if (watchHead) {
+			watchHead.dispose?.();
+			this.defaultEditor.bandHead = undefined;
+		}
 		if (this.loadingAnimation) {
 			this.loadingAnimation.stop();
 			this.loadingAnimation = undefined;

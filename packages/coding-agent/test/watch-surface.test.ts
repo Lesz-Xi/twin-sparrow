@@ -467,6 +467,45 @@ describe("the prompt card's head", () => {
 		head.dispose();
 	});
 
+	it("lets go of the registry: a newer head retires the last, and dispose is final and idempotent", () => {
+		const { registry } = round();
+		const oldTui = { requestRender: vi.fn() } as unknown as TUI;
+		const newTui = { requestRender: vi.fn() } as unknown as TUI;
+		const old = new WatchHead(registry, oldTui);
+		const fresh = new WatchHead(registry, newTui);
+		vi.mocked(oldTui.requestRender).mockClear();
+		// A registry change reaches only the head on screen.
+		registry.setWakeLimit(5);
+		registry.watchMailbox(registry.mailboxes[0]?.dir ?? "", "pi");
+		expect(oldTui.requestRender).not.toHaveBeenCalled();
+		expect(newTui.requestRender).toHaveBeenCalled();
+		expect(old.render(100)).toEqual([]);
+		old.open();
+		expect(old.active).toBe(false);
+		// The retired head's late dispose must not unmount its successor.
+		old.dispose();
+		expect(registry.hasSurface).toBe(true);
+		fresh.dispose();
+		fresh.dispose();
+		expect(registry.hasSurface).toBe(false);
+		vi.mocked(newTui.requestRender).mockClear();
+		registry.watchMailbox(registry.mailboxes[0]?.dir ?? "", "pi");
+		expect(newTui.requestRender).not.toHaveBeenCalled();
+	});
+
+	it("the editor's band drops the head once it is disposed (the interactive mode stopping)", () => {
+		const { registry } = round();
+		const { editor, head } = card(registry);
+		expect(editor.render(100).length).toBeGreaterThan(3);
+		editor.bandHead?.dispose?.();
+		editor.bandHead = undefined;
+		expect(registry.hasSurface).toBe(false);
+		expect(editor.render(100).map((line) => plain(line).trimEnd())[1]).toMatch(
+			/^ {2}›/,
+		);
+		head?.dispose();
+	});
+
 	it("a click on a head row opens the ledger on that row", () => {
 		const { registry } = round();
 		const { editor, head } = card(registry);

@@ -25,6 +25,7 @@ export const HEAD_ROWS = 3;
 export class WatchHead implements BandHead {
 	private ledger: WatchLedgerComponent | undefined;
 	private ticker: ReturnType<typeof setInterval> | undefined;
+	private disposed = false;
 	private readonly unsubscribe: () => void;
 	private readonly unmount: () => void;
 
@@ -44,6 +45,8 @@ export class WatchHead implements BandHead {
 				return isShown();
 			},
 			open: () => this.open(),
+			// A newer head took over (this interactive mode was never stopped).
+			replaced: () => this.dispose(),
 		});
 		this.syncTicker();
 	}
@@ -54,6 +57,7 @@ export class WatchHead implements BandHead {
 
 	/** Open the ledger in place, on `key`'s row when given. */
 	open(key?: string): void {
+		if (this.disposed) return;
 		this.ledger ??= new WatchLedgerComponent(
 			this.registry,
 			this.tui,
@@ -85,7 +89,7 @@ export class WatchHead implements BandHead {
 
 	render(width: number): string[] {
 		const columns = Math.max(0, Math.floor(width));
-		if (columns === 0) return [];
+		if (columns === 0 || this.disposed) return [];
 		if (this.ledger) return this.ledger.renderBody(columns);
 		const { shown, hidden } = headRows(openRows(this.registry));
 		if (shown.length === 0) return [];
@@ -105,8 +109,13 @@ export class WatchHead implements BandHead {
 		return lines;
 	}
 
+	/** Idempotent: unsubscribes, unmounts and stops the ticker once. */
 	dispose(): void {
-		this.close();
+		if (this.disposed) return;
+		this.disposed = true;
+		// No render request: the interface may already be stopping.
+		this.ledger?.dispose();
+		this.ledger = undefined;
 		this.unsubscribe();
 		this.unmount();
 		if (this.ticker) clearInterval(this.ticker);
@@ -115,7 +124,7 @@ export class WatchHead implements BandHead {
 
 	/** Elapsed times move once a second, and only while a run is live. */
 	private syncTicker(): void {
-		const live = this.registry.runningRuns().length > 0;
+		const live = !this.disposed && this.registry.runningRuns().length > 0;
 		if (live && !this.ticker) {
 			this.ticker = setInterval(() => this.tui.requestRender(), 1000);
 			this.ticker.unref?.();

@@ -25,6 +25,8 @@ export interface BandHead {
 	handleInput(data: string): boolean;
 	/** A press on its row `row` (0-based). */
 	handleClick?(row: number): void;
+	/** Let go of whatever it watches (the interactive mode is stopping). */
+	dispose?(): void;
 }
 
 /**

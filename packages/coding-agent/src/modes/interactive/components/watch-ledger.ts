@@ -430,10 +430,15 @@ export class WatchLedgerComponent implements Component {
 			lines.push(
 				field("path", tildePath(relativeOrFull(mailbox.root, landing.path))),
 			);
+			const origin = landing.caughtUp
+				? " · landed while Twin was not running"
+				: landing.restored
+					? " · remembered from before this start"
+					: "";
 			lines.push(
 				field(
 					"landed",
-					`${formatAgo(now - landing.landedAt)} · ${landing.change === "added" ? "new" : "edited after posting"} · ${formatBytes(landing.size)}`,
+					`${formatAgo(now - landing.landedAt)} · ${landing.change === "added" ? "new" : "edited after posting"} · ${formatBytes(landing.size)}${theme.fg("dim", origin)}`,
 				),
 			);
 			lines.push(field("read", readState(landing)));
@@ -449,7 +454,7 @@ export class WatchLedgerComponent implements Component {
 				const pointers = landing.delivers
 					.map((pointer) =>
 						pointer.state === "resolves"
-							? `${pointer.path} ${theme.fg("success", "resolves")}`
+							? `${pointer.path} ${theme.fg("success", "resolves")}${landing.carriedDelivers.includes(pointer.path) ? theme.fg("dim", " · carried") : ""}`
 							: `${pointer.path} ${theme.fg("error", `broken (${pointer.reason})`)}`,
 					)
 					.join(theme.fg("dim", " · "));
@@ -485,6 +490,7 @@ export class WatchLedgerComponent implements Component {
 				),
 			);
 			lines.push(field("wakes", describeWakes(this.registry)));
+			lines.push(field("memory", describeMemory(mailbox)));
 			const last = mailbox.lastLandingAt;
 			lines.push(
 				field(
@@ -545,6 +551,37 @@ export class WatchLedgerComponent implements Component {
 		const gap = width - visibleWidth(left) - visibleWidth(right);
 		if (gap < 2) return truncateToWidth(left, width, "…");
 		return `${left}${" ".repeat(gap)}${right}`;
+	}
+}
+
+/** What the mailbox remembers across restarts, and whether saving works. */
+function describeMemory(mailbox: MailboxWatch): string {
+	const memory = mailbox.memory;
+	const failed = mailbox.saveError
+		? theme.fg("warning", ` · not saved: ${mailbox.saveError}`)
+		: "";
+	switch (memory.kind) {
+		case "none":
+			return theme.fg("dim", "not kept: this watch forgets on exit");
+		case "fresh":
+			return `${memory.note ? theme.fg("warning", memory.note) : "kept across restarts"}${theme.fg("dim", ` · ${tildePath(memory.path)}`)}${failed}`;
+		case "restored": {
+			const parts = [
+				`restored ${memory.landings} landing${memory.landings === 1 ? "" : "s"}`,
+				...(memory.caughtUp > 0
+					? [`${memory.caughtUp} changed while Twin was not running`]
+					: []),
+				...(memory.dropped > 0
+					? [
+							theme.fg(
+								"warning",
+								`${memory.dropped} unreadable records dropped`,
+							),
+						]
+					: []),
+			];
+			return `${parts.join(" · ")}${theme.fg("dim", ` · ${tildePath(memory.path)}`)}${failed}`;
+		}
 	}
 }
 

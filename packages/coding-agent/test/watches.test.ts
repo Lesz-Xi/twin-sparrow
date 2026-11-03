@@ -2,8 +2,12 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +24,15 @@ import {
 	shownInFull,
 } from "../src/core/watches/coms-mailbox.js";
 import {
+	FileMailboxStore,
+	KEPT_LANDINGS,
+	KEPT_UNREAD,
+	mergeMailboxStates,
+	RESTORE_WINDOW_MS,
+} from "../src/core/watches/mailbox-store.js";
+import {
 	bindWatches,
+	DELIVERED_BUDGET_BYTES,
 	formatComsArrival,
 	formatRunArrival,
 	LETTER_BUDGET_BYTES,
@@ -385,7 +397,9 @@ describe("/watch arguments and arrival text", () => {
 		watch.poll();
 		const landings = watch.poll();
 		const { content, details } = formatComsArrival(watch, landings, "f00d");
-		expect(content).toContain("Each letter is carried below whole");
+		expect(content).toContain(
+			"Each letter, and each file it delivers, is carried below whole",
+		);
 		expect(content).toContain("not an approval");
 		expect(content).toContain("Delivers: gone.md is broken (missing)");
 		expect(content).toContain(
@@ -410,7 +424,7 @@ describe("/watch arguments and arrival text", () => {
 		watch.poll();
 		const landings = watch.poll();
 		const { content, details } = formatComsArrival(watch, landings);
-		expect(content).toContain("read the others in full yourself");
+		expect(content).toContain("read the rest in full yourself");
 		expect(content).toMatch(
 			/02--claude-to-pi--long\.md[^\n]*\n\s+Not carried \(17 KB, over the budget\)/,
 		);
@@ -912,5 +926,426 @@ describe("reads through bash", () => {
 		await result("== new coms ==\n# Reply\nplease verify 2a\n== end ==");
 		expect(registry.mailboxes[0]?.unreadForSeat()).toHaveLength(0);
 		expect(host.statuses.get(CATCHWORD_STATUS_KEY)).toContain("coms as pi");
+	});
+});
+
+describe("delivered files ride with their letter", () => {
+	it("carries a delivered text file whole, after the letter, inside the arrival's token", () => {
+		const { root, coms } = round();
+		mkdirSync(join(root, "artifacts"));
+		writeFileSync(join(root, "artifacts", "plan.md"), "# Plan\nstep one\n");
+		const watch = new MailboxWatch({ dir: coms, seat: "pi" });
+		writeFileSync(
+			join(coms, "02--claude-to-pi--plan.md"),
+			"**Delivers:** `artifacts/plan.md`\n\nRead the plan.\n",
+		);
+		watch.poll();
+		const { content, details } = formatComsArrival(watch, watch.poll(), "beef");
+		expect(content).toContain(
+			"Delivers: artifacts/plan.md resolves; carried below whole",
+		);
+		expect(content).toContain(
+			'</letter-beef>\n<delivered-beef path="artifacts/plan.md">\n# Plan\nstep one\n</delivered-beef>',
+		);
+		expect(details).toMatchObject({
+			items: [{ carried: true, carriedDelivers: ["artifacts/plan.md"] }],
+		});
+	});
+
+	it("names, without carrying, a directory, a binary file and an oversized file", () => {
+		for (const [make, why] of [
+			[
+				(root: string) =>
+					mkdirSync(join(root, "dir")) ??
+					writeFileSync(join(root, "dir", "a"), "a"),
+				"a directory",
+			],
+			[
+				(root: string) =>
+					writeFileSync(join(root, "bin.dat"), Buffer.from([1, 0, 2])),
+				"not UTF-8 text",
+			],
+			[
+				(root: string) =>
+					writeFileSync(
+						join(root, "big.md"),
+						"x".repeat(DELIVERED_BUDGET_BYTES + 1),
+					),
+				"KB, over the budget",
+			],
+		] as const) {
+			const { root, coms } = round();
+			make(root);
+			const target =
+				why === "a directory"
+					? "dir"
+					: why === "not UTF-8 text"
+						? "bin.dat"
+						: "big.md";
+			const watch = new MailboxWatch({ dir: coms, seat: "pi" });
+			writeFileSync(
+				join(coms, "02--claude-to-pi--x.md"),
+				`**Delivers:** \`${target}\`\n`,
+			);
+			watch.poll();
+			const { content, details } = formatComsArrival(watch, watch.poll());
+			expect(content).toMatch(
+				new RegExp(`Delivers: ${target} resolves; not carried \\([^)]*${why}`),
+			);
+			expect(content).not.toMatch(/<delivered-[0-9a-f]+ path=/);
+			expect(details).toMatchObject({ items: [{ carriedDelivers: [] }] });
+		}
+	});
+
+	it("follows symlinks like check.py: a link out of the root is outside it, and is never read", () => {
+		const outside = mkdtempSync(join(tmpdir(), "watch-outside-"));
+		roots.push(outside);
+		writeFileSync(join(outside, "secret.txt"), "TOKEN=do-not-carry\n");
+		const { root, coms } = round();
+		symlinkSync(join(outside, "secret.txt"), join(root, "innocent.md"));
+		expect(readDeliveredPointers("**Delivers:** `innocent.md`", root)).toEqual([
+			{ path: "innocent.md", state: "broken", reason: "outside-root" },
+		]);
+		const watch = new MailboxWatch({ dir: coms, seat: "pi" });
+		writeFileSync(
+			join(coms, "02--claude-to-pi--link.md"),
+			"**Delivers:** `innocent.md`\n",
+		);
+		watch.poll();
+		const { content } = formatComsArrival(watch, watch.poll());
+		expect(content).toContain("Delivers: innocent.md is broken (outside-root)");
+		expect(content).not.toContain("do-not-carry");
+	});
+
+	it("gives letters the budget first; files take what is left", () => {
+		const { root, coms } = round();
+		writeFileSync(join(root, "a.md"), "a".repeat(10 * 1024));
+		const watch = new MailboxWatch({ dir: coms, seat: "pi" });
+		for (const n of [2, 3, 4])
+			writeFileSync(
+				join(coms, `0${n}--claude-to-pi--m${n}.md`),
+				`**Delivers:** \`a.md\`\n${"L".repeat(15 * 1024)}\n`,
+			);
+		watch.poll();
+		const landings = watch.poll();
+		const { details } = formatComsArrival(watch, landings);
+		// 3 × ~15 KB letters fill 45 KB of 48: the 10 KB file no longer fits.
+		expect(
+			details.kind === "coms" && details.items.map((i) => i.carried),
+		).toEqual([true, true, true]);
+		expect(details).toMatchObject({ items: [{ carriedDelivers: [] }, {}, {}] });
+	});
+});
+
+describe("a mailbox remembers across restarts", () => {
+	function storeRound() {
+		const { root, coms } = round();
+		const stateDir = mkdtempSync(join(tmpdir(), "watch-state-"));
+		roots.push(stateDir);
+		const store = new FileMailboxStore(join(stateDir, "mailboxes"));
+		const land = (
+			watch: MailboxWatch,
+			name: string,
+			body = `body of ${name}\n`,
+		) => {
+			writeFileSync(join(coms, name), body);
+			watch.poll();
+			return watch.poll();
+		};
+		return { root, coms, store, stateDir, land };
+	}
+
+	it("keeps the seat and what was read; an unread letter waits for Chief again", () => {
+		const { coms, store, land } = storeRound();
+		const first = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(first, "02--claude-to-pi--read-me.md", "first letter\n");
+		land(first, "03--claude-to-pi--not-yet.md", "second letter\n");
+		expect(first.markSeen([{ text: "first letter", at: Date.now() }])).toBe(
+			true,
+		);
+		first.dismiss(join(coms, "nothing.md"));
+
+		const second = new MailboxWatch({ dir: coms, store });
+		expect(second.seat).toBe("pi");
+		expect(second.seatSource?.source).toBe("set");
+		const [read, unread] = second.landings;
+		expect(read).toMatchObject({
+			name: "02--claude-to-pi--read-me.md",
+			read: true,
+			readBy: "companion",
+			restored: true,
+		});
+		expect(unread).toMatchObject({
+			read: false,
+			restored: true,
+			carried: false,
+			delivery: "held",
+		});
+		expect(second.unreadForSeat().map((l) => l.name)).toEqual([
+			"03--claude-to-pi--not-yet.md",
+		]);
+		expect(second.memory).toMatchObject({
+			kind: "restored",
+			landings: 2,
+			caughtUp: 0,
+		});
+		// Nothing new: the restored cursor announces nothing.
+		second.poll();
+		expect(second.poll()).toEqual([]);
+	});
+
+	it("catches up letters that landed while Twin was down, and an edit made then", () => {
+		const { coms, store, land } = storeRound();
+		const first = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(first, "02--claude-to-pi--before.md", "before\n");
+		// Twin stops. Meanwhile one letter arrives and an old one is edited.
+		writeFileSync(
+			join(coms, "03--claude-to-pi--while-down.md"),
+			"while down\n",
+		);
+		writeFileSync(
+			join(coms, "02--claude-to-pi--before.md"),
+			"before, edited\n",
+		);
+
+		const second = new MailboxWatch({ dir: coms, store });
+		expect(second.memory).toMatchObject({
+			kind: "restored",
+			landings: 0,
+			caughtUp: 2,
+		});
+		second.poll();
+		const caught = second.poll();
+		expect(caught.map((l) => [l.name, l.change, l.caughtUp])).toEqual([
+			["02--claude-to-pi--before.md", "modified", true],
+			["03--claude-to-pi--while-down.md", "added", true],
+		]);
+		// Later landings are ordinary again.
+		const later = land(second, "04--claude-to-pi--later.md");
+		expect(later[0]?.caughtUp).toBe(false);
+	});
+
+	it("holds caught-up letters even in auto posture, and says when they landed", async () => {
+		const { root, coms, store, land } = storeRound();
+		const before = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(before, "02--claude-to-pi--a.md");
+		writeFileSync(
+			join(coms, "03--claude-to-pi--while-down.md"),
+			"while down\n",
+		);
+
+		const registry = new WatchRegistry({ watchdog: false, store });
+		const host = fakeHost();
+		bindWatches(host.api, registry);
+		setWatchPostureProvider(() => "auto");
+		await host.handlers.get("session_start")?.({}, host.ctx(root));
+		registry.pollNow();
+		registry.pollNow();
+		expect(host.sent).toHaveLength(1);
+		expect(host.sent[0]?.options).toBeUndefined();
+		expect(
+			(host.sent[0]?.message as unknown as { content: string }).content,
+		).toContain("landed while Twin was not running");
+		expect(registry.mailboxes[0]?.unreadForSeat()[0]?.delivery).toBe("held");
+	});
+
+	it("ignores a corrupt or foreign state file, drops bad records, and starts fresh when stale", () => {
+		const { coms, store, land } = storeRound();
+		const path = store.locate(realpathSync(coms));
+		mkdirSync(join(path, ".."), { recursive: true });
+		writeFileSync(path, "{ not json");
+		expect(new MailboxWatch({ dir: coms, store }).memory).toMatchObject({
+			kind: "fresh",
+			note: "saved state ignored: not valid JSON",
+		});
+		writeFileSync(
+			path,
+			JSON.stringify({
+				version: 1,
+				dir: "/elsewhere",
+				savedAt: Date.now(),
+				cursor: {},
+			}),
+		);
+		expect(new MailboxWatch({ dir: coms, store }).memory).toMatchObject({
+			note: "saved state ignored: saved for another mailbox",
+		});
+
+		const first = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(first, "02--claude-to-pi--x.md");
+		const saved = JSON.parse(readFileSync(path, "utf8"));
+		saved.landings.push({
+			name: "../../etc/passwd.md",
+			digest: "0".repeat(64),
+			change: "added",
+			landedAt: 1,
+			read: true,
+		});
+		saved.landings.push({
+			name: "05--x-to-y--z.md",
+			digest: "nothex",
+			change: "added",
+			landedAt: 1,
+			read: false,
+		});
+		saved.cursor["../evil.md"] = "0".repeat(64);
+		writeFileSync(path, JSON.stringify(saved));
+		const restored = new MailboxWatch({ dir: coms, store });
+		expect(restored.memory).toMatchObject({
+			kind: "restored",
+			landings: 1,
+			dropped: 3,
+		});
+		expect(restored.landings.map((l) => l.name)).toEqual([
+			"02--claude-to-pi--x.md",
+		]);
+
+		const later = Date.now() + RESTORE_WINDOW_MS + 1;
+		const late = new MailboxWatch({
+			dir: coms,
+			store,
+			now: () => later,
+		});
+		expect(late.memory).toMatchObject({
+			kind: "fresh",
+			note: expect.stringContaining("over 7 days old"),
+		});
+		expect(late.landings).toHaveLength(0);
+	});
+
+	it("merges with another Twin process on save: a read stays read", () => {
+		const { coms, store, land } = storeRound();
+		const a = new MailboxWatch({ dir: coms, seat: "pi", store });
+		const b = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(a, "02--claude-to-pi--shared.md", "shared letter\n");
+		b.poll();
+		b.poll();
+		a.markSeen([{ text: "shared letter", at: Date.now() }]);
+		// B saves later knowing nothing of A's read.
+		land(b, "03--claude-to-pi--more.md");
+		const next = new MailboxWatch({ dir: coms, store });
+		expect(
+			next.landings.find((l) => l.name === "02--claude-to-pi--shared.md"),
+		).toMatchObject({
+			read: true,
+			readBy: "companion",
+		});
+		expect(
+			mergeMailboxStates(
+				{
+					version: 1,
+					dir: "/d",
+					savedAt: 2,
+					cursor: {},
+					landings: [
+						{
+							name: "a.md",
+							digest: "a".repeat(64),
+							change: "added",
+							landedAt: 5,
+							read: true,
+							readBy: "chief",
+						},
+					],
+				},
+				{
+					version: 1,
+					dir: "/d",
+					savedAt: 1,
+					cursor: {},
+					landings: [
+						{
+							name: "a.md",
+							digest: "a".repeat(64),
+							change: "added",
+							landedAt: 3,
+							read: true,
+							readBy: "companion",
+						},
+					],
+				},
+			).landings,
+		).toEqual([
+			{
+				name: "a.md",
+				digest: "a".repeat(64),
+				change: "added",
+				landedAt: 3,
+				read: true,
+				readBy: "companion",
+			},
+		]);
+	});
+
+	it("never lends one seat's reads to another: an explicit other seat keeps the cursor only", () => {
+		const { coms, store, land } = storeRound();
+		const pi = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(pi, "02--claude-to-all--note.md", "for everyone\n");
+		pi.markSeen([{ text: "for everyone", at: Date.now() }]);
+		writeFileSync(join(coms, "03--claude-to-all--later.md"), "later\n");
+
+		const atoman = new MailboxWatch({ dir: coms, seat: "atoman", store });
+		expect(atoman.landings).toEqual([]);
+		expect(atoman.seat).toBe("atoman");
+		atoman.poll();
+		// The cursor still came back: only what landed since is announced.
+		expect(atoman.poll().map((l) => l.name)).toEqual([
+			"03--claude-to-all--later.md",
+		]);
+		// Atoman's save does not merge Pi's reads into its own state, nor
+		// Pi's state into Atoman's.
+		const again = new MailboxWatch({ dir: coms, store });
+		expect(again.seat).toBe("atoman");
+		expect(again.landings.map((l) => [l.name, l.read])).toEqual([
+			["03--claude-to-all--later.md", false],
+		]);
+	});
+
+	it("bounds what it keeps: unread mail for other seats cannot grow the file forever", () => {
+		const landings = Array.from({ length: 450 }, (_, i) => ({
+			name: `${i}--a-to-b--m.md`,
+			digest: "a".repeat(64),
+			change: "added" as const,
+			landedAt: i,
+			read: i % 3 === 0,
+		}));
+		const kept = mergeMailboxStates(
+			{ version: 1, dir: "/d", savedAt: 1, cursor: {}, landings },
+			undefined,
+		).landings;
+		expect(kept.filter((l) => !l.read)).toHaveLength(KEPT_UNREAD);
+		expect(kept.filter((l) => l.read)).toHaveLength(KEPT_LANDINGS);
+		expect(kept.at(-1)?.landedAt).toBe(449);
+	});
+
+	it("writes atomically and privately, and reports a failed save without throwing", () => {
+		const { coms, store, stateDir, land } = storeRound();
+		const watch = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(watch, "02--claude-to-pi--x.md");
+		const files = readdirSync(join(stateDir, "mailboxes"));
+		expect(files.filter((f) => f.endsWith(".tmp"))).toEqual([]);
+		expect(files).toHaveLength(1);
+		expect(statSync(store.locate(realpathSync(coms))).mode & 0o777).toBe(0o600);
+		expect(
+			readFileSync(store.locate(realpathSync(coms)), "utf8"),
+		).not.toContain("body of");
+
+		const blocked = join(stateDir, "blocked");
+		writeFileSync(blocked, "a file where the directory should be");
+		const failing = new MailboxWatch({
+			dir: coms,
+			seat: "pi",
+			store: new FileMailboxStore(blocked),
+		});
+		expect(failing.saveError).toMatch(/EEXIST|ENOTDIR/);
+		expect(() => land(failing, "03--claude-to-pi--y.md")).not.toThrow();
+	});
+
+	it("keeps nothing without a store: a bare registry never writes", () => {
+		const { coms } = round();
+		const registry = new WatchRegistry({ watchdog: false });
+		const mailbox = registry.watchMailbox(coms, "pi");
+		expect(mailbox.memory).toEqual({ kind: "none" });
+		expect(mailbox.saveError).toBeUndefined();
 	});
 });
