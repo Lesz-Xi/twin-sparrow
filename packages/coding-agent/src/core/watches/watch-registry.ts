@@ -32,6 +32,7 @@ import {
 } from "./coms-mailbox.js";
 import { FileMailboxStore, type MailboxStore } from "./mailbox-store.js";
 import { RunWatchdog } from "./run-watchdog.js";
+import { printable } from "./untrusted-text.js";
 
 /** The footer draws this extension status in its lower-right corner. */
 export const CATCHWORD_STATUS_KEY = "catchword";
@@ -191,24 +192,31 @@ export function formatElapsed(ms: number): string {
 		: `${minutes}:${seconds}`;
 }
 
-/** What a run is for: its given label, a recognised purpose, else its command. */
+/**
+ * What a run is for: its given label, a recognised purpose, else its
+ * command — printable, since it reaches the footer and the ledger.
+ */
 export function describeRun(run: {
 	readonly command: string;
 	readonly label?: string;
 }): string {
 	const label = run.label?.trim();
-	if (label) return label;
+	if (label) return printable(label.replace(/\s+/g, " "));
 	const purpose = bashPurpose(run.command);
-	if (purpose) return purpose;
-	const firstLine =
-		run.command.trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "";
+	if (purpose) return printable(purpose);
+	const firstLine = printable(
+		run.command.trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "",
+	);
 	return firstLine.length > 28 ? `${firstLine.slice(0, 27)}…` : firstLine;
 }
 
-/** `55 claude→pi`, or the raw name for a non-conforming message. */
+/**
+ * `55 claude→pi`, or the name of a non-conforming message — printable, since
+ * another seat chose it (a conforming route is seat names only).
+ */
 export function describeLanding(landing: ComsLanding): string {
 	const coms = landing.coms;
-	if (!coms) return landing.name.replace(/\.md$/i, "");
+	if (!coms) return printable(landing.name.replace(/\.md$/i, ""));
 	return `${coms.number} ${coms.from}→${coms.to}`;
 }
 

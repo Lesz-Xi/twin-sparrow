@@ -42,6 +42,7 @@ import {
 	RESTORE_WINDOW_MS,
 	type SavedLanding,
 } from "./mailbox-store.js";
+import { hasUnsafeCharacters } from "./untrusted-text.js";
 
 /**
  * One spelling per file: the on-disk case and no symlinked prefixes, so
@@ -76,23 +77,32 @@ export interface ComsName {
 	readonly slug: string;
 }
 
-/** Parse `{n}--{from}-to-{to}--{slug}.md`; undefined for a non-conforming name. */
+/** A seat's name in a route: what the store accepts as a seat. */
+const ROUTE_SEAT = /^[a-z0-9][a-z0-9._-]*$/;
+/** The recipients: one seat, or several joined by `+`, `,`, `&` or `-and-`. */
+const ROUTE_RECIPIENTS = /^[a-z0-9][a-z0-9._+,&-]*$/;
+
+/**
+ * Parse `{n}--{from}-to-{to}--{slug}.md`; undefined for a non-conforming
+ * name. A name another seat chose is untrusted: one holding a control, a
+ * line break or a bidi control is never a coms (it cannot be addressed to
+ * anyone, so it never wakes the companion), and a route is seat names only.
+ */
 export function parseComsName(name: string): ComsName | undefined {
 	if (!name.toLowerCase().endsWith(".md")) return undefined;
+	if (hasUnsafeCharacters(name)) return undefined;
 	const parts = name.slice(0, -3).split("--");
 	if (parts.length < 3) return undefined;
 	const [numberText, route, ...slugParts] = parts;
 	if (!numberText || !/^\d+$/.test(numberText)) return undefined;
 	const split = route?.toLowerCase().indexOf("-to-") ?? -1;
 	if (!route || split <= 0 || split + 4 >= route.length) return undefined;
+	const from = route.slice(0, split).toLowerCase();
+	const to = route.slice(split + 4).toLowerCase();
+	if (!ROUTE_SEAT.test(from) || !ROUTE_RECIPIENTS.test(to)) return undefined;
 	const slug = slugParts.join("--");
 	if (!slug) return undefined;
-	return {
-		number: Number.parseInt(numberText, 10),
-		from: route.slice(0, split).toLowerCase(),
-		to: route.slice(split + 4).toLowerCase(),
-		slug,
-	};
+	return { number: Number.parseInt(numberText, 10), from, to, slug };
 }
 
 /** True when `to` names this seat, alone, in a list, or as a broadcast. */

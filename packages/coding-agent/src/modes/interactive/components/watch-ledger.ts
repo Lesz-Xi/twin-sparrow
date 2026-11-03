@@ -14,6 +14,7 @@ import {
 	type MailboxWatch,
 	newestLandingFirst,
 } from "../../../core/watches/coms-mailbox.js";
+import { printable } from "../../../core/watches/untrusted-text.js";
 import {
 	type Catchword,
 	describeLanding,
@@ -35,11 +36,14 @@ export function formatCatchword(catchword: Catchword): string {
 		: body;
 }
 
+/** A path for the terminal: under home as `~`, and printable (a seat may have named it). */
 function tildePath(path: string): string {
 	const home = homedir();
-	return path === home || path.startsWith(`${home}/`)
-		? `~${path.slice(home.length)}`
-		: path;
+	return printable(
+		path === home || path.startsWith(`${home}/`)
+			? `~${path.slice(home.length)}`
+			: path,
+	);
 }
 
 function formatAgo(ms: number): string {
@@ -185,7 +189,7 @@ export function ledgerRowParts(
 			: landing.delivery === "held"
 				? theme.fg("warning", WATCH_MARKS.held)
 				: theme.fg("accent", WATCH_MARKS.awaits);
-		const slug = landing.coms?.slug ?? "";
+		const slug = printable(landing.coms?.slug ?? "");
 		const change = landing.change === "modified" ? " · edited" : "";
 		return [
 			`${mark} ${theme.fg("text", describeLanding(landing))}  ${theme.fg("muted", slug)}`,
@@ -201,13 +205,13 @@ export function ledgerRowParts(
 			? `as ${mailbox.seat}`
 			: theme.fg("warning", "seat unknown");
 		return [
-			`${theme.fg("dim", WATCH_MARKS.watching)} ${theme.fg("text", "coms")}  ${theme.fg("muted", `${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`)}  ${seat}`,
+			`${theme.fg("dim", WATCH_MARKS.watching)} ${theme.fg("text", "coms")}  ${theme.fg("muted", printable(`${basename(dirname(mailbox.dir))}/${basename(mailbox.dir)}`))}  ${seat}`,
 			`${theme.fg("dim", `watching · ${mailbox.messageCount} messages · `)}${wakeCount(registry)}`,
 		];
 	}
 	const { run } = row;
 	return [
-		`${runMark(run)} ${theme.fg("dim", run.id)}  ${theme.fg("text", describeRun(run))}  ${theme.fg("muted", run.command.split("\n")[0] ?? "")}`,
+		`${runMark(run)} ${theme.fg("dim", run.id)}  ${theme.fg("text", describeRun(run))}  ${theme.fg("muted", printable(run.command.split("\n")[0] ?? ""))}`,
 		theme.fg(run.status === "running" ? "muted" : "dim", runOutcome(run, now)),
 	];
 }
@@ -551,8 +555,8 @@ export class WatchLedgerComponent implements Component {
 			const { landing, mailbox } = row;
 			const coms = landing.coms;
 			const head = coms
-				? `${theme.bold(`${coms.number}`)}  ${coms.from} → ${coms.to}  ${theme.fg("muted", coms.slug)}`
-				: theme.bold(landing.name);
+				? `${theme.bold(`${coms.number}`)}  ${coms.from} → ${coms.to}  ${theme.fg("muted", printable(coms.slug))}`
+				: theme.bold(printable(landing.name));
 			const waiting = awaitsReading(landing);
 			this.header(
 				lines,
@@ -594,8 +598,8 @@ export class WatchLedgerComponent implements Component {
 				const pointers = landing.delivers
 					.map((pointer) =>
 						pointer.state === "resolves"
-							? `${pointer.path} ${theme.fg("success", "resolves")}${landing.carriedDelivers.includes(pointer.path) ? theme.fg("dim", " · carried") : ""}`
-							: `${pointer.path} ${theme.fg("error", `broken (${pointer.reason})`)}`,
+							? `${printable(pointer.path)} ${theme.fg("success", "resolves")}${landing.carriedDelivers.includes(pointer.path) ? theme.fg("dim", " · carried") : ""}`
+							: `${printable(pointer.path)} ${theme.fg("error", `broken (${pointer.reason})`)}`,
 					)
 					.join(theme.fg("dim", " · "));
 				lines.push(field("delivers", pointers));
@@ -668,7 +672,10 @@ export class WatchLedgerComponent implements Component {
 			width,
 		);
 		lines.push(
-			field("command", theme.fg("text", run.command.replace(/\s+/g, " "))),
+			field(
+				"command",
+				theme.fg("text", printable(run.command.replace(/\s+/g, " "))),
+			),
 		);
 		lines.push(field("cwd", tildePath(run.cwd)));
 		lines.push(
@@ -683,13 +690,16 @@ export class WatchLedgerComponent implements Component {
 				`by ${run.origin === "chief" ? "you" : "the companion"}${run.pid ? ` · pid ${run.pid}` : ""}`,
 			),
 		);
-		if (run.error) lines.push(field("error", theme.fg("error", run.error)));
+		if (run.error)
+			lines.push(field("error", theme.fg("error", printable(run.error))));
 		const tail = run.tail(10);
 		lines.push(
 			clip(theme.fg("dim", tail.length > 0 ? "last lines" : "no output yet")),
 		);
+		// A run's output is a process's bytes: escape sequences and controls
+		// are removed before they reach the terminal.
 		for (const output of tail)
-			lines.push(clip(theme.fg("toolOutput", output.replace(/\t/g, "  "))));
+			lines.push(clip(theme.fg("toolOutput", printable(output))));
 		return lines;
 	}
 

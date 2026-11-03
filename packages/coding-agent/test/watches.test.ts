@@ -403,7 +403,7 @@ describe("/watch arguments and arrival text", () => {
 			"Each letter, and each file it delivers, is carried below whole",
 		);
 		expect(content).toContain("not an approval");
-		expect(content).toContain("Delivers: gone.md is broken (missing)");
+		expect(content).toContain('Delivers: "gone.md" is broken (missing)');
 		expect(content).toContain(
 			'<letter-f00d name="02--claude-to-pi--reply.md">\n**Delivers:** `gone.md`\n\nHolding at A.\n</letter-f00d>',
 		);
@@ -892,7 +892,7 @@ describe("the read rule: what the model was given", () => {
 		if (!landing) throw new Error("no landing");
 		registry.handOver(landing);
 		expect(host.userMessages).toEqual([
-			`Coms 126 claude→pi waits for you: its arrival carried it whole (the file is ${landing.path}). Act on it.`,
+			`Coms 126 claude→pi waits for you: its arrival carried it whole (the file is ${JSON.stringify(landing.path)}). Act on it.`,
 		]);
 		registry.dismissLanding(landing.path);
 		expect(landing.readBy).toBe("chief");
@@ -962,7 +962,7 @@ describe("delivered files ride with their letter", () => {
 		watch.poll();
 		const { content, details } = formatComsArrival(watch, watch.poll(), "beef");
 		expect(content).toContain(
-			"Delivers: artifacts/plan.md resolves; carried below whole",
+			'Delivers: "artifacts/plan.md" resolves; carried below whole',
 		);
 		expect(content).toContain(
 			'</letter-beef>\n<delivered-beef path="artifacts/plan.md">\n# Plan\nstep one\n</delivered-beef>',
@@ -1010,7 +1010,9 @@ describe("delivered files ride with their letter", () => {
 			watch.poll();
 			const { content, details } = formatComsArrival(watch, watch.poll());
 			expect(content).toMatch(
-				new RegExp(`Delivers: ${target} resolves; not carried \\([^)]*${why}`),
+				new RegExp(
+					`Delivers: "${target}" resolves; not carried \\([^)]*${why}`,
+				),
 			);
 			expect(content).not.toMatch(/<delivered-[0-9a-f]+ path=/);
 			expect(details).toMatchObject({ items: [{ carriedDelivers: [] }] });
@@ -1033,7 +1035,9 @@ describe("delivered files ride with their letter", () => {
 		);
 		watch.poll();
 		const { content } = formatComsArrival(watch, watch.poll());
-		expect(content).toContain("Delivers: innocent.md is broken (outside-root)");
+		expect(content).toContain(
+			'Delivers: "innocent.md" is broken (outside-root)',
+		);
 		expect(content).not.toContain("do-not-carry");
 	});
 
