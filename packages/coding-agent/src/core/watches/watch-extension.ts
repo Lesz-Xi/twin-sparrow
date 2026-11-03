@@ -40,13 +40,20 @@ import type {
 } from "../extensions/types.js";
 import type { ShellEvidence } from "../shell-evidence.js";
 import { resolveReadPath } from "../tools/path-utils.js";
-import type { ComsLanding, MailboxWatch, SeenText } from "./coms-mailbox.js";
+import type {
+	ComsLanding,
+	MailboxWatch,
+	SeatSource,
+	SeenText,
+} from "./coms-mailbox.js";
 import {
 	attributeShellPosts,
+	canonicalPath,
 	findMailbox,
 	listMessageNames,
 	readDeliveredText,
 } from "./coms-mailbox.js";
+import { SEAT_NAME } from "./mailbox-store.js";
 import { printable, quoted } from "./untrusted-text.js";
 import {
 	type ArrivalDelivery,
@@ -67,6 +74,43 @@ import {
 
 export { CATCHWORD_STATUS_KEY };
 export const WATCH_ARRIVAL_TYPE = "watch-arrival";
+/**
+ * The session's record of which seat it watches a mailbox as. Two Twin
+ * seats may share one mailbox, so the seat belongs to the session, never
+ * to the mailbox's shared state: a restart that resumes this session is
+ * this seat again; a new session is a seat still unknown until it posts or
+ * Chief says (`/watch as <seat>`).
+ */
+export const WATCH_SEAT_ENTRY = "watch-seat";
+
+export interface WatchSeatRecord {
+	readonly dir: string;
+	readonly seat: string;
+	readonly source: SeatSource;
+	readonly from?: string;
+}
+
+/** A session entry, if it is a valid seat record. */
+export function parseSeatRecord(entry: unknown): WatchSeatRecord | undefined {
+	if (typeof entry !== "object" || entry === null) return undefined;
+	const { type, customType, data } = entry as {
+		type?: unknown;
+		customType?: unknown;
+		data?: unknown;
+	};
+	if (type !== "custom" || customType !== WATCH_SEAT_ENTRY) return undefined;
+	if (typeof data !== "object" || data === null) return undefined;
+	const { dir, seat, source, from } = data as Record<string, unknown>;
+	if (typeof dir !== "string" || !dir) return undefined;
+	if (typeof seat !== "string" || !SEAT_NAME.test(seat)) return undefined;
+	if (source !== "set" && source !== "learned") return undefined;
+	return {
+		dir,
+		seat,
+		source,
+		...(typeof from === "string" && from ? { from } : {}),
+	};
+}
 
 const TAIL_LINES = 20;
 
@@ -430,6 +474,48 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 	let ctx: ExtensionContext | undefined;
 	let unbind: (() => void) | undefined;
 	let ticker: ReturnType<typeof setInterval> | undefined;
+	/** Per mailbox, the seat (and how it is known) this session last recorded. */
+	const recorded = new Map<string, string>();
+
+	/** The seat this session last recorded for `dir`, from its own branch. */
+	const recordedSeat = (
+		context: ExtensionContext,
+		dir: string,
+	): WatchSeatRecord | undefined => {
+		let branch: readonly unknown[] = [];
+		try {
+			branch = context.sessionManager?.getBranch?.() ?? [];
+		} catch {}
+		let found: WatchSeatRecord | undefined;
+		for (const entry of branch) {
+			const record = parseSeatRecord(entry);
+			if (record && canonicalPath(record.dir) === dir) found = record;
+		}
+		return found;
+	};
+
+	/** Write each mailbox's seat into the session when it is new or changed. */
+	const recordSeats = (): void => {
+		for (const mailbox of registry.mailboxes) {
+			const seat = mailbox.seat;
+			const origin = mailbox.seatSource;
+			if (!seat || !origin) continue;
+			const key = `${seat}\0${origin.source}`;
+			if (recorded.get(mailbox.dir) === key) continue;
+			recorded.set(mailbox.dir, key);
+			try {
+				pi.appendEntry<WatchSeatRecord>(WATCH_SEAT_ENTRY, {
+					dir: mailbox.dir,
+					seat,
+					source: origin.source,
+					...(origin.from ? { from: origin.from } : {}),
+				});
+			} catch {
+				// A session that cannot record keeps working; the seat is only
+				// not remembered across a restart.
+			}
+		}
+	};
 
 	const publish = (): void => {
 		if (registry.runningRuns().length > 0 && !ticker) {
@@ -483,6 +569,7 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 
 	const handle = (event: WatchEvent): void => {
 		if (!ctx) return;
+		recordSeats();
 		if (event.type === "hand") {
 			const { landing } = event;
 			// Sent as Chief's own message: nothing another seat chose appears
@@ -770,7 +857,11 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 	// produced is this seat's post (attributeShellPosts).
 	const listedBeforeShell = new Map<string, Map<string, Set<string>>>();
 	pi.on("tool_call", async (event) => {
-		if (event.toolName !== "bash" || registry.mailboxes.length === 0)
+		// Only a seat still unknown is taught through a shell command.
+		if (
+			event.toolName !== "bash" ||
+			registry.mailboxes.every((mailbox) => mailbox.seat !== undefined)
+		)
 			return undefined;
 		listedBeforeShell.set(
 			event.toolCallId,
@@ -797,7 +888,7 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 						(name) => !names.has(name),
 					);
 					for (const name of attributeShellPosts(command, appeared))
-						registry.noteWrite(join(dir, name));
+						registry.noteWrite(join(dir, name), "shell");
 				}
 			}
 			return undefined;
@@ -820,15 +911,28 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 	});
 
 	pi.on("session_start", async (_event, sessionCtx) => {
-		attach(sessionCtx);
+		recorded.clear();
 		// A round's mailbox in this project is watched without asking; the
-		// watch only observes, and `/watch stop coms` ends it.
+		// watch only observes, and `/watch stop coms` ends it. The seat is the
+		// one this session recorded, never the seat that saved the mailbox
+		// last (that may be another Twin seat sharing it).
 		const dir = findMailbox(sessionCtx.cwd);
-		if (dir && !registry.findMailbox(dir)) {
+		if (dir) {
+			const canonical = canonicalPath(dir);
+			const seat = recordedSeat(sessionCtx, canonical);
+			if (seat) recorded.set(canonical, `${seat.seat}\0${seat.source}`);
+			const existing = registry.findMailbox(dir);
 			try {
-				registry.watchMailbox(dir);
+				if (!existing || (seat && existing.seat !== seat.seat))
+					registry.watchMailbox(
+						dir,
+						seat?.seat,
+						seat ? { source: seat.source, from: seat.from } : {},
+					);
 			} catch {}
 		}
+		attach(sessionCtx);
+		recordSeats();
 		publish();
 	});
 

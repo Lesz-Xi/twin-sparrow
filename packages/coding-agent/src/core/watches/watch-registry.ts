@@ -28,6 +28,7 @@ import {
 	canonicalPath,
 	MailboxWatch,
 	newestLandingFirst,
+	type SeatSource,
 	type SeenText,
 } from "./coms-mailbox.js";
 import { FileMailboxStore, type MailboxStore } from "./mailbox-store.js";
@@ -470,11 +471,20 @@ export class WatchRegistry {
 
 	// ── Mailboxes ───────────────────────────────────────────────────────
 
-	watchMailbox(dir: string, seat?: string): MailboxWatch {
+	/**
+	 * Watch `dir`, as `seat` when it is known. `source` says how: Chief set
+	 * it (the default), or it was learned from this seat's post — a learned
+	 * seat still follows this seat's next post.
+	 */
+	watchMailbox(
+		dir: string,
+		seat?: string,
+		options: { readonly source?: SeatSource; readonly from?: string } = {},
+	): MailboxWatch {
 		const existing = this.findMailbox(dir);
 		if (existing) {
 			if (seat) {
-				existing.setSeat(seat);
+				existing.setSeat(seat, options.source ?? "set", options.from);
 				this.emit({ type: "changed" });
 			}
 			return existing;
@@ -482,6 +492,8 @@ export class WatchRegistry {
 		const mailbox = new MailboxWatch({
 			dir,
 			seat,
+			seatSource: options.source,
+			seatFrom: options.from,
 			now: this.now,
 			store: this.store,
 		});
@@ -548,10 +560,16 @@ export class WatchRegistry {
 		this.emit({ type: "hand", landing });
 	}
 
-	/** This seat wrote `path`; returns the mailbox whose seat it taught, if any. */
-	noteWrite(path: string): MailboxWatch | undefined {
+	/**
+	 * This seat wrote `path` (with the write tool, or — a heuristic — through
+	 * a shell command); returns the mailbox whose seat it taught, if any.
+	 */
+	noteWrite(
+		path: string,
+		via: "write" | "shell" = "write",
+	): MailboxWatch | undefined {
 		for (const mailbox of this.mailboxList) {
-			if (mailbox.noteOwnPost(path)) {
+			if (mailbox.noteOwnPost(path, via)) {
 				this.emit({ type: "changed" });
 				return mailbox;
 			}

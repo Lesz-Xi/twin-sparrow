@@ -14,9 +14,12 @@
  * whether its delivered pointers resolve — and it stays `unread` until the
  * companion is shown the whole letter.
  *
- * With a store, a watch also remembers across restarts (mailbox-store.ts):
- * the seat, what was read, and the cursor, so a letter that lands while
- * Twin is not running lands when it starts again ("caught up").
+ * With a store, a watch also remembers across restarts (mailbox-store.ts),
+ * per seat: what that seat read and its cursor, so a letter that lands
+ * while Twin is not running lands when it starts again ("caught up"). The
+ * memory is taken up once the watch knows its seat — given at start (the
+ * session remembers it), set by Chief, or learned from this seat's post —
+ * and never from whichever seat saved last.
  */
 
 import { createHash } from "node:crypto";
@@ -36,11 +39,10 @@ import {
 	resolve,
 } from "node:path";
 import {
-	MAILBOX_STATE_VERSION,
-	type MailboxState,
 	type MailboxStore,
 	RESTORE_WINDOW_MS,
 	type SavedLanding,
+	type SeatState,
 } from "./mailbox-store.js";
 import { hasUnsafeCharacters } from "./untrusted-text.js";
 
@@ -280,24 +282,133 @@ export function listMessageNames(dir: string): string[] {
 
 /**
  * Which of the messages that `appeared` while one shell command ran did that
- * command write? Those whose name it spells out; failing that, when exactly
- * one conforming message appeared and the command spells its route
- * (`--from-to-to--`, e.g. built from a variable number), that one. A message
- * that merely appeared during the command — another seat posting at the same
- * moment — is never claimed, so a seat is never learned from someone else.
+ * command write? Only one it writes to: the target of a redirect (`>`,
+ * `>>`), an argument of `tee`, or the destination of `cp`, `mv` or
+ * `install` — named outright, or, when exactly one conforming message
+ * appeared, a target that spells its route (`--from-to-to--`, e.g. built
+ * from a variable number). A command that only lists, waits for or reads a
+ * message claims nothing: a wait loop for another seat's reply must never
+ * teach this seat that seat's name. Rough by design; it errs toward
+ * claiming nothing.
  */
 export function attributeShellPosts(
 	command: string,
 	appeared: readonly string[],
 ): string[] {
-	const named = appeared.filter((name) => command.includes(name));
+	const targets = writeTargets(command);
+	if (targets.length === 0) return [];
+	const named = appeared.filter((name) =>
+		targets.some((target) => target.includes(name)),
+	);
 	if (named.length > 0) return named;
 	const conforming = appeared.filter((name) => parseComsName(name));
 	const only = conforming.length === 1 ? conforming[0] : undefined;
 	const coms = only ? parseComsName(only) : undefined;
 	if (!only || !coms) return [];
 	const route = `-${coms.from}-to-${coms.to}--`;
-	return command.toLowerCase().includes(route) ? [only] : [];
+	return targets.some((target) => target.toLowerCase().includes(route))
+		? [only]
+		: [];
+}
+
+/** Shell words, unquoted, with redirects and command separators as their own tokens. */
+function shellTokens(command: string): string[] {
+	const tokens: string[] = [];
+	let word = "";
+	let quote: "'" | '"' | undefined;
+	let started = false;
+	const flush = () => {
+		if (started) tokens.push(word);
+		word = "";
+		started = false;
+	};
+	for (let index = 0; index < command.length; index++) {
+		const char = command[index] ?? "";
+		if (quote) {
+			if (char === quote) quote = undefined;
+			else if (char === "\\" && quote === '"' && index + 1 < command.length)
+				word += command[++index];
+			else word += char;
+			continue;
+		}
+		if (char === "'" || char === '"') {
+			quote = char;
+			started = true;
+			continue;
+		}
+		if (char === "\\" && index + 1 < command.length) {
+			word += command[++index];
+			started = true;
+			continue;
+		}
+		if (char === " " || char === "\t") {
+			flush();
+			continue;
+		}
+		if (char === ">") {
+			// `2>`, `&>`: the descriptor or `&` belongs to the redirect.
+			if (/^\d+$|^&$/.test(word)) word = "";
+			flush();
+			if (command[index + 1] === ">" || command[index + 1] === "|") index++;
+			tokens.push(">");
+			continue;
+		}
+		if (char === "<") {
+			flush();
+			while (command[index + 1] === "<") index++;
+			tokens.push("<");
+			continue;
+		}
+		if (";&|()\n".includes(char)) {
+			flush();
+			while ("&|".includes(command[index + 1] ?? "x") && char !== "\n") index++;
+			tokens.push(";");
+			continue;
+		}
+		word += char;
+		started = true;
+	}
+	flush();
+	return tokens;
+}
+
+/** The words a shell command writes to (see attributeShellPosts). */
+export function writeTargets(command: string): string[] {
+	const targets: string[] = [];
+	const segments: string[][] = [[]];
+	for (const token of shellTokens(command)) {
+		if (token === ";") segments.push([]);
+		else segments.at(-1)?.push(token);
+	}
+	for (const segment of segments) {
+		const words: string[] = [];
+		for (let index = 0; index < segment.length; index++) {
+			const token = segment[index];
+			const next = segment[index + 1];
+			if (token === ">" || token === "<") {
+				// A redirect's target is written; an input's or a heredoc's is not.
+				if (token === ">" && next !== undefined && next !== ">" && next !== "<")
+					targets.push(next);
+				index++;
+				continue;
+			}
+			if (token !== undefined) words.push(token);
+		}
+		// Skip leading assignments (`N=3 cmd ...`) to find the command.
+		const at = words.findIndex(
+			(word) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(word),
+		);
+		const name = at >= 0 ? (words[at] ?? "").split("/").at(-1) : undefined;
+		const args = at >= 0 ? words.slice(at + 1) : [];
+		const operands = args.filter((word) => !word.startsWith("-"));
+		if (name === "tee") targets.push(...operands);
+		else if (
+			(name === "cp" || name === "mv" || name === "install") &&
+			operands.length >= 2
+		)
+			targets.push(operands.at(-1) ?? "");
+	}
+	return targets.filter(Boolean);
 }
 
 /**
@@ -418,6 +529,10 @@ export interface MailboxWatchOptions {
 	/** The round's root, against which `Delivers:` pointers resolve. Default: the mailbox's parent. */
 	readonly root?: string;
 	readonly seat?: string;
+	/** How `seat` is known (default "set": Chief named it). */
+	readonly seatSource?: SeatSource;
+	/** The post a learned seat was learned from. */
+	readonly seatFrom?: string;
 	readonly now?: () => number;
 	/** Remember across restarts; without one the watch forgets on exit. */
 	readonly store?: MailboxStore;
@@ -453,6 +568,8 @@ export class MailboxWatch {
 	private readonly catchUp = new Set<string>();
 	private memoryState: MailboxMemory = { kind: "none" };
 	private lastSaveError: string | undefined;
+	/** The seat whose saved memory this watch has taken up. */
+	private adopted: string | undefined;
 	readonly baselineCount: number;
 
 	constructor(options: MailboxWatchOptions) {
@@ -461,15 +578,19 @@ export class MailboxWatch {
 		this.now = options.now ?? Date.now;
 		this.startedAt = this.now();
 		this.store = options.store;
-		const current = observeMessages(this.dir);
-		this.announced =
-			this.restore(current, options.seat?.trim().toLowerCase() || undefined) ??
-			current;
+		this.announced = observeMessages(this.dir);
 		this.baselineCount = this.announced.size;
-		if (options.seat) this.setSeat(options.seat);
-		// The cursor is saved from the start: a letter that lands before the
-		// next restart, while Twin is down, is then caught up, not lost.
-		else this.persist();
+		if (this.store)
+			this.memoryState = {
+				kind: "fresh",
+				path: this.store.locate(this.dir),
+				note: "kept once this seat is known",
+			};
+		// Taking up the seat takes up its memory, and saves its cursor from the
+		// start: a letter that lands before the next restart, while Twin is
+		// down, is then caught up, not lost.
+		if (options.seat)
+			this.setSeat(options.seat, options.seatSource ?? "set", options.seatFrom);
 	}
 
 	/** What this watch remembered, or why it started fresh. */
@@ -518,6 +639,7 @@ export class MailboxWatch {
 		if (!name) return;
 		this.seatName = name;
 		this.seatOrigin = { source, ...(from && { from }) };
+		if (this.adopted !== name) this.adopt(name);
 		for (const landing of this.landingList) this.classify(landing);
 		this.persist();
 	}
@@ -643,15 +765,19 @@ export class MailboxWatch {
 
 	/**
 	 * This seat wrote a message into the mailbox: learn the seat from its
-	 * route unless Chief set it explicitly. Returns true when the seat changed.
+	 * route unless Chief set it explicitly. A post seen only through a shell
+	 * command (`via: "shell"`, a heuristic) teaches a seat that is still
+	 * unknown and never replaces one already known. Returns true when the
+	 * seat changed.
 	 */
-	noteOwnPost(path: string): boolean {
+	noteOwnPost(path: string, via: "write" | "shell" = "write"): boolean {
 		const target = canonicalPath(path);
 		if (dirname(target) !== this.dir) return false;
 		const name = basename(target);
 		const coms = parseComsName(name);
 		if (!coms) return false;
 		if (this.seatOrigin?.source === "set") return false;
+		if (via === "shell" && this.seatName) return false;
 		if (this.seatName === coms.from) return false;
 		this.setSeat(coms.from, "learned", name);
 		return true;
@@ -698,17 +824,16 @@ export class MailboxWatch {
 	}
 
 	/**
-	 * Take up what was saved for this mailbox. Returns the cursor to announce
-	 * from, or undefined to start from what is there now. Landings come back
-	 * only while their file still has the bytes that landed; a letter edited
-	 * or added since is caught up by the next polls instead.
+	 * Take up what `seat` saved for this mailbox: its reads (of landings this
+	 * process also has, and of letters it remembers that still have the
+	 * bytes that landed) and its cursor — every message whose bytes changed
+	 * since that seat last saw the mailbox is caught up by the next polls.
+	 * Another seat's memory is never taken up.
 	 */
-	private restore(
-		current: Map<string, MessageObservation>,
-		seat: string | undefined,
-	): Map<string, MessageObservation> | undefined {
+	private adopt(seat: string): void {
+		this.adopted = seat;
 		const store = this.store;
-		if (!store) return undefined;
+		if (!store) return;
 		const path = store.locate(this.dir);
 		let loaded: ReturnType<MailboxStore["load"]>;
 		try {
@@ -718,7 +843,7 @@ export class MailboxWatch {
 		}
 		if (!loaded) {
 			this.memoryState = { kind: "fresh", path };
-			return undefined;
+			return;
 		}
 		if ("problem" in loaded) {
 			this.memoryState = {
@@ -726,58 +851,62 @@ export class MailboxWatch {
 				path,
 				note: `saved state ignored: ${loaded.problem}`,
 			};
-			return undefined;
+			return;
 		}
-		const { state, dropped } = loaded;
-		if (this.now() - state.savedAt > RESTORE_WINDOW_MS) {
+		const section: SeatState | undefined = loaded.state.seats[seat];
+		if (!section) {
+			this.memoryState = { kind: "fresh", path };
+			return;
+		}
+		if (this.now() - section.savedAt > RESTORE_WINDOW_MS) {
 			this.memoryState = {
 				kind: "fresh",
 				path,
 				note: "saved state is over 7 days old; started from the mailbox as it is",
 			};
-			return undefined;
+			return;
 		}
-		// What was read belongs to the seat that read it: an explicit other
-		// seat keeps the cursor (what landed is seat-free) but not the reads.
-		const otherSeat =
-			seat !== undefined &&
-			state.seat !== undefined &&
-			state.seat.name !== seat;
-		if (state.seat && !otherSeat) {
-			this.seatName = state.seat.name;
-			this.seatOrigin = {
-				source: state.seat.source,
-				...(state.seat.from && { from: state.seat.from }),
-			};
-		}
-		const cursor = new Map<string, MessageObservation>();
-		for (const [name, observation] of current) {
-			const saved = state.cursor[name];
-			if (saved === observation.digest) cursor.set(name, observation);
-			else {
-				// Added or edited while Twin was down: lands on the next polls.
-				if (saved !== undefined) cursor.set(name, { digest: saved, size: 0 });
-				this.catchUp.add(name);
-			}
-		}
+		const has = (name: string, digest: string) =>
+			this.landingList.find(
+				(landing) => landing.name === name && landing.digest === digest,
+			);
 		let restored = 0;
-		for (const saved of otherSeat ? [] : state.landings) {
-			if (current.get(saved.name)?.digest !== saved.digest) continue;
+		for (const saved of section.landings) {
+			if (this.announced.get(saved.name)?.digest !== saved.digest) continue;
+			const here = has(saved.name, saved.digest);
+			if (here) {
+				if (saved.read && !here.read) {
+					here.read = true;
+					here.readBy = saved.readBy;
+				}
+				continue;
+			}
 			this.landingList.push(this.revive(saved));
 			restored++;
+		}
+		let caughtUp = 0;
+		for (const [name, observation] of [...this.announced]) {
+			const before = section.cursor[name];
+			if (before === observation.digest || has(name, observation.digest))
+				continue;
+			// Added or edited since this seat last saw the mailbox: it lands on
+			// the next polls, caught up.
+			if (before === undefined) this.announced.delete(name);
+			else this.announced.set(name, { digest: before, size: 0 });
+			this.catchUp.add(name);
+			caughtUp++;
 		}
 		this.memoryState = {
 			kind: "restored",
 			path,
 			landings: restored,
-			caughtUp: this.catchUp.size,
-			dropped,
+			caughtUp,
+			dropped: loaded.dropped,
 		};
-		if (restored > 0)
+		if (this.landingList.length > 0)
 			this.lastChangeAt = Math.max(
 				...this.landingList.map((landing) => landing.landedAt),
 			);
-		return cursor;
 	}
 
 	/** A saved landing, as a landing again. Its arrival belonged to another process. */
@@ -813,23 +942,19 @@ export class MailboxWatch {
 		return landing;
 	}
 
-	/** Save what this watch knows; a failure is kept for the ledger, never thrown. */
+	/**
+	 * Save what this seat knows, into its own section; a failure is kept for
+	 * the ledger, never thrown. Without a seat nothing is saved: memory
+	 * belongs to a seat.
+	 */
 	private persist(): void {
 		const store = this.store;
-		if (!store) return;
-		const state: MailboxState = {
-			version: MAILBOX_STATE_VERSION,
-			dir: this.dir,
+		const seat = this.seatName;
+		if (!store || !seat || !this.seatOrigin) return;
+		const section: SeatState = {
 			savedAt: this.now(),
-			...(this.seatName && this.seatOrigin
-				? {
-						seat: {
-							name: this.seatName,
-							source: this.seatOrigin.source,
-							...(this.seatOrigin.from && { from: this.seatOrigin.from }),
-						},
-					}
-				: {}),
+			source: this.seatOrigin.source,
+			...(this.seatOrigin.from && { from: this.seatOrigin.from }),
 			cursor: Object.fromEntries(
 				[...this.announced].map(([name, observation]) => [
 					name,
@@ -843,10 +968,11 @@ export class MailboxWatch {
 				landedAt: landing.landedAt,
 				read: landing.read,
 				...(landing.read && landing.readBy ? { readBy: landing.readBy } : {}),
+				forSeat: !landing.own && landing.addressed !== false,
 			})),
 		};
 		try {
-			store.save(state);
+			store.save(this.dir, seat, section);
 			this.lastSaveError = undefined;
 		} catch (error) {
 			this.lastSaveError = (error as Error).message;

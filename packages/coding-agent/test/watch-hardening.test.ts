@@ -2,16 +2,26 @@
  * The cold review of PR #13, finding by finding: each test reproduces what
  * the review showed and holds the fix.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TUI, visibleWidth } from "@twin-sparrow/tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI } from "../src/core/extensions/types.js";
 import {
+	attributeShellPosts,
 	MailboxWatch,
 	parseComsName,
+	writeTargets,
 } from "../src/core/watches/coms-mailbox.js";
+import { FileMailboxStore } from "../src/core/watches/mailbox-store.js";
 import {
 	hasUnsafeCharacters,
 	printable,
@@ -20,6 +30,7 @@ import {
 import {
 	bindWatches,
 	formatComsArrival,
+	WATCH_SEAT_ENTRY,
 } from "../src/core/watches/watch-extension.js";
 import {
 	setWatchPostureProvider,
@@ -200,5 +211,152 @@ describe("F1 · F9 · untrusted text: a name or an output cannot speak or paint"
 		for (const line of raw) expect(hasUnsafeCharacters(line), line).toBe(false);
 		expect(raw.join("\n")).toContain("progress");
 		card.dispose();
+	});
+});
+
+/** A bound extension with a session whose branch holds `entries`. */
+async function session(
+	made: WatchRegistry,
+	root: string,
+	branch: unknown[] = [],
+) {
+	const entries: { type: string; customType: string; data: unknown }[] = [];
+	const handlers = new Map<string, (e: unknown, c: unknown) => unknown>();
+	bindWatches(
+		{
+			on: (name: string, handler: never) => handlers.set(name, handler),
+			registerTool: () => {},
+			registerCommand: () => {},
+			registerMessageRenderer: () => {},
+			sendMessage: () => {},
+			sendUserMessage: () => {},
+			appendEntry: (customType: string, data: unknown) =>
+				entries.push({ type: "custom", customType, data }),
+		} as unknown as ExtensionAPI,
+		made,
+	);
+	await handlers.get("session_start")?.(
+		{ type: "session_start", reason: "startup" },
+		{
+			cwd: root,
+			hasUI: false,
+			isIdle: () => true,
+			ui: { setStatus: () => {}, notify: () => {} },
+			sessionManager: { getBranch: () => [...branch, ...entries] },
+		},
+	);
+	return { entries, handlers };
+}
+
+describe("F3 · F2 · F12 · seats: whose a mailbox's memory is, and how a seat is learned", () => {
+	function storedRound() {
+		const { root, coms } = round();
+		const stateDir = mkdtempSync(join(tmpdir(), "watch-hardening-state-"));
+		roots.push(stateDir);
+		const made = new WatchRegistry({
+			watchdog: false,
+			store: new FileMailboxStore(join(stateDir, "mailboxes")),
+		});
+		registries.push(made);
+		return { root, coms, made, stateDir };
+	}
+
+	it("the session records the seat it learns, and a resumed session starts as that seat", async () => {
+		const { root, coms, made } = storedRound();
+		const first = await session(made, root);
+		expect(made.mailboxes[0]?.seat).toBeUndefined();
+		made.watchMailbox(coms, "pi");
+		const records = first.entries.filter(
+			(entry) => entry.customType === WATCH_SEAT_ENTRY,
+		);
+		expect(records.map((entry) => entry.data)).toEqual([
+			{ dir: made.mailboxes[0]?.dir, seat: "pi", source: "set" },
+		]);
+		// A restart: a new process, the session resumed with its entries.
+		const store = new FileMailboxStore(
+			(made as unknown as { store: { root: string } }).store.root,
+		);
+		const next = new WatchRegistry({ watchdog: false, store });
+		registries.push(next);
+		await session(next, root, records);
+		expect(next.mailboxes[0]?.seat).toBe("pi");
+		// A new session (nothing recorded) is a seat still unknown, though
+		// the mailbox's file holds pi's memory.
+		const fresh = new WatchRegistry({ watchdog: false, store });
+		registries.push(fresh);
+		await session(fresh, root);
+		expect(fresh.mailboxes[0]?.seat).toBeUndefined();
+	});
+
+	it("F2 · a wait loop for another seat's reply claims nothing; only a write claims a post", () => {
+		const reply = ["03--codex-to-claude--reply.md"];
+		for (const wait of [
+			"until ls Coms/*--codex-to-claude--*.md >/dev/null 2>&1; do sleep 5; done",
+			"ls coms/ | grep codex-to-claude",
+			"cat coms/03--codex-to-claude--reply.md",
+			"echo coms/03--codex-to-claude--reply.md",
+			"python3 mailbox.py wait --since x.json # -codex-to-claude--",
+		])
+			expect(attributeShellPosts(wait, reply), wait).toEqual([]);
+		const post = ["04--claude-to-codex--answer.md"];
+		for (const write of [
+			"cat > coms/04--claude-to-codex--answer.md <<'EOF'\nbody\nEOF",
+			`printf '%s' "$BODY" > "coms/\${N}--claude-to-codex--answer.md"`,
+			"cp draft.md coms/04--claude-to-codex--answer.md",
+			"mv -f /tmp/a.md coms/04--claude-to-codex--answer.md",
+			"echo hi | tee coms/04--claude-to-codex--answer.md >/dev/null",
+			"N=4; cat body.md >> coms/0$N--claude-to-codex--answer.md",
+		])
+			expect(attributeShellPosts(write, post), write).toEqual(post);
+		expect(writeTargets("cmd 2>&1 > out.md; other <in.md")).toEqual(["out.md"]);
+	});
+
+	it("F2 · a post seen through a shell command never replaces a seat already known", () => {
+		const { coms } = round();
+		const made = registry();
+		const mailbox = made.watchMailbox(coms);
+		writeFileSync(join(coms, "02--claude-to-codex--ask.md"), "ask\n");
+		made.noteWrite(join(coms, "02--claude-to-codex--ask.md"));
+		expect(mailbox.seat).toBe("claude");
+		writeFileSync(join(coms, "03--codex-to-claude--reply.md"), "reply\n");
+		made.noteWrite(join(coms, "03--codex-to-claude--reply.md"), "shell");
+		expect(mailbox.seat).toBe("claude");
+		// While the seat is unknown, a shell-written post does teach it.
+		const { coms: other } = round();
+		const unknown = made.watchMailbox(other);
+		writeFileSync(join(other, "02--pi-to-claude--x.md"), "x\n");
+		made.noteWrite(join(other, "02--pi-to-claude--x.md"), "shell");
+		expect(unknown.seat).toBe("pi");
+	});
+
+	it("F12 · a seat saves whose mail each landing was, so other seats' mail cannot crowd its own out", () => {
+		const { coms, made, stateDir } = storedRound();
+		const mailbox = made.watchMailbox(coms, "pi");
+		writeFileSync(join(coms, "02--claude-to-pi--mine.md"), "mine\n");
+		writeFileSync(join(coms, "03--claude-to-sol--theirs.md"), "theirs\n");
+		made.pollNow();
+		made.pollNow();
+		const file = JSON.parse(
+			readFileSync(
+				join(
+					stateDir,
+					"mailboxes",
+					readdirSync(join(stateDir, "mailboxes"))[0] ?? "",
+				),
+				"utf8",
+			),
+		);
+		expect(
+			file.seats.pi.landings.map((l: { name: string; forSeat: boolean }) => [
+				l.name,
+				l.forSeat,
+			]),
+		).toEqual([
+			["02--claude-to-pi--mine.md", true],
+			["03--claude-to-sol--theirs.md", false],
+		]);
+		expect(mailbox.unreadForSeat().map((l) => l.name)).toEqual([
+			"02--claude-to-pi--mine.md",
+		]);
 	});
 });

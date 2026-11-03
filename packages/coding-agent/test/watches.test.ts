@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -26,9 +27,12 @@ import {
 import {
 	FileMailboxStore,
 	KEPT_LANDINGS,
+	KEPT_OTHERS,
 	KEPT_UNREAD,
-	mergeMailboxStates,
+	mergeSeatStates,
 	RESTORE_WINDOW_MS,
+	type SavedLanding,
+	type SeatState,
 } from "../src/core/watches/mailbox-store.js";
 import {
 	bindWatches,
@@ -488,6 +492,7 @@ function fakeHost() {
 	const sent: { message: { customType: string }; options: unknown }[] = [];
 	const statuses = new Map<string, string | undefined>();
 	const userMessages: string[] = [];
+	const entries: { customType: string; data: unknown }[] = [];
 	let idle = true;
 	const api = {
 		on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) =>
@@ -501,11 +506,20 @@ function fakeHost() {
 		sendMessage: (message: { customType: string }, options?: unknown) =>
 			sent.push({ message, options }),
 		sendUserMessage: (text: string) => userMessages.push(text),
+		appendEntry: (customType: string, data: unknown) =>
+			entries.push({ customType, data }),
 	} as unknown as ExtensionAPI;
-	const ctx = (cwd: string) => ({
+	/** A session context; `branch` is what the session already holds. */
+	const ctx = (cwd: string, branch: unknown[] = []) => ({
 		cwd,
 		hasUI: true,
 		isIdle: () => idle,
+		sessionManager: {
+			getBranch: () => [
+				...branch,
+				...entries.map((entry) => ({ type: "custom", ...entry })),
+			],
+		},
 		ui: {
 			setStatus: (key: string, text: string | undefined) =>
 				statuses.set(key, text),
@@ -519,10 +533,20 @@ function fakeHost() {
 		sent,
 		statuses,
 		userMessages,
+		entries,
 		ctx,
 		setIdle: (value: boolean) => {
 			idle = value;
 		},
+	};
+}
+
+/** A session's record that it watches `dir` as `seat`. */
+function seatRecord(dir: string, seat: string, source = "set") {
+	return {
+		type: "custom",
+		customType: "watch-seat",
+		data: { dir: realpathSync(dir), seat, source },
 	};
 }
 
@@ -1061,7 +1085,7 @@ describe("delivered files ride with their letter", () => {
 	});
 });
 
-describe("a mailbox remembers across restarts", () => {
+describe("a mailbox remembers across restarts, per seat", () => {
 	function storeRound() {
 		const { root, coms } = round();
 		const stateDir = mkdtempSync(join(tmpdir(), "watch-state-"));
@@ -1079,7 +1103,12 @@ describe("a mailbox remembers across restarts", () => {
 		return { root, coms, store, stateDir, land };
 	}
 
-	it("keeps the seat and what was read; an unread letter waits for Chief again", () => {
+	const section = (
+		landings: SavedLanding[],
+		cursor: Record<string, string> = {},
+	): SeatState => ({ savedAt: 1, source: "set", cursor, landings });
+
+	it("the seat it starts as takes up that seat's reads; an unread letter waits for Chief again", () => {
 		const { coms, store, land } = storeRound();
 		const first = new MailboxWatch({ dir: coms, seat: "pi", store });
 		land(first, "02--claude-to-pi--read-me.md", "first letter\n");
@@ -1087,11 +1116,10 @@ describe("a mailbox remembers across restarts", () => {
 		expect(first.markSeen([{ text: "first letter", at: Date.now() }])).toBe(
 			true,
 		);
-		first.dismiss(join(coms, "nothing.md"));
 
-		const second = new MailboxWatch({ dir: coms, store });
+		// The session remembers the seat; the restart starts as it.
+		const second = new MailboxWatch({ dir: coms, seat: "pi", store });
 		expect(second.seat).toBe("pi");
-		expect(second.seatSource?.source).toBe("set");
 		const [read, unread] = second.landings;
 		expect(read).toMatchObject({
 			name: "02--claude-to-pi--read-me.md",
@@ -1118,6 +1146,19 @@ describe("a mailbox remembers across restarts", () => {
 		expect(second.poll()).toEqual([]);
 	});
 
+	it("a restart without a seat takes up no seat — not even the only one saved", () => {
+		const { coms, store, land } = storeRound();
+		const first = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(first, "02--claude-to-pi--x.md");
+		const again = new MailboxWatch({ dir: coms, store });
+		expect(again.seat).toBeUndefined();
+		expect(again.landings).toEqual([]);
+		expect(again.memory).toMatchObject({
+			kind: "fresh",
+			note: "kept once this seat is known",
+		});
+	});
+
 	it("catches up letters that landed while Twin was down, and an edit made then", () => {
 		const { coms, store, land } = storeRound();
 		const first = new MailboxWatch({ dir: coms, seat: "pi", store });
@@ -1132,7 +1173,7 @@ describe("a mailbox remembers across restarts", () => {
 			"before, edited\n",
 		);
 
-		const second = new MailboxWatch({ dir: coms, store });
+		const second = new MailboxWatch({ dir: coms, seat: "pi", store });
 		expect(second.memory).toMatchObject({
 			kind: "restored",
 			landings: 0,
@@ -1149,6 +1190,95 @@ describe("a mailbox remembers across restarts", () => {
 		expect(later[0]?.caughtUp).toBe(false);
 	});
 
+	it("learning its seat later takes up that seat's memory then: reads and catch-up", () => {
+		const { coms, store, land } = storeRound();
+		const before = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(before, "02--claude-to-pi--seen.md", "seen before\n");
+		before.markSeen([{ text: "seen before", at: Date.now() }]);
+		writeFileSync(join(coms, "03--claude-to-pi--while-down.md"), "down\n");
+
+		// A new session: the seat is unknown until this seat posts.
+		const later = new MailboxWatch({ dir: coms, store });
+		expect(later.seat).toBeUndefined();
+		writeFileSync(join(coms, "04--pi-to-claude--reply.md"), "reply\n");
+		later.noteOwnPost(join(coms, "04--pi-to-claude--reply.md"));
+		expect(later.seat).toBe("pi");
+		// 03 changed while it was down; its own reply 04 came after it started.
+		expect(later.memory).toMatchObject({ kind: "restored", caughtUp: 1 });
+		expect(later.landings.map((l) => [l.name, l.read, l.restored])).toEqual([
+			["02--claude-to-pi--seen.md", true, true],
+		]);
+		later.poll();
+		expect(later.poll().map((l) => [l.name, l.caughtUp, l.own])).toEqual([
+			["03--claude-to-pi--while-down.md", true, false],
+			["04--pi-to-claude--reply.md", false, true],
+		]);
+	});
+
+	it("F3 · two seats on one mailbox keep their own memory, and a seat-less restart never becomes the last saver", () => {
+		const { coms, store, land } = storeRound();
+		const fable = new MailboxWatch({ dir: coms, store });
+		writeFileSync(join(coms, "02--fable-to-sol--hello.md"), "hello\n");
+		fable.noteOwnPost(join(coms, "02--fable-to-sol--hello.md"));
+		expect(fable.seat).toBe("fable");
+		// Another Twin process, as sol, saves after it.
+		const sol = new MailboxWatch({ dir: coms, seat: "sol", store });
+		land(sol, "03--fable-to-sol--for-sol.md", "for sol only\n");
+		// Fable restarts in a new session: no seat, so no one's mail is its.
+		const restarted = new MailboxWatch({ dir: coms, store });
+		expect(restarted.seat).toBeUndefined();
+		land(restarted, "04--fable-to-sol--more.md", "more for sol\n");
+		expect(restarted.landings.at(-1)?.addressed).toBeUndefined();
+		// Resumed as fable, sol's letters are fable's own posts.
+		const resumed = new MailboxWatch({ dir: coms, seat: "fable", store });
+		resumed.poll();
+		const caught = resumed.poll();
+		// Everything since fable last saw the mailbox — its own first post
+		// too — is fable's own, never addressed to it.
+		expect(caught.map((l) => [l.name, l.own, l.addressed])).toEqual([
+			["02--fable-to-sol--hello.md", true, false],
+			["03--fable-to-sol--for-sol.md", true, false],
+			["04--fable-to-sol--more.md", true, false],
+		]);
+	});
+
+	it("F3b · a letter that lands while one seat is down is caught up for it, though the other seat saw it", () => {
+		const { coms, store, land } = storeRound();
+		const x = new MailboxWatch({ dir: coms, seat: "x", store });
+		void x; // X exits here.
+		const y = new MailboxWatch({ dir: coms, seat: "y", store });
+		land(y, "02--z-to-all--for-everyone.md", "all\n");
+		const again = new MailboxWatch({ dir: coms, seat: "x", store });
+		expect(again.memory).toMatchObject({ kind: "restored", caughtUp: 1 });
+		again.poll();
+		expect(again.poll().map((l) => [l.name, l.caughtUp])).toEqual([
+			["02--z-to-all--for-everyone.md", true],
+		]);
+	});
+
+	it("never lends one seat's reads to another", () => {
+		const { coms, store, land } = storeRound();
+		const pi = new MailboxWatch({ dir: coms, seat: "pi", store });
+		land(pi, "02--claude-to-all--note.md", "for everyone\n");
+		pi.markSeen([{ text: "for everyone", at: Date.now() }]);
+		const atoman = new MailboxWatch({ dir: coms, seat: "atoman", store });
+		// Atoman never saved: everything there is its baseline, nothing read.
+		expect(atoman.landings).toEqual([]);
+		land(atoman, "03--claude-to-all--later.md", "later\n");
+		const piAgain = new MailboxWatch({ dir: coms, seat: "pi", store });
+		expect(piAgain.landings.map((l) => [l.name, l.read])).toEqual([
+			["02--claude-to-all--note.md", true],
+		]);
+		const atomanAgain = new MailboxWatch({
+			dir: coms,
+			seat: "atoman",
+			store,
+		});
+		expect(atomanAgain.landings.map((l) => [l.name, l.read])).toEqual([
+			["03--claude-to-all--later.md", false],
+		]);
+	});
+
 	it("holds caught-up letters even in auto posture, and says when they landed", async () => {
 		const { root, coms, store, land } = storeRound();
 		const before = new MailboxWatch({ dir: coms, seat: "pi", store });
@@ -1162,7 +1292,10 @@ describe("a mailbox remembers across restarts", () => {
 		const host = fakeHost();
 		bindWatches(host.api, registry);
 		setWatchPostureProvider(() => "auto");
-		await host.handlers.get("session_start")?.({}, host.ctx(root));
+		await host.handlers.get("session_start")?.(
+			{},
+			host.ctx(root, [seatRecord(coms, "pi")]),
+		);
 		registry.pollNow();
 		registry.pollNow();
 		expect(host.sent).toHaveLength(1);
@@ -1178,47 +1311,47 @@ describe("a mailbox remembers across restarts", () => {
 		const path = store.locate(realpathSync(coms));
 		mkdirSync(join(path, ".."), { recursive: true });
 		writeFileSync(path, "{ not json");
-		expect(new MailboxWatch({ dir: coms, store }).memory).toMatchObject({
+		expect(
+			new MailboxWatch({ dir: coms, seat: "pi", store }).memory,
+		).toMatchObject({
 			kind: "fresh",
 			note: "saved state ignored: not valid JSON",
 		});
 		writeFileSync(
 			path,
-			JSON.stringify({
-				version: 1,
-				dir: "/elsewhere",
-				savedAt: Date.now(),
-				cursor: {},
-			}),
+			JSON.stringify({ version: 2, dir: "/elsewhere", seats: {} }),
 		);
-		expect(new MailboxWatch({ dir: coms, store }).memory).toMatchObject({
+		expect(
+			new MailboxWatch({ dir: coms, seat: "pi", store }).memory,
+		).toMatchObject({
 			note: "saved state ignored: saved for another mailbox",
 		});
 
 		const first = new MailboxWatch({ dir: coms, seat: "pi", store });
 		land(first, "02--claude-to-pi--x.md");
 		const saved = JSON.parse(readFileSync(path, "utf8"));
-		saved.landings.push({
+		saved.seats.pi.landings.push({
 			name: "../../etc/passwd.md",
 			digest: "0".repeat(64),
 			change: "added",
 			landedAt: 1,
 			read: true,
 		});
-		saved.landings.push({
+		saved.seats.pi.landings.push({
 			name: "05--x-to-y--z.md",
 			digest: "nothex",
 			change: "added",
 			landedAt: 1,
 			read: false,
 		});
-		saved.cursor["../evil.md"] = "0".repeat(64);
+		saved.seats.pi.cursor["../evil.md"] = "0".repeat(64);
+		saved.seats["Not A Seat"] = saved.seats.pi;
 		writeFileSync(path, JSON.stringify(saved));
-		const restored = new MailboxWatch({ dir: coms, store });
+		const restored = new MailboxWatch({ dir: coms, seat: "pi", store });
 		expect(restored.memory).toMatchObject({
 			kind: "restored",
 			landings: 1,
-			dropped: 3,
+			dropped: 4,
 		});
 		expect(restored.landings.map((l) => l.name)).toEqual([
 			"02--claude-to-pi--x.md",
@@ -1227,6 +1360,7 @@ describe("a mailbox remembers across restarts", () => {
 		const later = Date.now() + RESTORE_WINDOW_MS + 1;
 		const late = new MailboxWatch({
 			dir: coms,
+			seat: "pi",
 			store,
 			now: () => later,
 		});
@@ -1237,7 +1371,44 @@ describe("a mailbox remembers across restarts", () => {
 		expect(late.landings).toHaveLength(0);
 	});
 
-	it("merges with another Twin process on save: a read stays read", () => {
+	it("takes up state saved before seats had sections as that seat's", () => {
+		const { coms, store } = storeRound();
+		writeFileSync(join(coms, "02--claude-to-pi--old.md"), "old\n");
+		const path = store.locate(realpathSync(coms));
+		mkdirSync(join(path, ".."), { recursive: true });
+		const digest = (text: string) =>
+			createHash("sha256").update(text).digest("hex");
+		writeFileSync(
+			path,
+			JSON.stringify({
+				version: 1,
+				dir: realpathSync(coms),
+				savedAt: Date.now(),
+				seat: { name: "pi", source: "set" },
+				cursor: {
+					"01--pi-to-claude--opening.md": digest("o"),
+					"02--claude-to-pi--old.md": digest("old\n"),
+				},
+				landings: [
+					{
+						name: "02--claude-to-pi--old.md",
+						digest: digest("old\n"),
+						change: "added",
+						landedAt: 5,
+						read: true,
+						readBy: "companion",
+					},
+				],
+			}),
+		);
+		const pi = new MailboxWatch({ dir: coms, seat: "pi", store });
+		expect(pi.memory).toMatchObject({ kind: "restored", landings: 1 });
+		expect(pi.landings[0]).toMatchObject({ read: true, restored: true });
+		const other = new MailboxWatch({ dir: coms, seat: "sol", store });
+		expect(other.landings).toEqual([]);
+	});
+
+	it("merges with another process of the same seat on save: a read stays read", () => {
 		const { coms, store, land } = storeRound();
 		const a = new MailboxWatch({ dir: coms, seat: "pi", store });
 		const b = new MailboxWatch({ dir: coms, seat: "pi", store });
@@ -1247,99 +1418,69 @@ describe("a mailbox remembers across restarts", () => {
 		a.markSeen([{ text: "shared letter", at: Date.now() }]);
 		// B saves later knowing nothing of A's read.
 		land(b, "03--claude-to-pi--more.md");
-		const next = new MailboxWatch({ dir: coms, store });
+		const next = new MailboxWatch({ dir: coms, seat: "pi", store });
 		expect(
 			next.landings.find((l) => l.name === "02--claude-to-pi--shared.md"),
 		).toMatchObject({
 			read: true,
 			readBy: "companion",
 		});
+		const letter = (landedAt: number, readBy: "chief" | "companion") => ({
+			name: "a.md",
+			digest: "a".repeat(64),
+			change: "added" as const,
+			landedAt,
+			read: true,
+			readBy,
+		});
 		expect(
-			mergeMailboxStates(
-				{
-					version: 1,
-					dir: "/d",
-					savedAt: 2,
-					cursor: {},
-					landings: [
-						{
-							name: "a.md",
-							digest: "a".repeat(64),
-							change: "added",
-							landedAt: 5,
-							read: true,
-							readBy: "chief",
-						},
-					],
-				},
-				{
-					version: 1,
-					dir: "/d",
-					savedAt: 1,
-					cursor: {},
-					landings: [
-						{
-							name: "a.md",
-							digest: "a".repeat(64),
-							change: "added",
-							landedAt: 3,
-							read: true,
-							readBy: "companion",
-						},
-					],
-				},
+			mergeSeatStates(
+				section([letter(5, "chief")]),
+				section([letter(3, "companion")]),
 			).landings,
-		).toEqual([
-			{
-				name: "a.md",
-				digest: "a".repeat(64),
-				change: "added",
-				landedAt: 3,
-				read: true,
-				readBy: "companion",
-			},
-		]);
+		).toEqual([letter(3, "companion")]);
 	});
 
-	it("never lends one seat's reads to another: an explicit other seat keeps the cursor only", () => {
-		const { coms, store, land } = storeRound();
-		const pi = new MailboxWatch({ dir: coms, seat: "pi", store });
-		land(pi, "02--claude-to-all--note.md", "for everyone\n");
-		pi.markSeen([{ text: "for everyone", at: Date.now() }]);
-		writeFileSync(join(coms, "03--claude-to-all--later.md"), "later\n");
-
-		const atoman = new MailboxWatch({ dir: coms, seat: "atoman", store });
-		expect(atoman.landings).toEqual([]);
-		expect(atoman.seat).toBe("atoman");
-		atoman.poll();
-		// The cursor still came back: only what landed since is announced.
-		expect(atoman.poll().map((l) => l.name)).toEqual([
-			"03--claude-to-all--later.md",
-		]);
-		// Atoman's save does not merge Pi's reads into its own state, nor
-		// Pi's state into Atoman's.
-		const again = new MailboxWatch({ dir: coms, store });
-		expect(again.seat).toBe("atoman");
-		expect(again.landings.map((l) => [l.name, l.read])).toEqual([
-			["03--claude-to-all--later.md", false],
-		]);
-	});
-
-	it("bounds what it keeps: unread mail for other seats cannot grow the file forever", () => {
+	it("F12 · bounds what it keeps by whose mail it is: other seats' mail never pushes this seat's unread letters out", () => {
 		const landings = Array.from({ length: 450 }, (_, i) => ({
 			name: `${i}--a-to-b--m.md`,
 			digest: "a".repeat(64),
 			change: "added" as const,
-			landedAt: i,
+			landedAt: 1000 + i,
 			read: i % 3 === 0,
+			forSeat: false,
 		}));
-		const kept = mergeMailboxStates(
-			{ version: 1, dir: "/d", savedAt: 1, cursor: {}, landings },
+		const mine = {
+			name: "0--a-to-me--old.md",
+			digest: "b".repeat(64),
+			change: "added" as const,
+			landedAt: 1,
+			read: false,
+			forSeat: true,
+		};
+		const kept = mergeSeatStates(
+			section([mine, ...landings], { [mine.name]: mine.digest }),
 			undefined,
-		).landings;
-		expect(kept.filter((l) => !l.read)).toHaveLength(KEPT_UNREAD);
-		expect(kept.filter((l) => l.read)).toHaveLength(KEPT_LANDINGS);
-		expect(kept.at(-1)?.landedAt).toBe(449);
+		);
+		expect(kept.landings.filter((l) => !l.read && !l.forSeat)).toHaveLength(
+			KEPT_OTHERS,
+		);
+		expect(kept.landings.filter((l) => l.read)).toHaveLength(KEPT_LANDINGS);
+		expect(kept.landings[0]).toEqual(mine);
+		// Past its own bound an unread letter for this seat leaves the cursor
+		// too, so the next restart catches it up instead of losing it.
+		const many = Array.from({ length: KEPT_UNREAD + 1 }, (_, i) => ({
+			...mine,
+			name: `${i}--a-to-me--m.md`,
+			landedAt: 10 + i,
+		}));
+		const bounded = mergeSeatStates(
+			section(many, Object.fromEntries(many.map((l) => [l.name, l.digest]))),
+			undefined,
+		);
+		expect(bounded.landings).toHaveLength(KEPT_UNREAD);
+		expect(bounded.cursor).not.toHaveProperty("0--a-to-me--m.md");
+		expect(bounded.cursor).toHaveProperty("1--a-to-me--m.md");
 	});
 
 	it("keeps letters that landed in one poll in their order: a restart never swaps them", () => {
@@ -1357,15 +1498,10 @@ describe("a mailbox remembers across restarts", () => {
 			letter("03--claude-to-pi--unread.md", false),
 			letter("04--claude-to-pi--read-too.md", true),
 		];
-		const saved = mergeMailboxStates(
-			{ version: 1, dir: "/d", savedAt: 1, cursor: {}, landings: given },
-			undefined,
-		);
+		const saved = mergeSeatStates(section(given), undefined);
 		expect(order(saved.landings)).toEqual(order(given));
 		// Saved again over itself (a second save, another process): still in order.
-		expect(order(mergeMailboxStates(saved, saved).landings)).toEqual(
-			order(given),
-		);
+		expect(order(mergeSeatStates(saved, saved).landings)).toEqual(order(given));
 	});
 
 	it("writes atomically and privately, and reports a failed save without throwing", () => {
@@ -1391,11 +1527,14 @@ describe("a mailbox remembers across restarts", () => {
 		expect(() => land(failing, "03--claude-to-pi--y.md")).not.toThrow();
 	});
 
-	it("keeps nothing without a store: a bare registry never writes", () => {
-		const { coms } = round();
+	it("keeps nothing without a store, or without a seat", () => {
+		const { coms, store, stateDir } = storeRound();
 		const registry = new WatchRegistry({ watchdog: false });
 		const mailbox = registry.watchMailbox(coms, "pi");
 		expect(mailbox.memory).toEqual({ kind: "none" });
 		expect(mailbox.saveError).toBeUndefined();
+		const seatless = new MailboxWatch({ dir: coms, store });
+		seatless.poll();
+		expect(readdirSync(stateDir)).toEqual([]);
 	});
 });
