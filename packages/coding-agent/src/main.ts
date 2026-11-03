@@ -15,6 +15,7 @@ import chalk from "chalk";
 import { type Args, type Mode, parseArgs, printHelp } from "./cli/args.js";
 import { processFileArguments } from "./cli/file-processor.js";
 import { buildInitialMessage } from "./cli/initial-message.js";
+import { handleLibraryCommand } from "./cli/library-command.js";
 import { listModels } from "./cli/list-models.js";
 import { selectSession } from "./cli/session-picker.js";
 import {
@@ -431,6 +432,10 @@ export async function main(args: string[]) {
 	}
 
 	if (await handleConfigCommand(args)) {
+		return;
+	}
+
+	if (await handleLibraryCommand(args)) {
 		return;
 	}
 

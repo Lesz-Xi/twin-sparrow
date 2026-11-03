@@ -547,31 +547,41 @@ function extractTextContent(message: Message): string {
 		.join(" ");
 }
 
-function getLastActivityTime(entries: FileEntry[]): number | undefined {
-	let lastActivityTime: number | undefined;
+/**
+ * When one entry counts as activity: a user or assistant message, at its own
+ * timestamp (or the entry's). Shared by listing and the session library, so
+ * both agree on a session's age.
+ */
+export function entryActivityTime(entry: FileEntry): number | undefined {
+	if (entry.type !== "message") return undefined;
 
-	for (const entry of entries) {
-		if (entry.type !== "message") continue;
+	const message = (entry as SessionMessageEntry).message;
+	if (!isMessageWithContent(message)) return undefined;
+	if (message.role !== "user" && message.role !== "assistant") return undefined;
 
-		const message = (entry as SessionMessageEntry).message;
-		if (!isMessageWithContent(message)) continue;
-		if (message.role !== "user" && message.role !== "assistant") continue;
-
-		const msgTimestamp = (message as { timestamp?: number }).timestamp;
-		if (typeof msgTimestamp === "number") {
-			lastActivityTime = Math.max(lastActivityTime ?? 0, msgTimestamp);
-			continue;
-		}
-
-		const entryTimestamp = (entry as SessionEntryBase).timestamp;
-		if (typeof entryTimestamp === "string") {
-			const t = new Date(entryTimestamp).getTime();
-			if (!Number.isNaN(t)) {
-				lastActivityTime = Math.max(lastActivityTime ?? 0, t);
-			}
-		}
+	const msgTimestamp = (message as { timestamp?: number }).timestamp;
+	if (typeof msgTimestamp === "number") {
+		return msgTimestamp;
 	}
 
+	const entryTimestamp = (entry as SessionEntryBase).timestamp;
+	if (typeof entryTimestamp === "string") {
+		const t = new Date(entryTimestamp).getTime();
+		if (!Number.isNaN(t)) {
+			return t;
+		}
+	}
+	return undefined;
+}
+
+function getLastActivityTime(entries: FileEntry[]): number | undefined {
+	let lastActivityTime: number | undefined;
+	for (const entry of entries) {
+		const t = entryActivityTime(entry);
+		if (t !== undefined) {
+			lastActivityTime = Math.max(lastActivityTime ?? 0, t);
+		}
+	}
 	return lastActivityTime;
 }
 
