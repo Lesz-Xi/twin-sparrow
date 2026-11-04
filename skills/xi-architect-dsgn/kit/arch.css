@@ -1,0 +1,231 @@
+/* xi-architect-dsgn — the drawing standard as CSS.
+   Load it AFTER the engine's ISO_CSS and put data-arch on the wrapper (or <body>) with class="iso".
+   It maps the engine tokens onto ink, paper and one accent, gives every line a pen tier, and lays out the sheet.
+
+   Pen tiers (screen px; strokes are non-scaling):
+     cut 2.6 · profile 2.0 · edge 0.9 · detail 0.6 · surface 0.4 · ghost 0.5
+   Source: line-weight scale 0.05"–0.003" (Paper › Fundamentals › Drawing convention page). */
+
+.iso[data-arch],[data-arch]{
+  --pen-k:1;
+  --pen-cut:calc(2.6px * var(--pen-k));
+  --pen-profile:calc(2px * var(--pen-k));
+  --pen-edge:calc(.9px * var(--pen-k));
+  --pen-detail:calc(.6px * var(--pen-k));
+  --pen-surface:calc(.4px * var(--pen-k));
+  --pen-ghost:calc(.5px * var(--pen-k));
+
+  --arch-field:#f1f1f1;      /* the wall the sheet is pinned to */
+  --arch-sheet:#ffffff;      /* the sheet */
+  --arch-ink:#111111;        /* cut, profile, poché, titles */
+  --arch-ink-2:#3b3b3b;      /* edges, labels */
+  --arch-ink-3:#707070;      /* surface, dimensions, captions */
+  --arch-ghost:#b9b9b9;      /* context drawn but not discussed */
+  --arch-face:#ffffff;       /* faces of solids */
+  --arch-shade-a:#ececec;    /* the side turned from the light */
+  --arch-shade-b:#dadada;    /* the side in shadow */
+  --arch-ground:#f4f4f4;     /* ground plane */
+  --arch-shadow:#e1e1e1;     /* flat cast shadow (45° sun) */
+  --arch-stipple:#8c8c8c;
+  --arch-person:#9a9a9a;
+  --arch-poche:var(--arch-ink);
+
+  /* accent: one decisive colour moment per plate (data-accent picks the family) */
+  --arch-accent:#e5481c;     /* signal — sampled, Paper › Inspirations › Building with structures */
+  --arch-accent-fill:#f8b898;
+  --arch-accent-wash:#fdece0;
+
+  --arch-title-font:"Avenir Next Condensed","DIN Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  --arch-label-font:"Helvetica Neue",Helvetica,Arial,sans-serif;
+
+  /* the engine's tokens, mapped onto the standard */
+  --engine-paper:var(--arch-face);
+  --engine-face:var(--arch-face);
+  --engine-top:var(--arch-face);
+  --engine-shade-0:var(--arch-shade-b);
+  --engine-shade-1:var(--arch-shade-a);
+  --engine-shade-2:var(--arch-face);
+  --engine-shade-3:var(--arch-face);
+  --engine-lit-top:var(--arch-face);
+  --engine-lit-shade:var(--arch-shade-a);
+  --engine-hi:var(--arch-ink);
+  --engine-mid:var(--arch-ink-2);
+  --engine-lo:var(--arch-ink-2);
+  --engine-faint:var(--arch-ink-3);
+  --engine-lit:var(--arch-ink);
+  --engine-dot:var(--arch-ink-2);
+  --engine-weight:var(--pen-detail);
+  --engine-mono:var(--arch-label-font);
+  color-scheme:light;
+}
+.iso[data-arch][data-accent="navy"],[data-arch][data-accent="navy"]{--arch-accent:#093a72;--arch-accent-fill:#bec9db;--arch-accent-wash:#e7ecf3}           /* Müller House */
+.iso[data-arch][data-accent="terracotta"],[data-arch][data-accent="terracotta"]{--arch-accent:#a4540f;--arch-accent-fill:#e1b187;--arch-accent-wash:#f6e9dc}     /* the reference book's cube faces */
+
+/* ink: a dark band. Mass stays the strongest value, so poché turns light. */
+.iso[data-arch="ink"],[data-arch="ink"]{
+  --arch-field:#0a0a0a;--arch-sheet:#121212;--arch-ink:#eeeeee;--arch-ink-2:#bdbdbd;--arch-ink-3:#868686;
+  --arch-ghost:#474747;--arch-face:#151515;--arch-shade-a:#1c1c1c;--arch-shade-b:#232323;
+  --arch-ground:#181818;--arch-shadow:#0d0d0d;--arch-stipple:#5c5c5c;--arch-person:#6a6a6a;
+  color-scheme:dark;
+}
+/* navy: one ink for everything, its tint for the zone that matters (Paper › Inspirations › Müller House). */
+.iso[data-arch="navy"],[data-arch="navy"]{
+  --arch-ink:#093a72;--arch-ink-2:#24528a;--arch-ink-3:#6c87ad;--arch-ghost:#b4c2d6;
+  --arch-shade-a:#eef2f7;--arch-shade-b:#dfe6ef;--arch-ground:#f3f6fa;--arch-shadow:#e2e8f1;--arch-stipple:#7d93b5;--arch-person:#8ea2c1;
+  --arch-accent:#093a72;--arch-accent-fill:#bec9db;--arch-accent-wash:#e7ecf3;
+}
+
+/* ── engine solids under the standard ──────────────────────────────────────── */
+[data-arch] .iso-svg .iso-solid>.iso-edge{stroke:var(--arch-ink);stroke-width:var(--pen-edge)}
+[data-arch] .iso-svg .iso-crease{stroke:var(--arch-ink-2);stroke-width:var(--pen-edge)}
+[data-arch] .iso-svg .iso-bevel{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg .iso-line[data-tone]{stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .iso-line[data-tone="hi"]{stroke:var(--arch-ink)}
+[data-arch] .iso-svg .iso-line[data-tone="mid"]{stroke:var(--arch-ink-2)}
+[data-arch] .iso-svg .iso-line[data-tone="lo"],[data-arch] .iso-svg .iso-line[data-tone="faint"]{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg .iso-line[data-dotted]{stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .tb-ring{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg .iso-dots circle{fill:var(--arch-ink-2);opacity:.9}
+
+/* depth cueing by role (pass as solidSvg className) */
+[data-arch] .iso-svg .arch-minor>.iso-edge{stroke:var(--arch-ink-2);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .arch-ghost>.iso-fill,[data-arch] .iso-svg .arch-ghost>.iso-top,[data-arch] .iso-svg .arch-ghost>.iso-shade{fill:var(--arch-face)}
+[data-arch] .iso-svg .arch-ghost>.iso-edge,[data-arch] .iso-svg .arch-ghost .iso-line{stroke:var(--arch-ghost);stroke-width:var(--pen-ghost)}
+[data-arch] .iso-svg .arch-poche>.iso-fill,[data-arch] .iso-svg .arch-poche>.iso-top,[data-arch] .iso-svg .arch-poche>.iso-shade{fill:var(--arch-poche)}
+[data-arch] .iso-svg .arch-poche>.iso-edge,[data-arch] .iso-svg .arch-poche .iso-line{stroke:var(--arch-poche)}
+[data-arch] .iso-svg .arch-accent>.iso-fill,[data-arch] .iso-svg .arch-accent>.iso-top,[data-arch] .iso-svg .arch-accent>.iso-shade{fill:var(--arch-accent-fill)}
+[data-arch] .iso-svg .arch-accent>.iso-shade[data-shade="0"]{fill:color-mix(in srgb,var(--arch-accent-fill) 70%,var(--arch-accent))}
+[data-arch] .iso-svg .arch-accent>.iso-edge,[data-arch] .iso-svg .arch-accent .iso-line{stroke:var(--arch-accent)}
+
+/* the subject's silhouette: stroked fills painted first, so only the outer half survives */
+[data-arch] .iso-svg .arch-profile{fill:none;stroke:var(--arch-ink);stroke-width:calc(var(--pen-profile) * 2);stroke-linejoin:round;stroke-linecap:round}
+[data-arch] .iso-svg .arch-face{stroke:none}
+[data-arch] .iso-svg .arch-face[data-face="accent"]{fill:var(--arch-accent-fill)}
+[data-arch] .iso-svg .arch-face[data-face="shade"]{fill:var(--arch-shade-b)}
+[data-arch] .iso-svg .arch-face[data-face="wash"]{fill:var(--arch-accent-wash)}
+[data-arch] .iso-svg .arch-face[data-face="poche"]{fill:var(--arch-poche)}
+[data-arch] .iso-svg .arch-flat>.iso-shade{fill:var(--arch-face)}
+/* the counterexample, for the specimen only: one weight, no hierarchy */
+[data-arch] .iso-svg.arch-oneweight [data-pen],[data-arch] .iso-svg.arch-oneweight .iso-line,[data-arch] .iso-svg.arch-oneweight .iso-edge{stroke:var(--arch-ink-2);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg.arch-oneweight .iso-shade{fill:var(--arch-face)}
+[data-arch] .iso-svg .arch-ground{fill:var(--arch-ground);stroke:none}
+[data-arch] .iso-svg .arch-shadow{fill:var(--arch-shadow);stroke:none}
+[data-arch] .iso-svg .arch-stipple{fill:var(--arch-stipple);stroke:none}
+[data-arch] .iso-svg .arch-person{fill:var(--arch-person);stroke:none}
+[data-arch] .iso-svg .arch-zone{fill:var(--arch-accent-fill);opacity:.55;stroke:none}
+
+/* ── arch-kit lines: every drawn line carries a pen ──────────────────────── */
+[data-arch] .iso-svg [data-pen]{fill:none;stroke:var(--arch-ink);stroke-linecap:round;stroke-linejoin:round}
+[data-arch] .iso-svg .arch-solid-2d[data-pen]{fill:var(--arch-face)}
+[data-arch] .iso-svg [data-pen="cut"]{stroke-width:var(--pen-cut);stroke-linecap:square;stroke-linejoin:miter}
+[data-arch] .iso-svg [data-pen="profile"]{stroke-width:var(--pen-profile)}
+[data-arch] .iso-svg [data-pen="edge"]{stroke-width:var(--pen-edge)}
+[data-arch] .iso-svg [data-pen="detail"]{stroke:var(--arch-ink-2);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg [data-pen="surface"]{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg [data-pen="hidden"]{stroke:var(--arch-ink-2);stroke-width:var(--pen-detail);stroke-dasharray:4 3;stroke-linecap:butt}
+[data-arch] .iso-svg [data-pen="center"]{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface);stroke-dasharray:12 3 2 3;stroke-linecap:butt}
+[data-arch] .iso-svg [data-pen="ghost"]{stroke:var(--arch-ghost);stroke-width:var(--pen-ghost)}
+[data-arch] .iso-svg [data-pen="dim"]{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg [data-pen="leader"]{stroke:var(--arch-accent);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg [data-pen="travel"]{stroke:var(--arch-accent);stroke-width:var(--pen-detail);stroke-dasharray:3 3;stroke-linecap:butt}
+[data-arch] .iso-svg [data-pen="ray"]{stroke:var(--arch-accent);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .arch-glyph{fill:var(--arch-ink);stroke:none}
+[data-arch] .iso-svg .arch-glyph[data-tone="accent"]{fill:var(--arch-accent)}
+[data-arch] .iso-svg .arch-glyph[data-tone="soft"]{fill:var(--arch-ink-3)}
+[data-arch] .iso-svg .arch-dot{fill:var(--arch-accent);stroke:none}
+[data-arch] .iso-svg .arch-ring{fill:var(--arch-sheet);stroke:var(--arch-ink);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .arch-ring[data-tone="accent"]{stroke:var(--arch-accent)}
+/* poché is a cut: outlined with the cut pen, then filled */
+[data-arch] .iso-svg .arch-poche-2d{fill:var(--arch-poche);stroke:var(--arch-poche);stroke-width:var(--pen-cut);stroke-linejoin:miter}
+[data-arch] .iso-svg .arch-solid-2d{fill:var(--arch-face)}
+[data-arch] .iso-svg .arch-tone-2d{fill:var(--arch-shade-a);stroke:none}
+[data-arch] .iso-svg .arch-hatch{stroke:none}
+[data-arch] .iso-svg .arch-swatch{stroke:var(--arch-ink-2);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg text{font-family:var(--arch-label-font);fill:var(--arch-ink-2);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+[data-arch] .iso-svg text[data-role="key"]{fill:var(--arch-accent);font-weight:500}
+[data-arch] .iso-svg text[data-role="bubble"]{fill:var(--arch-ink)}
+[data-arch] .iso-svg text[data-role="caps"]{text-transform:uppercase;letter-spacing:.08em}
+
+/* hatch patterns live in <defs>: their strokes scale with the drawing, never non-scaling */
+[data-arch] .iso-svg pattern *{vector-effect:none}
+[data-arch] .iso-svg pattern .arch-h{fill:none;stroke:var(--arch-ink-3);stroke-width:.45}
+[data-arch] .iso-svg pattern .arch-h-ink{fill:none;stroke:var(--arch-ink-2);stroke-width:.5}
+[data-arch] .iso-svg pattern .arch-h-dot{fill:var(--arch-ink-3);stroke:none}
+[data-arch] .iso-svg pattern .arch-h-ground{fill:var(--arch-sheet);stroke:none}
+
+/* ── the sheet ────────────────────────────────────────────────────────────── */
+[data-arch] .arch-sheet{
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr) 196px;gap:0;
+  background:var(--arch-sheet);color:var(--arch-ink-2);font:13px/1.5 var(--arch-label-font);
+  box-shadow:0 0 0 1px var(--arch-ink);margin:0;
+}
+[data-arch] .arch-sheet>.arch-field-area{padding:28px 32px 24px;display:grid;gap:28px;min-width:0;border-right:1px solid var(--arch-ink)}
+[data-arch] .arch-cells{display:grid;gap:28px 36px;align-items:start;min-width:0}
+[data-arch] .arch-sheet[data-grid="single"] .arch-cells{grid-template-columns:minmax(0,1fr)}
+[data-arch] .arch-sheet[data-grid="multi"] .arch-cells{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-arch] .arch-sheet[data-grid="anchored"] .arch-cells{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+[data-arch] .arch-sheet[data-grid="modular"] .arch-cells{grid-template-columns:repeat(3,minmax(0,1fr))}
+[data-arch] .arch-sheet[data-grid="modular"] .arch-drawing[data-span="2"]{grid-column:span 2}
+[data-arch] .arch-sheet[data-grid="modular"] .arch-drawing[data-rows="2"]{grid-row:span 2}
+[data-arch] .arch-drawing{margin:0;min-width:0;display:grid;gap:12px}
+[data-arch] .arch-drawing>.iso-svg,[data-arch] .arch-drawing svg.iso-svg{width:100%;height:auto}
+[data-arch] .arch-dtitle{display:grid;grid-template-columns:30px minmax(0,1fr);gap:0 10px;align-items:center;max-width:420px}
+[data-arch] .arch-dtitle .arch-n{grid-row:span 2;width:30px;height:30px;border:1px solid var(--arch-ink);border-radius:50%;display:grid;place-items:center;font:600 14px/1 var(--arch-title-font);color:var(--arch-ink)}
+[data-arch] .arch-dtitle .arch-name{font:600 15px/1.1 var(--arch-title-font);letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink);border-bottom:1px solid var(--arch-ink);padding-bottom:3px}
+[data-arch] .arch-dtitle .arch-scale{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink-3);padding-top:3px}
+[data-arch] .arch-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 32px;border-top:1px solid var(--arch-ink-3);padding-top:14px}
+[data-arch] .arch-legend{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:12.5px}
+[data-arch] .arch-legend li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:baseline}
+[data-arch] .arch-legend .arch-k{color:var(--arch-accent);font-weight:600;font-variant-numeric:tabular-nums}
+[data-arch] .arch-legend .arch-v{color:var(--arch-ink-3);font-variant-numeric:tabular-nums}
+[data-arch] .arch-note{margin:0;font-size:12px;color:var(--arch-ink-3);max-width:46ch}
+[data-arch] .arch-titleblock{display:flex;flex-direction:column;font-size:11px;color:var(--arch-ink-2)}
+[data-arch] .arch-titleblock>div{padding:10px 14px;border-bottom:1px solid var(--arch-ink-3)}
+[data-arch] .arch-titleblock>div:last-child{border-bottom:0}
+[data-arch] .arch-titleblock .arch-tb-label{display:block;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--arch-ink-3);margin-bottom:3px}
+[data-arch] .arch-titleblock .arch-tb-project{font:600 17px/1.05 var(--arch-title-font);letter-spacing:.04em;text-transform:uppercase;color:var(--arch-ink)}
+[data-arch] .arch-titleblock .arch-tb-title{font:500 13px/1.25 var(--arch-title-font);letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink)}
+[data-arch] .arch-titleblock .arch-tb-sheet{margin-top:auto;font:600 34px/1 var(--arch-title-font);letter-spacing:.02em;color:var(--arch-ink)}
+[data-arch] .arch-titleblock .arch-tb-spacer{flex:1;border-bottom:1px solid var(--arch-ink-3)}
+[data-arch] .arch-readout{font-variant-numeric:tabular-nums;color:var(--arch-ink)}
+[data-arch] .arch-control{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12px}
+[data-arch] .arch-control input[type="range"]{width:100%;accent-color:var(--arch-accent)}
+[data-arch] .arch-control button{font:inherit;font-size:11px;letter-spacing:.08em;text-transform:uppercase;background:none;border:1px solid var(--arch-ink-3);padding:5px 10px;color:var(--arch-ink);cursor:pointer}
+[data-arch] .arch-control :focus-visible{outline:2px solid var(--arch-accent);outline-offset:2px}
+
+/* specimen tables (pen table, index) */
+[data-arch] .arch-table{width:100%;border-collapse:collapse;font-size:12.5px}
+[data-arch] .arch-table th{font:600 10.5px/1.2 var(--arch-label-font);letter-spacing:.12em;text-transform:uppercase;color:var(--arch-ink-3);text-align:left;padding:0 10px 8px 0;border-bottom:1px solid var(--arch-ink)}
+[data-arch] .arch-table td{padding:9px 10px 9px 0;border-bottom:1px solid color-mix(in srgb,var(--arch-ink-3) 35%,transparent);vertical-align:middle}
+[data-arch] .arch-table td:first-child{font:600 13px/1.2 var(--arch-title-font);letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink);white-space:nowrap}
+[data-arch] .arch-table .arch-sample{width:120px;height:14px;display:block}
+[data-arch] .arch-table .arch-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+[data-arch] .arch-swatch-row{display:flex;flex-wrap:wrap;gap:6px}
+[data-arch] .arch-chip{display:grid;gap:4px;font-size:10.5px;color:var(--arch-ink-3);font-variant-numeric:tabular-nums}
+[data-arch] .arch-chip i{display:block;width:56px;height:36px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--arch-ink) 18%,transparent)}
+@media (max-width:640px){[data-arch] .arch-table .arch-hide-sm{display:none}}
+[data-arch] .arch-typespec{display:grid;gap:18px;align-content:start}
+[data-arch] .arch-typespec p{margin:2px 0 0}
+[data-arch] .arch-typespec .arch-tb-label{display:block;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--arch-ink-3)}
+[data-arch] .arch-typespec-title{font:600 22px/1.1 var(--arch-title-font);letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink)}
+[data-arch] .arch-typespec-label{font-size:12.5px;line-height:18px;color:var(--arch-ink-2)}
+[data-arch] .arch-typespec .arch-k{color:var(--arch-accent);font-weight:600;margin-right:8px}
+[data-arch] .arch-hatchgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px 12px}
+[data-arch] .arch-hatchchip{display:grid;gap:4px;font-size:11px;color:var(--arch-ink-2)}
+[data-arch] .arch-hatchchip svg{width:100%;height:auto}
+
+/* the sheet collapses like a set reduced to a booklet: drawings stack, the title block drops under them */
+@media (max-width:900px){
+  [data-arch] .arch-sheet{grid-template-columns:minmax(0,1fr)}
+  [data-arch] .arch-sheet>.arch-field-area{border-right:0;border-bottom:1px solid var(--arch-ink);padding:20px 18px 18px}
+  [data-arch] .arch-titleblock{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-arch] .arch-titleblock>div{border-bottom:1px solid var(--arch-ink-3)}
+  [data-arch] .arch-titleblock>div:nth-child(odd){border-right:1px solid var(--arch-ink-3)}
+  [data-arch] .arch-titleblock .arch-tb-spacer{display:none}
+  [data-arch] .arch-titleblock .arch-tb-sheet{font-size:26px;margin-top:0}
+}
+@media (max-width:640px){
+  .iso[data-arch],[data-arch]{--pen-k:.8}
+  [data-arch] .arch-sheet[data-grid] .arch-cells{grid-template-columns:minmax(0,1fr)}
+  [data-arch] .arch-sheet[data-grid="modular"] .arch-drawing[data-span="2"],[data-arch] .arch-sheet[data-grid="modular"] .arch-drawing[data-rows="2"]{grid-column:auto;grid-row:auto}
+}

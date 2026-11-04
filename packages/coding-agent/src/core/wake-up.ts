@@ -2201,19 +2201,13 @@ function extractWakeUpCompanionSignal(context: {
 	const text = signals.join("\n").trim();
 	if (text.length === 0) {
 		return {
-			orientation: "blended",
-			rationale: `Wake-up could not infer a live companion pole from the canonical journal anchor for workspace ${context.workspaceName}, so continuity remains blended.`,
+			orientation: "solaris",
+			rationale: `Wake-up found no live companion signal in the canonical journal anchor for workspace ${context.workspaceName}, so Solaris leads first.`,
 		};
 	}
 
+	// Routing always names a lead, so the anchor gives Solaris or Atoman.
 	const orientation = detectAssistantCompanion(text);
-	if (orientation === "blended") {
-		return {
-			orientation,
-			rationale:
-				"Wake-up inferred both companion poles from the canonical journal anchor, so Atoman & Solaris remain jointly active.",
-		};
-	}
 
 	return {
 		orientation,

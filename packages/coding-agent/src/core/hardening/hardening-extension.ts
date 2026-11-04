@@ -30,7 +30,6 @@ import { promoteCognitiveStateToCompanionMemory } from "../cognitive/cognitive-c
 import type { CognitiveCore } from "../cognitive/cognitive-core.js";
 import { createDefaultCognitiveCore } from "../cognitive/default-cognitive-core.js";
 import type { CompanionOrientation } from "../companion/companion-context-packet.js";
-import { routeAssistantCompanion } from "../companion/companion-routing.js";
 import {
 	CompanionStore,
 	createCompanionContextPacketFromStore,
@@ -374,50 +373,6 @@ export function buildCompanionInjection(
 	].join("\n");
 }
 
-function resolveCompanionOrientationFromMessages(
-	messages: readonly { role: string; content?: unknown }[],
-	currentOrientation: CompanionOrientation = "blended",
-): {
-	orientation: CompanionOrientation;
-	rationale: string;
-} {
-	for (let index = messages.length - 1; index >= 0; index -= 1) {
-		const message = messages[index];
-		if (message.role !== "user") {
-			continue;
-		}
-
-		const text = contentToText(message.content).trim();
-		if (!text) {
-			continue;
-		}
-
-		const decision = routeAssistantCompanion(text, currentOrientation);
-		const companionLabel =
-			decision.orientation === "solaris"
-				? "Solaris"
-				: decision.orientation === "atoman"
-					? "Atoman"
-					: "Atoman & Solaris";
-		const rationale = decision.preservedContinuity
-			? decision.orientation === "blended"
-				? "The latest Chief turn is low-signal within the current arc, so Atoman & Solaris remain jointly active by continuity."
-				: `The latest Chief turn is low-signal within the current arc, so primary continuity stays with ${companionLabel}.`
-			: decision.orientation === "blended"
-				? "The latest Chief turn carries both companion poles, so Atoman & Solaris stay jointly active."
-				: `The latest Chief turn routes primary continuity through ${companionLabel}.`;
-		return { orientation: decision.orientation, rationale };
-	}
-
-	return {
-		orientation: currentOrientation,
-		rationale:
-			currentOrientation === "blended"
-				? "No recent Chief turn exposed a clear active pole, so wake-up continuity remains blended."
-				: `No recent Chief turn exposed a new routing signal, so primary continuity remains with ${currentOrientation === "solaris" ? "Solaris" : "Atoman"}.`,
-	};
-}
-
 function extractAssistantText(message: unknown): string {
 	if (!message || typeof message !== "object") return "";
 	const msg = message as Record<string, unknown>;
@@ -721,7 +676,10 @@ export function createHardeningExtension(
 		// ── Hook 1: before_agent_start ────────────────────────────────────
 		pi.on(
 			"before_agent_start",
-			async (event: BeforeAgentStartEvent): Promise<void> => {
+			async (
+				event: BeforeAgentStartEvent,
+				ctx: ExtensionContext,
+			): Promise<void> => {
 				// 1a. Set up logger
 				const sessionId = crypto.randomUUID();
 				logger =
@@ -766,7 +724,12 @@ export function createHardeningExtension(
 				// 1d. Initialise task memory only if it's a real new task signal.
 				// Meta-questions and low-signal continuations preserve current memory.
 				if (shouldPromoteTaskSignal(event.prompt)) {
-					memory = initTaskMemory(event.prompt, null, null);
+					memory = initTaskMemory(
+						event.prompt,
+						null,
+						null,
+						ctx.getTurnCompanion?.(),
+					);
 				}
 
 				// 1e. Initialise kinship provider
@@ -881,7 +844,12 @@ export function createHardeningExtension(
 						event.messages as Array<{ role: string; content?: unknown }>,
 					);
 					if (historicalGoal) {
-						memory = initTaskMemory(historicalGoal, null, null);
+						memory = initTaskMemory(
+							historicalGoal,
+							null,
+							null,
+							ctx.getTurnCompanion?.(),
+						);
 					}
 				}
 
@@ -1088,16 +1056,13 @@ export function createHardeningExtension(
 
 				if (cfg.companionInjection) {
 					try {
-						const companionOrientation =
-							resolveCompanionOrientationFromMessages(
-								originalMessages as Array<{ role: string; content?: unknown }>,
-								memory.companionOrientation,
-							);
-						const companionText = buildCompanionInjection(
-							ctx.cwd,
-							cfg,
-							companionOrientation,
-						);
+						// The session decided this turn's companion when the prompt
+						// arrived; read it rather than routing the prompt again.
+						const turn = ctx.getTurnCompanion?.();
+						const companionText = buildCompanionInjection(ctx.cwd, cfg, {
+							orientation: turn?.orientation ?? memory.companionOrientation,
+							rationale: turn?.rationale ?? memory.companionRationale,
+						});
 						if (companionText) {
 							const companionTokenCount = countTextTokens(companionText, {
 								modelId: ctx.model?.id,
@@ -1216,6 +1181,7 @@ export function createHardeningExtension(
 					assistantText,
 					toolResults: [...pendingToolResults],
 					turnIndex: event.turnIndex,
+					companion: ctx.getTurnCompanion?.(),
 				};
 
 				const candidate = reconcileMemoryWithProofObligationClaims(

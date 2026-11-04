@@ -1,4 +1,10 @@
 export {
+	type ArtifactToolInput,
+	type ArtifactToolOptions,
+	createArtifactTool,
+	createArtifactToolDefinition,
+} from "./artifact.js";
+export {
 	type BashOperations,
 	type BashSpawnContext,
 	type BashSpawnHook,
@@ -128,6 +134,13 @@ export {
 import type { AgentTool } from "@twin-sparrow/agent";
 import type { ToolDefinition } from "../extensions/types.js";
 import {
+	type ArtifactToolOptions,
+	artifactTool,
+	artifactToolDefinition,
+	createArtifactTool,
+	createArtifactToolDefinition,
+} from "./artifact.js";
+import {
 	type BashToolOptions,
 	bashTool,
 	bashToolDefinition,
@@ -185,10 +198,23 @@ import {
 export type Tool = AgentTool<any, any>;
 export type ToolDef = ToolDefinition<any, any>;
 
-export const codingTools: Tool[] = [readTool, bashTool, editTool, writeTool];
-export const readOnlyTools: Tool[] = [readTool, grepTool, findTool, lsTool];
+export const codingTools: Tool[] = [
+	readTool,
+	bashTool,
+	editTool,
+	writeTool,
+	artifactTool,
+];
+export const readOnlyTools: Tool[] = [
+	readTool,
+	grepTool,
+	findTool,
+	lsTool,
+	createArtifactTool(process.cwd(), { readOnly: true }),
+];
 
 export const allTools = {
+	artifact: artifactTool,
 	read: readTool,
 	bash: bashTool,
 	browser_harness_run: browserHarnessRunTool,
@@ -201,6 +227,7 @@ export const allTools = {
 };
 
 export const allToolDefinitions = {
+	artifact: artifactToolDefinition,
 	read: readToolDefinition,
 	bash: bashToolDefinition,
 	browser_harness_run: browserHarnessRunToolDefinition,
@@ -224,13 +251,14 @@ export function getDefaultActiveToolNames(
 	env: NodeJS.ProcessEnv = process.env,
 ): ToolName[] {
 	return isExtendParseConfigured(env)
-		? ["read", "bash", "edit", "write", "extend_parse"]
-		: ["read", "bash", "edit", "write"];
+		? ["read", "bash", "edit", "write", "artifact", "extend_parse"]
+		: ["read", "bash", "edit", "write", "artifact"];
 }
 
 export interface ToolsOptions {
 	read?: ReadToolOptions;
 	bash?: BashToolOptions;
+	artifact?: ArtifactToolOptions;
 }
 
 export function createCodingToolDefinitions(
@@ -242,6 +270,7 @@ export function createCodingToolDefinitions(
 		createBashToolDefinition(cwd, options?.bash),
 		createEditToolDefinition(cwd),
 		createWriteToolDefinition(cwd),
+		createArtifactToolDefinition(cwd, options?.artifact),
 	];
 }
 
@@ -254,6 +283,7 @@ export function createReadOnlyToolDefinitions(
 		createGrepToolDefinition(cwd),
 		createFindToolDefinition(cwd),
 		createLsToolDefinition(cwd),
+		createArtifactToolDefinition(cwd, { ...options?.artifact, readOnly: true }),
 	];
 }
 
@@ -262,6 +292,7 @@ export function createAllToolDefinitions(
 	options?: ToolsOptions,
 ): Record<ToolName, ToolDef> {
 	return {
+		artifact: createArtifactToolDefinition(cwd, options?.artifact),
 		read: createReadToolDefinition(cwd, options?.read),
 		bash: createBashToolDefinition(cwd, options?.bash),
 		browser_harness_run: createBrowserHarnessRunToolDefinition(cwd),
@@ -280,6 +311,7 @@ export function createCodingTools(cwd: string, options?: ToolsOptions): Tool[] {
 		createBashTool(cwd, options?.bash),
 		createEditTool(cwd),
 		createWriteTool(cwd),
+		createArtifactTool(cwd, options?.artifact),
 	];
 }
 
@@ -292,6 +324,7 @@ export function createReadOnlyTools(
 		createGrepTool(cwd),
 		createFindTool(cwd),
 		createLsTool(cwd),
+		createArtifactTool(cwd, { ...options?.artifact, readOnly: true }),
 	];
 }
 
@@ -300,6 +333,7 @@ export function createAllTools(
 	options?: ToolsOptions,
 ): Record<ToolName, Tool> {
 	return {
+		artifact: createArtifactTool(cwd, options?.artifact),
 		read: createReadTool(cwd, options?.read),
 		bash: createBashTool(cwd, options?.bash),
 		browser_harness_run: createBrowserHarnessRunTool(cwd),

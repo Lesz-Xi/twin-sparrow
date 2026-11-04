@@ -18,11 +18,13 @@ import type {
 import { convertToLlm } from "./messages.js";
 import { ModelRegistry } from "./model-registry.js";
 import { findInitialModel } from "./model-resolver.js";
+import { NativeArtifactStore } from "./native-artifacts/store.js";
 import type { ResourceLoader } from "./resource-loader.js";
 import { DefaultResourceLoader } from "./resource-loader.js";
 import { getDefaultSessionDir, SessionManager } from "./session-manager.js";
 import { SettingsManager } from "./settings-manager.js";
 import { time } from "./timings.js";
+import { getArtifactToolOptions } from "./tools/artifact.js";
 import {
 	allTools,
 	bashTool,
@@ -70,7 +72,7 @@ export interface CreateAgentSessionOptions {
 	/** Models available for cycling (Ctrl+P in interactive mode) */
 	scopedModels?: Array<{ model: Model<any>; thinkingLevel?: ThinkingLevel }>;
 
-	/** Built-in tools to use. Default: read, bash, edit, write; also extend_parse when EXTEND_API_KEY is set. */
+	/** Built-in tools to use. Default: read, bash, edit, write, artifact; also extend_parse when EXTEND_API_KEY is set. */
 	tools?: Tool[];
 	/** Custom tools to register (in addition to built-in tools). */
 	customTools?: ToolDefinition[];
@@ -109,8 +111,19 @@ export type {
 	SlashCommandSource,
 	ToolDefinition,
 } from "./extensions/index.js";
+export { NativeArtifactStore } from "./native-artifacts/store.js";
+export type {
+	ArtifactRevision,
+	NativeArtifact,
+	NativeArtifactReference,
+} from "./native-artifacts/types.js";
 export type { PromptTemplate } from "./prompt-templates.js";
 export type { Skill } from "./skills.js";
+export {
+	type ArtifactToolOptions,
+	createArtifactTool,
+	createArtifactToolDefinition,
+} from "./tools/artifact.js";
 export type { Tool } from "./tools/index.js";
 
 export {
@@ -402,7 +415,15 @@ export async function createAgentSession(
 		sessionManager.appendThinkingLevelChange(thinkingLevel);
 	}
 
+	const nativeTool = options.tools?.find((tool) => tool.name === "artifact");
+	const nativeOptions = getArtifactToolOptions(nativeTool);
+	if (nativeTool && !nativeOptions)
+		throw new Error(
+			"SDK native artifact tools must be created by createArtifactTool or the built-in tool factories.",
+		);
 	const session = new AgentSession({
+		nativeArtifacts: nativeOptions?.store ?? new NativeArtifactStore(agentDir),
+		nativeArtifactReadOnly: nativeOptions?.readOnly === true,
 		agent,
 		sessionManager,
 		settingsManager,

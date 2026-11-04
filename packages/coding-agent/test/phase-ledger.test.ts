@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { stripAnsiForHitTest as stripAnsi } from "../src/modes/interactive/components/sgr-mouse.js";
 import {
 	formatSkillGateLines,
 	type SkillGateLine,
@@ -45,17 +46,20 @@ describe("skill gate merge (phase ledger)", () => {
 });
 
 describe("phase mark vs aperture", () => {
-	it("aperture uses ⬡ and may include chips", () => {
+	it("aperture is one narration line: its title, then its branches after ·", () => {
 		const aperture = formatThoughtAperture(
 			["Inspect files", "- Check directories", "- Read package details"].join(
 				"\n",
 			),
 		);
-		expect(aperture).toContain("⬡");
-		expect(aperture).toContain("Inspect");
+		expect(aperture).not.toContain("⬡");
+		expect(aperture.split("\n")).toHaveLength(1);
+		expect(stripAnsi(aperture)).toBe(
+			"Inspecting files · Checking directories · Reading package details",
+		);
 	});
 
-	it("phase mark is one quiet thinking line with ⬡, not monologue chips", () => {
+	it("phase mark is one quiet narration line, the title alone", () => {
 		const phase = formatPhaseMark(
 			[
 				"Reading package info",
@@ -64,8 +68,8 @@ describe("phase mark vs aperture", () => {
 				"- By analyzing this we learn more",
 			].join("\n"),
 		);
-		expect(phase).toContain("⬡");
-		expect(phase).not.toMatch(/^\s*·/);
+		expect(phase).not.toContain("⬡");
+		expect(stripAnsi(phase)).toBe("Reading package info");
 		expect(phase).not.toContain("important because");
 		expect(phase.split("\n").length).toBe(1);
 	});
@@ -83,17 +87,16 @@ describe("tool-trace summary modes", () => {
 			{ mode: "aperture" },
 		);
 		const open = card.render(100).join("\n");
-		expect(open).toContain("⬡");
+		expect(stripAnsi(open)).toContain("Assessing architecture review options");
 
 		card.setTraceSummary(
 			["Inspect files", "- Check directories", "- Use ls commands"].join("\n"),
 			{ mode: "phase" },
 		);
-		const mid = card.render(100).join("\n");
-		expect(mid).toContain("⬡");
-		expect(mid).toContain("Inspect");
+		const mid = stripAnsi(card.render(100).join("\n"));
+		expect(mid).not.toContain("⬡");
 		// Phase is title-only — no monologue chips
 		expect(mid).not.toMatch(/Check directories|Use ls/i);
-		expect(mid.split("\n").filter((l) => l.includes("⬡")).length).toBe(1);
+		expect(mid.split("\n").filter((l) => l.includes("Inspect")).length).toBe(1);
 	});
 });

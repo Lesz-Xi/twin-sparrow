@@ -6,6 +6,8 @@ import {
 	truncateToWidth,
 	visibleWidth,
 } from "@twin-sparrow/tui";
+import { NativeArtifactStore } from "../../../core/native-artifacts/store.js";
+import type { NativeArtifactReference } from "../../../core/native-artifacts/types.js";
 import {
 	type ApertureFile,
 	type AperturePreview,
@@ -13,11 +15,16 @@ import {
 	admitApertureFiles,
 	previewAperturePath,
 } from "../context-aperture-files.js";
+import {
+	admitNativeArtifact,
+	verifyNativeArtifactSources,
+} from "../native-artifact-reference.js";
 import type { ContextPickerResult } from "../native-context-picker.js";
 import { theme } from "../theme/theme.js";
 
 export interface ContextApertureOptions {
 	readonly cwd: () => string;
+	readonly nativeArtifactStore?: NativeArtifactStore;
 	readonly invalidate: () => void;
 	readonly shortcut: () => string;
 	readonly working: () => boolean;
@@ -147,6 +154,75 @@ export class ContextAperture {
 		this.view = "menu";
 		this.cursor = 0;
 		this.options.invalidate();
+	}
+	async stageArtifact(
+		reference: NativeArtifactReference,
+		signal?: AbortSignal,
+	): Promise<void> {
+		signal?.throwIfAborted();
+		if (this.busy || this.submitting || this.active)
+			throw new Error(
+				"Finish the current context operation before staging an artifact.",
+			);
+		const generation = ++this.generation;
+		this.busy = true;
+		this.options.invalidate();
+		try {
+			const sources = await admitNativeArtifact(
+				this.options.nativeArtifactStore ?? new NativeArtifactStore(),
+				reference,
+				this.sources,
+			);
+			signal?.throwIfAborted();
+			if (generation !== this.generation || this.submitting)
+				throw new Error("Composer changed; artifact was not staged.");
+			this.sources = sources;
+		} finally {
+			if (generation === this.generation) this.busy = false;
+			this.options.invalidate();
+		}
+	}
+	async validateNativeSources(): Promise<void> {
+		await verifyNativeArtifactSources(
+			this.options.nativeArtifactStore ?? new NativeArtifactStore(),
+			this.sources,
+		);
+	}
+	async refreshNativeArtifacts(): Promise<void> {
+		const generation = this.generation;
+		const store = this.options.nativeArtifactStore ?? new NativeArtifactStore();
+		const sources = await Promise.all(
+			this.sources.map(async (source) => {
+				if (!source.nativeArtifact) return source;
+				try {
+					const manifest = await store.manifest(
+						source.nativeArtifact.artifactId,
+					);
+					return {
+						...source,
+						nativeArtifact: {
+							...source.nativeArtifact,
+							newerAvailable:
+								manifest.head !== source.nativeArtifact.revisionId,
+						},
+					};
+				} catch {
+					return source;
+				} // Send-time validation will surface missing/corrupt records without replacing staged bytes.
+			}),
+		);
+		if (generation === this.generation && !this.submitting)
+			this.sources = sources;
+		this.options.invalidate();
+	}
+	snapshotSubmission(ticket: number): readonly ApertureSource[] {
+		if (!this.submitting || ticket !== this.generation)
+			throw new Error("Composer changed during preparation.");
+		return [...this.sources];
+	}
+	acceptSubmission(ticket: number): void {
+		if (this.submitting && ticket === this.generation)
+			this.finishSubmission(ticket);
 	}
 	private fail(message: string): void {
 		this.notice = message.slice(0, 240);
@@ -321,7 +397,8 @@ export class ContextAperture {
 			this.fail("Finish or cancel context review before sending.");
 			return false;
 		}
-		if (!this.sources.length) return true;
+		if (!this.sources.length || /^\/artifacts(?:\s|$)/.test(text.trim()))
+			return true;
 		if (this.imageCount && this.options.supportsImages?.() === false) {
 			this.fail(
 				"The active model does not support images. Change model or remove the images.",
@@ -472,7 +549,16 @@ export class ContextAperture {
 		this.options.invalidate();
 		return true;
 	}
-	private fileDetails(file: ApertureFile): string[] {
+	private fileDetails(file: ApertureFile | ApertureSource): string[] {
+		if ("nativeArtifact" in file && file.nativeArtifact)
+			return [
+				file.nativeArtifact.title,
+				`native artifact ${file.nativeArtifact.artifactId}`,
+				`revision r${file.nativeArtifact.revision} · ${file.nativeArtifact.revisionId}`,
+				`project ${file.nativeArtifact.project}`,
+				`${file.bytes} UTF-8 source bytes · Not sent · ${file.nativeArtifact.newerAvailable ? "newer revision available; this version stays pinned" : "exact saved revision"}`,
+				"Source bytes, not a rendered-page capture. Active preview rendering is blocked.",
+			];
 		return [
 			file.path,
 			`local ${file.mediaType === "image" ? "image candidate" : "UTF-8 text candidate"} · ${file.locality}`,
@@ -500,10 +586,26 @@ export class ContextAperture {
 				).render(columns),
 			);
 		if (!this.active) {
-			for (const source of this.sources.slice(0, 3))
+			for (const source of this.sources.slice(0, 3)) {
+				const artifact = source.nativeArtifact;
+				const tail = artifact
+					? ` · r${artifact.revision}${columns >= 40 ? ` · ${source.bytes} B source` : ""} · Not sent${artifact.newerAvailable ? (columns >= 100 ? " · newer available; pinned" : columns >= 55 ? " · newer exists" : "") : ""}`
+					: " · current-turn";
+				const title = artifact?.title ?? path.basename(source.path);
 				lines.push(
-					theme.fg("muted", `${path.basename(source.path)} · current-turn`),
+					truncateToWidth(
+						theme.fg(
+							"muted",
+							truncateToWidth(
+								title,
+								Math.max(1, columns - visibleWidth(tail)),
+								"…",
+							) + tail,
+						),
+						columns,
+					),
 				);
+			}
 			if (this.sources.length > 3)
 				lines.push(
 					theme.fg(
@@ -535,9 +637,10 @@ export class ContextAperture {
 						? ["Select model", "Cycle reasoning level"]
 						: [
 								"+ context — file or folder",
-								...this.sources.map(
-									(source) =>
-										`${path.basename(source.path)} · ${path.dirname(source.path)}`,
+								...this.sources.map((source) =>
+									source.nativeArtifact
+										? `${source.nativeArtifact.title} · r${source.nativeArtifact.revision} · Not sent`
+										: `${path.basename(source.path)} · ${path.dirname(source.path)}`,
 								),
 								"Model / reasoning",
 								"Send draft",

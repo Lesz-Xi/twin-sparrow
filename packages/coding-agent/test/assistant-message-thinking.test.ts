@@ -39,10 +39,11 @@ describe("formatThoughtAperture", () => {
 			].join("\n"),
 		);
 		expect(aperture).not.toMatch(/Reasoning/i);
-		expect(aperture).toContain("⬡");
+		expect(aperture).not.toContain("⬡");
+		expect(aperture.split("\n")).toHaveLength(1);
 	});
 
-	test("renders title plus chip line for multiple branches", () => {
+	test("renders the title and its branches on one line", () => {
 		const aperture = formatThoughtAperture(
 			[
 				"Map monorepo architecture",
@@ -52,10 +53,9 @@ describe("formatThoughtAperture", () => {
 			].join("\n"),
 		);
 		expect(aperture).toContain("Mapping monorepo architecture");
-		// Chip mode: branches on one line joined by ·
+		// Branches follow the title on its line, joined by ·
 		expect(aperture).toMatch(/·/);
-		const lines = aperture.split("\n");
-		expect(lines.length).toBeLessThanOrEqual(2);
+		expect(aperture.split("\n")).toHaveLength(1);
 	});
 
 	test("focuses a compound imperative on its active operation", () => {
@@ -78,7 +78,7 @@ describe("formatThoughtAperture", () => {
 		expect(aperture.toLowerCase()).not.toContain("we think");
 		expect(aperture.toLowerCase()).not.toContain("possibility of");
 		expect(aperture).toContain("architecture review skills");
-		expect(aperture).toContain("⬡");
+		expect(aperture).not.toContain("⬡");
 	});
 
 	test("strips corporate monologue theater from wake-up chips", () => {
@@ -94,7 +94,7 @@ describe("formatThoughtAperture", () => {
 		expect(aperture.toLowerCase()).not.toContain("crucial");
 		expect(aperture.toLowerCase()).not.toContain("utilize");
 		expect(aperture.toLowerCase()).not.toContain("systematic approach");
-		// At most title + one chip line
-		expect(aperture.split("\n").length).toBeLessThanOrEqual(2);
+		// One narration line
+		expect(aperture.split("\n")).toHaveLength(1);
 	});
 });

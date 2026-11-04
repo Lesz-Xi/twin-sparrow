@@ -10,7 +10,10 @@
  * - Zero runtime dependencies beyond Node built-ins.
  */
 
-import { routeAssistantCompanion } from "../companion/companion-routing.js";
+import {
+	type CompanionRoutingDecision,
+	routeAssistantCompanion,
+} from "../companion/companion-routing.js";
 import {
 	type MemoryCandidate,
 	memoryItemsFromTaskMemory,
@@ -100,12 +103,17 @@ function buildCompanionRationale(
 	);
 }
 
+/**
+ * A new task's memory. `companion` is the session's decision for the prompt
+ * that opened it; the goal is routed here only where no session decided.
+ */
 export function initTaskMemory(
 	goal: string,
 	activeSkill: string | null,
 	activeRole: string | null = null,
+	companion?: CompanionRoutingDecision,
 ): TaskMemory {
-	const companionDecision = routeAssistantCompanion(goal);
+	const companionDecision = companion ?? routeAssistantCompanion(goal);
 	return {
 		taskId: crypto.randomUUID(),
 		originalGoal: truncateField(goal, MAX_GOAL_CHARS),

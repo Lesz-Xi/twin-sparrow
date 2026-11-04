@@ -23,8 +23,13 @@ describe("AssistantMessageComponent transcript spacing", () => {
 
 		const lines = new AssistantMessageComponent(message).render(80);
 
+		// The breath, then who speaks (unstamped here, so the whole companion), then the prose.
 		expect(lines[0]).toBe("");
-		expect(lines[1]).toContain("I’ll inspect the rendering path first.");
+		expect(lines[1]).toContain("Twin-Sparrow");
+		const prose = lines.findIndex((line) =>
+			line.includes("I’ll inspect the rendering path first."),
+		);
+		expect(prose).toBeGreaterThan(1);
 	});
 
 	it.each([40, 80, 120])(

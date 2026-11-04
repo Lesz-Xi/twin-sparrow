@@ -1,3 +1,5 @@
+import type { CompanionRoutingDecision } from "../companion/companion-routing.js";
+
 /**
  * Shared types for the Pi-Agent Hardening subsystem.
  *
@@ -185,6 +187,11 @@ export interface TurnToolResult {
 
 /** Structured representation of a turn's output for memory updates. */
 export interface TurnOutput {
+	/**
+	 * The turn's companion, as the session decided it when the prompt arrived.
+	 * Memory records it; it never routes the assistant's own text again.
+	 */
+	companion?: CompanionRoutingDecision;
 	/** Assistant's response text (all text content joined). */
 	assistantText: string;
 	/** Tool results collected via tool_result event. */

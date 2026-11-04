@@ -153,6 +153,14 @@ import {
 	getNextFocusMode,
 } from "../../core/focus-mode-context.js";
 import {
+	type LoadedFocusModeDoctrine,
+	loadFocusModeDoctrine,
+} from "../../core/focus-mode-doctrine.js";
+import {
+	extractNextMode,
+	FocusModeProposals,
+} from "../../core/focus-mode-proposal.js";
+import {
 	FooterDataProvider,
 	type ReadonlyFooterDataProvider,
 } from "../../core/footer-data-provider.js";
@@ -173,6 +181,10 @@ import {
 	findExactModelReferenceMatch,
 	resolveModelScope,
 } from "../../core/model-resolver.js";
+import {
+	ArtifactPreviewHost,
+	exportArtifactSource,
+} from "../../core/native-artifacts/preview.js";
 import { DefaultPackageManager } from "../../core/package-manager.js";
 import {
 	type ClaimCandidate,
@@ -233,7 +245,10 @@ import {
 	createDefaultSkillLoopStore,
 	runLearnSkillFromSessionCommand,
 } from "../../core/skill-loop/index.js";
-import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.js";
+import {
+	BUILTIN_SLASH_COMMANDS,
+	isShownInSlashPalette,
+} from "../../core/slash-commands.js";
 import type { SourceInfo } from "../../core/source-info.js";
 import { getBrowserHarnessConfiguration } from "../../core/tools/browser-harness-run.js";
 import type { TruncationResult } from "../../core/tools/truncate.js";
@@ -261,6 +276,7 @@ import {
 import { AdmissionInstrumentComponent } from "./components/admission-instrument.js";
 import { type ArcRecall, readArcRecall } from "./components/arc-recall.js";
 import { ArminComponent } from "./components/armin.js";
+import { ArtifactShelfSelector } from "./components/artifact-shelf-selector.js";
 import {
 	AssistantMessageComponent,
 	formatAssistantThinkingTraceForDisplay,
@@ -284,7 +300,12 @@ import { DynamicBorder } from "./components/dynamic-border.js";
 import { ExtensionEditorComponent } from "./components/extension-editor.js";
 import { ExtensionInputComponent } from "./components/extension-input.js";
 import { ExtensionSelectorComponent } from "./components/extension-selector.js";
+import { FocusModeSelectorComponent } from "./components/focus-mode-selector.js";
 import { FooterComponent } from "./components/footer.js";
+import {
+	getWatchRegistry,
+	setWatchPostureProvider,
+} from "../../core/watches/watch-registry.js";
 import { HelpCardComponent } from "./components/help-card.js";
 import type { HelpSection } from "./components/help-instrument.js";
 import { keyText } from "./components/keybinding-hints.js";
@@ -306,6 +327,7 @@ import {
 	PlanApertureComponent,
 	shouldCaptureAsPlan,
 } from "./components/plan-aperture.js";
+import { PlanTodoComponent, planTodoApplies } from "./components/plan-todo.js";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.js";
 import {
 	deleteWithoutUndo,
@@ -321,13 +343,24 @@ import {
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.js";
 import {
 	greetingForHour,
-	quoteForDay,
+	quoteForOpening,
 	type RecentArc,
+	THRESHOLD_QUOTES,
+	type ThresholdQuote,
 } from "./components/threshold-content.js";
 import {
-	renderThresholdSparrow,
-	SPARROW_BIRD_ROW,
-	SPARROW_WIDTH,
+	BIRD_AT_REST,
+	type BirdPose,
+	BREEZE_MS,
+	BREEZE_TURN_MS,
+	breezeLean,
+	SPARROW_GREETING_MS,
+	sparrowGreeting,
+} from "./components/threshold-motion.js";
+import {
+	type ThresholdSparrow,
+	thresholdBlossom,
+	thresholdSparrow,
 } from "./components/threshold-sparrow.js";
 import { ToolExecutionComponent } from "./components/tool-execution.js";
 import {
@@ -348,6 +381,7 @@ import {
 	getUserMessageImageBlocks,
 	UserMessageComponent,
 } from "./components/user-message.js";
+import { WatchCard } from "./components/watch-card.js";
 import {
 	formatShapingGlyph,
 	formatWorkingWave,
@@ -368,6 +402,7 @@ import {
 	shouldRouteTurnToPlanAperture as planIntentShouldRoute,
 	shouldKeepPlanApertureSticky,
 } from "./plan-intent.js";
+import { PlanReviewLifecycle } from "./plan-review-lifecycle.js";
 import { MAX_REFERENCE_IMAGES } from "./reference-image.js";
 import {
 	arcRecallFromLibraryEntry,
@@ -439,6 +474,7 @@ type SubmittedInput = {
 	text: string;
 	images?: ImageContent[];
 	contextMessages?: AgentMessage[];
+	contextSubmission?: { accept: () => void; reject: () => void };
 };
 
 type ComposerImageSubmission = {
@@ -460,16 +496,11 @@ const PUBLIC_SKILL_ROUTE_SKILL_NAMES = new Set<string>([
 		),
 	),
 ]);
-const HIDDEN_TUI_SLASH_COMMAND_NAMES = new Set<string>([
-	"laminar",
-	"crucible",
-	"why-this",
-]);
 const HIDDEN_TUI_SKILL_COMMAND_NAMES = new Set<string>([]);
 
+/** The palette is Chief's vocabulary; hidden commands still run when typed. */
 function shouldShowSlashCommandInAutocomplete(commandName: string): boolean {
-	const normalized = commandName.trim().replace(/^\/+/, "").toLowerCase();
-	return !HIDDEN_TUI_SLASH_COMMAND_NAMES.has(normalized);
+	return isShownInSlashPalette(commandName);
 }
 
 function shouldShowSkillCommandInAutocomplete(skillName: string): boolean {
@@ -831,7 +862,7 @@ class PromptInputSpacer implements Component {
 	}
 }
 
-class ViewportBottomSpacer implements Component {
+export class ViewportBottomSpacer implements Component {
 	constructor(
 		private readonly tui: TUI,
 		private readonly getTopComponents: () => Component[],
@@ -844,12 +875,15 @@ class ViewportBottomSpacer implements Component {
 	}
 
 	render(width: number): string[] {
+		const heightOf = (component: Component) =>
+			component.render(this.tui.getComponentRenderWidth(component, width))
+				.length;
 		const topHeight = this.getTopComponents().reduce(
-			(sum, component) => sum + component.render(width).length,
+			(sum, component) => sum + heightOf(component),
 			0,
 		);
 		const bottomHeight = this.getBottomComponents().reduce(
-			(sum, component) => sum + component.render(width).length,
+			(sum, component) => sum + heightOf(component),
 			0,
 		);
 		const availableFillerHeight = Math.max(
@@ -924,6 +958,37 @@ export interface StartupBannerOptions {
 	now?: () => Date;
 }
 
+/** The start screen's two marks a click plays: the sparrow and the flower. */
+export type StartScreenMark = "sparrow" | "blossom";
+
+/** Where a mark is painted in the banner's own lines: rows and columns, end exclusive. */
+interface MarkBox {
+	readonly top: number;
+	readonly bottom: number;
+	readonly left: number;
+	readonly right: number;
+}
+
+/** Frames for a playing gesture: thirty a second, enough for its shortest beat. */
+const START_SCREEN_FRAME_MS = 1000 / 30;
+
+/** Where `lines` sit in the painted frame, matched as plain text; undefined when they are not on it. */
+function findPainted(
+	frame: readonly string[],
+	lines: readonly string[],
+): number | undefined {
+	for (let top = 0; top + lines.length <= frame.length; top += 1) {
+		if (
+			lines.every(
+				(line, offset) =>
+					stripAnsiForHitTest(frame[top + offset] ?? "").trimEnd() === line,
+			)
+		)
+			return top;
+	}
+	return undefined;
+}
+
 /**
  * The start screen, a threshold rather than a splash. Top left, the sparrow
  * sits beside three identity lines (name and version, model, cwd); below, a
@@ -934,16 +999,16 @@ export interface StartupBannerOptions {
 export class StartupBannerComponent implements Component {
 	private static readonly MAX_CONTENT_WIDTH = 132;
 	private static readonly AURELIAN_MAX_CONTENT_WIDTH = 118;
-	private static readonly MAX_RECENT_ARCS = 5;
+	private static readonly MAX_RECENT_ARCS = 3;
 	/** Folio sets its front matter about a third of the way across. */
 	private static readonly FRONT_MATTER_INDENT_RATIO = 0.34;
 	private static readonly ADDRESS = "Chief";
-	/** Columns between the mark and the identity lines. */
+	/** Columns between the birds and the identity lines, and between the blossom and the greeting. */
 	private static readonly MARK_GAP = 2;
-	/** Blank rows between the head and the greeting: room to breathe. */
-	private static readonly SECTION_GAP = 4;
-	/** Blank rows between the quote and the threads: a little more, so the list sits lower. */
-	private static readonly THREADS_GAP = 6;
+	/** Blank rows between the head and the greeting: room to breathe, and the greeting low. */
+	private static readonly SECTION_GAP = 7;
+	/** Blank rows between the quote and the threads: more, so the list sits low. */
+	private static readonly THREADS_GAP = 9;
 
 	private recentArcs: RecentArc[] = [];
 	private selectedArc = 0;
@@ -955,9 +1020,25 @@ export class StartupBannerComponent implements Component {
 		ArcRecall | "loading" | "unavailable"
 	>();
 	private readonly now: () => Date;
+	/** Chosen when the start screen opens; only a click on the flower turns it. */
+	private quote: ThresholdQuote;
+	/** The sparrow's greeting, playing since `start` (ms). */
+	private greeting: { readonly start: number } | undefined;
+	/** The breeze, playing since `start`; the quote it turns from shows until the turn. */
+	private breeze:
+		| { readonly start: number; readonly from: ThresholdQuote }
+		| undefined;
+	/** The last frame as rendered, in plain text, and where its marks are: for clicks. */
+	private painted:
+		| {
+				readonly lines: readonly string[];
+				readonly marks: ReadonlyMap<StartScreenMark, MarkBox>;
+		  }
+		| undefined;
 
 	constructor(private readonly options: StartupBannerOptions) {
 		this.now = options.now ?? (() => new Date());
+		this.quote = quoteForOpening(this.now());
 	}
 
 	setRecentArcs(arcs: readonly RecentArc[]): void {
@@ -1040,6 +1121,67 @@ export class StartupBannerComponent implements Component {
 		return lines;
 	}
 
+	/**
+	 * A click on a mark plays its gesture: the sparrow blinks and then hops,
+	 * or a breeze sways the flower and turns the quote to the next one.
+	 * Once per click: false while that gesture is playing, and once the
+	 * conversation has begun, so the line a session opened with stays put.
+	 */
+	play(mark: StartScreenMark): boolean {
+		if (this.threadsDismissed) return false;
+		const at = this.now().getTime();
+		if (mark === "sparrow") {
+			if (this.playing(this.greeting, SPARROW_GREETING_MS, at)) return false;
+			this.greeting = { start: at };
+			return true;
+		}
+		if (this.playing(this.breeze, BREEZE_MS, at)) return false;
+		const next = THRESHOLD_QUOTES.indexOf(this.quote) + 1;
+		this.breeze = { start: at, from: this.quote };
+		this.quote = THRESHOLD_QUOTES[next % THRESHOLD_QUOTES.length] ?? this.quote;
+		return true;
+	}
+
+	/** True while a gesture is playing: the caller keeps frames coming until it ends at rest. */
+	isMoving(): boolean {
+		const at = this.now().getTime();
+		return (
+			this.playing(this.greeting, SPARROW_GREETING_MS, at) ||
+			this.playing(this.breeze, BREEZE_MS, at)
+		);
+	}
+
+	private playing(
+		gesture: { readonly start: number } | undefined,
+		length: number,
+		at: number,
+	): boolean {
+		return gesture !== undefined && at - gesture.start < length;
+	}
+
+	/** The mark painted at a 0-based column of the frame's content line, if any. */
+	markAt(
+		frame: readonly string[],
+		contentLine: number,
+		column: number,
+	): StartScreenMark | undefined {
+		const painted = this.painted;
+		if (!painted) return undefined;
+		const top = findPainted(frame, painted.lines);
+		if (top === undefined) return undefined;
+		const row = contentLine - top;
+		for (const [mark, box] of painted.marks) {
+			if (
+				row >= box.top &&
+				row < box.bottom &&
+				column >= box.left &&
+				column < box.right
+			)
+				return mark;
+		}
+		return undefined;
+	}
+
 	/** The arc Enter would resume, if it can be resumed. */
 	getSelectedArc(): RecentArc | undefined {
 		const arc = this.recentArcs[this.selectedArc];
@@ -1081,55 +1223,102 @@ export class StartupBannerComponent implements Component {
 	}
 
 	/**
-	 * Top left: the mark, then name and version, model, cwd beside it. The
-	 * lines sit beside the bird; the blossom rises above it.
+	 * Top left: the sparrow in its pose, then name and version, model and cwd
+	 * beside it, centred on the bird. Its headroom row, where a hop lands, is
+	 * the banner's blank top line. Returns the sparrow too, so render() knows
+	 * where a click lands.
 	 */
-	private head(width: number): string[] {
-		const markWidth = SPARROW_WIDTH + StartupBannerComponent.MARK_GAP;
-		if (width < markWidth + 12) return this.identityLines(width);
-		const mark = renderThresholdSparrow();
-		const text = this.identityLines(width - markWidth);
-		const rows = Math.max(mark.length, SPARROW_BIRD_ROW + text.length);
-		const lines: string[] = [];
-		for (let row = 0; row < rows; row += 1) {
-			const left = mark[row] ?? " ".repeat(SPARROW_WIDTH);
-			const right = text[row - SPARROW_BIRD_ROW] ?? "";
-			lines.push(
-				`${left}${" ".repeat(StartupBannerComponent.MARK_GAP)}${right}`,
-			);
-		}
-		return lines;
+	private head(
+		width: number,
+		pose: BirdPose,
+	): { lines: string[]; sparrow?: ThresholdSparrow } {
+		const gap = " ".repeat(StartupBannerComponent.MARK_GAP);
+		const sparrow = thresholdSparrow(pose);
+		const textColumn = sparrow.width + gap.length;
+		if (width < textColumn + 12) return { lines: this.identityLines(width) };
+		const bird = sparrow.rows;
+		const text = this.identityLines(width - textColumn);
+		const rows = Math.max(bird.length, text.length);
+		const top = Math.max(0, Math.floor((bird.length - text.length) / 2));
+		return {
+			sparrow,
+			lines: Array.from(
+				{ length: rows },
+				(_, row) =>
+					`${bird[row] ?? " ".repeat(sparrow.width)}${gap}${text[row - top] ?? ""}`,
+			),
+		};
 	}
 
-	private frontMatter(width: number): string[] {
+	/**
+	 * The greeting and the day's quote, set about a third of the way across,
+	 * and the blossom in their margin as a printer's ornament: the bloom beside
+	 * the greeting, the stem down to the author line, two columns before the
+	 * text. It stands only where the front matter is indented, so it never
+	 * moves with the model or the folder. Returns where the blossom stands
+	 * too, so render() knows where a click lands.
+	 */
+	private frontMatter(
+		width: number,
+		lean: number,
+		quote: ThresholdQuote,
+	): {
+		lines: string[];
+		blossom?: {
+			column: number;
+			/** The front-matter row of the blossom's first row. */
+			firstRow: number;
+			width: number;
+			height: number;
+		};
+	} {
 		const now = this.now();
-		const quote = quoteForDay(now);
 		const indentWidth =
 			width >= 72
 				? Math.floor(width * StartupBannerComponent.FRONT_MATTER_INDENT_RATIO)
 				: 0;
-		const indent = " ".repeat(indentWidth);
 		const budget = Math.max(1, width - indentWidth);
-		return [
-			indent +
-				theme.bold(
-					theme.fg(
-						"text",
-						truncateToWidth(
-							`${greetingForHour(now.getHours())}, ${StartupBannerComponent.ADDRESS}.`,
-							budget,
-							"…",
-						),
+		const text = [
+			theme.bold(
+				theme.fg(
+					"text",
+					truncateToWidth(
+						`${greetingForHour(now.getHours())}, ${StartupBannerComponent.ADDRESS}.`,
+						budget,
+						"…",
 					),
 				),
+			),
 			"",
-			indent +
-				theme.italic(
-					theme.fg("muted", truncateToWidth(`"${quote.text}"`, budget, "…")),
-				),
-			indent +
-				theme.fg("dim", truncateToWidth(`— ${quote.author}`, budget, "…")),
+			theme.italic(
+				theme.fg("muted", truncateToWidth(`"${quote.text}"`, budget, "…")),
+			),
+			theme.fg("dim", truncateToWidth(`— ${quote.author}`, budget, "…")),
 		];
+		const blossom = indentWidth > 0 ? thresholdBlossom(lean) : undefined;
+		const column =
+			indentWidth - StartupBannerComponent.MARK_GAP - (blossom?.width ?? 0);
+		if (!blossom || column < 0) {
+			const indent = " ".repeat(indentWidth);
+			return { lines: text.map((line) => (line ? indent + line : line)) };
+		}
+		const gap = " ".repeat(StartupBannerComponent.MARK_GAP);
+		const margin = " ".repeat(column);
+		// The flower stands on the author line: its last row beside the last line.
+		const top = text.length - blossom.rows.length;
+		const lines = text.map((line, row) => {
+			const flower = blossom.rows[row - top] ?? " ".repeat(blossom.width);
+			return `${margin}${flower}${gap}${line}`;
+		});
+		return {
+			lines,
+			blossom: {
+				column,
+				firstRow: top,
+				width: blossom.width,
+				height: blossom.rows.length,
+			},
+		};
 	}
 
 	/**
@@ -1203,19 +1392,57 @@ export class StartupBannerComponent implements Component {
 			{ length: StartupBannerComponent.THREADS_GAP },
 			() => "",
 		);
+		// A gesture in play draws its frame for now; at rest these are the still marks.
+		const at = this.now().getTime();
+		const greeting = this.greeting;
+		const breeze = this.breeze;
+		const pose = greeting ? sparrowGreeting(at - greeting.start) : BIRD_AT_REST;
+		const lean = breeze ? breezeLean(at - breeze.start) : 0;
+		const quote =
+			breeze && at - breeze.start < BREEZE_TURN_MS ? breeze.from : this.quote;
+		const head = this.head(contentWidth, pose);
+		const front = this.frontMatter(contentWidth, lean, quote);
 		const body = [
-			...this.head(contentWidth),
+			...head.lines,
 			...gap,
-			...this.frontMatter(contentWidth),
+			...front.lines,
 			...(arcs.length > 0 ? [...threadsGap, ...arcs] : []),
 		];
-		return [
-			"",
+		const blossom = front.blossom;
+		const firstBlossomRow =
+			head.lines.length + gap.length + (blossom?.firstRow ?? 0);
+		const sparrow = head.sparrow;
+		const lines = [
+			// Blank but for a bird in the air.
+			sparrow?.headroom.trim()
+				? truncateToWidth(pad + sparrow.headroom, lineWidth, "…")
+				: "",
 			...body.map((line) =>
 				line ? truncateToWidth(pad + line, lineWidth, "…") : line,
 			),
 			"",
 		];
+		// Rows in `lines`: the top line comes first, so the body starts at 1.
+		const marks = new Map<StartScreenMark, MarkBox>();
+		if (sparrow)
+			marks.set("sparrow", {
+				top: 1,
+				bottom: 1 + sparrow.rows.length,
+				left: inset,
+				right: inset + sparrow.width,
+			});
+		if (blossom)
+			marks.set("blossom", {
+				top: 1 + firstBlossomRow,
+				bottom: 1 + firstBlossomRow + blossom.height,
+				left: inset + blossom.column,
+				right: inset + blossom.column + blossom.width,
+			});
+		this.painted = {
+			lines: lines.map((line) => stripAnsiForHitTest(line).trimEnd()),
+			marks,
+		};
+		return lines;
 	}
 }
 
@@ -2222,6 +2449,10 @@ export class InteractiveMode {
 	private fdPath: string | undefined;
 	private editorContainer: Container;
 	private promptInputSpacer: Component;
+	/** The watches card: its own band above the prompt card, never a key-taker. */
+	private watchCard?: WatchCard;
+	/** This terminal sends a press for a click (some send only the release). */
+	private pointerPressSeen = false;
 	private viewportBottomSpacer: Component;
 	private footer: FooterComponent;
 	private contextAperture?: ContextAperture;
@@ -2243,6 +2474,14 @@ export class InteractiveMode {
 	// Status line tracking (for mutating immediately-sequential status updates)
 	private lastStatusSpacer: Spacer | undefined = undefined;
 	private lastStatusText: Text | undefined = undefined;
+	/** The next mode a reply proposed, waiting for Chief (plan 10, Phase 5). */
+	private readonly focusModeProposals = new FocusModeProposals();
+	/** The focus mode changed since Chief's last prompt: marked in the footer's focus item. */
+	private focusModeChanged = false;
+	/** Replies that ended a turn this session: the clock for not re-offering a declined mode. */
+	private finalReplies = 0;
+	/** A press on the footer's focus item opened the picker; its release is consumed too. */
+	private footerFocusPressed = false;
 
 	// Streaming message tracking
 	private streamingComponent: AssistantMessageComponent | undefined = undefined;
@@ -2259,6 +2498,7 @@ export class InteractiveMode {
 	private helpCard: HelpCardComponent | undefined = undefined;
 	private helpCardHandle: OverlayHandle | undefined = undefined;
 	private lastPlanBody: string | undefined = undefined;
+	private readonly planReview = new PlanReviewLifecycle();
 	private planApertureAwaitingRevision = false;
 	/** When true, assistant text streams into the aperture instead of the main chat. */
 	private planApertureStreaming = false;
@@ -2311,6 +2551,8 @@ export class InteractiveMode {
 	private transcriptStateRidge: TranscriptStateRidge;
 	/** Operations trail (ctrl+o): automatic live line or explicitly pinned ledger. */
 	private operationRail: OperationRailComponent | undefined = undefined;
+	/** ⌃O todo: replaces the operations index while an approved plan has steps left. */
+	private planTodo: PlanTodoComponent | undefined = undefined;
 	/** Explicit open state; when true the trail stays mounted after work settles. */
 	private operationRailExpanded = false;
 	private operationRailInputUnsubscribe?: () => void;
@@ -2334,6 +2576,10 @@ export class InteractiveMode {
 	private projectSessionsAtStartup: Promise<SessionInfo[]> | undefined;
 	private startupBannerComponent: StartupBannerComponent | undefined =
 		undefined;
+	/** A press on a start-screen mark played it; its release is consumed, not played again. */
+	private startScreenMarkPressed = false;
+	/** The frame clock while a start-screen gesture plays. */
+	private startScreenMotion: ReturnType<typeof setInterval> | undefined;
 
 	// Skill commands: command name -> skill file path
 	private skillCommands = new Map<string, string>();
@@ -2349,6 +2595,7 @@ export class InteractiveMode {
 
 	// Pending multimodal attachments for the active composer state.
 	// The parallel chip-index list is the bridge between visible composer chips and hidden image bytes.
+	private artifactPreview?: ArtifactPreviewHost;
 	private pendingComposerImages: ImageContent[] = [];
 	private pendingComposerImageChipIndexes: number[] = [];
 
@@ -2520,13 +2767,24 @@ export class InteractiveMode {
 				autocompleteMaxVisible,
 				// The band supplies one quiet row above and below the prompt.
 				inputBarMinHeight: 1,
-				placeholder: "Think with your companion, @mention references, /think-different",
+				placeholder:
+					"Think with your companion, @mention references, /think-different",
 			},
 		);
 		this.editor = this.defaultEditor;
 		this.editorContainer = new Container();
 		this.editorContainer.addChild(this.editor as Component);
 		this.promptInputSpacer = new PromptInputSpacer(this.ui);
+		// What is open, and the ledger, in a card of its own above the prompt
+		// card — shown only while the default prompt stands in its place.
+		this.watchCard = new WatchCard(
+			getWatchRegistry(),
+			this.ui,
+			() =>
+				this.editor === this.defaultEditor &&
+				this.editorContainer.children.includes(this.defaultEditor),
+		);
+		const watchCard = this.watchCard;
 		this.viewportBottomSpacer = new ViewportBottomSpacer(
 			this.ui,
 			() => [
@@ -2539,6 +2797,7 @@ export class InteractiveMode {
 			() => [
 				this.operationDockContainer,
 				this.promptInputSpacer,
+				watchCard,
 				this.editorContainer,
 				this.widgetContainerBelow,
 				this.customFooter ?? this.footer,
@@ -2553,6 +2812,7 @@ export class InteractiveMode {
 		this.footer = new FooterComponent(this.session, this.footerDataProvider);
 		this.footer.setComposerSurface(true);
 		this.contextAperture = new ContextAperture({
+			nativeArtifactStore: this.session.nativeArtifacts,
 			cwd: () => this.sessionManager.getCwd(),
 			invalidate: () => this.ui.requestRender(),
 			shortcut: () => this.keybindings.getKeys("app.context.open").join("/"),
@@ -2573,6 +2833,9 @@ export class InteractiveMode {
 		this.defaultEditor.contextAperture = this.contextAperture;
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
 		this.footer.setAutonomyPosture(this.settingsManager.getAutonomyPosture());
+		// Watches decide whether an arrival may wake the companion from the
+		// live posture; only the interactive mode lends it.
+		setWatchPostureProvider(() => this.settingsManager.getAutonomyPosture());
 		// Resumed sessions may already have a blocked/stale artifact — show the
 		// signal on launch, not just after the next turn completes.
 		this.updateArtifactGateSignal();
@@ -2707,6 +2970,7 @@ export class InteractiveMode {
 			});
 			if (command.aliases) {
 				for (const alias of command.aliases) {
+					if (!shouldShowSlashCommandInAutocomplete(alias)) continue;
 					pushCommand({
 						name: alias,
 						label: builtinSlashCommandLabel(alias),
@@ -2850,15 +3114,28 @@ export class InteractiveMode {
 		this.renderWidgets(); // Initialize with default spacer
 		this.ui.addChild(this.widgetContainerAbove);
 		this.ui.addChild(this.viewportBottomSpacer);
-		this.ui.addChild(this.operationDockContainer);
-		this.ui.addChild(this.promptInputSpacer);
-		this.ui.addChild(this.editorContainer);
-		this.ui.addChild(this.widgetContainerBelow);
-		this.ui.addChild(this.footer);
+		// Composer controls own the full terminal width, not the transcript's
+		// narrower navigation lane. Register containers so replacement editors,
+		// selectors and extension widgets inherit the same width contract.
+		this.ui.addChild(this.operationDockContainer, { fullWidth: true });
+		this.ui.addChild(this.promptInputSpacer, { fullWidth: true });
+		if (this.watchCard) this.ui.addChild(this.watchCard, { fullWidth: true });
+		this.ui.addChild(this.editorContainer, { fullWidth: true });
+		this.ui.addChild(this.widgetContainerBelow, { fullWidth: true });
+		this.ui.addChild(this.footer, { fullWidth: true });
 		this.ui.setFocus(this.editor);
 
 		this.setupKeyHandlers();
 		this.setupEditorSubmitHandler();
+		// First: a click on the start screen's marks is theirs, before the
+		// transcript's handler, which takes every left click.
+		// Before everything: note whether this terminal sends presses.
+		this.ui.addInputListener((data) => this.notePointerPress(data));
+		this.ui.addInputListener((data) => this.handleStartScreenMarkClick(data));
+		this.ui.addInputListener((data) => this.handleFooterFocusClick(data));
+		// The watches card's clicks, before the operation rail's: the release
+		// after a press on the card reaches the card, wherever it lands.
+		this.ui.addInputListener((data) => this.handleWatchCardClick(data));
 		this.setupOperationRailInputHandler();
 		this.setupToolRowClickHandler();
 
@@ -3080,6 +3357,8 @@ export class InteractiveMode {
 	}
 
 	private clearStartupBanner(): void {
+		clearInterval(this.startScreenMotion);
+		this.startScreenMotion = undefined;
 		if (this.startupBannerComponent) {
 			this.chatContainer.removeChild(this.startupBannerComponent);
 		}
@@ -3319,10 +3598,7 @@ export class InteractiveMode {
 			const userInput = await this.getUserInput();
 			try {
 				this.noteUserTurnText(userInput.text);
-				await this.session.prompt(userInput.text, {
-					images: userInput.images,
-					contextMessages: userInput.contextMessages,
-				});
+				await this.submitPreparedInput(userInput);
 			} catch (error: unknown) {
 				const errorMessage =
 					error instanceof Error ? error.message : "Unknown error occurred";
@@ -4085,6 +4361,7 @@ export class InteractiveMode {
 	private async handleRuntimeSessionChange(): Promise<void> {
 		this.goalController?.destroy();
 		this.goalController = undefined;
+		this.resetPlanStateForSessionChange();
 		this.resetExtensionUI();
 		this.unsubscribe?.();
 		this.unsubscribe = undefined;
@@ -4095,6 +4372,26 @@ export class InteractiveMode {
 		await this.updateAvailableProviderCount();
 		this.updateEditorBorderColor();
 		this.updateTerminalTitle();
+	}
+
+	/**
+	 * Plan state belongs to one session. Without this, a new/resumed/forked
+	 * session inherits the previous draft: `o` (or Esc after revise) reopens
+	 * it, and approving it would record and execute it under the new session.
+	 * Closing never aborts: switching sessions is not a stop request.
+	 */
+	private resetPlanStateForSessionChange(): void {
+		this.closePlanAperture({ keepBody: false });
+		// closePlanAperture keeps a "ready" review; a new session has none.
+		this.planReview.interrupt();
+		this.planApertureAwaitingRevision = false;
+		this.planApertureDismissedThisTurn = false;
+		this.planSkillTurnActive = false;
+		// The marker lives in the old transcript, which is about to be cleared.
+		this.planApertureMarkerComponents = [];
+		this.planApertureMarkerAdded = false;
+		// The ⌃O todo shows the previous session's approved plan until the next sync.
+		this.clearPlanTodo();
 	}
 
 	private async handleFatalRuntimeError(
@@ -4146,6 +4443,22 @@ export class InteractiveMode {
 		);
 	}
 
+	/**
+	 * Chief's prompt is the last thing the transcript shows: a tool-only
+	 * reply's message, which draws nothing, aside. (A skill invoked with no
+	 * words ends in its own blank row.)
+	 */
+	private chiefPromptEndsTranscript(): boolean {
+		const children = this.chatContainer.children;
+		const last = children.at(-1);
+		const beforeReply =
+			last instanceof AssistantMessageComponent &&
+			!this.currentAssistantMessageHasVisibleContent()
+				? children.at(-2)
+				: last;
+		return beforeReply instanceof UserMessageComponent;
+	}
+
 	private ensureToolTraceCardForCurrentTrace(): ToolTraceCardComponent {
 		const shouldExtendPreviousTurnTrace = this.shouldExtendPreviousToolTrace();
 		let traceCard = shouldExtendPreviousTurnTrace
@@ -4159,6 +4472,12 @@ export class InteractiveMode {
 			traceCard = new ToolTraceCardComponent();
 			// Stream mode: inline collapsible rows (never RAIL dock).
 			traceCard.setToolOutputViewMode("compact");
+			if (this.chiefPromptEndsTranscript()) {
+				// Tool rows keep one breath from Chief's prompt, as prose does.
+				this.chatContainer.addChild(
+					new Spacer(MESSAGE_RHYTHM.assistant.visibleLeadingRows),
+				);
+			}
 			this.chatContainer.addChild(traceCard);
 			this.turnHadToolTraceCard = true;
 		}
@@ -4260,6 +4579,7 @@ export class InteractiveMode {
 			getWorkingStatePromptSection: () =>
 				this.session.getWorkingStatePromptSection(),
 			getFocusMode: () => this.settingsManager.getFocusMode(),
+			getTurnCompanion: () => this.session.turnCompanion,
 			runCruciblePass: (task) => this.session.runCruciblePass(task),
 			getCrucible: () => this.session.crucible,
 		});
@@ -4794,8 +5114,9 @@ export class InteractiveMode {
 
 	private renderOperationDockContainer(): void {
 		this.operationDockContainer.clear();
-		if (this.operationRail) {
-			this.operationDockContainer.addChild(this.operationRail);
+		const dock = this.planTodo ?? this.operationRail;
+		if (dock) {
+			this.operationDockContainer.addChild(dock);
 		}
 		this.ui.requestRender({ repaint: true, preserveViewport: true });
 	}
@@ -4804,7 +5125,24 @@ export class InteractiveMode {
 		this.renderMainSurfaceContainer();
 	}
 
-	private applyFocusMode(mode: FocusMode): void {
+	/**
+	 * Changes the focus mode. No change is silent (plan 10, Phase 5): it is
+	 * marked in the footer's focus item until Chief's next prompt (A1: no chat
+	 * toast) and recorded in the session, with how it came about.
+	 */
+	private applyFocusMode(
+		mode: FocusMode,
+		via: "key" | "command" | "picker" | "proposal" = "command",
+	): void {
+		const from = this.settingsManager.getFocusMode();
+		if (mode === from) return;
+		if (via !== "proposal") this.settleFocusModeProposal("superseded");
+		this.sessionManager.appendCustomEntry("focus-mode-change", {
+			from,
+			to: mode,
+			via,
+		});
+		this.focusModeChanged = true;
 		this.settingsManager.setFocusMode(mode);
 		setTranscriptFocusMode(mode);
 		this.rebuildChatFromMessages();
@@ -4812,12 +5150,174 @@ export class InteractiveMode {
 		if (ABSENCE.allowOrientationToast) {
 			this.showStatus(formatTranscriptFocusModeStatus(mode));
 		}
+		// A problem with the mode's doctrine is not orientation: always say it.
+		const { problems } = this.focusModeDoctrine(mode);
+		if (problems.length > 0) this.showWarning(problems.join("\n"));
 		this.refreshContinuityRibbon();
 		requestSoftUiRender(this.ui);
 	}
 
+	/** The mode's doctrine as the next turn will carry it, checked against the installed skills. */
+	private focusModeDoctrine(mode: FocusMode): LoadedFocusModeDoctrine {
+		return loadFocusModeDoctrine(mode, {
+			knownSkills: new Set(
+				this.session.resourceLoader
+					.getSkills()
+					.skills.map((skill) => skill.name),
+			),
+		});
+	}
+
 	private cycleFocusMode(): void {
-		this.applyFocusMode(getNextFocusMode(this.settingsManager.getFocusMode()));
+		this.applyFocusMode(
+			getNextFocusMode(this.settingsManager.getFocusMode()),
+			"key",
+		);
+	}
+
+	/**
+	 * After a reply that ends a turn, offers the next mode it proposes, when
+	 * the current mode's doctrine names it as next and Chief has not just
+	 * declined it. The proposal waits in the footer's focus item.
+	 */
+	private offerFocusModeProposal(message: AssistantMessage): void {
+		if (message.stopReason !== "stop") return;
+		this.finalReplies += 1;
+		const text = message.content
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("\n");
+		const { nextMode } = extractNextMode(text);
+		const from = this.settingsManager.getFocusMode();
+		const offered = this.focusModeProposals.offer(
+			from,
+			nextMode,
+			this.focusModeDoctrine(from).doctrine.next,
+			this.finalReplies,
+		);
+		if (offered) this.refreshContinuityRibbon();
+	}
+
+	/** An empty Enter takes a waiting proposal (decision D3). True when one was taken. */
+	private acceptFocusModeProposal(): boolean {
+		const record = this.settleFocusModeProposal("accepted");
+		if (!record) return false;
+		this.applyFocusMode(record.to, "proposal");
+		return true;
+	}
+
+	/**
+	 * Chief's next prompt keeps the mode: a waiting proposal is declined, and
+	 * a mode change's mark in the footer settles.
+	 */
+	private onChiefPrompt(): void {
+		const declined = this.settleFocusModeProposal("declined");
+		const settled = this.focusModeChanged;
+		this.focusModeChanged = false;
+		if (declined || settled) this.refreshContinuityRibbon();
+	}
+
+	/** Some terminals send only a click's release; a press seen means this one sends presses. */
+	private notePointerPress(data: string): undefined {
+		if (!this.pointerPressSeen && parseSgrMouseClick(data)?.press)
+			this.pointerPressSeen = true;
+		return undefined;
+	}
+
+	/**
+	 * A left click on the watches card: it answers the pointer, and the
+	 * prompt keeps the keys. A release acts only on a terminal that sends
+	 * no presses; elsewhere a stray release over the card is consumed.
+	 */
+	private handleWatchCardClick(data: string): { consume: true } | undefined {
+		const click = parseSgrMouseClick(data);
+		if (!click || !this.watchCard) return undefined;
+		if (this.ui.hasVisibleExclusiveOverlay()) return undefined;
+		const painted =
+			typeof this.ui.getPaintedContentFrame === "function"
+				? this.ui.getPaintedContentFrame()
+				: null;
+		const contentLine = this.ui.getViewportMetrics().top + (click.row - 1);
+		if (
+			!this.watchCard.handleClick(
+				painted?.lines ?? [],
+				contentLine,
+				click.col - 1,
+				click.press,
+				!this.pointerPressSeen,
+			)
+		)
+			return undefined;
+		this.ui.requestRender();
+		return { consume: true };
+	}
+
+	/**
+	 * A left click on the footer's focus item opens the focus-mode picker.
+	 * Hosts send a press and a release, or only one: the press opens it, a
+	 * release only when no press came first; the release after a press is
+	 * consumed wherever it lands, since the picker has moved the footer.
+	 */
+	private handleFooterFocusClick(data: string): { consume: true } | undefined {
+		const click = parseSgrMouseClick(data);
+		if (!click) return undefined;
+		if (!click.press && this.footerFocusPressed) {
+			this.footerFocusPressed = false;
+			return { consume: true };
+		}
+		if (this.ui.hasVisibleExclusiveOverlay()) return undefined;
+		const frame = this.ui.getPaintedContentFrame();
+		const line = frame?.lines[frame.viewportTop + click.row - 1];
+		if (frame && this.footer.isCatchwordAt(line, click.col - 1)) {
+			// The catchword opens the watches card's ledger, and folds it again.
+			// Without the card on screen, /watch opens the ledger over the prompt.
+			this.footerFocusPressed = click.press;
+			if (!getWatchRegistry().toggleSurface())
+				this.session
+					.prompt("/watch")
+					.catch((error: unknown) =>
+						this.showError(
+							`Could not open the watch ledger: ${error instanceof Error ? error.message : String(error)}`,
+						),
+					);
+			return { consume: true };
+		}
+		if (!frame || !this.footer.isFocusItemAt(line, click.col - 1))
+			return undefined;
+		this.footerFocusPressed = click.press;
+		this.showFocusModeSelector();
+		return { consume: true };
+	}
+
+	/** The five modes, each described by its doctrine's first sentence; choosing one changes the mode. */
+	private showFocusModeSelector(): void {
+		const modes = FOCUS_MODES.map((mode) => {
+			const { body } = this.focusModeDoctrine(mode).doctrine;
+			return {
+				mode,
+				description: body.match(/^[^.!?]*[.!?]/)?.[0] ?? body,
+			};
+		});
+		this.showSelector((done) => {
+			const selector = new FocusModeSelectorComponent(
+				this.settingsManager.getFocusMode(),
+				modes,
+				(mode) => {
+					done();
+					this.applyFocusMode(mode, "picker");
+				},
+				done,
+			);
+			return { component: selector, focus: selector.getSelectList() };
+		});
+	}
+
+	private settleFocusModeProposal(
+		outcome: "accepted" | "declined" | "superseded",
+	) {
+		const record = this.focusModeProposals.settle(outcome, this.finalReplies);
+		if (record)
+			this.sessionManager.appendCustomEntry("focus-mode-proposal", record);
+		return record;
 	}
 
 	private applyAutonomyPosture(posture: AutonomyPosture): void {
@@ -4868,6 +5368,8 @@ export class InteractiveMode {
 				this.settingsManager.getAutonomyPosture(),
 			),
 			focus: this.settingsManager.getFocusMode(),
+			focusChanged: this.focusModeChanged,
+			proposal: this.focusModeProposals.pending?.to,
 			liveness,
 			nextHint: nextHint?.trim() || undefined,
 			artifactGate: this.currentArtifactGateSignal
@@ -4939,6 +5441,7 @@ export class InteractiveMode {
 			this.planAperture = new PlanApertureComponent({
 				ui: this.ui,
 				body: "",
+				getReviewPhase: () => this.planReview.view(this.session.isStreaming),
 				onAction: (action) => this.handlePlanApertureAction(action),
 				onBodyChange: (edited) => {
 					this.lastPlanBody = edited;
@@ -5079,6 +5582,12 @@ export class InteractiveMode {
 		 */
 		endSession?: boolean;
 	}): void {
+		if (
+			this.planReview.phase !== "ready" &&
+			(this.session.isStreaming || options?.dismissed || !options?.keepBody)
+		) {
+			this.planReview.interrupt();
+		}
 		if (options?.dismissed) {
 			this.planApertureDismissedThisTurn = true;
 		}
@@ -5114,6 +5623,11 @@ export class InteractiveMode {
 	private handlePlanApertureAction(action: PlanApertureAction): void {
 		switch (action) {
 			case "approve": {
+				if (this.planReview.view(this.session.isStreaming) !== "ready") {
+					this.planAperture?.refreshReviewPhase();
+					this.ui.requestRender();
+					return;
+				}
 				// Defense in depth: never close/abort while plan stream is still writing
 				if (this.planApertureStreaming || this.session.isStreaming) {
 					this.planAperture?.setStatus(
@@ -5125,6 +5639,11 @@ export class InteractiveMode {
 				// Prefer on-card body (includes Chief edits)
 				const planBody =
 					this.planAperture?.getBody() ?? this.lastPlanBody ?? "";
+				if (!planBody.trim()) {
+					this.planAperture?.setStatus("empty plan · nothing to approve");
+					this.ui.requestRender();
+					return;
+				}
 				this.lastPlanBody = planBody;
 				const approvedPlan = this.session.recordPlanArtifactApproval({
 					body: planBody,
@@ -5246,10 +5765,74 @@ export class InteractiveMode {
 	 * avoids fighting /plan skill tool phases and empty flashes.
 	 */
 	private beginPlanApertureStreaming(): void {
+		this.planReview.beginDraft();
+		this.planAperture?.refreshReviewPhase();
 		this.planApertureStreaming = true;
 		this.planApertureSessionActive = true;
 		this.planApertureDismissedThisTurn = false;
 		this.planApertureMarkerAdded = false;
+	}
+
+	/** Run completion is observed outside the awaited agent listener, never awaited inside it. */
+	private settlePlanApertureAfterRun(
+		event: Extract<AgentSessionEvent, { type: "agent_end" }>,
+	): void {
+		if (
+			(!this.planApertureHandle && !this.planApertureSessionActive) ||
+			this.planApertureDismissedThisTurn
+		)
+			return;
+		const token = this.planReview.settling();
+		const session = this.session;
+		const lastAssistant = event.messages
+			.slice()
+			.reverse()
+			.find((message) => message.role === "assistant");
+		const outcome =
+			lastAssistant?.role === "assistant"
+				? lastAssistant.stopReason
+				: undefined;
+		this.planAperture?.refreshReviewPhase();
+		void session.agent
+			.waitForIdle()
+			.then(() => {
+				if (this.session !== session || session.isStreaming) return;
+				const body = this.planAperture?.getBody() ?? this.lastPlanBody ?? "";
+				if (
+					!this.planReview.settle(
+						token,
+						outcome,
+						this.hasSubstantivePlanBody(body),
+					)
+				)
+					return;
+				if (this.planReview.phase === "ready")
+					this.planAperture?.setBody(body, { resetScroll: false });
+				else this.planAperture?.refreshReviewPhase();
+				this.updateBuiltInHeader({
+					lifecycle: this.planReview.phase === "ready" ? "done" : "failed",
+					latestStateText:
+						this.planReview.phase === "ready"
+							? "plan · ready for review"
+							: `plan · ${this.planReview.phase} · draft retained`,
+					stale: false,
+				});
+				this.refreshContinuityRibbon(
+					this.planReview.phase === "ready"
+						? "waiting approval"
+						: "unfinished draft",
+				);
+				this.requestPlanAperturePaint();
+			})
+			.catch((error: unknown) => {
+				if (this.planReview.token !== token) return;
+				this.planReview.interrupt();
+				this.planAperture?.refreshReviewPhase();
+				this.showWarning(
+					`plan settlement failed · ${error instanceof Error ? error.message : String(error)}`,
+				);
+				this.requestPlanAperturePaint();
+			});
 	}
 
 	/** Agent turn still live (stream or in-flight tools) — used for sticky card. */
@@ -5336,6 +5919,54 @@ export class InteractiveMode {
 	}
 
 	/**
+	 * A left click on the start screen's sparrow or flower plays its gesture and
+	 * is consumed; any other click passes on to the transcript. Hosts send a
+	 * press and a release, or only one of them: the press plays, a release
+	 * only when no press came before it.
+	 */
+	private handleStartScreenMarkClick(
+		data: string,
+	): { consume: true } | undefined {
+		const click = parseSgrMouseClick(data);
+		if (!click) return undefined;
+		const banner = this.startupBannerComponent;
+		if (
+			!banner ||
+			!this.chatContainer.children.includes(banner) ||
+			this.ui.hasVisibleExclusiveOverlay()
+		)
+			return undefined;
+		const frame = this.ui.getPaintedContentFrame();
+		const mark = frame
+			? banner.markAt(
+					frame.lines,
+					frame.viewportTop + click.row - 1,
+					click.col - 1,
+				)
+			: undefined;
+		if (!mark) {
+			if (!click.press) this.startScreenMarkPressed = false;
+			return undefined;
+		}
+		const plays = click.press || !this.startScreenMarkPressed;
+		this.startScreenMarkPressed = click.press;
+		if (plays && banner.play(mark)) this.animateStartScreen(banner);
+		return { consume: true };
+	}
+
+	/** Frames for the start screen while a gesture plays, then one more at rest. */
+	private animateStartScreen(banner: StartupBannerComponent): void {
+		this.ui.requestRender();
+		if (this.startScreenMotion) return;
+		this.startScreenMotion = setInterval(() => {
+			this.ui.requestRender();
+			if (banner.isMoving()) return;
+			clearInterval(this.startScreenMotion);
+			this.startScreenMotion = undefined;
+		}, START_SCREEN_FRAME_MS);
+	}
+
+	/**
 	 * Empty-prompt keys: "?" opens the key list anywhere; while the start
 	 * screen shows resumable threads, up/down choose one, right/left open and
 	 * close its recall, and Enter resumes it.
@@ -5407,7 +6038,17 @@ export class InteractiveMode {
 	private handleFocusModeCommand(text: string): void {
 		const rawArg = text.slice("/focus-mode".length).trim().toLowerCase();
 		if (!rawArg || rawArg === "status") {
-			this.showStatus(formatTranscriptFocusModeStatus());
+			const mode = this.settingsManager.getFocusMode();
+			const { path, problems } = this.focusModeDoctrine(mode);
+			const home = os.homedir();
+			const shown = path.startsWith(home)
+				? `~${path.slice(home.length)}`
+				: path;
+			this.showStatus(
+				`${formatTranscriptFocusModeStatus()} · doctrine ${shown}`,
+				{ askedFor: true },
+			);
+			if (problems.length > 0) this.showWarning(problems.join("\n"));
 			return;
 		}
 
@@ -5416,7 +6057,7 @@ export class InteractiveMode {
 			return;
 		}
 
-		this.applyFocusMode(rawArg);
+		this.applyFocusMode(rawArg, "command");
 	}
 
 	private handleVoiceCommand(text: string): void {
@@ -6021,11 +6662,11 @@ export class InteractiveMode {
 		if (factory) {
 			// Create and add custom footer, passing the data provider
 			this.customFooter = factory(this.ui, theme, this.footerDataProvider);
-			this.ui.addChild(this.customFooter);
+			this.ui.addChild(this.customFooter, { fullWidth: true });
 		} else {
 			// Restore built-in footer
 			this.customFooter = undefined;
-			this.ui.addChild(this.footer);
+			this.ui.addChild(this.footer, { fullWidth: true });
 		}
 
 		this.ui.requestRender();
@@ -6902,6 +7543,7 @@ export class InteractiveMode {
 		let prepared: SubmittedInput;
 		let sources: readonly ApertureSource[];
 		try {
+			await aperture?.validateNativeSources();
 			prepared = await this.prepareSubmittedInput(text, images, chipIndexes);
 			const selectedImages =
 				aperture?.admittedSources
@@ -6919,10 +7561,20 @@ export class InteractiveMode {
 					...prepared,
 					images: [...(prepared.images ?? []), ...selectedImages],
 				};
+			const native = aperture?.admittedSources.some(
+				(source) => source.nativeArtifact,
+			);
 			sources =
 				aperture && ticket !== undefined
-					? aperture.finishSubmission(ticket)
+					? native
+						? aperture.snapshotSubmission(ticket)
+						: aperture.finishSubmission(ticket)
 					: [];
+			if (native && aperture && ticket !== undefined)
+				prepared.contextSubmission = {
+					accept: () => aperture.acceptSubmission(ticket),
+					reject: () => aperture.cancelSubmission(ticket),
+				};
 		} catch (error) {
 			if (ticket !== undefined) aperture?.cancelSubmission(ticket);
 			throw error;
@@ -6945,7 +7597,12 @@ export class InteractiveMode {
 								JSON.stringify(
 									sources.map((source) => ({
 										path: source.path,
-										sourceType: "local-file",
+										sourceType: source.nativeArtifact
+											? "native-artifact"
+											: "local-file",
+										...(source.nativeArtifact
+											? { artifact: source.nativeArtifact }
+											: {}),
 										locality: source.locality,
 										scope: source.scope,
 										bytes: source.bytes,
@@ -6964,6 +7621,35 @@ export class InteractiveMode {
 				},
 			],
 		};
+	}
+
+	/** Native references stay staged until a queue or transcript accepts the sealed payload. */
+	private async submitPreparedInput(
+		input: SubmittedInput,
+		streamingBehavior?: "steer" | "followUp",
+	): Promise<void> {
+		let accepted = false;
+		try {
+			await this.session.prompt(input.text, {
+				images: input.images,
+				contextMessages: input.contextMessages,
+				streamingBehavior,
+				onAccepted: () => {
+					accepted = true;
+					input.contextSubmission?.accept();
+				},
+			});
+			if (input.contextSubmission && !accepted)
+				throw new Error(
+					"Input was intercepted before model acceptance. Source and draft retained.",
+				);
+		} catch (error) {
+			if (!accepted && input.contextSubmission) {
+				input.contextSubmission.reject();
+				if (!this.editor.getText().trim()) this.editor.setText(input.text);
+			}
+			throw error;
+		}
 	}
 
 	private async prepareSubmittedInput(
@@ -7109,7 +7795,11 @@ export class InteractiveMode {
 	private setupEditorSubmitHandler(): void {
 		this.defaultEditor.onSubmit = async (text: string) => {
 			text = text.trim();
-			if (!text) return;
+			if (!text) {
+				this.acceptFocusModeProposal();
+				return;
+			}
+			this.onChiefPrompt();
 			if (this.contextAperture && !this.contextAperture.canSubmit(text)) return;
 
 			if (text.startsWith("/") && !containsImageLikeReference(text)) {
@@ -7117,6 +7807,36 @@ export class InteractiveMode {
 			}
 
 			// Handle commands
+			if (text === "/artifacts") {
+				this.editor.setText("");
+				this.showArtifactShelf();
+				return;
+			}
+			if (text.startsWith("/artifacts ")) {
+				const match = text.match(/^\/artifacts export (\S+) (\S+) (.+)$/);
+				if (!match) {
+					this.showWarning(
+						"Usage: /artifacts · /artifacts export <id> <revision> <destination.html>",
+					);
+					return;
+				}
+				try {
+					const target = await exportArtifactSource(
+						this.session.nativeArtifacts,
+						match[1],
+						match[2],
+						path.resolve(this.sessionManager.getCwd(), match[3]),
+					);
+					this.showStatus(
+						`Exported source to ${target}; not executed or published.`,
+					);
+				} catch (error) {
+					this.showWarning(
+						error instanceof Error ? error.message : "Artifact export failed.",
+					);
+				}
+				return;
+			}
 			if (text === "/settings") {
 				this.showSettingsSelector();
 				this.editor.setText("");
@@ -7455,11 +8175,7 @@ export class InteractiveMode {
 				this.editor.addToHistory?.(preparedInput.text);
 				this.editor.setText("");
 				this.noteUserTurnText(preparedInput.text);
-				await this.session.prompt(preparedInput.text, {
-					streamingBehavior: "steer",
-					images: preparedInput.images,
-					contextMessages: preparedInput.contextMessages,
-				});
+				await this.submitPreparedInput(preparedInput, "steer");
 				this.updatePendingMessagesDisplay();
 				this.ui.requestRender();
 				return;
@@ -7666,6 +8382,12 @@ export class InteractiveMode {
 
 		switch (event.type) {
 			case "agent_start":
+				this.planReview.beginRun(
+					this.shouldRouteTurnToPlanAperture() ||
+						this.planApertureSessionActive ||
+						Boolean(this.planApertureHandle),
+				);
+				this.planAperture?.refreshReviewPhase();
 				// The conversation has begun: the start screen's threads step aside
 				// (/clear brings a fresh start screen back).
 				this.startupBannerComponent?.dismissThreads();
@@ -7883,6 +8605,7 @@ export class InteractiveMode {
 						);
 					}
 					this.reconcilePendingAdmissionCommandArtifacts(this.streamingMessage);
+					this.offerFocusModeProposal(this.streamingMessage);
 
 					// Plan posture / /plan skill: isolate plan body into Plan Aperture (not main transcript)
 					let capturedPlan = false;
@@ -7922,8 +8645,8 @@ export class InteractiveMode {
 						if (qualifies) {
 							capturedPlan = true;
 							this.planApertureStreaming = false;
-							// Finalize on live card; hard-clear only on first open.
-							this.openPlanAperture(text);
+							// A message may be followed by tools or another message. Keep review locked.
+							this.openPlanAperture(text, { streaming: true });
 							this.ensurePlanApertureChatMarker();
 						} else if (stick) {
 							// Keep exclusive through tools / follow-up assistant messages.
@@ -7984,7 +8707,7 @@ export class InteractiveMode {
 								: "done",
 						latestStateText:
 							capturedPlan || this.planApertureHandle
-								? "plan · waiting for approval"
+								? "plan · planning"
 								: event.message.stopReason === "aborted"
 									? this.lastPlanBody && !this.planApertureHandle
 										? "execution stopped · o reopen plan"
@@ -8110,7 +8833,8 @@ export class InteractiveMode {
 				this.syncOperationRail();
 				this.planApertureStreaming = false;
 				this.planSkillTurnActive = false;
-				// Settle sticky session: keep card if open with body; else release latch.
+				this.settlePlanApertureAfterRun(event);
+				// Retain the body now; review remains locked until the run is idle.
 				if (this.planApertureHandle) {
 					this.planApertureSessionActive = true;
 					// Ensure finalized (non-writing) status when stream fully ends
@@ -8141,7 +8865,7 @@ export class InteractiveMode {
 				this.updateBuiltInHeader({
 					lifecycle: "done",
 					latestStateText: this.planApertureHandle
-						? "plan · waiting for approval"
+						? "plan · finishing"
 						: this.session.getWorkingState().nextStep || "Agent turn finished",
 					stale: false,
 				});
@@ -8160,7 +8884,11 @@ export class InteractiveMode {
 				// prior turn_end event, so the gate state read here reflects this turn.
 				this.updateArtifactGateSignal();
 				this.refreshContinuityRibbon(
-					this.planApertureHandle ? "waiting approval" : undefined,
+					this.planApertureHandle
+						? this.planReview.phase === "ready"
+							? "waiting approval"
+							: "finishing plan"
+						: undefined,
 				);
 				// Soft exclusive rewrite if card open; soft main otherwise (A8)
 				this.requestPlanAperturePaint();
@@ -8320,9 +9048,19 @@ export class InteractiveMode {
 	 * If multiple status messages are emitted back-to-back (without anything else being added to the chat),
 	 * we update the previous status line instead of appending new ones to avoid log spam.
 	 */
-	private showStatus(message: string): void {
+	private showStatus(
+		message: string,
+		options: {
+			/** Chief asked for it (/focus-mode status): an answer, not an orientation toast. */
+			askedFor?: boolean;
+		} = {},
+	): void {
 		// A1: pure orientation theater belongs on the continuity ribbon, not chat
-		if (!ABSENCE.allowOrientationToast && isOrientationStatusMessage(message)) {
+		if (
+			!options.askedFor &&
+			!ABSENCE.allowOrientationToast &&
+			isOrientationStatusMessage(message)
+		) {
 			this.refreshContinuityRibbon();
 			requestSoftUiRender(this.ui);
 			return;
@@ -8714,6 +9452,7 @@ export class InteractiveMode {
 		if (this.isShuttingDown) return;
 		this.isShuttingDown = true;
 		this.invalidateLatestAudioState();
+		await this.artifactPreview?.close();
 		await this.runtimeHost.dispose();
 
 		// Wait for any pending renders to complete
@@ -8912,11 +9651,7 @@ export class InteractiveMode {
 			this.editor.addToHistory?.(preparedInput.text);
 			this.editor.setText("");
 			this.noteUserTurnText(preparedInput.text);
-			await this.session.prompt(preparedInput.text, {
-				streamingBehavior: "followUp",
-				images: preparedInput.images,
-				contextMessages: preparedInput.contextMessages,
-			});
+			await this.submitPreparedInput(preparedInput, "followUp");
 			this.updatePendingMessagesDisplay();
 			this.ui.requestRender();
 		}
@@ -9093,8 +9828,9 @@ export class InteractiveMode {
 					maxLines,
 					metricsBefore: this.ui.getViewportMetrics?.(),
 				});
-				if (this.operationRail?.focused && this.operationRail.isExpanded()) {
-					this.operationRail.scrollBy(boundedLines);
+				const dock = this.planTodo ?? this.operationRail;
+				if (dock?.focused && dock.isExpanded()) {
+					dock.scrollBy(boundedLines);
 				} else if (this.ui.queueViewportScroll) {
 					this.ui.queueViewportScroll(boundedLines);
 				} else {
@@ -9114,12 +9850,13 @@ export class InteractiveMode {
 				control: command,
 				metricsBefore: this.ui.getViewportMetrics?.(),
 			});
+			const dock = this.planTodo ?? this.operationRail;
 			if (
 				(command === "scrollUp" || command === "scrollDown") &&
-				this.operationRail?.focused &&
-				this.operationRail.isExpanded()
+				dock?.focused &&
+				dock.isExpanded()
 			) {
-				this.operationRail.scrollBy(command === "scrollUp" ? -1 : 1);
+				dock.scrollBy(command === "scrollUp" ? -1 : 1);
 			} else if (command === "scrollUp") {
 				this.scrollTranscript(-1);
 			} else if (command === "scrollDown") {
@@ -9333,6 +10070,7 @@ export class InteractiveMode {
 	): void {
 		this.cancelOperationRailReveal();
 		this.operationRail?.leaveResult();
+		this.planTodo?.leaveResult();
 		this.ui.setFocus(this.editor);
 		if (scrollToComposer) this.ui.scrollViewportToBottom();
 		if (input !== undefined) this.editor.handleInput(input);
@@ -9342,13 +10080,14 @@ export class InteractiveMode {
 	/** Reveal an existing operation's captured result. Never execute/retry a tool. */
 	private openOperationRailResult(
 		id: string,
-		card: ToolTraceCardComponent,
+		card?: ToolTraceCardComponent,
 	): boolean {
 		const rail = this.operationRail;
-		if (!rail) return false;
+		const dock = rail ?? this.planTodo;
+		if (!dock) return false;
 		const entry = collectExpandableTools(this.chatContainer).find(
 			({ tool, card: owner }) =>
-				owner === card && tool.getOperationDockItem?.()?.id === id,
+				(!card || owner === card) && tool.getOperationDockItem?.()?.id === id,
 		);
 		if (!entry) return false;
 		this.cancelOperationRailReveal();
@@ -9360,20 +10099,20 @@ export class InteractiveMode {
 		this.operationRailRevealRequest = setImmediate(() => {
 			this.operationRailRevealRequest = undefined;
 			if (
-				this.operationRail !== rail ||
-				!rail.focused ||
-				!rail.isInspectingResult() ||
-				rail.getSelectedId() !== id ||
-				rail.getTraceCard() !== card
+				(this.operationRail ?? this.planTodo) !== dock ||
+				!dock.focused ||
+				!dock.isInspectingResult() ||
+				dock.getSelectedId() !== id ||
+				(rail && rail.getTraceCard() !== card)
 			)
 				return;
 			const frame = this.ui.getPaintedContentFrame();
 			if (!frame) {
-				rail.resultUnavailable();
+				dock.resultUnavailable();
 				return;
 			}
 			const boundary =
-				rail.getPaintedRange(frame.lines)?.start ?? frame.lines.length;
+				rail?.getPaintedRange(frame.lines)?.start ?? frame.lines.length;
 			for (let row = 0; row < boundary; row += 1) {
 				if (
 					!looksLikeToolHeaderLine(stripAnsiForHitTest(frame.lines[row] ?? ""))
@@ -9390,7 +10129,7 @@ export class InteractiveMode {
 					return;
 				}
 			}
-			rail.resultUnavailable();
+			dock.resultUnavailable();
 		});
 		return true;
 	}
@@ -9610,16 +10349,18 @@ export class InteractiveMode {
 	 * Closing returns input to the composer and restores the automatic live line.
 	 */
 	private toggleOperationRail(): void {
-		if (this.operationRail?.isInspectingResult()) {
-			this.operationRail.showIndex();
-			this.ui.setFocus(this.operationRail);
+		const inspectingDock = this.planTodo ?? this.operationRail;
+		if (inspectingDock?.isInspectingResult()) {
+			inspectingDock.showIndex();
+			this.ui.setFocus(inspectingDock);
 			return;
 		}
 		this.operationRailExpanded = !this.operationRailExpanded;
 		if (!this.operationRailExpanded) this.returnFromOperationRail();
 		this.syncOperationRail();
-		if (this.operationRailExpanded && this.operationRail) {
-			this.ui.setFocus(this.operationRail);
+		const dock = this.planTodo ?? this.operationRail;
+		if (this.operationRailExpanded && dock) {
+			this.ui.setFocus(dock);
 			this.ui.scrollViewportToBottom();
 		} else if (this.operationRailExpanded) {
 			this.operationRailExpanded = false;
@@ -9680,6 +10421,19 @@ export class InteractiveMode {
 	 * opened index stays on its viewed group; newer groups are offered explicitly.
 	 */
 	private syncOperationRail(): void {
+		const stepSnapshot = this.session.getPlanStepSnapshot();
+		// Completing the last step must not hand an open reader's Enter key to
+		// the composer. Keep the held list until Chief explicitly closes it.
+		if (
+			stepSnapshot &&
+			(planTodoApplies(stepSnapshot) ||
+				(this.planTodo && this.operationRailExpanded))
+		) {
+			this.clearOperationRail(false);
+			this.syncPlanTodo();
+			return;
+		}
+		this.clearPlanTodo();
 		const card =
 			this.activeToolTraceCard ??
 			this.previousTurnToolTraceCard ??
@@ -9736,6 +10490,41 @@ export class InteractiveMode {
 		this.operationRailMousePressHandled = false;
 		if (render) this.renderOperationDockContainer();
 		else this.operationDockContainer.clear();
+	}
+
+	/** Mount the ⌃O todo while work is live or Chief has it open. */
+	private syncPlanTodo(): void {
+		if (!this.session.isStreaming && !this.operationRailExpanded) {
+			this.clearPlanTodo();
+			return;
+		}
+		if (this.planTodo) {
+			this.planTodo.setExpanded(this.operationRailExpanded);
+			return;
+		}
+		this.planTodo = new PlanTodoComponent({
+			ui: this.ui,
+			getSnapshot: () => this.session.getPlanStepSnapshot(),
+			getEffects: () => this.session.getPlanStepEffects(),
+			onOpenResult: (id) => this.openOperationRailResult(id),
+			isLive: () => this.session.isStreaming,
+			onClose: () => this.toggleOperationRail(),
+			onReturnToComposer: (input) => this.returnFromOperationRail(input),
+			isToggleKey: (input) =>
+				this.keybindings.matches(input, "app.tools.expand"),
+			toggleHint: () => keyText("app.tools.expand") || "unbound",
+		});
+		this.planTodo.setExpanded(this.operationRailExpanded);
+		this.renderOperationDockContainer();
+	}
+
+	private clearPlanTodo(): void {
+		if (!this.planTodo) return;
+		this.cancelOperationRailReveal();
+		if (this.planTodo.focused) this.ui.setFocus(this.editor);
+		this.planTodo.dispose();
+		this.planTodo = undefined;
+		this.renderOperationDockContainer();
 	}
 
 	private getLatestToolTraceCard(): ToolTraceCardComponent | undefined {
@@ -10150,6 +10939,90 @@ export class InteractiveMode {
 		this.ui.setFocus(focus);
 		// Opening a tall selector over a long transcript: clear paint, not soft append.
 		this.ui.requestRender(true);
+	}
+
+	private showArtifactShelf(): void {
+		this.showSelector((done) => {
+			let selector: ArtifactShelfSelector | undefined;
+			let dismissed = false;
+			let reading = false;
+			let failure = "";
+			const close = () => {
+				dismissed = true;
+				clearTimeout(timer);
+				done();
+			};
+			const timer = setTimeout(() => {
+				reading = true;
+				this.ui.requestRender();
+			}, 150);
+			void (async () => {
+				try {
+					const store = this.session.nativeArtifacts;
+					const listing = await store.list();
+					const cwd = await fs.promises.realpath(this.sessionManager.getCwd());
+					if (dismissed) return;
+					selector = new ArtifactShelfSelector({
+						cwd,
+						...listing,
+						invalidate: () => this.ui.requestRender(),
+						close,
+						projectExists: (project) => fs.existsSync(project),
+						copy: (reference) => copyToClipboard(reference),
+						open: async (entry, signal) => {
+							const saved = await store.read(entry.id, entry.head);
+							signal.throwIfAborted();
+							if (!this.isInitialized || this.isShuttingDown)
+								throw new Error("Source inspection stopped with the TUI.");
+							this.artifactPreview ??= new ArtifactPreviewHost();
+							await this.artifactPreview.open(saved);
+						},
+						attach: async (entry, signal) => {
+							const saved = await store.read(entry.id, entry.head);
+							if (!this.contextAperture)
+								throw new Error("Composer context admission is unavailable.");
+							await this.contextAperture.stageArtifact(
+								{
+									artifactId: entry.id,
+									revisionId: entry.head,
+									digest: saved.revision.digest,
+								},
+								signal,
+							);
+						},
+					});
+				} catch (error) {
+					failure =
+						error instanceof Error
+							? error.message
+							: "Native artifacts could not be read.";
+				} finally {
+					clearTimeout(timer);
+					if (!dismissed) this.ui.requestRender();
+				}
+			})();
+			const component: Component = {
+				render: (width) =>
+					selector
+						? selector.render(width)
+						: [
+								truncateToWidth(
+									theme.fg(
+										"dim",
+										failure ||
+											(reading ? "Reading native artifacts… · Esc closes" : ""),
+									),
+									width,
+								),
+							],
+				handleInput: (data) => {
+					if (selector) selector.handleInput(data);
+					else if (matchesKey(data, "escape")) close();
+				},
+				invalidate: () => selector?.invalidate(),
+			};
+			return { component, focus: component };
+		});
 	}
 
 	private showSettingsSelector(): void {
@@ -12875,6 +13748,26 @@ export class InteractiveMode {
 		];
 
 		sections.push({
+			title: "Native artifacts",
+			rows: [
+				{
+					key: "/artifact <request>",
+					action:
+						"Create or revise a project-bound native artifact through the artifact skill.",
+				},
+				{
+					key: "/artifacts",
+					action:
+						"Open the current project's shelf; source inspection, exact-version attachment and all-project scope.",
+				},
+				{
+					key: "/artifacts export <id> <revision> <path.html>",
+					action:
+						"Export saved source without overwriting, executing or publishing it.",
+				},
+			],
+		});
+		sections.push({
 			title: "Admission",
 			rows: [
 				{
@@ -12938,20 +13831,20 @@ export class InteractiveMode {
 		name: string;
 		slash: string;
 		useCase: string;
-		group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+		group?: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name";
 	}> {
 		const seen = new Set<string>();
 		const items: Array<{
 			name: string;
 			slash: string;
 			useCase: string;
-			group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+			group?: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name";
 		}> = [];
 
 		const add = (
 			name: string,
 			useCase: string,
-			group: "Commands" | "Skills" | "Prompts" | "Extensions",
+			group: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name",
 		) => {
 			const normalized = name.trim().replace(/^\/+/, "").toLowerCase();
 			if (!normalized || seen.has(normalized) || normalized === "help") {
@@ -12973,7 +13866,15 @@ export class InteractiveMode {
 		for (const command of getEffectiveBuiltInSlashCommands()) {
 			add(command.name, command.description, "Commands");
 			for (const alias of command.aliases ?? []) {
-				add(alias, command.description, "Commands");
+				if (shouldShowSlashCommandInAutocomplete(alias)) {
+					add(alias, command.description, "Commands");
+				}
+			}
+		}
+		// Not in the palette, but they run when typed: listed so nothing is lost.
+		for (const command of BUILTIN_SLASH_COMMANDS) {
+			if (!shouldShowSlashCommandInAutocomplete(command.name)) {
+				add(command.name, command.description, "By name");
 			}
 		}
 
@@ -13021,7 +13922,7 @@ export class InteractiveMode {
 			name: string;
 			slash: string;
 			useCase: string;
-			group?: "Commands" | "Skills" | "Prompts" | "Extensions";
+			group?: "Commands" | "Skills" | "Prompts" | "Extensions" | "By name";
 		}[] = [],
 	): void {
 		// Singleton: close any existing help card first
@@ -13318,12 +14219,23 @@ export class InteractiveMode {
 	}
 
 	stop(): void {
+		const preview = this.artifactPreview;
+		this.artifactPreview = undefined;
+		void preview?.close().catch((error: unknown) => {
+			console.error(
+				"Native artifact source-inspection cleanup failed:",
+				error instanceof Error ? error.message : "unknown close failure",
+			);
+		});
 		this.libraryLink.releaseSync();
 		this.operationRailInputUnsubscribe?.();
 		this.operationRailInputUnsubscribe = undefined;
 		this.clearOperationRail(false);
 		this.clearDeferredViewportUpdates();
 		this.goalController?.destroy();
+		// The watches card lets go of the process-wide registry. Stop may run
+		// before the card exists (a failed start), so nothing is assumed.
+		this.watchCard?.dispose();
 		if (this.loadingAnimation) {
 			this.loadingAnimation.stop();
 			this.loadingAnimation = undefined;

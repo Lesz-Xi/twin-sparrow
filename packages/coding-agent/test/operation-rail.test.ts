@@ -66,13 +66,16 @@ describe("operations index", () => {
 		const rail = new OperationRailComponent({ traceCard: card, ui: fakeUi() });
 		rail.setExpanded(true);
 		const out = text(rail);
-		expect(out).toContain("5 completed · 1 failed");
+		expect(out).toContain("1 failed · 6");
+		expect(out).not.toMatch(
+			/completed|running ·|queued ·|Target:|Showing|\[x\]|\[ \]/,
+		);
 		expect(out).not.toContain("6 done");
 		expect(out).not.toContain("✓");
 		expect(out).not.toContain("execute 6");
 	});
 
-	it("keeps running and queued distinct in the automatic live line", () => {
+	it("shows only the current operation in the automatic live line", () => {
 		const rail = new OperationRailComponent({
 			traceCard: group(
 				operation("a", "running", "bash", "curl example.com"),
@@ -82,8 +85,9 @@ describe("operations index", () => {
 			ui: fakeUi(),
 		});
 		expect(rail.render(130)).toHaveLength(1);
-		expect(text(rail, 130)).toContain("2 running · 1 queued");
-		expect(text(rail, 130)).toContain("curl");
+		expect(text(rail, 130)).toContain("Bash  command");
+		expect(text(rail, 130)).toContain("now");
+		expect(text(rail, 130)).not.toMatch(/curl|example.com|2 running|1 queued/);
 	});
 
 	it("shows completion at rest only when explicitly opened", () => {
@@ -93,12 +97,12 @@ describe("operations index", () => {
 		});
 		expect(rail.render(100)).toEqual([]);
 		expect(rail.toggleExpanded()).toBe(true);
-		expect(text(rail)).toContain("1 completed");
-		expect(text(rail)).toContain("Showing 1–1 of 1");
+		expect(text(rail)).toMatch(/Operations\s+1/);
+		expect(text(rail)).not.toContain("Showing");
 		expect(rail.toggleExpanded()).toBe(false);
 	});
 
-	it("has filename-first rows and actual command targets, not only generic test-run labels", () => {
+	it("shows filename-first rows and purpose labels without paths or raw commands", () => {
 		const card = group(
 			operation("file", "done", "read", "packages/tui/src/terminal.ts"),
 			operation(
@@ -112,8 +116,10 @@ describe("operations index", () => {
 		rail.setExpanded(true);
 		const out = text(rail, 160);
 		expect(out).toMatch(/Read\s+terminal\.ts/);
-		expect(out).toContain("packages/tui/src/");
+		expect(out).not.toContain("packages/tui/src/");
 		expect(out).toContain("terminal-mouse-pointer.test.ts");
+		expect(out).not.toContain("npx vitest --run");
+		expect(out.split("\n").at(-1)).toBe("  ↑↓ select · Enter result · Esc");
 	});
 
 	it("never switches into a filename-triggered proof/contract presentation", () => {
@@ -129,7 +135,10 @@ describe("operations index", () => {
 		const rail = new OperationRailComponent({ traceCard: card, ui: fakeUi() });
 		rail.setExpanded(true);
 		const out = text(rail);
-		expect(out).toContain("Operations · latest group");
+		expect(out).toContain("Operations");
+		expect(out).not.toMatch(
+			/latest group|pinned group|test -f standalone.html/,
+		);
 		expect(out).not.toContain("operations contract");
 		expect(out).not.toContain("proof");
 		expect(out).not.toContain("verified");
@@ -150,7 +159,7 @@ describe("operations index", () => {
 		card.addTool(operation("successful-retry"));
 		expect(text(rail)).toContain("1 failed");
 		expect(rail.getSelectedId()).toBe("selected");
-		expect(text(rail)).toContain("Failed");
+		expect(text(rail)).toContain("failed");
 	});
 
 	it("pins a viewed group until Latest is explicitly chosen", () => {
@@ -161,11 +170,12 @@ describe("operations index", () => {
 		rail.focused = true;
 		expect(rail.getSelectedId()).toBe("old");
 		rail.setTraceCard(latest);
-		expect(text(rail)).toContain("pinned group");
+		expect(text(rail)).toContain("Operations · earlier");
+		expect(text(rail)).toContain("L latest");
 		expect(rail.getSelectedId()).toBe("old");
 		rail.handleInput("l");
 		expect(rail.getSelectedId()).toBe("new");
-		expect(text(rail)).toContain("latest group");
+		expect(text(rail)).not.toContain("earlier");
 	});
 
 	it("rebinds a reconstructed group without losing an existing selected ID", () => {
@@ -192,10 +202,10 @@ describe("operations index", () => {
 		const rail = new OperationRailComponent({ traceCard: card, ui: fakeUi() });
 		rail.setExpanded(true);
 		rail.focused = true;
-		expect(text(rail)).toContain("Showing 25–30 of 30");
+		expect(text(rail)).toContain("25–30/30");
 		rail.handleInput("f");
 		expect(rail.getSelectedId()).toBe("op-1");
-		expect(text(rail)).toContain("Showing 2–7 of 30");
+		expect(text(rail)).toContain("2–7/30");
 		rail.handleInput("\x1b[B");
 		expect(rail.getSelectedId()).toBe("op-2");
 		rail.handleInput("\x1b[F");
@@ -297,7 +307,48 @@ describe("operations index", () => {
 		expect(text(rail)).toContain("Result no longer available");
 	});
 
-	for (const width of [24, 40, 80, 104, 188]) {
+	it("keeps an opaque command behind Enter and opens its original captured identity", () => {
+		const command = "printf 'OPAQUE_COMMAND_PAYLOAD'; echo original";
+		const card = group(operation("opaque", "done", "bash", command));
+		const onOpen = vi.fn((_id: string, capture: ToolTraceCardComponent) => {
+			expect(capture.getOperationDockSnapshot().items[0]?.target).toBe(command);
+			return true;
+		});
+		const rail = new OperationRailComponent({
+			traceCard: card,
+			ui: fakeUi(),
+			onOpen,
+		});
+		rail.setExpanded(true);
+		rail.focused = true;
+		expect(text(rail)).toContain("Bash  command");
+		expect(text(rail)).not.toMatch(
+			/OPAQUE_COMMAND_PAYLOAD|printf|echo original/,
+		);
+		rail.handleInput("\r");
+		expect(onOpen).toHaveBeenCalledExactlyOnceWith("opaque", card);
+	});
+
+	it("keeps failures visible in both states at 24 columns without a second key line", () => {
+		const rail = new OperationRailComponent({
+			traceCard: group(
+				operation("failed", "error"),
+				operation("live", "running"),
+			),
+			ui: fakeUi(),
+		});
+		for (const expanded of [false, true]) {
+			rail.setExpanded(expanded);
+			const lines = rail.render(24).map(stripAnsiForHitTest);
+			expect(lines.join("\n")).toContain("failed");
+			if (expanded) {
+				expect(lines.filter((line) => line.includes("↑↓"))).toHaveLength(1);
+				expect(lines.at(-1)).toContain("Esc");
+			}
+		}
+	});
+
+	for (const width of [24, 40, 60, 80, 104, 188]) {
 		it(`fits width ${width} with long Unicode paths and a bounded list`, () => {
 			const card = group(
 				...Array.from({ length: 100 }, (_, i) =>

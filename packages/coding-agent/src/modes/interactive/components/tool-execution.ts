@@ -13,6 +13,11 @@ import type {
 	ToolDefinition,
 	ToolRenderContext,
 } from "../../../core/extensions/types.js";
+import {
+	formatBashCommandContext,
+	getTraceSection,
+	type ToolEffectSection,
+} from "../../../core/tool-effects.js";
 import { allToolDefinitions } from "../../../core/tools/index.js";
 import { getTextOutput as getRenderedTextOutput } from "../../../core/tools/render-utils.js";
 import { looksLikeResearchSearch } from "../../../core/tools/research-search.js";
@@ -26,7 +31,7 @@ export interface ToolExecutionOptions {
 }
 
 type ToolTracePosition = "single" | "middle" | "last";
-export type ToolTraceSection = "inspect" | "modify" | "verify" | "execute";
+export type ToolTraceSection = ToolEffectSection;
 export type OperationDockStatus = "queued" | "running" | "done" | "error";
 export type OperationDockLensPayloadKind =
 	| "readExcerpt"
@@ -288,27 +293,6 @@ function previewEditDiffLines(
 	};
 }
 
-function formatVitestContext(command: string): string | undefined {
-	if (!/\bvitest\b/.test(command)) {
-		return undefined;
-	}
-	const runIndex = command.indexOf(" --run ");
-	if (runIndex === -1) {
-		return "test run";
-	}
-	const targetText = command.slice(runIndex + " --run ".length).trim();
-	const targets = targetText
-		.split(/\s+/)
-		.filter((part) => part.endsWith(".test.ts") || part.endsWith(".test.tsx"))
-		.map(basename);
-	if (targets.length === 0) {
-		return "test run";
-	}
-	const visibleTargets = targets.slice(0, 2).join(", ");
-	const suffix = targets.length > 2 ? ` +${targets.length - 2}` : "";
-	return `focused tests: ${visibleTargets}${suffix}`;
-}
-
 function isResearchSearchTool(toolName: string): boolean {
 	return looksLikeResearchSearch(toolName);
 }
@@ -529,42 +513,6 @@ function formatResearchSearchLensLines(
 		}
 	}
 	return { lines, truncated: false };
-}
-
-function formatBashCommandContext(command: string): string | undefined {
-	const normalized = command.trim().replace(/\s+/g, " ");
-	if (!normalized) {
-		return undefined;
-	}
-	const vitestContext = formatVitestContext(normalized);
-	if (vitestContext) {
-		return vitestContext;
-	}
-	if (/\bnpm run check\b/.test(normalized)) {
-		return "full repo check";
-	}
-	if (/\bgit diff --stat\b/.test(normalized)) {
-		return "diff stat";
-	}
-	if (/\bgit diff\b/.test(normalized)) {
-		return "diff snapshot";
-	}
-	if (/\bgit status\b/.test(normalized)) {
-		return "worktree status";
-	}
-	if (/\bgit add\b/.test(normalized)) {
-		return "stage selected files";
-	}
-	if (/\bgit commit\b/.test(normalized)) {
-		return "commit changes";
-	}
-	if (/\bgit log\b/.test(normalized)) {
-		return "latest commit";
-	}
-	if (/\brg\b/.test(normalized)) {
-		return "search code";
-	}
-	return truncateLabel(normalized);
 }
 
 function toolGlyphForName(toolName: string): string {
@@ -880,27 +828,7 @@ export class ToolExecutionComponent extends Container {
 	}
 
 	getTraceSection(): ToolTraceSection {
-		if (
-			this.toolName === "read" ||
-			this.toolName === "find" ||
-			this.toolName === "grep" ||
-			this.toolName === "ls" ||
-			isResearchSearchTool(this.toolName) ||
-			isFirecrawlScrapeTool(this.toolName)
-		) {
-			return "inspect";
-		}
-		if (this.toolName === "edit" || this.toolName === "write") {
-			return "modify";
-		}
-		if (this.toolName === "bash") {
-			const command = getBashCommandArg(this.args)?.trim() ?? "";
-			if (/\b(vitest|npm run check|git diff|git status)\b/.test(command)) {
-				return "verify";
-			}
-			return "execute";
-		}
-		return "execute";
+		return getTraceSection(this.toolName, this.args);
 	}
 
 	getOperationDockItem(): OperationDockItem | undefined {

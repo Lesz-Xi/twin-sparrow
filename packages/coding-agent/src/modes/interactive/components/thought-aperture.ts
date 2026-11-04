@@ -1,13 +1,18 @@
 import { theme } from "../theme/theme.js";
 
+/** Between a thought's title and its branches, on its one line. */
+export const THOUGHT_PHRASE_SEPARATOR = " · ";
+
 /**
- * Thought aperture lead glyph — static hexagon from the thinking morph family.
- * Prefer widely available geometric codepoints; fallback if a font tofus: ◈ then ·
+ * A thought is narration: the specific form of "Thinking…", in its italic.
+ * No mark of its own; the row adds ▸ only when there is reasoning to open.
  */
-export const THOUGHT_APERTURE_GLYPH = "⬡";
+function narrate(text: string): string {
+	return theme.italic(theme.fg("thinkingText", text));
+}
 
 // Three concise scope cues are enough to describe a live operation without
-// turning the aperture back into a diary. ThoughtRowComponent owns the final
+// turning the thought back into a diary. ThoughtRowComponent owns the final
 // width guard, so narrower terminals still end cleanly.
 const MAX_BRANCHES = 3;
 const MAX_TITLE_CHARS = 56;
@@ -160,10 +165,10 @@ function dedupePhrases(phrases: string[]): string[] {
 }
 
 /**
- * Mid-stream phase mark — one quiet thinking line (same ⬡ family as aperture).
- * Used after the first aperture of a turn so multi-step audits stay a phase ledger.
+ * Mid-stream phase mark: the title alone, one narration line. Used after the
+ * first thought of a turn so multi-step audits stay a phase ledger.
  *
- *   ⬡  Inspect files
+ *   Inspecting files
  */
 export function formatPhaseMark(summary: string): string {
 	const lines = summary
@@ -183,21 +188,19 @@ export function formatPhaseMark(summary: string): string {
 	if (!title || title.toLowerCase() === "reasoning") {
 		return "";
 	}
-	// Same thinking glyph as open aperture — not a list bullet (·).
-	return `${theme.fg("iconAccent", THOUGHT_APERTURE_GLYPH)}  ${theme.fg("muted", title)}`;
+	return narrate(title);
 }
 
 /**
- * Format a thinking / rationale summary as an aperture instrument block:
+ * Format a thinking / rationale summary as one narration line:
  *
- *   ⬡  Title of the thought
- *      · first branch · second branch · third branch
+ *   Title of the thought · first branch · second branch · third branch
  *
  * Shared by assistant-message thinking display and tool-trace stream summary
- * so the stream never diverges on icon or branch grammar.
+ * so the stream never diverges on its grammar.
  *
- * Long monologues compress to a title + chip line (calm density), never a
- * stacked diary of full sentences under generic "Reasoning".
+ * Long monologues compress to a title and up to three branches (calm
+ * density), never a stacked diary of full sentences under generic "Reasoning".
  */
 export function formatThoughtAperture(summary: string): string {
 	const lines = summary
@@ -237,15 +240,5 @@ export function formatThoughtAperture(summary: string): string {
 	}
 
 	const branches = concepts.slice(0, MAX_BRANCHES);
-	const lead = `${theme.fg("iconAccent", THOUGHT_APERTURE_GLYPH)}  ${theme.fg("text", title)}`;
-	if (branches.length === 0) {
-		return lead;
-	}
-
-	// Chip line: one breath under the title (calm density for long tasks)
-	const chipLine = `${theme.fg("iconAccent", "   ·")} ${theme.fg(
-		"muted",
-		branches.join(" · "),
-	)}`;
-	return `${lead}\n${chipLine}`;
+	return narrate([title, ...branches].join(THOUGHT_PHRASE_SEPARATOR));
 }

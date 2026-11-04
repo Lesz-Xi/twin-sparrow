@@ -1,0 +1,96 @@
+{
+	"about": "The companion routing contract: who leads a turn, given Chief's prompt, the companion leading so far (null: none yet) and the focus mode (null: none). Every implementation that routes, the TS runtime and the Claude plugin's capsule, runs this table. A lead is always solaris or atoman: a turn is never left to neither (plan 10, Phase 1). Ambiguity without urgency: Solaris leads first (SOUL.md); ship and review lead with Atoman.",
+	"cases": [
+		{
+			"prompt": "Chief, can u find me this Paper: [Image #1]",
+			"current": null,
+			"mode": "craft",
+			"lead": "solaris",
+			"why": "craft leads ambiguous turns with Solaris"
+		},
+		{
+			"prompt": "Chief, Vercel has this Geist Serif new fonts. Can web search on how can I used it especially when I'm doing Web design?",
+			"current": "solaris",
+			"mode": "craft",
+			"lead": "solaris",
+			"why": "a weak turn keeps the lead"
+		},
+		{
+			"prompt": "Yes",
+			"current": "solaris",
+			"mode": "craft",
+			"lead": "solaris",
+			"why": "an acknowledgment keeps the lead"
+		},
+		{
+			"prompt": "Chief, can u find me this Paper",
+			"current": null,
+			"mode": "ship",
+			"lead": "atoman",
+			"why": "ship leads ambiguous turns with Atoman"
+		},
+		{
+			"prompt": "Help me understand the design, then implement it",
+			"current": null,
+			"mode": null,
+			"lead": "solaris",
+			"why": "both poles' cues: Solaris leads first"
+		},
+		{
+			"prompt": "Help me understand the design, then implement it",
+			"current": null,
+			"mode": "review",
+			"lead": "atoman",
+			"why": "both poles' cues: the mode's lead"
+		},
+		{
+			"prompt": "Help me understand and reflect on the design, then implement it",
+			"current": null,
+			"mode": "ship",
+			"lead": "atoman",
+			"why": "a near-even blend (two cues to one) is still the mode's lead"
+		},
+		{
+			"prompt": "Solaris mode",
+			"current": "atoman",
+			"mode": "ship",
+			"lead": "solaris",
+			"why": "Chief's word decides"
+		},
+		{
+			"prompt": "Atoman mode",
+			"current": "solaris",
+			"mode": "reading",
+			"lead": "atoman",
+			"why": "Chief's word decides"
+		},
+		{
+			"prompt": "I'm overwhelmed by all of this",
+			"current": "atoman",
+			"mode": null,
+			"lead": "solaris",
+			"why": "distress: Solaris"
+		},
+		{
+			"prompt": "ship it now",
+			"current": "solaris",
+			"mode": null,
+			"lead": "atoman",
+			"why": "urgency: Atoman"
+		},
+		{
+			"prompt": "Yes",
+			"current": "blended",
+			"mode": "ship",
+			"lead": "atoman",
+			"why": "a shared turn is no lead to keep: the mode's"
+		},
+		{
+			"prompt": "",
+			"current": null,
+			"mode": null,
+			"lead": "solaris",
+			"why": "nothing to go on: Solaris leads first"
+		}
+	]
+}

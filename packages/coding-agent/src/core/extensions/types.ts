@@ -44,6 +44,7 @@ import type {
 	CompactionPreparation,
 	CompactionResult,
 } from "../compaction/index.js";
+import type { CompanionRoutingDecision } from "../companion/companion-routing.js";
 import type {
 	CrucibleOrchestrator,
 	CrucibleResult,
@@ -362,6 +363,12 @@ export interface ExtensionContext {
 	getWorkingStatePromptSection(): string;
 	/** Get the current focus mode used as a soft runtime behavior signal. */
 	getFocusMode(): FocusMode;
+	/**
+	 * This turn's companion decision, made once by the session when Chief's
+	 * prompt arrived. Read it rather than routing the prompt again. Absent, or
+	 * undefined, where no session decides (a host without companions).
+	 */
+	getTurnCompanion?(): CompanionRoutingDecision | undefined;
 	/** Run a Crucible pass through the runtime-owned session boundary. */
 	runCruciblePass(task: string): Promise<CrucibleResult>;
 	/** Access the Crucible orchestrator to trigger the "System 2" causal loop. */
@@ -1620,6 +1627,7 @@ export interface ExtensionContextActions {
 	getRuntimeClaims: () => RuntimeClaimState[];
 	getWorkingStatePromptSection: () => string;
 	getFocusMode: () => FocusMode;
+	getTurnCompanion?: () => CompanionRoutingDecision | undefined;
 	runCruciblePass: (task: string) => Promise<CrucibleResult>;
 	getCrucible: () => CrucibleOrchestrator;
 }

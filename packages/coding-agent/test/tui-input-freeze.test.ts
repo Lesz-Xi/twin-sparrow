@@ -161,7 +161,7 @@ describe("subtree render cache", () => {
 });
 
 describe("painted-frame click after a large ledger", () => {
-	it("resolves the 2nd and last ❯ headers among 80 tool rows", () => {
+	it("resolves the 2nd and last ▸ headers among 80 tool rows", () => {
 		const root = new Container();
 		const tools: ToolExecutionComponent[] = [];
 		const painted: string[] = [];
@@ -184,7 +184,7 @@ describe("painted-frame click after a large ledger", () => {
 			root.addChild(tool);
 			tools.push(tool);
 			const item = tool.getOperationDockItem();
-			painted.push(`❯  ${item?.summary}  ${item?.toolName}`);
+			painted.push(`▸  ${item?.summary}  ${item?.toolName}`);
 		}
 
 		const second = resolveToolRowClick({
@@ -230,7 +230,7 @@ describe("painted-frame click after a large ledger", () => {
 		const live = makeTool("post", "packages/coding-agent/src/journal.ts");
 		root.addChild(live);
 		const item = live.getOperationDockItem();
-		const painted = [`❯  ${item?.summary}  ${item?.toolName}`];
+		const painted = [`▸  ${item?.summary}  ${item?.toolName}`];
 		const hit = resolveToolRowClick({
 			root,
 			contentWidth: 80,

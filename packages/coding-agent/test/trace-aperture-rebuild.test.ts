@@ -114,6 +114,7 @@ function rebuild(messages: Message[]): {
 		"addAssistantThinkingTraceToLedger",
 		"addToolExecutionComponentToChat",
 		"ensureToolTraceCardForCurrentTrace",
+		"chiefPromptEndsTranscript",
 		"shouldExtendPreviousToolTrace",
 		"currentAssistantMessageHasVisibleContent",
 	]) {

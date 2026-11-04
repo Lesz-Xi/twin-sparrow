@@ -23,8 +23,14 @@ const EXPANDED_SKILL_BLOCK =
 	/<skill name="([^"]+)" location="([^"]+)">\n[\s\S]*?\n<\/skill>/g;
 const AUTO_SKILL_EXECUTION_NOTE =
 	/^\[Auto-skill route resolved locally]\nSelected skills: ([^\n]+)\nDo not spend visible reasoning re-evaluating the skill routing unless Chief explicitly asks\.\nProceed through the selected skill route and work the task directly\.\n*/;
-// Thin single chevron "\u203A" in the Material warm-stone accent, matching the active transcript prompt style.
-const MATERIAL_CHEVRON = `${tangerine("\u203A")} `;
+// Chief's mark, in the warm-stone accent: "⏵" (U+23F5, black medium
+// right-pointing triangle), Chief's pick from the glyph catalog on
+// 2026-10-31, after the thin › (which also marks a picker's selected row and
+// every list bullet), ● and ❯. East Asian Width N: one column in every
+// terminal. Not an emoji, so no terminal swaps in a colour glyph. None of
+// Menlo, SF Mono, Andale Mono or Monaco draws it; macOS borrows it from a
+// fallback font. The tool-row hit test does not read it as a header.
+const CHIEF_MARK = `${tangerine("⏵")} `;
 const ATTACHED_FILES_MARKER = "[Attached files]";
 const IMAGE_CHIP_PATTERN = /\[Image #(\d+)\]/g;
 const ATTACHMENT_METADATA_PATTERN =
@@ -260,9 +266,9 @@ export class UserMessageComponent extends Container {
 			this.expanded,
 			dimensionsByChip,
 		);
-		const chevronedText = `${MATERIAL_CHEVRON}${displayText}`;
+		const markedText = `${CHIEF_MARK}${displayText}`;
 		this.addChild(
-			new Markdown(chevronedText, 1, 0, this.markdownTheme, {
+			new Markdown(markedText, 1, 0, this.markdownTheme, {
 				color: (text: string) => theme.fg("userMessageText", text),
 			}),
 		);

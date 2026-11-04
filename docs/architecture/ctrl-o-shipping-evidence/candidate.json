@@ -1,0 +1,165 @@
+{
+	"schemaVersion": 1,
+	"baseCommit": "fa9a30b2cd90fd73851a0394130c40862af1b539",
+	"branch": "feat/tui-folio-quiet",
+	"sourceTestFiles": {
+		"packages/coding-agent/src/core/agent-session.ts": {
+			"sha256": "2688bf70b1d8d5192284a2bf0320a0ef529446967d6d4101fc838f5f1804bb20",
+			"scope": "task-only projection over committed baseline"
+		},
+		"packages/coding-agent/src/core/plan-steps/plan-step-tool.ts": {
+			"sha256": "53006706e20d35429ec7678866434697ac4706fb1a9dfda1ac43b3f32d2c868b",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/src/core/plan-steps/plan-steps.ts": {
+			"sha256": "935ff7dfc020d798b5fc8f96389a4a8ae01bd83f1a8264f4e7ac3a1fa95ac97a",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/src/core/plan-steps/step-effects.ts": {
+			"sha256": "60afcba8ba784a72e67fd4805ffcc58654ba3e4006d5df431f85d4dc8243cb7e",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/src/core/reviewable-artifacts/code-change-artifact.ts": {
+			"sha256": "d3d4cbfaf9edbd168ee4829e6638a0c61cb502a699c9a7419f4e1c74676e5e58",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/src/core/tool-effects.ts": {
+			"sha256": "54860c8af8c8a603a546d11e3e7f28a84dbbf07812f0834a50e48ce07db45c49",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/src/modes/interactive/components/operation-rail.ts": {
+			"sha256": "f86b7841970cb440138b11f1f87bd234746e7234a99e9d156d1cebdd2b0e9972",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/src/modes/interactive/components/plan-todo.ts": {
+			"sha256": "44772e64ddc987d0530b83605ac977ebb7a1a498f8c5e455b68a21a5aa98f76e",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/src/modes/interactive/components/tool-execution.ts": {
+			"sha256": "db628d5373c8183576dfb6c1c72b5502f2fb77a900ffacb40e5f472772e281cd",
+			"scope": "task-only projection over committed baseline"
+		},
+		"packages/coding-agent/src/modes/interactive/interactive-mode.ts": {
+			"sha256": "eee7e97284985204720d6dc8c0120207e8d33c9b3768c840729fedd3cc2934d3",
+			"scope": "task-only projection over committed baseline"
+		},
+		"packages/coding-agent/test/operation-rail-navigation.test.ts": {
+			"sha256": "23c21961754be1fc7645a476c847b2ba168c688974baa40439a9794344584209",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/operation-rail.test.ts": {
+			"sha256": "6d414d20bf8fba76340bf2f8c6c615d54efd4116be6f9bf63f6a93d28347d3eb",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/plan-own-list.test.ts": {
+			"sha256": "dffe889c11e97b9293d728847b7f0993cd48f187603043e55ec2e5b175993b16",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/plan-steps-runtime.test.ts": {
+			"sha256": "552560120c9f09f857a42a1c9bf1f8cc283669946af92bb4888b4cc524f4708f",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/plan-steps.test.ts": {
+			"sha256": "0cefb926b6051f01999f816e3ca4eb4865f003bd18c5b3eaca47c32f78c1ac92",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/plan-todo-effects.test.ts": {
+			"sha256": "a9530fbfd9640f8234049fb00e4bc1ac9b55ffcdb83c1d8631ddcaf420b2f4a8",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/plan-todo-frame.test.ts": {
+			"sha256": "5f9947df1b976efc1770dd8b59a01872d66e6dcbbae8679a08e6c819bffa0eed",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/plan-todo.test.ts": {
+			"sha256": "e1d6b79941f939d42d4d8b88cf451b6d1c39a40e7ef1bf85f80235af578d2ac7",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/step-effects.test.ts": {
+			"sha256": "427564ee0b72a80e559456e3b4f81404f4a38b10f7d13c5051a90eddf7a857b7",
+			"scope": "owned source/test file"
+		},
+		"packages/coding-agent/test/tool-operation-row.test.ts": {
+			"sha256": "4bc5214d9b9b7c95613b147dd7ac97748922bd9250a6de88dd06bc2c539a1da3",
+			"scope": "task-only projection over committed baseline"
+		}
+	},
+	"mixedFiles": [
+		"packages/coding-agent/src/core/agent-session.ts",
+		"packages/coding-agent/src/modes/interactive/components/tool-execution.ts",
+		"packages/coding-agent/src/modes/interactive/interactive-mode.ts",
+		"packages/coding-agent/test/tool-operation-row.test.ts"
+	],
+	"scopeCorrections": [
+		"Only the owned getTraceSection delegation is projected over the committed classifier",
+		"Only four owned classifier cases are added to tool-operation-row.test.ts",
+		"The sanitizer is imported through the committed public module",
+		"The saved-session fixture uses the committed harness API and a real disk manager"
+	],
+	"verification": {
+		"workspaces": {
+			"coding-agent": {
+				"files": 121,
+				"passed": 1177
+			},
+			"ai": {
+				"files": 5,
+				"passed": 41
+			},
+			"agent": {
+				"files": 6,
+				"passed": 27
+			},
+			"conversation-kernel": {
+				"files": 12,
+				"passed": 67
+			},
+			"voice-host-gateway": {
+				"files": 6,
+				"passed": 35
+			},
+			"ana-gateway": {
+				"files": 1,
+				"passed": 15
+			}
+		},
+		"totalFiles": 151,
+		"totalPassed": 1362,
+		"failed": 0,
+		"rootTypecheckExit": 0,
+		"strictLintCleanFiles": 18,
+		"mixedSourceDiagnosticsNoAdditions": true,
+		"installedRuntime": {
+			"files": 21,
+			"passed": 337,
+			"failed": 0,
+			"implementationSourceFallbacks": 0,
+			"headlessFrames": 9,
+			"widths": [160, 100, 60]
+		},
+		"lockedTokenizer": {
+			"version": "1.0.21",
+			"verifiedRegularFiles": 32,
+			"networkFetch": false,
+			"installation": false
+		}
+	},
+	"review": {
+		"authorSelfReview": true,
+		"independentApproval": false,
+		"physicalTerminalAcceptance": false
+	},
+	"excluded": [
+		"unrelated shared working changes",
+		"unrelated catalog/fetch presentation tests",
+		"personal material",
+		"runtime dist",
+		"dependency installation",
+		"settings changes",
+		"local runtime state and raw logs"
+	],
+	"verificationConfig": {
+		"path": "docs/architecture/ctrl-o-shipping-evidence/source-tests.config.mts",
+		"sha256": "eaea7b24697875a860e086dfe0737dfd7c05e2cacaea1d82ed3e0341c82563dc"
+	}
+}

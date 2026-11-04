@@ -78,7 +78,10 @@ import {
 	prepareCompaction,
 	shouldCompact,
 } from "./compaction/index.js";
-import { routeAssistantCompanion } from "./companion/companion-routing.js";
+import {
+	type CompanionRoutingDecision,
+	routeAssistantCompanion,
+} from "./companion/companion-routing.js";
 import {
 	CONVERSATION_KERNEL_SHADOW_LEDGER_CUSTOM_TYPE,
 	createPersistedConversationKernelShadowLedger,
@@ -119,9 +122,29 @@ import {
 	type TurnStartEvent,
 	wrapRegisteredTools,
 } from "./extensions/index.js";
-import { formatFocusModePromptSection } from "./focus-mode-context.js";
+import {
+	formatFocusModePromptSection,
+	loadFocusModeDoctrine,
+} from "./focus-mode-doctrine.js";
+import { stripNextModeTags } from "./focus-mode-proposal.js";
 import type { BashExecutionMessage, CustomMessage } from "./messages.js";
 import type { ModelRegistry } from "./model-registry.js";
+import {
+	createPlanStepToolDefinition,
+	PLAN_STEP_TOOL_NAME,
+} from "./plan-steps/plan-step-tool.js";
+import {
+	findLatestApprovedPlan,
+	PLAN_STEP_EVENT_CUSTOM_TYPE,
+	type PlanStepEvent,
+	type PlanStepSnapshot,
+	projectPlanSteps,
+	restorePlanStepEvents,
+} from "./plan-steps/plan-steps.js";
+import {
+	projectStepEffects,
+	type StepEffects,
+} from "./plan-steps/step-effects.js";
 import {
 	expandPromptTemplate,
 	type PromptTemplate,
@@ -164,6 +187,7 @@ import {
 	SessionManager,
 } from "./session-manager.js";
 import { SettingsManager } from "./settings-manager.js";
+import { noteShellEvidence } from "./shell-evidence.js";
 import { shouldIncludeSidecarContextForPrompt } from "./sidecar-prompt-policy.js";
 import { type SidecarContext, sidecarWatcher } from "./sidecar-watcher.js";
 import {
@@ -192,6 +216,7 @@ import {
 	createToolDefinitionFromAgentTool,
 	wrapToolDefinition,
 } from "./tools/tool-definition-wrapper.js";
+import { unwrapWitnessTags } from "./witness-line.js";
 import {
 	cloneWorkingState,
 	findLastUserGoal,
@@ -282,7 +307,11 @@ export type AgentSessionEventListener = (event: AgentSessionEvent) => void;
 // Types
 // ============================================================================
 
+import { NativeArtifactStore } from "./native-artifacts/store.js";
+
 export interface AgentSessionConfig {
+	nativeArtifacts?: NativeArtifactStore;
+	nativeArtifactReadOnly?: boolean;
 	agent: Agent;
 	sessionManager: SessionManager;
 	settingsManager: SettingsManager;
@@ -331,6 +360,8 @@ export interface PromptOptions {
 	preserveCompanion?: boolean;
 	/** Non-displayed context messages to include in model input alongside this prompt. */
 	contextMessages?: readonly AgentMessage[];
+	/** Called once when queued or the user message enters the agent transcript, not when a provider finishes. */
+	onAccepted?: () => void;
 }
 
 /** Result from cycleModel() */
@@ -467,6 +498,8 @@ export interface RecordPlanArtifactApprovalResult {
 
 export class AgentSession {
 	readonly agent: Agent;
+	readonly nativeArtifacts: NativeArtifactStore;
+	private readonly nativeArtifactReadOnly: boolean;
 	readonly sessionManager: SessionManager;
 	readonly settingsManager: SettingsManager;
 
@@ -551,7 +584,19 @@ export class AgentSession {
 	private _workingState: WorkingState;
 	private _runtimeClaimStore = new RuntimeClaimStore();
 	private _reviewableArtifactLedger = new ReviewableArtifactLedger();
+	/** Explicit plan/own-list progress, rebuilt with the artifact ledger. */
+	private _planStepEvents: PlanStepEvent[] = [];
+	private _planStepEffectsCache:
+		| {
+				readonly sessionId: string;
+				readonly leafId: string | null;
+				readonly effects: ReadonlyMap<string, StepEffects>;
+		  }
+		| undefined;
 	private _activeCompanion: AssistantCompanion | undefined = undefined;
+	/** The routing decision behind `_activeCompanion`, made when Chief's prompt arrived. */
+	private _activeCompanionDecision: CompanionRoutingDecision | undefined =
+		undefined;
 	private _responseCompanionOverride: AssistantCompanion | undefined =
 		undefined;
 	private _latestConversationKernelShadowRecorder:
@@ -563,6 +608,8 @@ export class AgentSession {
 
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
+		this.nativeArtifacts = config.nativeArtifacts ?? new NativeArtifactStore();
+		this.nativeArtifactReadOnly = config.nativeArtifactReadOnly === true;
 		this.sessionManager = config.sessionManager;
 		this.settingsManager = config.settingsManager;
 		this._scopedModels = config.scopedModels ?? [];
@@ -669,6 +716,35 @@ export class AgentSession {
 
 	get activeCompanion(): AssistantCompanion | undefined {
 		return this._activeCompanion;
+	}
+
+	/**
+	 * This turn's companion: decided once, when Chief's prompt arrives, and read
+	 * by everything that needs it (the turn's stamp, hardening, task memory)
+	 * rather than routed again. A command's response companion (/twin) takes
+	 * precedence while it runs; with no decision yet, continuity carries the
+	 * session's companion, and Solaris leads a session that has none.
+	 */
+	get turnCompanion(): CompanionRoutingDecision {
+		if (this._responseCompanionOverride) {
+			return {
+				orientation: this._responseCompanionOverride,
+				certainty: "high",
+				signal: "explicit_override",
+				preservedContinuity: false,
+				rationale: "A command sets the companion for this response.",
+			};
+		}
+		const orientation = this._activeCompanion ?? "solaris";
+		const decision = this._activeCompanionDecision;
+		if (decision?.orientation === orientation) return decision;
+		return {
+			orientation,
+			certainty: "low",
+			signal: "weak_continuity",
+			preservedContinuity: true,
+			rationale: "Continuity carries the session's companion into this turn.",
+		};
 	}
 
 	get conversationKernelShadowError(): string | undefined {
@@ -874,9 +950,36 @@ export class AgentSession {
 		});
 	}
 
+	/**
+	 * How many turns in a row `lead` has led, this one included: the replies
+	 * that ended earlier turns (stopReason "stop"), counted back from the
+	 * latest until one was led by someone else.
+	 */
+	private _leadStreak(lead: AssistantCompanion): number {
+		if (lead === "blended") return 0;
+		let streak = 1;
+		for (let i = this.agent.state.messages.length - 1; i >= 0; i--) {
+			const message = this.agent.state.messages[i];
+			if (message.role !== "assistant") continue;
+			const reply = message as AssistantMessage;
+			if (reply.stopReason !== "stop") continue;
+			if (reply.companion !== lead) break;
+			streak++;
+		}
+		return streak;
+	}
+
 	private _appendRuntimeContextToSystemPrompt(prompt: string): string {
 		const sections = [
-			formatFocusModePromptSection(this.settingsManager.getFocusMode()),
+			formatFocusModePromptSection(
+				loadFocusModeDoctrine(this.settingsManager.getFocusMode(), {
+					knownSkills: new Set(
+						this._resourceLoader.getSkills().skills.map((skill) => skill.name),
+					),
+				}),
+				this.turnCompanion.orientation,
+				{ streak: this._leadStreak(this.turnCompanion.orientation) },
+			),
 		];
 		const autonomySection = formatAutonomyPosturePromptSection(
 			normalizeAutonomyPosture(this.settingsManager.getAutonomyPosture()),
@@ -930,9 +1033,56 @@ export class AgentSession {
 	}
 
 	private _rebuildReviewableArtifactLedgerFromSessionBranch(): void {
+		const branch = this.sessionManager.getBranch();
 		this._reviewableArtifactLedger.rebuild(
-			restoreReviewableArtifactEvents(this.sessionManager.getBranch()),
+			restoreReviewableArtifactEvents(branch),
 		);
+		this._planStepEvents = restorePlanStepEvents(branch);
+		this._planStepEffectsCache = undefined;
+	}
+
+	/**
+	 * The newest approved-plan/own-list authority, or undefined without explicit
+	 * steps. `done` is the companion's claim, not a verification.
+	 */
+	getPlanStepSnapshot(): PlanStepSnapshot | undefined {
+		return projectPlanSteps(
+			findLatestApprovedPlan(this._reviewableArtifactLedger.project()),
+			this._planStepEvents,
+		);
+	}
+
+	/** Persisted effects; repeated paints of one branch leaf do not re-walk it. */
+	getPlanStepEffects(): ReadonlyMap<string, StepEffects> {
+		const sessionId = this.sessionManager.getSessionId();
+		const leafId = this.sessionManager.getLeafId();
+		if (
+			this._planStepEffectsCache?.sessionId === sessionId &&
+			this._planStepEffectsCache.leafId === leafId
+		) {
+			return this._planStepEffectsCache.effects;
+		}
+		const snapshot = this.getPlanStepSnapshot();
+		const effects: ReadonlyMap<string, StepEffects> = snapshot
+			? projectStepEffects(this.sessionManager.getBranch(), snapshot)
+			: new Map();
+		this._planStepEffectsCache = { sessionId, leafId, effects };
+		return effects;
+	}
+
+	private _createPlanStepToolDefinition(): ToolDefinition {
+		return createPlanStepToolDefinition({
+			getApprovedPlan: () =>
+				findLatestApprovedPlan(this._reviewableArtifactLedger.project()),
+			getEvents: () => this._planStepEvents,
+			appendEvent: (event) => {
+				this.sessionManager.appendCustomEntry(
+					PLAN_STEP_EVENT_CUSTOM_TYPE,
+					event,
+				);
+				this._planStepEvents.push(event);
+			},
+		}) as ToolDefinition;
 	}
 
 	private _appendReviewableArtifactEvent(
@@ -1081,6 +1231,9 @@ export class AgentSession {
 	recordPlanArtifactApproval(
 		input: RecordPlanArtifactApprovalInput,
 	): RecordPlanArtifactApprovalResult {
+		if (this.isStreaming)
+			throw new Error("Cannot approve a plan while its agent run is active.");
+		if (!input.body.trim()) throw new Error("Cannot approve an empty plan.");
 		const taskRef = this._currentArtifactTaskRef();
 		const current = this._reviewableArtifactLedger.findCurrentArtifact(
 			(version) => version.kind === "plan" && version.taskRef === taskRef,
@@ -1167,13 +1320,11 @@ export class AgentSession {
 			return;
 		}
 
-		this._activeCompanion = routeAssistantCompanion(
-			text,
-			this._activeCompanion,
-			{
-				focusMode: this.settingsManager.getFocusMode(),
-			},
-		).orientation;
+		const decision = routeAssistantCompanion(text, this._activeCompanion, {
+			focusMode: this.settingsManager.getFocusMode(),
+		});
+		this._activeCompanionDecision = decision;
+		this._activeCompanion = decision.orientation;
 	}
 
 	private _applyActiveCompanion(message: Message): void {
@@ -1181,14 +1332,9 @@ export class AgentSession {
 			return;
 		}
 
-		if (this._responseCompanionOverride) {
-			message.companion = this._responseCompanionOverride;
-			return;
-		}
-
-		// Always stamp the turn pole so the TUI never re-scores streaming prose for chrome.
-		// Prefer sticky active companion; fall back to solaris only when the session has none.
-		message.companion = this._activeCompanion ?? "solaris";
+		// Always stamp the turn's companion so the TUI never re-scores streaming
+		// prose for chrome: the same decision hardening and task memory read.
+		message.companion = this.turnCompanion.orientation;
 	}
 
 	private _updateWorkingStateFromToolExecution(event: AgentEvent): void {
@@ -2764,6 +2910,7 @@ export class AgentSession {
 						contextMessages: options.contextMessages,
 					});
 				}
+				options.onAccepted?.();
 			} finally {
 				if (preserveCompanion) {
 					this._responseCompanionOverride = originalResponseCompanionOverride;
@@ -2901,8 +3048,23 @@ export class AgentSession {
 				...this.agent.state.messages,
 				...messages,
 			]);
-			await this.agent.prompt(messages);
-			await this.waitForRetry();
+			let accepted = false;
+			const stopAcceptanceObserver = this.agent.subscribe((event) => {
+				if (
+					!accepted &&
+					event.type === "message_end" &&
+					event.message === userMessage
+				) {
+					accepted = true;
+					options?.onAccepted?.();
+				}
+			});
+			try {
+				await this.agent.prompt(messages);
+				await this.waitForRetry();
+			} finally {
+				stopAcceptanceObserver();
+			}
 		} finally {
 			await this._settleConversationKernelShadowRecorder(shadowRecorder);
 			if (preserveCompanion) {
@@ -3164,6 +3326,9 @@ export class AgentSession {
 			deliverAs?: "steer" | "followUp" | "nextTurn";
 		},
 	): Promise<void> {
+		// A command that ran outside the bash tool (a background run) counts
+		// as evidence the way a bash result does, whenever it is delivered.
+		this._workingState = noteShellEvidence(this._workingState, message.details);
 		const appMessage = {
 			role: "custom" as const,
 			customType: message.customType,
@@ -3328,7 +3493,7 @@ export class AgentSession {
 		this.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
 
 		if (this._shouldUseLeanLocalPrompt(effectiveModel)) {
-			this.setActiveToolsByName(["read", "bash", "edit", "write"]);
+			this.setActiveToolsByName(["read", "bash", "edit", "write", "artifact"]);
 		} else {
 			this._baseSystemPrompt = this._rebuildSystemPrompt(
 				this.getActiveToolNames(),
@@ -4392,6 +4557,7 @@ export class AgentSession {
 				getRuntimeClaims: () => this.getRuntimeClaims(),
 				getWorkingStatePromptSection: () => this.getWorkingStatePromptSection(),
 				getFocusMode: () => this.settingsManager.getFocusMode(),
+				getTurnCompanion: () => this.turnCompanion,
 				runCruciblePass: (task) => this.runCruciblePass(task),
 				getCrucible: () => this.crucible,
 			},
@@ -4523,6 +4689,14 @@ export class AgentSession {
 			: createAllToolDefinitions(this._cwd, {
 					read: { autoResizeImages },
 					bash: { commandPrefix: shellCommandPrefix },
+					artifact: {
+						store: this.nativeArtifacts,
+						readOnly: this.nativeArtifactReadOnly,
+						origin: () => ({
+							sessionId: this.sessionManager.getSessionId(),
+							entryId: this.sessionManager.getLeafId(),
+						}),
+					},
 				});
 
 		this._baseToolDefinitions = new Map(
@@ -4531,6 +4705,14 @@ export class AgentSession {
 				tool as ToolDefinition,
 			]),
 		);
+		// Session-bound (needs the artifact ledger), so registered here rather
+		// than in the cwd-only tool factories. Explicit overrides stay exact.
+		if (!this._baseToolsOverride) {
+			this._baseToolDefinitions.set(
+				PLAN_STEP_TOOL_NAME,
+				this._createPlanStepToolDefinition(),
+			);
+		}
 
 		const extensionsResult = this._resourceLoader.getExtensions();
 		if (options.flagValues) {
@@ -4561,7 +4743,7 @@ export class AgentSession {
 
 		const defaultActiveToolNames = this._baseToolsOverride
 			? Object.keys(this._baseToolsOverride)
-			: getDefaultActiveToolNames();
+			: [...getDefaultActiveToolNames(), PLAN_STEP_TOOL_NAME];
 		const baseActiveToolNames =
 			options.activeToolNames ?? defaultActiveToolNames;
 		this._refreshToolRegistry({
@@ -5381,6 +5563,8 @@ export class AgentSession {
 				text += content.text;
 			}
 		}
+		// Voice and copy read plain text: the witness's line is its sentence, not a tag.
+		text = stripNextModeTags(unwrapWitnessTags(text));
 
 		return text.trim() || undefined;
 	}

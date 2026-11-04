@@ -1,0 +1,28 @@
+ ⏵ Chief, read web-tool-routing.md and find me this paper
+
+   Reading routing docs
+ ▸ Read web-tool-routing.md
+
+
+◌  Solaris
+   Checking paper links
+
+ Found it: “Training Foundation Models with a Single Algorithm”.
+
+ - arXiv paper page
+ - Authors’ project page
+
+
+ ⏵ Which glyph should mark my prompt?
+
+◭  Atoman
+ ▸ Weighing which glyph the font really… · The profile names Monaco
+
+ The triangle ⏵: single-width in every terminal.
+
+ ◌ It is borrowed from a fallback font; look at it in Aurelian.
+
+
+  ›
+
+  default · test-model · high · 0% ctx                                                                       ship focus · f6 reference · ~ autonomy · ? keys

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BUILTIN_SLASH_COMMANDS } from "../src/core/slash-commands.js";
+import {
+	BUILTIN_SLASH_COMMANDS,
+	isShownInSlashPalette,
+	PALETTE_HIDDEN_SLASH_COMMANDS,
+} from "../src/core/slash-commands.js";
 
 describe("built-in slash commands", () => {
 	it("registers the learned-skill session command for autocomplete", () => {
@@ -69,28 +73,67 @@ describe("built-in slash commands", () => {
 		expect(command?.description).toContain("journal literature");
 	});
 
-	it("registers science and regulatory database commands for autocomplete", () => {
-		const openalex = BUILTIN_SLASH_COMMANDS.find(
-			(candidate) => candidate.name === "literature-search-openalex",
+	it("routes the two most-used skills without a route by short name", () => {
+		const think = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "think-different",
 		);
-		const stringDb = BUILTIN_SLASH_COMMANDS.find(
-			(candidate) => candidate.name === "string-database",
+		const xi = BUILTIN_SLASH_COMMANDS.find(
+			(candidate) => candidate.name === "xi-frontend-design-pro",
 		);
-		const quickGo = BUILTIN_SLASH_COMMANDS.find(
-			(candidate) => candidate.name === "quickgo-database",
-		);
-		const openFda = BUILTIN_SLASH_COMMANDS.find(
-			(candidate) => candidate.name === "openfda-database",
-		);
-		const uv = BUILTIN_SLASH_COMMANDS.find(
-			(candidate) => candidate.name === "uv",
-		);
+		expect(think?.description).toContain("one testable decision");
+		expect(xi?.description).toContain("ship checklist");
+	});
 
-		expect(openalex?.description).toContain("OpenAlex");
-		expect(stringDb?.description).toContain("STRING database");
-		expect(quickGo?.description).toContain("QuickGO");
-		expect(openFda?.description).toContain("openFDA");
-		expect(uv?.description).toContain("uv Python package manager");
+	it("drops the archived science-database routes", () => {
+		const names = BUILTIN_SLASH_COMMANDS.map((command) => command.name);
+		for (const archived of [
+			"literature-search-openalex",
+			"string-database",
+			"quickgo-database",
+			"openfda-database",
+			"uv",
+		])
+			expect(names).not.toContain(archived);
+	});
+
+	it("leads the palette with Chief's verbs, and hides the machinery without unregistering it", () => {
+		const shown = BUILTIN_SLASH_COMMANDS.map((command) => command.name).filter(
+			isShownInSlashPalette,
+		);
+		expect(shown.slice(0, 11)).toEqual([
+			"new",
+			"resume",
+			"tree",
+			"model",
+			"compact",
+			"name",
+			"copy",
+			"export",
+			"session",
+			"settings",
+			"help",
+		]);
+		const registered = new Set(
+			BUILTIN_SLASH_COMMANDS.flatMap((command) => [
+				command.name,
+				...(command.aliases ?? []),
+			]),
+		);
+		for (const hidden of PALETTE_HIDDEN_SLASH_COMMANDS) {
+			expect(isShownInSlashPalette(hidden)).toBe(false);
+			expect(isShownInSlashPalette(`/${hidden.toUpperCase()}`)).toBe(false);
+			// Still registered (so it runs when typed), except an extension's own.
+			if (hidden !== "crucible") expect(registered.has(hidden)).toBe(true);
+		}
+		// Every machinery record sits after every shown verb in the registry.
+		const names = BUILTIN_SLASH_COMMANDS.map((command) => command.name);
+		const lastShown = Math.max(...shown.map((name) => names.indexOf(name)));
+		const firstHidden = Math.min(
+			...names
+				.filter((name) => !isShownInSlashPalette(name))
+				.map((name) => names.indexOf(name)),
+		);
+		expect(firstHidden).toBeGreaterThan(lastShown);
 	});
 
 	it("registers focus-mode for transcript density control", () => {

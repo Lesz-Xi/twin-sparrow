@@ -1,5 +1,5 @@
 import type { AssistantCompanion } from "@twin-sparrow/ai";
-import { type FocusMode, getFocusModeContext } from "../focus-mode-context.js";
+import { FOCUS_MODE_LEADS, type FocusMode } from "../focus-mode-context.js";
 
 export type CompanionRoutingCertainty = "high" | "medium" | "low";
 export type CompanionRoutingSignal =
@@ -248,27 +248,25 @@ export function isCompanionContinuationSignal(text: string): boolean {
 	);
 }
 
+/**
+ * Who leads an ambiguous turn: the focus mode's companion (FOCUS_MODE_LEADS),
+ * or Solaris with no mode ("Ambiguity without urgency: Solaris leads first",
+ * SOUL.md). A turn always has a lead; it is never neither.
+ */
+function focusModeLead(focusMode?: FocusMode): "solaris" | "atoman" {
+	return focusMode ? FOCUS_MODE_LEADS[focusMode] : "solaris";
+}
+
 function buildFocusModeBiasDecision(
 	focusMode: FocusMode,
-): CompanionRoutingDecision | null {
-	const companionBias = getFocusModeContext(focusMode).companionBias;
-	if (companionBias === "balanced") {
-		return {
-			orientation: "blended",
-			certainty: "low",
-			signal: "default",
-			preservedContinuity: false,
-			rationale:
-				"The focus mode softly biases ambiguous new turns toward balanced Solaris/Atoman collaboration.",
-		};
-	}
-	const displayName = companionBias === "solaris" ? "Solaris" : "Atoman";
+): CompanionRoutingDecision {
+	const lead = focusModeLead(focusMode);
 	return {
-		orientation: companionBias,
+		orientation: lead,
 		certainty: "low",
 		signal: "default",
 		preservedContinuity: false,
-		rationale: `The focus mode softly biases ambiguous new turns toward ${displayName}.`,
+		rationale: `The ${focusMode} focus mode leads ambiguous new turns with ${lead === "solaris" ? "Solaris" : "Atoman"}.`,
 	};
 }
 
@@ -279,7 +277,8 @@ export function routeAssistantCompanion(
 ): CompanionRoutingDecision {
 	const normalized = text.trim();
 	const normalizedSignal = normalizeCompanionSignal(normalized);
-	const currentOrientation = current ?? undefined;
+	// A blended turn has no lead to keep: the next turn picks one.
+	const currentOrientation = current === "blended" ? undefined : current;
 
 	if (!normalizedSignal) {
 		if (currentOrientation) {
@@ -409,13 +408,13 @@ export function routeAssistantCompanion(
 	}
 
 	if (mixedSignals) {
+		const lead = focusModeLead(options.focusMode);
 		return {
-			orientation: "blended",
+			orientation: lead,
 			certainty: "medium",
 			signal: "blended",
 			preservedContinuity: false,
-			rationale:
-				"The turn carries both companion poles, so Atoman & Solaris remain jointly active.",
+			rationale: `The turn carries both companion poles, so ${lead === "solaris" ? "Solaris" : "Atoman"} leads, as the focus mode does.`,
 		};
 	}
 

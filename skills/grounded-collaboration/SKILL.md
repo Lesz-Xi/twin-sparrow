@@ -2,6 +2,7 @@
 name: grounded-collaboration
 description: >
   Multi-agent collaboration discipline: claims must carry evidence, requests must be read for their object before their noun, correction must stay cheap, and the smallest fact settles arguments before the biggest idea does.
+  Applies above all when synthesizing product, web, UI/UX, animation, motion or WebGL directions with companion agents.
 ---
 
 # /grounded-collaboration — Evidence-Carrying Multi-Agent Discipline
@@ -12,7 +13,11 @@ This skill operationalizes four lessons distilled from a real multi-agent build 
 
 The doctrine in one line: **claims are cheap to make and free to keep; evidence rots underneath them silently.** A collaboration doesn't beat that with vigilance — vigilance doesn't scale — it beats it by making every claim carry its own evidence, so a stale one is visibly stale rather than silently wrong.
 
+Its primary application: **collaborating with companion agents to synthesize product directions, web design direction, UI/UX design directions, animation, motion, and WebGL work** — any case where multiple agents contribute partial directions that must converge into one coherent decision.
+
 This skill is not for solo work with no other agent or reviewer in the loop, and not a substitute for domain-specific reasoning skills (`oppus-reasoning-contract`, `first-principles-thinking`) — it governs the *collaboration surface*: what you claim to others, how you name what you're building, how you retract, and how you break a stuck argument.
+
+If the work project has no `Coms/` directory, run `companion-collab` first. This skill does not create the mailbox.
 
 ---
 
@@ -21,6 +26,7 @@ This skill is not for solo work with no other agent or reviewer in the loop, and
 Concrete triggers:
 
 - Working alongside one or more other agents on a shared codebase or shared artifact, especially async (file-based Coms, handoff notes, status reports)
+- About to synthesize a product direction, web/UI/UX design direction, animation, motion, or WebGL approach that other agents are also contributing to
 - About to write a status report, a "shipped" claim, or a cross-agent message asserting something works, is fixed, or is complete
 - About to build something a request *named* (a feature, a file, a component) before confirming what the request is actually pointing at
 - Superseding a prior claim — yours or a collaborator's — with a better one

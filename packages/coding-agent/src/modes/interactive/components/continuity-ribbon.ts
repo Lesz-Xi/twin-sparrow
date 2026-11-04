@@ -25,13 +25,20 @@ export type ContinuityPole = "solaris" | "atoman" | "blended" | "none";
 export type ContinuityLiveness = "idle" | "working" | "plan" | "error";
 
 export type ContinuitySnapshot = {
-	/** Routing metadata retained for compatibility; not displayed in the footer. */
+	/** The current lead. Not shown in the footer: the transcript header names each turn's lead. */
 	pole: ContinuityPole;
 	/** Optional short task/goal label (omit in v1 if noisy) */
 	arc?: string;
 	posture: AutonomyPosture;
-	/** Only shown when non-default focus */
+	/** The current focus mode: the footer's focus item, which opens the picker. */
 	focus?: FocusMode;
+	/**
+	 * The focus mode just changed: the footer's focus item reads `→ mode`
+	 * until Chief's next prompt, so no change of mode is silent.
+	 */
+	focusChanged?: boolean;
+	/** A proposed next mode, waiting on the footer for an empty Enter; anything else keeps the mode. */
+	proposal?: FocusMode;
 	liveness: ContinuityLiveness;
 	/** ≤ ~40 chars when present */
 	nextHint?: string;

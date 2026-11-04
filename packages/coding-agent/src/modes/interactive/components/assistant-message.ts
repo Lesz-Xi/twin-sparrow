@@ -7,6 +7,8 @@ import {
 	Text,
 } from "@twin-sparrow/tui";
 import { marked } from "marked";
+import { extractNextMode } from "../../../core/focus-mode-proposal.js";
+import { extractWitnessLine } from "../../../core/witness-line.js";
 import { getMarkdownTheme, theme } from "../theme/theme.js";
 import { assistantLeadingRows, MESSAGE_RHYTHM } from "./message-rhythm.js";
 import { extractSkillGateFromText } from "./skill-gate-display.js";
@@ -156,7 +158,8 @@ function resolveTurnCompanion(
 		return selfIdentified;
 	}
 
-	// No stamp, no lock, no self-id — omit pole chrome rather than re-routing body text.
+	// No stamp, no lock, no self-id: the whole companion speaks (◌◭ Twin-Sparrow),
+	// rather than re-routing body text to guess a pole.
 	return "blended";
 }
 
@@ -165,6 +168,20 @@ function assistantCompanionVoice(
 	locked?: AssistantCompanionVoice,
 ): AssistantCompanionVoice {
 	return resolveTurnCompanion(message, locked);
+}
+
+function shouldRenderWitnessLine(): boolean {
+	return process.env.TWIN_TUI_SHOW_WITNESS_LINE !== "0";
+}
+
+/** One dim line under the reply, marked with the witness's mark (the companion that did not lead). */
+function formatWitnessLine(
+	witness: string,
+	companion: AssistantCompanionVoice,
+): string {
+	const mark =
+		companion === "solaris" ? "◭" : companion === "atoman" ? "◌" : "◌◭";
+	return theme.fg("dim", `${mark} ${witness}`);
 }
 
 function shouldRenderCompanionDescriptor(): boolean {
@@ -179,15 +196,19 @@ function formatCompanionDescriptor(
 	}
 
 	// Quiet companion instrument — breath / edge (no tangerine costume).
-	// ◌ Solaris (open ring — hold) · › Atoman (thin edge — move)
-	// Name uses body text so it reads; mark stays softer so chrome stays thin.
+	// ◌ Solaris (open ring — hold) · ◭ Atoman (pyramid, one face lit — move) ·
+	// ◌◭ Twin-Sparrow (both marks — a turn the two share, as /twin asks).
+	// Every mark single-width in every terminal (East Asian Width N — not
+	// ▲/△, which are Ambiguous and go double-width in CJK locales), so the
+	// names line up. Name uses body text so it reads; mark stays
+	// softer so chrome stays thin. A turn always shows who leads it.
 	switch (companion) {
 		case "solaris":
 			return `${theme.fg("dim", "◌")}  ${theme.fg("text", "Solaris")}`;
 		case "atoman":
-			return `${theme.fg("dim", "›")}  ${theme.fg("text", "Atoman")}`;
+			return `${theme.fg("dim", "◭")}  ${theme.fg("text", "Atoman")}`;
 		case "blended":
-			return undefined;
+			return `${theme.fg("dim", "◌◭")} ${theme.fg("text", "Twin-Sparrow")}`;
 	}
 }
 
@@ -369,7 +390,7 @@ function formatThinkingTrace(summary: string): string {
 	if (lines.length === 0) {
 		return "";
 	}
-	// Thought aperture: hex lead + · branch concepts (shared stream grammar)
+	// One narration line: title · branch concepts (shared stream grammar)
 	return formatThoughtAperture(lines.join("\n"));
 }
 
@@ -673,7 +694,7 @@ export class AssistantMessageComponent extends Container {
 		}
 	}
 
-	/** One persistent clickable ⬡ row per message — click previews full thinking. */
+	/** One persistent thought row per message: it opens on the full thinking when there is more. */
 	private getThoughtRow(
 		aperture: string,
 		fullThinking: string,
@@ -832,8 +853,21 @@ export class AssistantMessageComponent extends Container {
 				// Peel protocol/role acknowledgment lines out of prose (skill reads already
 				// prove load — gate chrome is redundant costume, so do not re-render it).
 				const { remainder } = extractSkillGateFromText(content.text);
-				const bodyText = remainder.trim();
+				const { remainder: withoutWitness, witness } =
+					extractWitnessLine(remainder);
+				// A next-mode proposal is offered on the ribbon, never shown in prose.
+				const { remainder: prose } = extractNextMode(withoutWitness);
+				const bodyText = prose.trim();
+				const witnessLine =
+					witness && shouldRenderWitnessLine()
+						? new Text(
+								formatWitnessLine(witness, companion),
+								ASSISTANT_CONTENT_PADDING_X,
+								0,
+							)
+						: undefined;
 				if (!bodyText) {
+					if (witnessLine) this.contentContainer.addChild(witnessLine);
 					// Gate-only chunk: still surface thinking aperture if needed.
 					if (
 						shouldShowThinking &&
@@ -903,6 +937,10 @@ export class AssistantMessageComponent extends Container {
 								},
 							),
 				);
+				if (witnessLine) {
+					this.contentContainer.addChild(new Spacer(1));
+					this.contentContainer.addChild(witnessLine);
+				}
 			} else if (content.type === "thinking") {
 			}
 		}

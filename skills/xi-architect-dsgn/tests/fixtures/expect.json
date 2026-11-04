@@ -1,0 +1,39 @@
+{
+  "clean": [],
+  "single-weight": [
+    "pen tiers"
+  ],
+  "two-accents": [
+    "one accent"
+  ],
+  "blur": [
+    "no blur or halo"
+  ],
+  "no-titleblock": [
+    "title block"
+  ],
+  "loose-leader": [
+    "leaders land on their part"
+  ],
+  "crossing-leaders": [
+    "leaders do not cross"
+  ],
+  "lonely-ext": [
+    "dimensions are whole"
+  ],
+  "free-abuse": [
+    "free ends are conventional"
+  ],
+  "ground-on-top": [
+    "layer order"
+  ],
+  "inline-stroke": [
+    "no inline stroke widths"
+  ],
+  "tiny-text": [
+    "text floor"
+  ],
+  "overflow": [
+    "no horizontal overflow"
+  ]
+}

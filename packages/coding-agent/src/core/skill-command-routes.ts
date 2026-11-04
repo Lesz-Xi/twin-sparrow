@@ -6,6 +6,7 @@ export const SKILL_COMMAND_DEPTHS = ["quick", "strict", "max"] as const;
 export type SkillCommandDepth = (typeof SKILL_COMMAND_DEPTHS)[number];
 
 export const PUBLIC_SKILL_ALIASES = [
+	"artifact",
 	"review",
 	"audit",
 	"plan",
@@ -26,15 +27,12 @@ export const PUBLIC_SKILL_ALIASES = [
 	"skill-creator",
 	"clone-site",
 	"literature-arxiv",
-	"literature-search-openalex",
-	"string-database",
-	"quickgo-database",
-	"openfda-database",
-	"uv",
 	"apps",
 	"computer-use",
 	"record-browser-gif",
 	"update-journal",
+	"think-different",
+	"xi-frontend-design-pro",
 ] as const;
 
 export type PublicSkillAlias = (typeof PUBLIC_SKILL_ALIASES)[number];
@@ -147,6 +145,12 @@ function sameStepRoute(
 export const SKILL_COMMAND_ROUTES: Readonly<
 	Record<PublicSkillAlias, SkillCommandRoute>
 > = {
+	artifact: {
+		command: "artifact",
+		kind: "preset",
+		defaultDepth: "quick",
+		depthBehavior: sameSkillRoute(["artifact"], "implementation"),
+	},
 	review: {
 		command: "review",
 		kind: "outcome",
@@ -268,16 +272,9 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 		recommendation: "expert-engineer",
 		depthBehavior: {
 			quick: routeFromSkills(["design-engineer"], "design"),
-			strict: routeFromSkills(
-				["design-engineer", "expert-engineer"],
-				"design",
-			),
+			strict: routeFromSkills(["design-engineer", "expert-engineer"], "design"),
 			max: routeFromSkills(
-				[
-					"design-engineer",
-					"expert-engineer",
-					"oppus-reasoning-contract",
-				],
+				["design-engineer", "expert-engineer", "oppus-reasoning-contract"],
 				"design",
 			),
 		},
@@ -294,11 +291,7 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 				"implementation",
 			),
 			max: routeFromSkills(
-				[
-					"expert-engineer",
-					"code-quality-skill",
-					"oppus-reasoning-contract",
-				],
+				["expert-engineer", "code-quality-skill", "oppus-reasoning-contract"],
 				"implementation",
 			),
 		},
@@ -366,97 +359,6 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 			),
 		},
 	},
-	"literature-search-openalex": {
-		command: "literature-search-openalex",
-		kind: "preset",
-		defaultDepth: "strict",
-		recommendation: "literature-arxiv",
-		depthBehavior: {
-			quick: routeFromSkills(["literature-search-openalex"], "spec"),
-			strict: routeFromSkills(
-				["literature-search-openalex", "oppus-reasoning-contract"],
-				"spec",
-			),
-			max: routeFromSkills(
-				[
-					"literature-search-openalex",
-					"oppus-reasoning-contract",
-					"first-principles-thinking",
-				],
-				"spec",
-			),
-		},
-	},
-	"string-database": {
-		command: "string-database",
-		kind: "preset",
-		defaultDepth: "strict",
-		recommendation: "quickgo-database",
-		depthBehavior: {
-			quick: routeFromSkills(["string-database"], "spec"),
-			strict: routeFromSkills(
-				["string-database", "oppus-reasoning-contract"],
-				"spec",
-			),
-			max: routeFromSkills(
-				[
-					"string-database",
-					"oppus-reasoning-contract",
-					"first-principles-thinking",
-				],
-				"spec",
-			),
-		},
-	},
-	"quickgo-database": {
-		command: "quickgo-database",
-		kind: "preset",
-		defaultDepth: "strict",
-		recommendation: "string-database",
-		depthBehavior: {
-			quick: routeFromSkills(["quickgo-database"], "spec"),
-			strict: routeFromSkills(
-				["quickgo-database", "oppus-reasoning-contract"],
-				"spec",
-			),
-			max: routeFromSkills(
-				[
-					"quickgo-database",
-					"oppus-reasoning-contract",
-					"first-principles-thinking",
-				],
-				"spec",
-			),
-		},
-	},
-	"openfda-database": {
-		command: "openfda-database",
-		kind: "preset",
-		defaultDepth: "strict",
-		recommendation: "plan",
-		depthBehavior: {
-			quick: routeFromSkills(["openfda-database"], "spec"),
-			strict: routeFromSkills(
-				["openfda-database", "oppus-reasoning-contract"],
-				"spec",
-			),
-			max: routeFromSkills(
-				[
-					"openfda-database",
-					"oppus-reasoning-contract",
-					"first-principles-thinking",
-				],
-				"spec",
-			),
-		},
-	},
-	uv: {
-		command: "uv",
-		kind: "preset",
-		defaultDepth: "strict",
-		recommendation: "ship",
-		depthBehavior: sameSkillRoute(["uv"], "implementation"),
-	},
 	apps: {
 		command: "apps",
 		kind: "preset",
@@ -488,11 +390,41 @@ export const SKILL_COMMAND_ROUTES: Readonly<
 		recommendation: "twin",
 		depthBehavior: sameSkillRoute(["update-journal"], "implementation"),
 	},
+	"think-different": {
+		command: "think-different",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "represent",
+		depthBehavior: sameSkillRoute(["think-different"], "design"),
+	},
+	"xi-frontend-design-pro": {
+		command: "xi-frontend-design-pro",
+		kind: "preset",
+		defaultDepth: "strict",
+		recommendation: "design-engineer",
+		depthBehavior: sameSkillRoute(["xi-frontend-design-pro"], "design"),
+	},
 };
 
 export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
 	Record<PublicSkillAlias, ConstructorContract>
 > = {
+	artifact: {
+		possibleTransformations: [
+			"create and revise durable native HTML artifacts with project provenance and exact saved revisions",
+		],
+		refusedTransformations: [
+			"substitute a Claude account page or raw file write for native creation",
+			"claim HTML or JavaScript executed in a source-only preview",
+			"attach, export or publish without the corresponding explicit action",
+		],
+		scaleAnchors: ["source", "file", "risk", "runtime-output"],
+		verificationSignals: [
+			"saved artifact and revision IDs match the native tool receipt",
+			"revisions use the observed expectedRevision",
+			"preview, source attachment and publication states are stated truthfully",
+		],
+	},
 	review: {
 		possibleTransformations: [
 			"review implementation quality and surface approval blockers",
@@ -746,85 +678,6 @@ export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
 			"limitations and next search paths are explicit",
 		],
 	},
-	"literature-search-openalex": {
-		possibleTransformations: [
-			"query OpenAlex scholarly database for papers, authors, institutions, topics, and bibliometrics",
-			"resolve entity names to canonical IDs and retrieve verified DOI metadata",
-		],
-		refusedTransformations: [
-			"filter by entity name without prior ID resolution",
-			"invent OpenAlex IDs, citation counts, or paper metadata",
-		],
-		scaleAnchors: ["source", "uncertainty", "risk"],
-		verificationSignals: [
-			"canonical OpenAlex IDs or DOIs are resolved and verified",
-			"sources and URLs are listed for all papers used",
-			"rate limits and budget constraints are handled cleanly",
-		],
-	},
-	"string-database": {
-		possibleTransformations: [
-			"query the STRING database for protein-protein interactions, functional enrichment, and network homology",
-			"map protein identifiers and assess interaction evidence confidence scores",
-		],
-		refusedTransformations: [
-			"assume a species without explicit NCBI Taxon ID confirmation",
-			"invent protein interaction evidence or scores not verified from the STRING database",
-		],
-		scaleAnchors: ["source", "uncertainty", "risk"],
-		verificationSignals: [
-			"NCBI Taxon ID and protein identifiers are mapped and verified",
-			"interaction scores and evidence codes are documented",
-			"licensed source notification recorded",
-		],
-	},
-	"quickgo-database": {
-		possibleTransformations: [
-			"query QuickGO and ECO ontologies to map genes to biological processes, molecular functions, and cellular components",
-			"trace Gene Ontology hierarchy, ancestors, descendants, and slim summaries",
-		],
-		refusedTransformations: [
-			"rely on unverified electronic annotations over experimental evidence without qualification",
-			"invent GO terms, aspect mappings, or gene product relationships",
-		],
-		scaleAnchors: ["source", "uncertainty", "risk"],
-		verificationSignals: [
-			"GO and ECO identifiers are verified",
-			"evidence codes (experimental vs electronic) are distinguished",
-			"pagination and limit constraints are respected",
-		],
-	},
-	"openfda-database": {
-		possibleTransformations: [
-			"query and count openFDA datasets across drugs, devices, foods, adverse events, recalls, and labeling",
-			"aggregate regulatory and safety data with exact term resolution",
-		],
-		refusedTransformations: [
-			"hallucinate FDA recall, clearance, or adverse event records",
-			"conflate tokenized partial matches with exact entity matches",
-		],
-		scaleAnchors: ["source", "uncertainty", "risk"],
-		verificationSignals: [
-			"openFDA endpoint and search parameters are explicit",
-			"output is saved to file with count and result summaries",
-			"rate limits and API key rules are respected",
-		],
-	},
-	uv: {
-		possibleTransformations: [
-			"check uv installation, install uv if missing, and ensure uv is on PATH",
-			"provide isolated Python environments for CLI execution",
-		],
-		refusedTransformations: [
-			"claim uv is available or functioning without execution evidence",
-			"modify system PATH destructively",
-		],
-		scaleAnchors: ["file", "runtime-output", "risk"],
-		verificationSignals: [
-			"uv version and binary path are verified",
-			"PATH updates are verified with executable invocation",
-		],
-	},
 	apps: {
 		possibleTransformations: [
 			"route Twin Sparrow work through installed Codex app connectors when repository-local tools are not enough",
@@ -885,6 +738,36 @@ export const SKILL_COMMAND_CONSTRUCTOR_CONTRACTS: Readonly<
 			"created or modified journal files are named",
 			"new notebook loop slugs are discoverable from indexes",
 			"other-agent findings are labeled as fact, user-reported, inference, or open",
+		],
+	},
+	"think-different": {
+		possibleTransformations: [
+			"converge a product, design or strategy question into one testable decision",
+			"name the inherited representation, the real object of design and what is cut",
+		],
+		refusedTransformations: [
+			"stack features without naming what is cut",
+			"imitate a persona or treat aesthetic coherence as evidence",
+		],
+		scaleAnchors: ["user-commitment", "invariant", "uncertainty"],
+		verificationSignals: [
+			"a cut or a preserved boundary is named",
+			"an observable acceptance test and one next move exist",
+		],
+	},
+	"xi-frontend-design-pro": {
+		possibleTransformations: [
+			"set a direction-gated brief with type, colour and composition budgets for a high-production page",
+			"route techniques and apply the ship checklist to a frontend surface",
+		],
+		refusedTransformations: [
+			"start layout or motion before the direction is chosen",
+			"add animation mechanics, which belong to xi-base-motion-system",
+		],
+		scaleAnchors: ["user-commitment", "source", "risk"],
+		verificationSignals: [
+			"the seven-line brief exists",
+			"the ship checklist was applied to the actual surface",
 		],
 	},
 };

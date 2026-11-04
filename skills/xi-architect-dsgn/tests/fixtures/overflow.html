@@ -1,0 +1,302 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>fixture · overflow</title><style>
+:where(.iso,.iso-svg){
+  --engine-paper:#ffffff;--engine-face:#ffffff;--engine-top:#ffffff;
+  --engine-shade-0:#dadada;--engine-shade-1:#ececec;--engine-shade-2:#ffffff;--engine-shade-3:#ffffff;
+  --engine-lit-top:#ffffff;--engine-lit-shade:#ececec;
+  --engine-hi:#111111;--engine-mid:#3b3b3b;--engine-lo:#707070;--engine-faint:#9a9a9a;--engine-lit:#111111;
+  --engine-dot:#3b3b3b;--engine-weight:.6px;--engine-mono:"Helvetica Neue",Helvetica,Arial,sans-serif;
+}
+.iso-svg{display:block;width:100%;height:auto;overflow:visible}
+.iso-svg path,.iso-svg circle{vector-effect:non-scaling-stroke}
+.iso-fill{fill:var(--engine-paper);stroke:none}
+.iso-solid[data-lit]>.iso-fill{fill:var(--engine-face)}
+.iso-shade,.iso-top{stroke:none}
+.iso-shade[data-shade="0"]{fill:var(--engine-shade-0)}
+.iso-shade[data-shade="1"]{fill:var(--engine-shade-1)}
+.iso-shade[data-shade="2"]{fill:var(--engine-shade-2)}
+.iso-shade[data-shade="3"]{fill:var(--engine-shade-3)}
+.iso-top{fill:var(--engine-top)}
+.iso-solid[data-lit]>.iso-top{fill:var(--engine-lit-top)}
+.iso-solid[data-lit]>.iso-shade{fill:var(--engine-lit-shade)}
+.iso-solid[data-seamless]>.iso-shade,.iso-solid[data-seamless]>.iso-top{stroke-width:.4;stroke-linejoin:round}
+.iso-solid[data-seamless]>.iso-shade[data-shade="0"]{stroke:var(--engine-shade-0)}
+.iso-solid[data-seamless]>.iso-shade[data-shade="1"]{stroke:var(--engine-shade-1)}
+.iso-solid[data-seamless]>.iso-shade[data-shade="2"]{stroke:var(--engine-shade-2)}
+.iso-solid[data-seamless]>.iso-shade[data-shade="3"]{stroke:var(--engine-shade-3)}
+.iso-solid[data-seamless]>.iso-top{stroke:var(--engine-top)}
+.iso-solid[data-seamless][data-lit]>.iso-top{stroke:var(--engine-lit-top)}
+.iso-solid[data-seamless][data-lit]>.iso-shade{stroke:var(--engine-lit-shade)}
+.iso-solid[data-lit]>.iso-edge{stroke:var(--engine-lit)}
+.iso-line{fill:none;stroke:var(--engine-lo);stroke-width:var(--engine-weight);stroke-linecap:round;stroke-linejoin:round}
+.iso-line[data-tone="hi"]{stroke:var(--engine-hi)}
+.iso-line[data-tone="mid"]{stroke:var(--engine-mid)}
+.iso-line[data-tone="lo"]{stroke:var(--engine-lo)}
+.iso-line[data-tone="faint"]{stroke:var(--engine-faint)}
+.iso-line[data-tone="lit"]{stroke:var(--engine-lit)}
+.iso-line[data-dotted]{stroke-dasharray:.01 3.5;stroke-width:1}
+.iso-line[data-dashed]{stroke-dasharray:3 3}
+.iso-line[data-flow]{stroke-dasharray:2 6}
+.iso-wire-end{fill:var(--engine-paper);stroke:var(--engine-lo);stroke-width:var(--engine-weight)}
+.iso-wire[data-tone="hi"] .iso-wire-end{stroke:var(--engine-hi)}
+.iso-wire[data-tone="mid"] .iso-wire-end{stroke:var(--engine-mid)}
+.iso-wire[data-tone="faint"] .iso-wire-end{stroke:var(--engine-faint)}
+.iso-wire[data-tone="lit"] .iso-wire-end{stroke:var(--engine-lit)}
+.iso-dots circle{fill:var(--engine-dot);stroke:none;opacity:.32}
+.iso-dots[data-tone="hi"] circle{opacity:.85}
+.iso-dots[data-tone="mid"] circle{opacity:.45}
+.iso-dots[data-tone="lo"] circle{opacity:.22}
+.iso-dots[data-tone="faint"] circle{opacity:.12}
+.iso-face-text{fill:var(--engine-mid);font-family:var(--engine-mono);letter-spacing:.04em}
+.iso-face-text[data-tone="hi"]{fill:var(--engine-hi)}
+.iso-face-text[data-tone="lo"]{fill:var(--engine-lo)}
+.iso-face-text[data-tone="faint"]{fill:var(--engine-faint)}
+.tb-body{fill:var(--engine-shade-2);stroke:none}
+.tb-shine{fill:var(--engine-top);stroke:none}
+.tb-shade{fill:var(--engine-shade-0);stroke:none}
+.tb-ring{fill:none;stroke:var(--engine-lo);stroke-width:.45;stroke-linecap:butt;stroke-linejoin:round}
+.tb-ring[data-tone="mid"]{stroke:var(--engine-mid)}
+.tb-ring[data-tone="faint"]{stroke:var(--engine-faint)}
+.tb-ring[data-tone="hi"]{stroke:var(--engine-hi)}
+@keyframes iso-flow{to{stroke-dashoffset:-32}}
+@keyframes iso-pulse{0%,100%{opacity:.18}12%{opacity:1}40%{opacity:.18}}
+.iso-line[data-flow]{animation:iso-flow 1600ms linear infinite}
+.iso-dots circle[data-pulse]{animation:iso-pulse 1600ms steps(1,end) infinite;animation-delay:var(--pulse-at,0ms)}
+@media (prefers-reduced-motion:reduce){.iso-line[data-flow],.iso-dots circle[data-pulse]{animation:none}}
+/* xi-architect-dsgn — the drawing standard as CSS.
+   Load it AFTER the engine's ISO_CSS and put data-arch on the wrapper (or <body>) with class="iso".
+   It maps the engine tokens onto ink, paper and one accent, gives every line a pen tier, and lays out the sheet.
+
+   Pen tiers (screen px; strokes are non-scaling):
+     cut 2.6 · profile 2.0 · edge 0.9 · detail 0.6 · surface 0.4 · ghost 0.5
+   Source: line-weight scale 0.05"–0.003" (Paper › Fundamentals › Drawing convention page). */
+
+.iso[data-arch],[data-arch]{
+  --pen-k:1;
+  --pen-cut:calc(2.6px * var(--pen-k));
+  --pen-profile:calc(2px * var(--pen-k));
+  --pen-edge:calc(.9px * var(--pen-k));
+  --pen-detail:calc(.6px * var(--pen-k));
+  --pen-surface:calc(.4px * var(--pen-k));
+  --pen-ghost:calc(.5px * var(--pen-k));
+
+  --arch-field:#f1f1f1;      /* the wall the sheet is pinned to */
+  --arch-sheet:#ffffff;      /* the sheet */
+  --arch-ink:#111111;        /* cut, profile, poché, titles */
+  --arch-ink-2:#3b3b3b;      /* edges, labels */
+  --arch-ink-3:#707070;      /* surface, dimensions, captions */
+  --arch-ghost:#b9b9b9;      /* context drawn but not discussed */
+  --arch-face:#ffffff;       /* faces of solids */
+  --arch-shade-a:#ececec;    /* the side turned from the light */
+  --arch-shade-b:#dadada;    /* the side in shadow */
+  --arch-ground:#f4f4f4;     /* ground plane */
+  --arch-shadow:#e1e1e1;     /* flat cast shadow (45° sun) */
+  --arch-stipple:#8c8c8c;
+  --arch-person:#9a9a9a;
+  --arch-poche:var(--arch-ink);
+
+  /* accent: one decisive colour moment per plate (data-accent picks the family) */
+  --arch-accent:#e5481c;     /* signal — sampled, Paper › Inspirations › Building with structures */
+  --arch-accent-fill:#f8b898;
+  --arch-accent-wash:#fdece0;
+
+  --arch-title-font:"Avenir Next Condensed","DIN Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  --arch-label-font:"Helvetica Neue",Helvetica,Arial,sans-serif;
+
+  /* the engine's tokens, mapped onto the standard */
+  --engine-paper:var(--arch-face);
+  --engine-face:var(--arch-face);
+  --engine-top:var(--arch-face);
+  --engine-shade-0:var(--arch-shade-b);
+  --engine-shade-1:var(--arch-shade-a);
+  --engine-shade-2:var(--arch-face);
+  --engine-shade-3:var(--arch-face);
+  --engine-lit-top:var(--arch-face);
+  --engine-lit-shade:var(--arch-shade-a);
+  --engine-hi:var(--arch-ink);
+  --engine-mid:var(--arch-ink-2);
+  --engine-lo:var(--arch-ink-2);
+  --engine-faint:var(--arch-ink-3);
+  --engine-lit:var(--arch-ink);
+  --engine-dot:var(--arch-ink-2);
+  --engine-weight:var(--pen-detail);
+  --engine-mono:var(--arch-label-font);
+  color-scheme:light;
+}
+.iso[data-arch][data-accent="navy"],[data-arch][data-accent="navy"]{--arch-accent:#093a72;--arch-accent-fill:#bec9db;--arch-accent-wash:#e7ecf3}           /* Müller House */
+.iso[data-arch][data-accent="terracotta"],[data-arch][data-accent="terracotta"]{--arch-accent:#a4540f;--arch-accent-fill:#e1b187;--arch-accent-wash:#f6e9dc}     /* the reference book's cube faces */
+
+/* ink: a dark band. Mass stays the strongest value, so poché turns light. */
+.iso[data-arch="ink"],[data-arch="ink"]{
+  --arch-field:#0a0a0a;--arch-sheet:#121212;--arch-ink:#eeeeee;--arch-ink-2:#bdbdbd;--arch-ink-3:#868686;
+  --arch-ghost:#474747;--arch-face:#151515;--arch-shade-a:#1c1c1c;--arch-shade-b:#232323;
+  --arch-ground:#181818;--arch-shadow:#0d0d0d;--arch-stipple:#5c5c5c;--arch-person:#6a6a6a;
+  color-scheme:dark;
+}
+/* navy: one ink for everything, its tint for the zone that matters (Paper › Inspirations › Müller House). */
+.iso[data-arch="navy"],[data-arch="navy"]{
+  --arch-ink:#093a72;--arch-ink-2:#24528a;--arch-ink-3:#6c87ad;--arch-ghost:#b4c2d6;
+  --arch-shade-a:#eef2f7;--arch-shade-b:#dfe6ef;--arch-ground:#f3f6fa;--arch-shadow:#e2e8f1;--arch-stipple:#7d93b5;--arch-person:#8ea2c1;
+  --arch-accent:#093a72;--arch-accent-fill:#bec9db;--arch-accent-wash:#e7ecf3;
+}
+
+/* ── engine solids under the standard ──────────────────────────────────────── */
+[data-arch] .iso-svg .iso-solid>.iso-edge{stroke:var(--arch-ink);stroke-width:var(--pen-edge)}
+[data-arch] .iso-svg .iso-crease{stroke:var(--arch-ink-2);stroke-width:var(--pen-edge)}
+[data-arch] .iso-svg .iso-bevel{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg .iso-line[data-tone]{stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .iso-line[data-tone="hi"]{stroke:var(--arch-ink)}
+[data-arch] .iso-svg .iso-line[data-tone="mid"]{stroke:var(--arch-ink-2)}
+[data-arch] .iso-svg .iso-line[data-tone="lo"],[data-arch] .iso-svg .iso-line[data-tone="faint"]{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg .iso-line[data-dotted]{stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .tb-ring{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg .iso-dots circle{fill:var(--arch-ink-2);opacity:.9}
+
+/* depth cueing by role (pass as solidSvg className) */
+[data-arch] .iso-svg .arch-minor>.iso-edge{stroke:var(--arch-ink-2);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .arch-ghost>.iso-fill,[data-arch] .iso-svg .arch-ghost>.iso-top,[data-arch] .iso-svg .arch-ghost>.iso-shade{fill:var(--arch-face)}
+[data-arch] .iso-svg .arch-ghost>.iso-edge,[data-arch] .iso-svg .arch-ghost .iso-line{stroke:var(--arch-ghost);stroke-width:var(--pen-ghost)}
+[data-arch] .iso-svg .arch-poche>.iso-fill,[data-arch] .iso-svg .arch-poche>.iso-top,[data-arch] .iso-svg .arch-poche>.iso-shade{fill:var(--arch-poche)}
+[data-arch] .iso-svg .arch-poche>.iso-edge,[data-arch] .iso-svg .arch-poche .iso-line{stroke:var(--arch-poche)}
+[data-arch] .iso-svg .arch-accent>.iso-fill,[data-arch] .iso-svg .arch-accent>.iso-top,[data-arch] .iso-svg .arch-accent>.iso-shade{fill:var(--arch-accent-fill)}
+[data-arch] .iso-svg .arch-accent>.iso-shade[data-shade="0"]{fill:color-mix(in srgb,var(--arch-accent-fill) 70%,var(--arch-accent))}
+[data-arch] .iso-svg .arch-accent>.iso-edge,[data-arch] .iso-svg .arch-accent .iso-line{stroke:var(--arch-accent)}
+
+/* the subject's silhouette: stroked fills painted first, so only the outer half survives */
+[data-arch] .iso-svg .arch-profile{fill:none;stroke:var(--arch-ink);stroke-width:calc(var(--pen-profile) * 2);stroke-linejoin:round;stroke-linecap:round}
+[data-arch] .iso-svg .arch-face{stroke:none}
+[data-arch] .iso-svg .arch-face[data-face="accent"]{fill:var(--arch-accent-fill)}
+[data-arch] .iso-svg .arch-face[data-face="shade"]{fill:var(--arch-shade-b)}
+[data-arch] .iso-svg .arch-face[data-face="wash"]{fill:var(--arch-accent-wash)}
+[data-arch] .iso-svg .arch-face[data-face="poche"]{fill:var(--arch-poche)}
+[data-arch] .iso-svg .arch-flat>.iso-shade{fill:var(--arch-face)}
+/* the counterexample, for the specimen only: one weight, no hierarchy */
+[data-arch] .iso-svg.arch-oneweight [data-pen],[data-arch] .iso-svg.arch-oneweight .iso-line,[data-arch] .iso-svg.arch-oneweight .iso-edge{stroke:var(--arch-ink-2);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg.arch-oneweight .iso-shade{fill:var(--arch-face)}
+[data-arch] .iso-svg .arch-ground{fill:var(--arch-ground);stroke:none}
+[data-arch] .iso-svg .arch-shadow{fill:var(--arch-shadow);stroke:none}
+[data-arch] .iso-svg .arch-stipple{fill:var(--arch-stipple);stroke:none}
+[data-arch] .iso-svg .arch-person{fill:var(--arch-person);stroke:none}
+[data-arch] .iso-svg .arch-zone{fill:var(--arch-accent-fill);opacity:.55;stroke:none}
+
+/* ── arch-kit lines: every drawn line carries a pen ──────────────────────── */
+[data-arch] .iso-svg [data-pen]{fill:none;stroke:var(--arch-ink);stroke-linecap:round;stroke-linejoin:round}
+[data-arch] .iso-svg .arch-solid-2d[data-pen]{fill:var(--arch-face)}
+[data-arch] .iso-svg [data-pen="cut"]{stroke-width:var(--pen-cut);stroke-linecap:square;stroke-linejoin:miter}
+[data-arch] .iso-svg [data-pen="profile"]{stroke-width:var(--pen-profile)}
+[data-arch] .iso-svg [data-pen="edge"]{stroke-width:var(--pen-edge)}
+[data-arch] .iso-svg [data-pen="detail"]{stroke:var(--arch-ink-2);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg [data-pen="surface"]{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg [data-pen="hidden"]{stroke:var(--arch-ink-2);stroke-width:var(--pen-detail);stroke-dasharray:4 3;stroke-linecap:butt}
+[data-arch] .iso-svg [data-pen="center"]{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface);stroke-dasharray:12 3 2 3;stroke-linecap:butt}
+[data-arch] .iso-svg [data-pen="ghost"]{stroke:var(--arch-ghost);stroke-width:var(--pen-ghost)}
+[data-arch] .iso-svg [data-pen="dim"]{stroke:var(--arch-ink-3);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg [data-pen="leader"]{stroke:var(--arch-accent);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg [data-pen="travel"]{stroke:var(--arch-accent);stroke-width:var(--pen-detail);stroke-dasharray:3 3;stroke-linecap:butt}
+[data-arch] .iso-svg [data-pen="ray"]{stroke:var(--arch-accent);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .arch-glyph{fill:var(--arch-ink);stroke:none}
+[data-arch] .iso-svg .arch-glyph[data-tone="accent"]{fill:var(--arch-accent)}
+[data-arch] .iso-svg .arch-glyph[data-tone="soft"]{fill:var(--arch-ink-3)}
+[data-arch] .iso-svg .arch-dot{fill:var(--arch-accent);stroke:none}
+[data-arch] .iso-svg .arch-ring{fill:var(--arch-sheet);stroke:var(--arch-ink);stroke-width:var(--pen-detail)}
+[data-arch] .iso-svg .arch-ring[data-tone="accent"]{stroke:var(--arch-accent)}
+/* poché is a cut: outlined with the cut pen, then filled */
+[data-arch] .iso-svg .arch-poche-2d{fill:var(--arch-poche);stroke:var(--arch-poche);stroke-width:var(--pen-cut);stroke-linejoin:miter}
+[data-arch] .iso-svg .arch-solid-2d{fill:var(--arch-face)}
+[data-arch] .iso-svg .arch-tone-2d{fill:var(--arch-shade-a);stroke:none}
+[data-arch] .iso-svg .arch-hatch{stroke:none}
+[data-arch] .iso-svg .arch-swatch{stroke:var(--arch-ink-2);stroke-width:var(--pen-surface)}
+[data-arch] .iso-svg text{font-family:var(--arch-label-font);fill:var(--arch-ink-2);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+[data-arch] .iso-svg text[data-role="key"]{fill:var(--arch-accent);font-weight:500}
+[data-arch] .iso-svg text[data-role="bubble"]{fill:var(--arch-ink)}
+[data-arch] .iso-svg text[data-role="caps"]{text-transform:uppercase;letter-spacing:.08em}
+
+/* hatch patterns live in <defs>: their strokes scale with the drawing, never non-scaling */
+[data-arch] .iso-svg pattern *{vector-effect:none}
+[data-arch] .iso-svg pattern .arch-h{fill:none;stroke:var(--arch-ink-3);stroke-width:.45}
+[data-arch] .iso-svg pattern .arch-h-ink{fill:none;stroke:var(--arch-ink-2);stroke-width:.5}
+[data-arch] .iso-svg pattern .arch-h-dot{fill:var(--arch-ink-3);stroke:none}
+[data-arch] .iso-svg pattern .arch-h-ground{fill:var(--arch-sheet);stroke:none}
+
+/* ── the sheet ────────────────────────────────────────────────────────────── */
+[data-arch] .arch-sheet{
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr) 196px;gap:0;
+  background:var(--arch-sheet);color:var(--arch-ink-2);font:13px/1.5 var(--arch-label-font);
+  box-shadow:0 0 0 1px var(--arch-ink);margin:0;
+}
+[data-arch] .arch-sheet>.arch-field-area{padding:28px 32px 24px;display:grid;gap:28px;min-width:0;border-right:1px solid var(--arch-ink)}
+[data-arch] .arch-cells{display:grid;gap:28px 36px;align-items:start;min-width:0}
+[data-arch] .arch-sheet[data-grid="single"] .arch-cells{grid-template-columns:minmax(0,1fr)}
+[data-arch] .arch-sheet[data-grid="multi"] .arch-cells{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-arch] .arch-sheet[data-grid="anchored"] .arch-cells{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+[data-arch] .arch-sheet[data-grid="modular"] .arch-cells{grid-template-columns:repeat(3,minmax(0,1fr))}
+[data-arch] .arch-sheet[data-grid="modular"] .arch-drawing[data-span="2"]{grid-column:span 2}
+[data-arch] .arch-sheet[data-grid="modular"] .arch-drawing[data-rows="2"]{grid-row:span 2}
+[data-arch] .arch-drawing{margin:0;min-width:0;display:grid;gap:12px}
+[data-arch] .arch-drawing>.iso-svg,[data-arch] .arch-drawing svg.iso-svg{width:100%;height:auto}
+[data-arch] .arch-dtitle{display:grid;grid-template-columns:30px minmax(0,1fr);gap:0 10px;align-items:center;max-width:420px}
+[data-arch] .arch-dtitle .arch-n{grid-row:span 2;width:30px;height:30px;border:1px solid var(--arch-ink);border-radius:50%;display:grid;place-items:center;font:600 14px/1 var(--arch-title-font);color:var(--arch-ink)}
+[data-arch] .arch-dtitle .arch-name{font:600 15px/1.1 var(--arch-title-font);letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink);border-bottom:1px solid var(--arch-ink);padding-bottom:3px}
+[data-arch] .arch-dtitle .arch-scale{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink-3);padding-top:3px}
+[data-arch] .arch-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 32px;border-top:1px solid var(--arch-ink-3);padding-top:14px}
+[data-arch] .arch-legend{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:12.5px}
+[data-arch] .arch-legend li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:baseline}
+[data-arch] .arch-legend .arch-k{color:var(--arch-accent);font-weight:600;font-variant-numeric:tabular-nums}
+[data-arch] .arch-legend .arch-v{color:var(--arch-ink-3);font-variant-numeric:tabular-nums}
+[data-arch] .arch-note{margin:0;font-size:12px;color:var(--arch-ink-3);max-width:46ch}
+[data-arch] .arch-titleblock{display:flex;flex-direction:column;font-size:11px;color:var(--arch-ink-2)}
+[data-arch] .arch-titleblock>div{padding:10px 14px;border-bottom:1px solid var(--arch-ink-3)}
+[data-arch] .arch-titleblock>div:last-child{border-bottom:0}
+[data-arch] .arch-titleblock .arch-tb-label{display:block;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--arch-ink-3);margin-bottom:3px}
+[data-arch] .arch-titleblock .arch-tb-project{font:600 17px/1.05 var(--arch-title-font);letter-spacing:.04em;text-transform:uppercase;color:var(--arch-ink)}
+[data-arch] .arch-titleblock .arch-tb-title{font:500 13px/1.25 var(--arch-title-font);letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink)}
+[data-arch] .arch-titleblock .arch-tb-sheet{margin-top:auto;font:600 34px/1 var(--arch-title-font);letter-spacing:.02em;color:var(--arch-ink)}
+[data-arch] .arch-titleblock .arch-tb-spacer{flex:1;border-bottom:1px solid var(--arch-ink-3)}
+[data-arch] .arch-readout{font-variant-numeric:tabular-nums;color:var(--arch-ink)}
+[data-arch] .arch-control{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12px}
+[data-arch] .arch-control input[type="range"]{width:100%;accent-color:var(--arch-accent)}
+[data-arch] .arch-control button{font:inherit;font-size:11px;letter-spacing:.08em;text-transform:uppercase;background:none;border:1px solid var(--arch-ink-3);padding:5px 10px;color:var(--arch-ink);cursor:pointer}
+[data-arch] .arch-control :focus-visible{outline:2px solid var(--arch-accent);outline-offset:2px}
+
+/* specimen tables (pen table, index) */
+[data-arch] .arch-table{width:100%;border-collapse:collapse;font-size:12.5px}
+[data-arch] .arch-table th{font:600 10.5px/1.2 var(--arch-label-font);letter-spacing:.12em;text-transform:uppercase;color:var(--arch-ink-3);text-align:left;padding:0 10px 8px 0;border-bottom:1px solid var(--arch-ink)}
+[data-arch] .arch-table td{padding:9px 10px 9px 0;border-bottom:1px solid color-mix(in srgb,var(--arch-ink-3) 35%,transparent);vertical-align:middle}
+[data-arch] .arch-table td:first-child{font:600 13px/1.2 var(--arch-title-font);letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink);white-space:nowrap}
+[data-arch] .arch-table .arch-sample{width:120px;height:14px;display:block}
+[data-arch] .arch-table .arch-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+[data-arch] .arch-swatch-row{display:flex;flex-wrap:wrap;gap:6px}
+[data-arch] .arch-chip{display:grid;gap:4px;font-size:10.5px;color:var(--arch-ink-3);font-variant-numeric:tabular-nums}
+[data-arch] .arch-chip i{display:block;width:56px;height:36px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--arch-ink) 18%,transparent)}
+@media (max-width:640px){[data-arch] .arch-table .arch-hide-sm{display:none}}
+[data-arch] .arch-typespec{display:grid;gap:18px;align-content:start}
+[data-arch] .arch-typespec p{margin:2px 0 0}
+[data-arch] .arch-typespec .arch-tb-label{display:block;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--arch-ink-3)}
+[data-arch] .arch-typespec-title{font:600 22px/1.1 var(--arch-title-font);letter-spacing:.06em;text-transform:uppercase;color:var(--arch-ink)}
+[data-arch] .arch-typespec-label{font-size:12.5px;line-height:18px;color:var(--arch-ink-2)}
+[data-arch] .arch-typespec .arch-k{color:var(--arch-accent);font-weight:600;margin-right:8px}
+[data-arch] .arch-hatchgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px 12px}
+[data-arch] .arch-hatchchip{display:grid;gap:4px;font-size:11px;color:var(--arch-ink-2)}
+[data-arch] .arch-hatchchip svg{width:100%;height:auto}
+
+/* the sheet collapses like a set reduced to a booklet: drawings stack, the title block drops under them */
+@media (max-width:900px){
+  [data-arch] .arch-sheet{grid-template-columns:minmax(0,1fr)}
+  [data-arch] .arch-sheet>.arch-field-area{border-right:0;border-bottom:1px solid var(--arch-ink);padding:20px 18px 18px}
+  [data-arch] .arch-titleblock{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-arch] .arch-titleblock>div{border-bottom:1px solid var(--arch-ink-3)}
+  [data-arch] .arch-titleblock>div:nth-child(odd){border-right:1px solid var(--arch-ink-3)}
+  [data-arch] .arch-titleblock .arch-tb-spacer{display:none}
+  [data-arch] .arch-titleblock .arch-tb-sheet{font-size:26px;margin-top:0}
+}
+@media (max-width:640px){
+  .iso[data-arch],[data-arch]{--pen-k:.8}
+  [data-arch] .arch-sheet[data-grid] .arch-cells{grid-template-columns:minmax(0,1fr)}
+  [data-arch] .arch-sheet[data-grid="modular"] .arch-drawing[data-span="2"],[data-arch] .arch-sheet[data-grid="modular"] .arch-drawing[data-rows="2"]{grid-column:auto;grid-row:auto}
+}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--arch-field);color:var(--arch-ink-2);font:14px/1.6 var(--arch-label-font);-webkit-font-smoothing:antialiased}
+.arch-page{width:min(1180px,100% - 32px);margin:48px auto 80px;display:grid;gap:40px}
+.arch-page>h1{margin:0;font:600 13px/1.2 var(--arch-title-font);letter-spacing:.14em;text-transform:uppercase;color:var(--arch-ink-3)}
+@media (max-width:640px){.arch-page{margin:16px auto 48px;gap:24px}}
+</style></head><body class="iso" data-arch="paper" data-accent="signal"><main class="arch-page"><section class="arch-sheet" data-grid="multi" data-sheet="T-001" aria-label="Sheet T-001"><div class="arch-field-area"><div class="arch-cells"><figure class="arch-drawing"><svg xmlns="http://www.w3.org/2000/svg" class="iso-svg" viewBox="0 0 480 400" role="img" aria-label="Plan of a single room with a door, a table and its dimensions"><path class="arch-poche-2d" fill-rule="evenodd" d="M88.7 328.61L391.3 328.61L391.3 71.39L88.7 71.39ZM99.29 81.98L380.71 81.98L380.71 318.02L99.29 318.02Z"/><path class="arch-solid-2d" d="M202.17 328.61L270.26 328.61L270.26 318.02L202.17 318.02Z"/><path class="iso-line" data-pen="edge" data-role="door" d="M270.26 318.02L270.26 249.93"/><path class="iso-line" data-pen="surface" data-role="swing" d="M270.26 249.93A68.09 68.09 0 0 0 202.17 318.02"/><g data-part="table"><path class="arch-solid-2d" d="M179.48 222.7L300.52 222.7L300.52 154.61L179.48 154.61Z"/><path class="arch-outline" data-pen="edge" d="M179.48 222.7L300.52 222.7L300.52 154.61L179.48 154.61Z"/></g><path class="iso-line" data-pen="dim" data-free="" data-role="ext" d="M88.7 331.61L88.7 357.61"/><path class="iso-line" data-pen="dim" data-free="" data-role="ext" d="M391.3 331.61L391.3 357.61"/><path class="iso-line" data-pen="dim" data-role="dim" d="M88.7 354.61L391.3 354.61"/><path class="arch-glyph" d="M90.92 357.47L85.83 352.38L86.47 351.74L91.56 356.84Z"/><path class="arch-glyph" d="M393.53 357.47L388.44 352.38L389.08 351.74L394.17 356.84Z"/><text x="240" y="363.41" font-size="11" text-anchor="middle" dominant-baseline="central">4000</text><path class="iso-line" data-pen="dim" data-free="" data-role="ext" d="M394.3 328.61L420.3 328.61"/><path class="iso-line" data-pen="dim" data-free="" data-role="ext" d="M394.3 71.39L420.3 71.39"/><path class="iso-line" data-pen="dim" data-role="dim" d="M417.3 328.61L417.3 71.39"/><path class="arch-glyph" d="M420.17 326.38L415.08 331.47L414.44 330.84L419.53 325.74Z"/><path class="arch-glyph" d="M420.17 69.16L415.08 74.26L414.44 73.62L419.53 68.53Z"/><text x="426.1" y="200" font-size="11" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 426.1 200)">3400</text><path class="iso-line" data-pen="center" data-free="end" data-role="grid" d="M88.7 37L88.7 63.83"/><circle class="arch-ring" cx="88.7" cy="26" r="11"/><text x="88.7" y="26.3" font-size="11.55" text-anchor="middle" dominant-baseline="central" data-role="bubble">A</text><path class="iso-line" data-pen="center" data-free="end" data-role="grid" d="M391.3 37L391.3 63.83"/><circle class="arch-ring" cx="391.3" cy="26" r="11"/><text x="391.3" y="26.3" font-size="11.55" text-anchor="middle" dominant-baseline="central" data-role="bubble">B</text><path class="arch-solid-2d" d="M203 92.22L277 92.22L277 126.22L203 126.22Z"/><path class="arch-outline" data-pen="detail" d="M203 92.22L277 92.22L277 126.22L203 126.22Z"/><path class="iso-line" data-pen="surface" data-role="sym" d="M203 109.22L277 109.22"/><text x="240" y="100.72" font-size="12.24" text-anchor="middle" dominant-baseline="central" data-role="bubble">101</text><text x="240" y="117.72" font-size="10.88" text-anchor="middle" dominant-baseline="central" data-role="caps">Studio</text><circle class="arch-ring" cx="446" cy="46" r="13"/><path class="arch-glyph" d="M446 34.82L450.16 46L446 57.18Z"/><path class="arch-glyph" data-tone="soft" d="M446 34.82L441.84 46L446 57.18L446 46Z"/><text x="446" y="27.15" font-size="11.05" text-anchor="middle" dominant-baseline="central" data-role="bubble">N</text><path class="arch-glyph" d="M28 372L103.65 372L103.65 376L28 376Z"/><path class="arch-outline" data-pen="detail" d="M28 372L103.65 372L103.65 376L28 376Z"/><path class="arch-solid-2d" d="M103.65 372L179.3 372L179.3 376L103.65 376Z"/><path class="arch-outline" data-pen="detail" d="M103.65 372L179.3 372L179.3 376L103.65 376Z"/><text x="28" y="386.45" font-size="11" text-anchor="middle" dominant-baseline="central">0</text><text x="103.65" y="386.45" font-size="11" text-anchor="middle" dominant-baseline="central">1</text><text x="179.3" y="386.45" font-size="11" text-anchor="start" dominant-baseline="central">2 m</text><path class="iso-line" data-pen="leader" data-role="leader" d="M240 188.65L338.35 188.65L354.35 188.65"/><circle class="arch-dot" data-target="table" cx="240" cy="188.65" r="1.7"/><circle class="arch-ring" data-tone="accent" cx="364.35" cy="188.65" r="10"/><text x="364.35" y="188.85" font-size="11.5" text-anchor="middle" dominant-baseline="central" data-role="key">1</text></svg><figcaption class="arch-dtitle"><span class="arch-n">1</span><span class="arch-name">Plan</span><span class="arch-scale">1:50</span></figcaption></figure><figure class="arch-drawing"><svg xmlns="http://www.w3.org/2000/svg" class="iso-svg" viewBox="0 0 480 400" role="img" aria-label="The room as a block in isometric, with ground, shadow and a person for scale"><path class="arch-ground" d="M467.64 255.71L269.69 370L12.36 221.43L210.31 107.14Z"/><g class="arch-stipples"><circle class="arch-stipple" cx="201.06" cy="115.96" r="0.54"/><circle class="arch-stipple" cx="286.97" cy="270.59" r="0.4"/><circle class="arch-stipple" cx="282.79" cy="203.83" r="0.43"/><circle class="arch-stipple" cx="347.08" cy="245.04" r="0.33"/><circle class="arch-stipple" cx="304.32" cy="279.91" r="0.34"/><circle class="arch-stipple" cx="246.95" cy="195.33" r="0.43"/><circle class="arch-stipple" cx="92.98" cy="262.93" r="0.36"/><circle class="arch-stipple" cx="398.42" cy="259.36" r="0.33"/><circle class="arch-stipple" cx="192.51" cy="163.37" r="0.43"/><circle class="arch-stipple" cx="391.61" cy="228.85" r="0.52"/><circle class="arch-stipple" cx="229.75" cy="260.45" r="0.47"/><circle class="arch-stipple" cx="335.29" cy="322.02" r="0.53"/><circle class="arch-stipple" cx="415.37" cy="234.67" r="0.34"/><circle class="arch-stipple" cx="217.98" cy="208.79" r="0.3"/><circle class="arch-stipple" cx="80.95" cy="208.01" r="0.39"/><circle class="arch-stipple" cx="227.34" cy="224.1" r="0.53"/><circle class="arch-stipple" cx="255.04" cy="290.29" r="0.38"/><circle class="arch-stipple" cx="274.53" cy="175.95" r="0.33"/><circle class="arch-stipple" cx="381.44" cy="279.64" r="0.34"/><circle class="arch-stipple" cx="306.33" cy="239.56" r="0.3"/><circle class="arch-stipple" cx="204" cy="314.1" r="0.43"/><circle class="arch-stipple" cx="293.31" cy="304.83" r="0.53"/><circle class="arch-stipple" cx="135.53" cy="185.1" r="0.46"/><circle class="arch-stipple" cx="249.48" cy="349.3" r="0.51"/><circle class="arch-stipple" cx="172.43" cy="305.59" r="0.54"/><circle class="arch-stipple" cx="189.45" cy="282.19" r="0.3"/><circle class="arch-stipple" cx="278.17" cy="221.31" r="0.48"/><circle class="arch-stipple" cx="202.18" cy="275.12" r="0.54"/><circle class="arch-stipple" cx="190.84" cy="284.06" r="0.4"/><circle class="arch-stipple" cx="229.41" cy="286.98" r="0.43"/><circle class="arch-stipple" cx="243.81" cy="180.62" r="0.3"/><circle class="arch-stipple" cx="29.76" cy="218.54" r="0.5"/><circle class="arch-stipple" cx="369.73" cy="202.48" r="0.45"/><circle class="arch-stipple" cx="221.49" cy="277.45" r="0.54"/><circle class="arch-stipple" cx="86.61" cy="261.16" r="0.46"/><circle class="arch-stipple" cx="293.84" cy="298.09" r="0.5"/><circle class="arch-stipple" cx="49.29" cy="241.43" r="0.42"/><circle class="arch-stipple" cx="324.34" cy="209.75" r="0.39"/><circle class="arch-stipple" cx="103.48" cy="231.42" r="0.51"/><circle class="arch-stipple" cx="269.34" cy="291.73" r="0.54"/><circle class="arch-stipple" cx="221.32" cy="281.84" r="0.53"/><circle class="arch-stipple" cx="290.72" cy="206.09" r="0.44"/><circle class="arch-stipple" cx="246.03" cy="322.95" r="0.34"/><circle class="arch-stipple" cx="258.54" cy="244.18" r="0.43"/><circle class="arch-stipple" cx="207.07" cy="162.56" r="0.4"/><circle class="arch-stipple" cx="299.37" cy="197.61" r="0.29"/><circle class="arch-stipple" cx="250.09" cy="135.62" r="0.32"/><circle class="arch-stipple" cx="241.26" cy="349.66" r="0.31"/><circle class="arch-stipple" cx="175.02" cy="179.35" r="0.42"/><circle class="arch-stipple" cx="325.87" cy="258.03" r="0.38"/><circle class="arch-stipple" cx="273.3" cy="305.97" r="0.5"/><circle class="arch-stipple" cx="188.66" cy="277.12" r="0.4"/><circle class="arch-stipple" cx="297.16" cy="224.18" r="0.43"/><circle class="arch-stipple" cx="394.28" cy="231.65" r="0.36"/><circle class="arch-stipple" cx="259.3" cy="324.55" r="0.49"/><circle class="arch-stipple" cx="250.27" cy="211.79" r="0.53"/><circle class="arch-stipple" cx="203.44" cy="185.79" r="0.41"/><circle class="arch-stipple" cx="343.99" cy="276.68" r="0.54"/><circle class="arch-stipple" cx="265.8" cy="238.91" r="0.38"/><circle class="arch-stipple" cx="290.46" cy="220.45" r="0.52"/><circle class="arch-stipple" cx="162.38" cy="304.85" r="0.51"/><circle class="arch-stipple" cx="251.39" cy="230.7" r="0.47"/><circle class="arch-stipple" cx="340.9" cy="308.4" r="0.46"/><circle class="arch-stipple" cx="114.86" cy="210.5" r="0.39"/><circle class="arch-stipple" cx="197.76" cy="295.56" r="0.39"/><circle class="arch-stipple" cx="268.4" cy="161.37" r="0.47"/><circle class="arch-stipple" cx="207.76" cy="326.16" r="0.37"/><circle class="arch-stipple" cx="263.78" cy="153.42" r="0.48"/><circle class="arch-stipple" cx="293.42" cy="334.37" r="0.5"/><circle class="arch-stipple" cx="413.22" cy="276.07" r="0.54"/><circle class="arch-stipple" cx="176.45" cy="210.66" r="0.39"/><circle class="arch-stipple" cx="243.47" cy="300.03" r="0.45"/><circle class="arch-stipple" cx="273.98" cy="285.96" r="0.44"/><circle class="arch-stipple" cx="115.6" cy="242.62" r="0.42"/><circle class="arch-stipple" cx="103.26" cy="210.49" r="0.41"/><circle class="arch-stipple" cx="245.17" cy="253.28" r="0.52"/><circle class="arch-stipple" cx="425.21" cy="266.26" r="0.32"/><circle class="arch-stipple" cx="180.44" cy="209.64" r="0.39"/><circle class="arch-stipple" cx="274.8" cy="340.32" r="0.43"/><circle class="arch-stipple" cx="388.78" cy="273.9" r="0.42"/><circle class="arch-stipple" cx="314.78" cy="321.96" r="0.49"/><circle class="arch-stipple" cx="116.09" cy="260.65" r="0.54"/><circle class="arch-stipple" cx="426.66" cy="232.66" r="0.34"/><circle class="arch-stipple" cx="383.29" cy="230.91" r="0.31"/><circle class="arch-stipple" cx="391.25" cy="273.62" r="0.44"/><circle class="arch-stipple" cx="120.62" cy="236.83" r="0.48"/><circle class="arch-stipple" cx="136.69" cy="166.73" r="0.54"/><circle class="arch-stipple" cx="214.59" cy="129.15" r="0.39"/><circle class="arch-stipple" cx="276.56" cy="303.41" r="0.36"/><circle class="arch-stipple" cx="317.29" cy="193.22" r="0.42"/><circle class="arch-stipple" cx="215.06" cy="234.29" r="0.34"/><circle class="arch-stipple" cx="349.02" cy="256.53" r="0.47"/><circle class="arch-stipple" cx="417.22" cy="235.05" r="0.34"/><circle class="arch-stipple" cx="218.11" cy="315.75" r="0.37"/><circle class="arch-stipple" cx="298.88" cy="305.56" r="0.38"/><circle class="arch-stipple" cx="213.57" cy="133.42" r="0.54"/><circle class="arch-stipple" cx="337.73" cy="239.63" r="0.42"/><circle class="arch-stipple" cx="126.39" cy="176.63" r="0.4"/><circle class="arch-stipple" cx="378.7" cy="241.46" r="0.48"/><circle class="arch-stipple" cx="206.89" cy="159.77" r="0.35"/><circle class="arch-stipple" cx="430.77" cy="241.46" r="0.3"/><circle class="arch-stipple" cx="269.94" cy="352.11" r="0.42"/><circle class="arch-stipple" cx="218.87" cy="273.25" r="0.34"/><circle class="arch-stipple" cx="328.88" cy="192.63" r="0.44"/><circle class="arch-stipple" cx="228.67" cy="310.93" r="0.31"/><circle class="arch-stipple" cx="283.71" cy="234.19" r="0.31"/><circle class="arch-stipple" cx="393.17" cy="275.07" r="0.33"/><circle class="arch-stipple" cx="214.46" cy="188.99" r="0.49"/><circle class="arch-stipple" cx="250.82" cy="328.48" r="0.49"/><circle class="arch-stipple" cx="221.24" cy="311.12" r="0.45"/><circle class="arch-stipple" cx="254.77" cy="290.08" r="0.37"/><circle class="arch-stipple" cx="183.47" cy="242.48" r="0.38"/><circle class="arch-stipple" cx="174.23" cy="199.8" r="0.44"/><circle class="arch-stipple" cx="299.62" cy="256.2" r="0.47"/><circle class="arch-stipple" cx="126.41" cy="227.37" r="0.42"/><circle class="arch-stipple" cx="246.04" cy="217.3" r="0.5"/><circle class="arch-stipple" cx="132.74" cy="188.97" r="0.43"/><circle class="arch-stipple" cx="255.9" cy="276.78" r="0.31"/><circle class="arch-stipple" cx="130.97" cy="277.4" r="0.47"/><circle class="arch-stipple" cx="204.4" cy="262.65" r="0.37"/><circle class="arch-stipple" cx="448.9" cy="259.3" r="0.49"/><circle class="arch-stipple" cx="280.78" cy="199.15" r="0.42"/><circle class="arch-stipple" cx="99.11" cy="238.33" r="0.55"/><circle class="arch-stipple" cx="160.86" cy="294.54" r="0.34"/><circle class="arch-stipple" cx="299.82" cy="198.59" r="0.3"/><circle class="arch-stipple" cx="239.88" cy="298.5" r="0.35"/><circle class="arch-stipple" cx="116.59" cy="163.2" r="0.46"/><circle class="arch-stipple" cx="184.49" cy="214.75" r="0.53"/><circle class="arch-stipple" cx="176.86" cy="213.8" r="0.47"/><circle class="arch-stipple" cx="266.95" cy="163.6" r="0.45"/><circle class="arch-stipple" cx="132.7" cy="187.32" r="0.41"/><circle class="arch-stipple" cx="221.14" cy="300.57" r="0.48"/><circle class="arch-stipple" cx="204.45" cy="281.38" r="0.43"/><circle class="arch-stipple" cx="282.51" cy="289.1" r="0.45"/><circle class="arch-stipple" cx="230.89" cy="273.35" r="0.49"/><circle class="arch-stipple" cx="222.63" cy="314.61" r="0.51"/><circle class="arch-stipple" cx="259.86" cy="279.01" r="0.33"/><circle class="arch-stipple" cx="79.11" cy="258.66" r="0.35"/><circle class="arch-stipple" cx="435.97" cy="246.05" r="0.48"/><circle class="arch-stipple" cx="180.5" cy="278.47" r="0.36"/><circle class="arch-stipple" cx="192.64" cy="171.73" r="0.47"/><circle class="arch-stipple" cx="311.54" cy="240.6" r="0.32"/><circle class="arch-stipple" cx="104.66" cy="260.64" r="0.32"/><circle class="arch-stipple" cx="199.09" cy="158.54" r="0.48"/><circle class="arch-stipple" cx="69.05" cy="188.86" r="0.3"/><circle class="arch-stipple" cx="361.02" cy="310.23" r="0.54"/><circle class="arch-stipple" cx="290.59" cy="241.74" r="0.49"/><circle class="arch-stipple" cx="208.36" cy="189.96" r="0.46"/><circle class="arch-stipple" cx="300.37" cy="282.46" r="0.48"/><circle class="arch-stipple" cx="186.54" cy="233.81" r="0.36"/><circle class="arch-stipple" cx="147.75" cy="162.16" r="0.35"/><circle class="arch-stipple" cx="374.23" cy="239.04" r="0.38"/><circle class="arch-stipple" cx="169.14" cy="159.91" r="0.53"/><circle class="arch-stipple" cx="323.28" cy="305.81" r="0.48"/><circle class="arch-stipple" cx="429.19" cy="237.07" r="0.34"/><circle class="arch-stipple" cx="181.89" cy="185.14" r="0.41"/><circle class="arch-stipple" cx="159.27" cy="181.98" r="0.39"/><circle class="arch-stipple" cx="211.39" cy="109.2" r="0.45"/><circle class="arch-stipple" cx="260.23" cy="204.81" r="0.3"/><circle class="arch-stipple" cx="170.34" cy="260.54" r="0.51"/><circle class="arch-stipple" cx="207.37" cy="269.76" r="0.54"/><circle class="arch-stipple" cx="391.78" cy="288.12" r="0.51"/><circle class="arch-stipple" cx="262.46" cy="319.72" r="0.53"/><circle class="arch-stipple" cx="249.4" cy="291.04" r="0.37"/><circle class="arch-stipple" cx="130.83" cy="243.06" r="0.38"/><circle class="arch-stipple" cx="394.21" cy="227.4" r="0.44"/><circle class="arch-stipple" cx="311.61" cy="220.46" r="0.41"/><circle class="arch-stipple" cx="201.79" cy="309.07" r="0.37"/><circle class="arch-stipple" cx="100.08" cy="174.95" r="0.42"/><circle class="arch-stipple" cx="211.66" cy="119.39" r="0.4"/><circle class="arch-stipple" cx="123.34" cy="211.75" r="0.48"/><circle class="arch-stipple" cx="262.93" cy="313.93" r="0.49"/><circle class="arch-stipple" cx="155.93" cy="288.13" r="0.52"/><circle class="arch-stipple" cx="159.04" cy="293.68" r="0.53"/><circle class="arch-stipple" cx="117.36" cy="261.43" r="0.49"/><circle class="arch-stipple" cx="258.6" cy="226.36" r="0.36"/><circle class="arch-stipple" cx="148.42" cy="290.49" r="0.48"/><circle class="arch-stipple" cx="148.37" cy="245.34" r="0.48"/><circle class="arch-stipple" cx="230.51" cy="283.67" r="0.45"/><circle class="arch-stipple" cx="404.92" cy="238.72" r="0.49"/><circle class="arch-stipple" cx="411.14" cy="263.96" r="0.4"/><circle class="arch-stipple" cx="246.61" cy="305.79" r="0.42"/><circle class="arch-stipple" cx="132.89" cy="278.17" r="0.54"/><circle class="arch-stipple" cx="118.84" cy="204.71" r="0.35"/><circle class="arch-stipple" cx="263.95" cy="245.58" r="0.43"/><circle class="arch-stipple" cx="181.12" cy="245.25" r="0.45"/><circle class="arch-stipple" cx="406.54" cy="243.03" r="0.34"/><circle class="arch-stipple" cx="417.49" cy="243.3" r="0.5"/><circle class="arch-stipple" cx="164.99" cy="227.69" r="0.38"/><circle class="arch-stipple" cx="375.01" cy="252.73" r="0.33"/><circle class="arch-stipple" cx="210.34" cy="246.05" r="0.32"/><circle class="arch-stipple" cx="447.71" cy="258.75" r="0.45"/><circle class="arch-stipple" cx="308.28" cy="203.17" r="0.5"/><circle class="arch-stipple" cx="316.32" cy="322.06" r="0.3"/><circle class="arch-stipple" cx="141.42" cy="201.82" r="0.35"/><circle class="arch-stipple" cx="202.7" cy="202.16" r="0.34"/><circle class="arch-stipple" cx="142.44" cy="177.3" r="0.47"/><circle class="arch-stipple" cx="324.59" cy="322.62" r="0.46"/><circle class="arch-stipple" cx="261.27" cy="217.23" r="0.32"/><circle class="arch-stipple" cx="180.04" cy="220.39" r="0.45"/><circle class="arch-stipple" cx="425.92" cy="248.58" r="0.36"/><circle class="arch-stipple" cx="131.86" cy="173.68" r="0.47"/><circle class="arch-stipple" cx="434.2" cy="255.22" r="0.49"/><circle class="arch-stipple" cx="366.71" cy="300.24" r="0.52"/><circle class="arch-stipple" cx="333.79" cy="284.43" r="0.31"/><circle class="arch-stipple" cx="112.52" cy="235.63" r="0.33"/><circle class="arch-stipple" cx="148.17" cy="252.2" r="0.46"/><circle class="arch-stipple" cx="215.25" cy="226.33" r="0.49"/><circle class="arch-stipple" cx="258.44" cy="286.79" r="0.37"/><circle class="arch-stipple" cx="70.3" cy="243.13" r="0.5"/><circle class="arch-stipple" cx="207.51" cy="218.69" r="0.45"/><circle class="arch-stipple" cx="405.53" cy="242.12" r="0.31"/><circle class="arch-stipple" cx="101.97" cy="247.55" r="0.5"/><circle class="arch-stipple" cx="303.1" cy="341.01" r="0.41"/><circle class="arch-stipple" cx="220.83" cy="198.5" r="0.32"/><circle class="arch-stipple" cx="293.95" cy="199.89" r="0.32"/><circle class="arch-stipple" cx="191.04" cy="217.56" r="0.36"/><circle class="arch-stipple" cx="186.19" cy="309.36" r="0.55"/><circle class="arch-stipple" cx="46.47" cy="224.19" r="0.5"/><circle class="arch-stipple" cx="219.47" cy="312.4" r="0.41"/><circle class="arch-stipple" cx="230.99" cy="328.74" r="0.5"/><circle class="arch-stipple" cx="271.1" cy="173.05" r="0.4"/><circle class="arch-stipple" cx="220.97" cy="118.65" r="0.49"/><circle class="arch-stipple" cx="189.06" cy="144.16" r="0.4"/><circle class="arch-stipple" cx="87.07" cy="249.59" r="0.47"/><circle class="arch-stipple" cx="107.14" cy="271.93" r="0.37"/><circle class="arch-stipple" cx="158.1" cy="212.36" r="0.42"/><circle class="arch-stipple" cx="294.96" cy="341.75" r="0.31"/><circle class="arch-stipple" cx="245.16" cy="345.16" r="0.49"/><circle class="arch-stipple" cx="121.41" cy="161.68" r="0.35"/><circle class="arch-stipple" cx="330.23" cy="189.56" r="0.33"/><circle class="arch-stipple" cx="398.07" cy="246.56" r="0.33"/><circle class="arch-stipple" cx="178.34" cy="291.39" r="0.41"/><circle class="arch-stipple" cx="253.51" cy="343.78" r="0.38"/><circle class="arch-stipple" cx="204.33" cy="111.88" r="0.41"/><circle class="arch-stipple" cx="284.51" cy="347.91" r="0.41"/><circle class="arch-stipple" cx="201.65" cy="264.43" r="0.49"/><circle class="arch-stipple" cx="298.29" cy="174.33" r="0.46"/><circle class="arch-stipple" cx="224.13" cy="147.52" r="0.42"/><circle class="arch-stipple" cx="353.57" cy="191.24" r="0.36"/><circle class="arch-stipple" cx="350.19" cy="319.78" r="0.49"/><circle class="arch-stipple" cx="303.49" cy="315.22" r="0.4"/><circle class="arch-stipple" cx="337.95" cy="285.95" r="0.49"/><circle class="arch-stipple" cx="295.95" cy="176.34" r="0.5"/><circle class="arch-stipple" cx="222.55" cy="143.47" r="0.35"/><circle class="arch-stipple" cx="110.29" cy="233.96" r="0.3"/><circle class="arch-stipple" cx="281.31" cy="226.94" r="0.44"/><circle class="arch-stipple" cx="222.8" cy="133.05" r="0.3"/><circle class="arch-stipple" cx="346.8" cy="246.97" r="0.36"/><circle class="arch-stipple" cx="267.86" cy="271.49" r="0.36"/><circle class="arch-stipple" cx="253.42" cy="221.32" r="0.34"/><circle class="arch-stipple" cx="386.55" cy="277.9" r="0.49"/><circle class="arch-stipple" cx="200.35" cy="252.6" r="0.51"/><circle class="arch-stipple" cx="372.79" cy="272.98" r="0.49"/><circle class="arch-stipple" cx="228.31" cy="269.01" r="0.54"/><circle class="arch-stipple" cx="291.05" cy="296.99" r="0.39"/><circle class="arch-stipple" cx="48.67" cy="200.79" r="0.52"/><circle class="arch-stipple" cx="367.23" cy="259.78" r="0.44"/><circle class="arch-stipple" cx="288.02" cy="211.34" r="0.38"/><circle class="arch-stipple" cx="130.19" cy="276.43" r="0.53"/><circle class="arch-stipple" cx="203.75" cy="274.34" r="0.39"/><circle class="arch-stipple" cx="337.46" cy="200.92" r="0.34"/><circle class="arch-stipple" cx="316.21" cy="247.99" r="0.44"/><circle class="arch-stipple" cx="359.24" cy="236.59" r="0.48"/><circle class="arch-stipple" cx="26.36" cy="222.91" r="0.43"/><circle class="arch-stipple" cx="191.7" cy="229.84" r="0.48"/><circle class="arch-stipple" cx="177.99" cy="241.89" r="0.41"/><circle class="arch-stipple" cx="190.54" cy="177.31" r="0.41"/><circle class="arch-stipple" cx="200.9" cy="146.99" r="0.44"/><circle class="arch-stipple" cx="325.73" cy="250.55" r="0.32"/><circle class="arch-stipple" cx="222.22" cy="329.3" r="0.33"/><circle class="arch-stipple" cx="328.61" cy="207.6" r="0.48"/><circle class="arch-stipple" cx="87.79" cy="227.96" r="0.39"/><circle class="arch-stipple" cx="373.51" cy="308.07" r="0.44"/><circle class="arch-stipple" cx="194.7" cy="211.19" r="0.46"/><circle class="arch-stipple" cx="176.06" cy="290.23" r="0.33"/><circle class="arch-stipple" cx="173.12" cy="166.94" r="0.33"/><circle class="arch-stipple" cx="152.33" cy="162.56" r="0.29"/><circle class="arch-stipple" cx="174.66" cy="302.56" r="0.45"/><circle class="arch-stipple" cx="453.09" cy="259.28" r="0.46"/><circle class="arch-stipple" cx="108.45" cy="250.97" r="0.48"/><circle class="arch-stipple" cx="191.18" cy="133.87" r="0.54"/><circle class="arch-stipple" cx="261.74" cy="302.91" r="0.49"/><circle class="arch-stipple" cx="137.55" cy="276.4" r="0.46"/><circle class="arch-stipple" cx="202.98" cy="239.27" r="0.48"/><circle class="arch-stipple" cx="352.97" cy="215.7" r="0.53"/><circle class="arch-stipple" cx="254.49" cy="341.02" r="0.36"/><circle class="arch-stipple" cx="206.74" cy="313.65" r="0.41"/><circle class="arch-stipple" cx="244.83" cy="225.46" r="0.42"/><circle class="arch-stipple" cx="296.05" cy="236.87" r="0.42"/><circle class="arch-stipple" cx="417.46" cy="263.68" r="0.44"/><circle class="arch-stipple" cx="156.15" cy="160.29" r="0.43"/><circle class="arch-stipple" cx="158.56" cy="300.41" r="0.49"/><circle class="arch-stipple" cx="271.14" cy="300.37" r="0.41"/><circle class="arch-stipple" cx="234.69" cy="323.88" r="0.41"/><circle class="arch-stipple" cx="196.74" cy="162.59" r="0.51"/><circle class="arch-stipple" cx="203.38" cy="278.39" r="0.53"/><circle class="arch-stipple" cx="267.09" cy="213.72" r="0.4"/><circle class="arch-stipple" cx="367.37" cy="198.93" r="0.41"/><circle class="arch-stipple" cx="336.85" cy="219.29" r="0.37"/><circle class="arch-stipple" cx="338.32" cy="200.62" r="0.43"/><circle class="arch-stipple" cx="324.17" cy="203.87" r="0.34"/><circle class="arch-stipple" cx="219.5" cy="281.5" r="0.36"/><circle class="arch-stipple" cx="176.56" cy="251.26" r="0.32"/><circle class="arch-stipple" cx="253.57" cy="193.51" r="0.47"/><circle class="arch-stipple" cx="332" cy="299.45" r="0.42"/><circle class="arch-stipple" cx="149.8" cy="196.4" r="0.5"/><circle class="arch-stipple" cx="101.25" cy="263.02" r="0.44"/><circle class="arch-stipple" cx="169.43" cy="209.35" r="0.52"/><circle class="arch-stipple" cx="249.89" cy="358.21" r="0.49"/><circle class="arch-stipple" cx="160.4" cy="166.53" r="0.48"/><circle class="arch-stipple" cx="373.16" cy="249.31" r="0.31"/><circle class="arch-stipple" cx="363.71" cy="259.26" r="0.34"/><circle class="arch-stipple" cx="319.13" cy="199.89" r="0.51"/><circle class="arch-stipple" cx="173.61" cy="220.84" r="0.5"/><circle class="arch-stipple" cx="241.48" cy="292.63" r="0.35"/><circle class="arch-stipple" cx="153.5" cy="262.7" r="0.52"/><circle class="arch-stipple" cx="219.39" cy="191.82" r="0.46"/><circle class="arch-stipple" cx="109.96" cy="181.94" r="0.52"/><circle class="arch-stipple" cx="182.32" cy="222.66" r="0.36"/><circle class="arch-stipple" cx="353.31" cy="249.8" r="0.34"/><circle class="arch-stipple" cx="187.99" cy="167.2" r="0.47"/><circle class="arch-stipple" cx="242.13" cy="244.87" r="0.35"/><circle class="arch-stipple" cx="242.55" cy="310.44" r="0.41"/><circle class="arch-stipple" cx="195.89" cy="175.39" r="0.43"/><circle class="arch-stipple" cx="370.19" cy="226.84" r="0.43"/><circle class="arch-stipple" cx="356.67" cy="309.72" r="0.44"/><circle class="arch-stipple" cx="331.07" cy="315.03" r="0.52"/><circle class="arch-stipple" cx="386.56" cy="232.66" r="0.3"/><circle class="arch-stipple" cx="317.15" cy="319.08" r="0.37"/><circle class="arch-stipple" cx="434.24" cy="269.19" r="0.54"/><circle class="arch-stipple" cx="256.87" cy="351.95" r="0.33"/><circle class="arch-stipple" cx="147.48" cy="170.32" r="0.48"/></g><path class="arch-shadow" d="M215.26 167.14L349.63 167.14L498.09 252.86L399.12 310L264.74 310L116.28 224.29Z"/><g class="arch-underlay" aria-hidden="true"><path class="arch-profile" d="M116.3 87.1L215.3 30L363.7 115.7L363.7 252.9L264.7 310L116.3 224.3Z"/></g><g data-part="block"><g class="iso-solid"><path class="iso-fill" d="M116.3 87.1L215.3 30L363.7 115.7L363.7 252.9L264.7 310L116.3 224.3Z"/><path class="iso-shade" data-shade="0" d="M363.7 252.9L264.7 310L264.7 172.9L363.7 115.7Z"/><path class="iso-shade" data-shade="3" d="M264.7 310L116.3 224.3L116.3 87.1L264.7 172.9Z"/><path class="iso-top" d="M363.7 115.7L264.7 172.9L116.3 87.1L215.3 30Z"/><path class="iso-line iso-crease" data-tone="mid" d="M363.7 115.7L264.7 172.9L116.3 87.1"/><path class="arch-face" data-face="accent" d="M215.26 30L363.72 115.71L264.74 172.86L116.28 87.14Z"/><path class="iso-line" data-pen="edge" data-role="edge" d="M264.74 310L264.74 172.86"/><path class="iso-line iso-edge" data-tone="hi" d="M116.3 87.1L215.3 30L363.7 115.7M363.7 252.9L264.7 310L116.3 224.3M363.7 115.7L363.7 252.9M116.3 87.1L116.3 224.3"/></g></g><path class="arch-person" d="M256.39 240.74L247.17 243.66L244.25 270.86L247.17 271.83L249.11 252.4L250.08 275.71L252.51 324.29L257.37 324.29L259.79 283.49L262.22 324.29L267.08 324.29L269.51 275.71L270.48 252.4L272.42 271.83L275.34 270.86L272.42 243.66L263.19 240.74ZM253.38 233.94a6.41 6.41 0 1 0 12.82 0a6.41 6.41 0 1 0 -12.82 0Z"/><path class="iso-line" data-pen="leader" data-role="leader" d="M190.51 198.57L130.51 268.57L110.51 268.57"/><circle class="arch-dot" data-target="block" cx="190.51" cy="198.57" r="1.7"/><circle class="arch-ring" data-tone="accent" cx="100.51" cy="268.57" r="10"/><text x="100.51" y="268.77" font-size="11.5" text-anchor="middle" dominant-baseline="central" data-role="key">2</text></svg><figcaption class="arch-dtitle"><span class="arch-n">2</span><span class="arch-name">Isometric</span><span class="arch-scale">NTS</span></figcaption></figure></div><div class="arch-notes"><ol class="arch-legend" aria-label="Key"><li><span class="arch-k">1</span><span>Table</span><span class="arch-v">1600 × 900</span></li><li><span class="arch-k">2</span><span>Room volume</span><span class="arch-v">2400 high</span></li></ol><p class="arch-note">Fixture plate. It must pass every arch-lint check and the line-end check.</p></div></div><aside class="arch-titleblock" aria-label="Title block"><div><span class="arch-tb-label">Project</span><span class="arch-tb-project">Fixture</span></div><div><span class="arch-tb-label">Drawing</span><span class="arch-tb-title">Room — plan and iso</span></div><div><span class="arch-tb-label">Scale</span><span class="">As shown</span></div><div><span class="arch-tb-label">Date</span><span class="">2026-10-15</span></div><div><span class="arch-tb-label">Drawn</span><span class="">XI</span></div><div class="arch-tb-spacer"></div><div><span class="arch-tb-label">Sheet</span><span class="arch-tb-sheet">T-001</span></div></aside></section><div style="width:3000px;height:4px"></div></main></body></html>

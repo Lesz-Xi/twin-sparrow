@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import chalk from "chalk";
-import { CONFIG_DIR_NAME, getAgentDir } from "../config.js";
+import { CONFIG_DIR_NAME, getAgentDir, getPackageDir } from "../config.js";
 import {
 	loadThemeFromPath,
 	type Theme,
@@ -38,6 +38,7 @@ import {
 import type { Skill } from "./skills.js";
 import { loadSkills } from "./skills.js";
 import { createSourceInfo, type SourceInfo } from "./source-info.js";
+import watchExtension from "./watches/watch-extension.js";
 
 export interface ResourceExtensionPaths {
 	skillPaths?: Array<{ path: string; metadata: PathMetadata }>;
@@ -296,6 +297,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 		this.extensionFactories.push(mcpExtension);
 		this.extensionFactories.push(drawExtension);
 		this.extensionFactories.push(computerUseExtension);
+		this.extensionFactories.push(watchExtension);
 
 		this.extensionsResult = {
 			extensions: [],
@@ -539,10 +541,20 @@ export class DefaultResourceLoader implements ResourceLoader {
 			metadataByPath,
 		);
 
+		const nativeArtifactSkill = join(
+			getPackageDir(),
+			"skills",
+			"artifact",
+			"SKILL.md",
+		);
 		const skillPaths = this.noSkills
 			? this.mergePaths(cliEnabledSkills, this.additionalSkillPaths)
 			: this.mergePaths(
-					[...enabledSkills, ...cliEnabledSkills],
+					[
+						...enabledSkills,
+						...cliEnabledSkills,
+						...(existsSync(nativeArtifactSkill) ? [nativeArtifactSkill] : []),
+					],
 					this.additionalSkillPaths,
 				);
 

@@ -260,45 +260,30 @@ describe("skill command resolver", () => {
 		]);
 	});
 
-	it("routes science database commands through domain skills with depth scaling", () => {
-		const openalex = resolveSkillCommand("/literature-search-openalex");
-		expect(openalex.kind).toBe("preset");
-		expect(openalex.primaryCommand).toBe("literature-search-openalex");
-		expect(openalex.effectiveDepth).toBe("strict");
-		expect(openalex.skillSequence).toEqual([
-			"literature-search-openalex",
-			"oppus-reasoning-contract",
-		]);
-		expect(openalex.outputStyle).toBe("spec");
-		expect(openalex.constructorContract.refusedTransformations).toContain(
-			"filter by entity name without prior ID resolution",
+	it("routes /think-different and /xi-frontend-design-pro to their skills; the archived database routes are gone", () => {
+		const think = resolveSkillCommand("/think-different");
+		expect(think.kind).toBe("preset");
+		expect(think.primaryCommand).toBe("think-different");
+		expect(think.skillSequence).toEqual(["think-different"]);
+		expect(think.outputStyle).toBe("design");
+		expect(think.constructorContract.refusedTransformations).toContain(
+			"stack features without naming what is cut",
 		);
 
-		const stringDb = resolveSkillCommand("/string-database:quick");
-		expect(stringDb.primaryCommand).toBe("string-database");
-		expect(stringDb.skillSequence).toEqual(["string-database"]);
-		expect(stringDb.constructorContract.refusedTransformations).toContain(
-			"assume a species without explicit NCBI Taxon ID confirmation",
-		);
+		const xi = resolveSkillCommand("/xi-frontend-design-pro:max");
+		expect(xi.primaryCommand).toBe("xi-frontend-design-pro");
+		expect(xi.skillSequence).toEqual(["xi-frontend-design-pro"]);
 
-		const quickGo = resolveSkillCommand("/quickgo-database:max");
-		expect(quickGo.primaryCommand).toBe("quickgo-database");
-		expect(quickGo.skillSequence).toEqual([
-			"quickgo-database",
-			"oppus-reasoning-contract",
-			"first-principles-thinking",
-		]);
-
-		const openFda = resolveSkillCommand("/openfda-database");
-		expect(openFda.primaryCommand).toBe("openfda-database");
-		expect(openFda.constructorContract.refusedTransformations).toContain(
-			"hallucinate FDA recall, clearance, or adverse event records",
-		);
-
-		const uv = resolveSkillCommand("/uv");
-		expect(uv.primaryCommand).toBe("uv");
-		expect(uv.skillSequence).toEqual(["uv"]);
-		expect(uv.outputStyle).toBe("implementation");
+		for (const archived of [
+			"/literature-search-openalex",
+			"/string-database",
+			"/quickgo-database",
+			"/openfda-database",
+			"/uv",
+		])
+			expect(() => resolveSkillCommand(archived)).toThrow(
+				/Unknown public skill alias/,
+			);
 	});
 
 	it("routes /clone-site through the command-family prompt without requiring a loaded skill", () => {

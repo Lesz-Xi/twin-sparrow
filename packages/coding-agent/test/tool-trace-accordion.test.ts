@@ -1,5 +1,6 @@
 import type { TUI } from "@twin-sparrow/tui";
 import { beforeAll, describe, expect, it } from "vitest";
+import { ThoughtRowComponent } from "../src/modes/interactive/components/thought-row.js";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.js";
 import { ToolTraceCardComponent } from "../src/modes/interactive/components/tool-trace-card.js";
 import { initTheme } from "../src/modes/interactive/theme/theme.js";
@@ -53,19 +54,23 @@ describe("tool trace accordion (ctrl+o)", () => {
 		expect(soul.isExpanded()).toBe(false);
 	});
 
-	it("resolves the ⬡ trace-group header via the structural hit-test", () => {
+	it("resolves the trace group's thought row via the structural hit-test", () => {
 		// Regression: the group aperture header (traceThought) used to be reachable
 		// only through the painted frame, so clicking it did nothing whenever the
 		// structural fallback ran. It must now resolve like a leaf row.
 		const card = new ToolTraceCardComponent();
-		card.setTraceSummary("Searching artifacts with grep", { mode: "aperture" });
+		// A thought opens only on reasoning its heading doesn't already say.
+		card.setTraceSummary(
+			"Searching artifacts with grep\nThe session log holds three matches, and the newest names the footer.",
+			{ mode: "aperture" },
+		);
 		card.addTool(makeTool("call-soul", "SOUL.md"));
 
 		const width = 100;
 		const thoughtRow = card.getToolsForHitTest()[0];
-		expect(thoughtRow).toBeDefined();
+		expect(thoughtRow).toBeInstanceOf(ThoughtRowComponent);
 
-		// Some local line must map to the ⬡ header row.
+		// Some local line must map to the thought row.
 		const scan = card.render(width).length + 4;
 		let headerHit: { tool: unknown; localRow: number } | undefined;
 		for (let i = 0; i < scan; i += 1) {

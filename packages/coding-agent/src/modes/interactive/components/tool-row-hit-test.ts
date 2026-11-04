@@ -59,21 +59,46 @@ function isToolRow(
 	return (
 		component instanceof ToolExecutionComponent ||
 		component instanceof BashExecutionComponent ||
-		component instanceof ThoughtRowComponent
+		(component instanceof ThoughtRowComponent && component.isExpandable())
 	);
+}
+
+/**
+ * A thought row with nothing behind its heading is narration: never a click
+ * target, and never the body of the row above it.
+ */
+function isQuietThoughtLine(root: Component, plain: string): boolean {
+	const stack: Component[] = [root];
+	while (stack.length > 0) {
+		const component = stack.pop();
+		if (!component) {
+			continue;
+		}
+		if (component instanceof ThoughtRowComponent) {
+			if (component.isQuietHeading(plain)) {
+				return true;
+			}
+			continue;
+		}
+		stack.push(...(getChildren(component) ?? []));
+	}
+	return false;
 }
 
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** ❯ path tool — operation row header (not prose). ⬡ admits thought rows. */
+/**
+ * ▸ path tool — operation row header (not prose). ⬡ admits thought rows.
+ * Not ⏵: Chief's prompt mark, which no row draws.
+ */
 export function looksLikeToolHeaderLine(plain: string): boolean {
 	const t = plain.trim();
 	// Allow common chevron / ascii fallback glyphs used across themes, plus the
-	// ⬡ thought-aperture header and ▾/⌄ (the expanded ❯ disclosure) so an open
+	// ⬡ thought-aperture header and ▾/⌄ (the expanded ▸ disclosure) so an open
 	// row's header still resolves as a clickable header (to collapse).
-	return /^[›>▸▾•❯⌄⬡]\s+\S/.test(t);
+	return /^[›>▸▾•⌄⬡]\s+\S/.test(t);
 }
 
 /**
@@ -179,7 +204,7 @@ function rankToolsForHeaderLine(
 		if (!summary && !toolName) continue;
 
 		let score = 0;
-		const visibleLabel = plain.replace(/^[›>▸▾•❯⌄⬡]\s+/, "").trim();
+		const visibleLabel = plain.replace(/^[›>▸▾•⌄⬡]\s+/, "").trim();
 		if (item.headerLabel) {
 			if (visibleLabel === item.headerLabel) {
 				score += 2000 + item.headerLabel.length;
@@ -208,7 +233,7 @@ function rankToolsForHeaderLine(
 				score += 800 + distinctive.length;
 			} else {
 				// Truncated labels: "…/parent/file" or "prefix…suffix" — prefer end tokens.
-				const afterChevron = plain.replace(/^[›>▸▾•❯⌄⬡]\s+/, "");
+				const afterChevron = plain.replace(/^[›>▸▾•⌄⬡]\s+/, "");
 				const pathSpan = afterChevron.replace(/\s+\S+\s*$/, "").trim(); // drop trailing tool name
 				const ellipsisIdx = pathSpan.indexOf("…");
 				if (ellipsisIdx >= 0) {
@@ -277,7 +302,7 @@ export function matchToolFromHeaderLine(
 function normalizedPaintedHeaderIdentity(line: string): string {
 	return stripAnsiForHitTest(line)
 		.trim()
-		.replace(/^[›>▸▾•❯⌄⬡]\s+/, "")
+		.replace(/^[›>▸▾•⌄⬡]\s+/, "")
 		.trim();
 }
 
@@ -328,14 +353,14 @@ function matchToolFromPaintedHeader(
 		: undefined;
 }
 
-/** Peek body under an expanded ❯/⬡ row — indented, not a phase/prose line. */
+/** Peek body under an expanded row — indented, not a phase/prose line. */
 function looksLikeToolPeekBodyLine(rawLine: string, plain: string): boolean {
 	if (!plain) {
 		return false;
 	}
-	// Phase marks / status — never body.
+	// Phase marks, status and Chief's prompt (⏵) — never body.
 	if (
-		/^[⬡◆●]/.test(plain) ||
+		/^[⬡◆●⏵]/.test(plain) ||
 		plain.startsWith("Thinking") ||
 		plain.startsWith("Working")
 	) {
@@ -383,7 +408,10 @@ export function findToolFromPaintedFrame(
 	}
 
 	// 3) Peek body only: continuous indented lines up to a header (no blank gaps).
-	if (!looksLikeToolPeekBodyLine(rawAtClick, plainAtClick)) {
+	if (
+		!looksLikeToolPeekBodyLine(rawAtClick, plainAtClick) ||
+		isQuietThoughtLine(root, plainAtClick)
+	) {
 		return undefined;
 	}
 

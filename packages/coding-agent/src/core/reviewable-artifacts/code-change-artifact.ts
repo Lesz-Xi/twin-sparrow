@@ -140,7 +140,7 @@ export function createHashChainEvaluation(
 }
 
 const VERIFICATION_COMMAND_RE =
-	/(^|\s)(vitest|jest|pytest|cargo\s+test|go\s+test|swift\s+test|tsc\b|tsgo\b|npm\s+(run\s+)?(test|check|lint)|pnpm\s+(test|check|lint)|yarn\s+(test|check|lint))\b/i;
+	/(^|[\s/])(vitest|jest|pytest|cargo\s+test|go\s+test|swift\s+test|tsc\b|tsgo\b|npm\s+(run\s+)?(test|check|lint)|pnpm\s+(run\s+)?(test|check|lint)|yarn\s+(run\s+)?(test|check|lint))\b/i;
 
 export function isDeterministicVerificationCommand(command: string): boolean {
 	return VERIFICATION_COMMAND_RE.test(command.trim());

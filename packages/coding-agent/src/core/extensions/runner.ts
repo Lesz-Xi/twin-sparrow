@@ -6,6 +6,7 @@ import type { AgentMessage } from "@twin-sparrow/agent";
 import type { ImageContent, Model } from "@twin-sparrow/ai";
 import type { KeyId } from "@twin-sparrow/tui";
 import { type Theme, theme } from "../../modes/interactive/theme/theme.js";
+import type { CompanionRoutingDecision } from "../companion/companion-routing.js";
 import type {
 	CrucibleOrchestrator,
 	CrucibleResult,
@@ -261,6 +262,8 @@ export class ExtensionRunner {
 	private getRuntimeClaimsFn: () => RuntimeClaimState[] = () => [];
 	private getWorkingStatePromptSectionFn: () => string = () => "";
 	private getFocusModeFn: () => FocusMode = () => DEFAULT_FOCUS_MODE;
+	private getTurnCompanionFn: () => CompanionRoutingDecision | undefined = () =>
+		undefined;
 	private runCruciblePassFn: (task: string) => Promise<CrucibleResult> =
 		async () => ({
 			success: false,
@@ -337,6 +340,8 @@ export class ExtensionRunner {
 		this.getWorkingStatePromptSectionFn =
 			contextActions.getWorkingStatePromptSection;
 		this.getFocusModeFn = contextActions.getFocusMode;
+		this.getTurnCompanionFn =
+			contextActions.getTurnCompanion ?? (() => undefined);
 		this.runCruciblePassFn = contextActions.runCruciblePass;
 		this.getCrucibleFn = contextActions.getCrucible;
 
@@ -637,6 +642,7 @@ export class ExtensionRunner {
 			getRuntimeClaims: () => this.getRuntimeClaimsFn(),
 			getWorkingStatePromptSection: () => this.getWorkingStatePromptSectionFn(),
 			getFocusMode: () => this.getFocusModeFn(),
+			getTurnCompanion: () => this.getTurnCompanionFn(),
 			runCruciblePass: (task) => this.runCruciblePassFn(task),
 			getCrucible: () => this.getCrucibleFn(),
 		};

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planning · horizontal motion study</title>
+<style>
+:root{color-scheme:dark;--paper:#1b1b19;--ink:#e7e4dc;--muted:#b8b5ac;--dim:#96938c;--line:#46453f;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--paper);color:var(--ink)}
+*{box-sizing:border-box}body{margin:0}main{max-width:1100px;margin:auto;padding:40px}h1{font-size:23px;font-weight:500;letter-spacing:-.025em;margin:0 0 12px}p{max-width:74ch;line-height:1.65;font-size:13px;color:var(--muted)}
+.desk{margin:32px 0 24px;min-height:570px;display:flex;flex-direction:column;border-block:1px solid var(--line);padding:28px 0 22px;gap:24px}
+.header{display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:13px;color:var(--muted)}
+.body{display:flex;gap:48px;flex:1;padding:15px 0}.index{font-size:12px;color:var(--dim);min-width:120px}.copy{max-width:65ch}.copy h2{font-size:16px;font-weight:500;margin:0 0 12px}.copy p{margin:0 0 18px}
+.motion-dock{width:100%;display:flex;align-items:center;justify-content:center;min-height:142px;position:relative}
+canvas{display:block;width:min(100%,760px);height:142px}
+.footer{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:24px;min-height:34px}
+.sequence{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);min-height:24px}.sequence span[data-phase]{transition:color .2s}.sequence span[data-on=true]{color:var(--ink)}.sequence .arrow{opacity:.65}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}button{font:inherit;font-size:12px;padding:9px 13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:3px;cursor:pointer}button:hover{background:#32322d}button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.note{font-size:11px;color:var(--dim)}::selection{background:#d7cfb1;color:#1b1b19}a{color:inherit;text-underline-offset:3px}
+@media(max-width:600px){main{padding:26px 20px}.desk{margin-block:28px;min-height:600px;gap:18px}.header{align-items:flex-start;flex-direction:column;gap:8px}.body{gap:0}.index{display:none}.motion-dock,canvas{height:122px;min-height:122px}.footer{flex-direction:column;gap:10px}.sequence{gap:8px}.sequence .lead{width:100%}}
+@media(prefers-reduced-motion:reduce){.sequence span[data-phase]{transition:none}}
+</style>
+</head>
+<body><main>
+<h1>A field, not an orb.</h1>
+<p>Indexing → Tilling → Indexing → Weaving. One horizontal field at the foot of the plan, with continuous dot positions between gestures.</p>
+<section class="desk" aria-label="Simulated Plan aperture">
+<div class="header"><span>plan · Lifecycle repair</span><span id="state" role="status">Planning · draft in progress</span></div>
+<div class="body"><aside class="index">§1  Lifecycle<br><br>§2  Verification</aside><article class="copy"><h2>A document becomes reviewable only when its run settles successfully.</h2><p>Keep the plan readable while tools run. Keep approval, editing, revision and comments out of the action row until review is available.</p><p>An interruption preserves the draft, not a claim of completeness. Reopening it must preserve that distinction.</p><p class="note">Illustrative content. This is the offline motion study, not the live Plan interface.</p></article></div>
+<div class="motion-dock"><canvas width="1520" height="284" aria-hidden="true"></canvas></div>
+<div class="footer"><span id="actions">Review actions appear after successful completion.</span><span>Scroll · Close view</span></div>
+</section>
+<div class="sequence" aria-label="Motion sequence, not agent progress"><span class="lead">Motion study:</span><span data-phase="0" data-on="true">Indexing ↓</span><span class="arrow" aria-hidden="true">→</span><span data-phase="1">Tilling</span><span class="arrow" aria-hidden="true">→</span><span data-phase="2">Indexing →</span><span class="arrow" aria-hidden="true">→</span><span data-phase="3">Weaving</span><span class="arrow" aria-hidden="true">↻</span></div>
+<div class="controls" aria-label="Preview controls"><button data-state="planning" aria-pressed="true">Simulate planning</button><button data-state="ready" aria-pressed="false">Simulate complete</button><button data-state="interrupted" aria-pressed="false">Simulate interruption</button><button id="motion" aria-pressed="false">Pause motion</button><button id="restart">Replay from Indexing</button></div>
+<p class="note">The first Indexing pass scans top-to-bottom. The rake turns each furrow. The second Indexing pass scans left-to-right, then a shuttle lays the weft. The names above describe visual motifs—not actual agent stages or completion percentages. One loop is 15 seconds, including four soft handoffs.</p>
+<p class="note">No network or dependencies. Reduced motion keeps a still Indexing field. On completion, the field freezes, settles and recedes in 250 ms; “Ready for review” and the preview actions appear immediately. Interruption skips that success gesture. Reduced motion reaches the final state immediately. Motion also stops on pause, hidden page or when the field is offscreen. Native-terminal rendering remains unimplemented.</p>
+<p class="note">Gesture provenance: XI Lab <code>xi-demos-orbs.js</code> — Indexing/matrix, Tilling/till, Weaving/weave. Horizontal adaptation with independently authored geometry and transitions; no engine code copied. The Lab credits Jakub Antalik’s MIT Thinking Orbs engine; these presets are Lab extensions.</p>
+</main>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const phases=[{name:'Indexing',kind:'index',hold:2.7},{name:'Tilling',kind:'till',hold:4.5},{name:'Indexing',kind:'index-horizontal',hold:2.7},{name:'Weaving',kind:'weave',hold:4.5}];
+const TRANSITION=.9,SPEED=1.2,CYCLE=18,COLS=24,ROWS=6;
+const clamp=x=>Math.max(0,Math.min(1,x));
+const ease=x=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10);};
+const mix=(a,b,t)=>a+(b-a)*t;
+let state='planning',paused=false,visible=true,frame=0,elapsed=0,lastPaint=-Infinity,previous=null,paintCount=0,lastPhase=-1;
+const HANDOFF_MS=250;
+let handoff=null;
+function retireHandoff(){
+  const animation=handoff;handoff=null;
+  if(animation){animation.onfinish=null;animation.cancel();}
+}
+
+// A continuous serpentine traverse. Row handoffs turn outside the field;
+// quintic easing gives zero endpoint velocity rather than teleporting the tool.
+function toolAt(p){
+  const path=p*ROWS;
+  const row=Math.min(ROWS-1,Math.floor(path)),fraction=Math.min(1,path-row);
+  const direction=row%2===0?1:-1;
+  if(fraction<=.79 || row===ROWS-1){
+    const u=ease(Math.min(1,fraction/(row===ROWS-1?1:.79)));
+    return {x:direction===1?u:1-u,y:row/(ROWS-1),row,dir:direction};
+  }
+  const u=ease((fraction-.79)/.21);
+  return {x:direction===1?1:0,y:(row+u)/(ROWS-1),row,dir:mix(direction,-direction,u)};
+}
+// Stable identities across all three motifs: the grid, latent weft dots and
+// the small tool/tail field. No random particles or separate crossfade layers.
+function pose(kind,p){
+  const dots=[],tool=toolAt(p),end=Math.sin(Math.PI*clamp(p));
+  const toolEnvelope=ease(p*6)*ease((1-p)*6);
+  const laidAt=(row,u)=>ease((p*ROWS-row-(row%2===0?u:1-u)*.79)/.12);
+  for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
+    const u=col/(COLS-1),v=row/(ROWS-1);
+    let x=u,y=v,a=.24,r=.85;
+    if(kind==='index'||kind==='index-horizontal'){
+      const axis=kind==='index-horizontal'?u:v;
+      const d=axis-mix(-.24,1.24,p),sweep=Math.exp(-d*d/.022);
+      a=.23+.66*sweep;r=.82+.65*sweep;
+    }else if(kind==='till'){
+      const distance=(u-tool.x),lane=Math.exp(-Math.pow((v-tool.y)*7,2));
+      const lift=Math.exp(-distance*distance/.0055)*lane*end;
+      const done=laidAt(row,u);
+      y-=lift*(.115+.025*Math.sin(col*2.7));
+      y-=done*.014*Math.sin(col*1.9+row*.8)*end;
+      a=.22+.58*lift+.16*done;r=.82+.5*lift;
+    }else{
+      const laid=laidAt(row,u),wave=Math.exp(-Math.pow((u-tool.x)*10,2))*Math.exp(-Math.pow((v-tool.y)*7,2));
+      x+=.003*Math.sin(v*8+col*.6)*Math.sin(p*Math.PI*4)*end;
+      y+=((col+row)%2===0?-.019:.019)*laid;
+      a=.24+.25*laid+.38*wave*end;r=.82+.24*laid;
+    }
+    dots.push({id:`g${row}-${col}`,x,y,a,r});
+  }
+  for(let row=0;row<ROWS;row++)for(let col=0;col<COLS-1;col++){
+    const u=(col+.5)/(COLS-1),v=row/(ROWS-1),laid=laidAt(row,u);
+    const active=kind==='weave';
+    dots.push({id:`w${row}-${col}`,x:u,y:v+(col%2===0?.019:-.019)*(active?laid:0),a:active?.48*laid:0,r:.65});
+  }
+  for(let i=0;i<8;i++){
+    let x=tool.x,y=tool.y,a=0,r=.9;
+    if(kind==='till'){
+      if(i<3){x+=(i-1)*.012;y-=i===1?.013:.052;r=i===1?1.75:1.2;}
+      else{x-=tool.dir*(i-2)*.009;y-=.022+Math.sin(p*32+i)*.016;}
+      a=(i<3?.9:.45)*toolEnvelope;
+    }else if(kind==='weave'){
+      x-=tool.dir*i*.01;y-=.004;r=i===0?2:1.1;a=(.95-i*.1)*toolEnvelope;
+    }
+    dots.push({id:`t${i}`,x,y,a,r});
+  }
+  return dots;
+}
+function fieldAt(seconds){
+  let time=((seconds*SPEED)%CYCLE+CYCLE)%CYCLE,index=0;
+  while(index<phases.length-1&&time>=phases[index].hold+TRANSITION){time-=phases[index].hold+TRANSITION;index++;}
+  const phase=phases[index],next=phases[(index+1)%phases.length];
+  if(time<=phase.hold)return {index,name:phase.name,blend:0,dots:pose(phase.kind,time/phase.hold)};
+  const blend=ease((time-phase.hold)/TRANSITION),from=pose(phase.kind,1),to=pose(next.kind,0);
+  return {index,name:phase.name,blend,dots:from.map((d,i)=>({id:d.id,x:mix(d.x,to[i].x,blend),y:mix(d.y,to[i].y,blend),a:mix(d.a,to[i].a,blend),r:mix(d.r,to[i].r,blend)}))};
+}
+function draw(seconds){
+  const field=fieldAt(seconds),w=canvas.width,h=canvas.height;
+  if(ctx){
+    ctx.clearRect(0,0,w,h);ctx.fillStyle='#e7e4dc';
+    const left=w*.055,top=h*.22,span=w*.89,rise=h*.56;
+    const radius=Math.max(.85,Math.min(1.2,w/760))*2;
+    for(const dot of field.dots){if(dot.a<.006)continue;ctx.globalAlpha=dot.a;ctx.beginPath();ctx.arc(left+span*dot.x,top+rise*dot.y,dot.r*radius,0,Math.PI*2);ctx.fill();}
+    ctx.globalAlpha=1;
+  }
+  if(lastPhase!==field.index){document.querySelectorAll('[data-phase]').forEach(label=>label.dataset.on=String(Number(label.dataset.phase)===field.index));lastPhase=field.index;}
+  paintCount++;
+}
+function active(){return Boolean(ctx)&&state==='planning'&&!paused&&!reduced.matches&&!document.hidden&&visible;}
+function tick(now){frame=0;if(!active()){previous=null;return;}if(previous!==null)elapsed+=Math.min(100,now-previous)/1000;previous=now;if(now-lastPaint>=33){draw(elapsed);lastPaint=now;}frame=requestAnimationFrame(tick);}
+function sync(){
+  cancelAnimationFrame(frame);frame=0;previous=null;
+  if(handoff&&(reduced.matches||document.hidden||!visible||paused))retireHandoff();
+  canvas.style.visibility=state==='planning'||handoff?'visible':'hidden';
+  document.querySelector('#motion').setAttribute('aria-pressed',String(paused));
+  document.querySelector('#motion').textContent=paused?'Resume motion':'Pause motion';
+  if(state==='planning')draw(reduced.matches?0:elapsed);
+  else document.querySelectorAll('[data-phase]').forEach(label=>label.dataset.on='false');
+  if(active())frame=requestAnimationFrame(tick);
+}
+function setState(next){
+  const completing=state==='planning'&&next==='ready';
+  retireHandoff();
+  state=next;lastPhase=-1;
+  document.querySelectorAll('[data-state]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.state===state)));
+  document.querySelector('#state').textContent=state==='planning'?'Planning · draft in progress':state==='ready'?'Ready for review':'Interrupted · draft retained';
+  document.querySelector('#actions').textContent=state==='planning'?'Review actions appear after successful completion.':state==='ready'?'Approve · Edit · Revise · Comment (preview only)':'Resume or revise the unfinished draft; approval unavailable.';
+  // Readiness and the action row change above, before the finite visual exit.
+  // Freeze the last painted field; never wait for a motif boundary or loop end.
+  if(completing&&ctx&&!paused&&!reduced.matches&&!document.hidden&&visible){
+    const animation=canvas.animate([
+      {opacity:1,transform:'translateY(0) scaleY(1)'},
+      {opacity:0,transform:'translateY(3px) scaleY(.96)'}
+    ],{duration:HANDOFF_MS,easing:'cubic-bezier(.2,0,.2,1)',fill:'forwards'});
+    handoff=animation;
+    animation.onfinish=()=>{
+      if(handoff!==animation)return;
+      retireHandoff();
+      canvas.style.visibility=state==='planning'?'visible':'hidden';
+    };
+  }
+  sync();
+}
+document.querySelectorAll('[data-state]').forEach(button=>button.addEventListener('click',()=>setState(button.dataset.state)));
+document.querySelector('#motion').addEventListener('click',()=>{paused=!paused;sync();});
+document.querySelector('#restart').addEventListener('click',()=>{elapsed=0;paused=false;lastPaint=-Infinity;setState('planning');});
+reduced.addEventListener('change',()=>{lastPhase=-1;sync();});document.addEventListener('visibilitychange',sync);
+const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;sync();});observer.observe(canvas);
+const resize=new ResizeObserver(()=>{const rect=canvas.getBoundingClientRect();canvas.width=Math.round(rect.width*2);canvas.height=Math.round(rect.height*2);if(state==='planning')draw(reduced.matches?0:elapsed);else{retireHandoff();sync();}});resize.observe(canvas);
+window.addEventListener('pagehide',()=>{cancelAnimationFrame(frame);frame=0;retireHandoff();observer.disconnect();resize.disconnect();});
+window.planMotionStudy={sample(t){elapsed=t;paused=true;sync();},fieldAt,inspect(){return {state,paused,reduced:reduced.matches,visible,scheduled:frame!==0,paintCount,speed:SPEED,cycleSeconds:CYCLE/SPEED,handoffActive:handoff!==null,handoffMs:HANDOFF_MS,phase:fieldAt(reduced.matches?0:elapsed).name,phaseIndex:fieldAt(reduced.matches?0:elapsed).index,points:fieldAt(0).dots.length};}};
+sync();
+</script>
+</body></html>

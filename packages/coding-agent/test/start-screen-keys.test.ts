@@ -1,8 +1,12 @@
-import { parseKey } from "@twin-sparrow/tui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { parseKey, resetCapabilitiesCache } from "@twin-sparrow/tui";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { KeybindingsManager } from "../src/core/keybindings.js";
 import { CustomEditor } from "../src/modes/interactive/components/custom-editor.js";
 import { stripAnsiForHitTest } from "../src/modes/interactive/components/sgr-mouse.js";
+import {
+	BREEZE_MS,
+	SPARROW_GREETING_MS,
+} from "../src/modes/interactive/components/threshold-motion.js";
 import {
 	InteractiveMode,
 	StartupBannerComponent,
@@ -105,6 +109,23 @@ describe("start screen threads", () => {
 		expect(text).not.toContain("▸");
 		expect(text).not.toContain("↵");
 	});
+
+	it("wraps selection within three visible threads when more are supplied", () => {
+		const component = banner();
+		component.setRecentArcs(
+			Array.from({ length: 7 }, (_, index) => ({
+				title: `Thread ${index + 1}`,
+				modified: NOW,
+				path: `/s/${index + 1}.jsonl`,
+			})),
+		);
+		component.moveArcSelection(-1);
+		expect(component.getSelectedArc()?.path).toBe("/s/3.jsonl");
+		component.moveArcSelection(1);
+		expect(component.getSelectedArc()?.path).toBe("/s/1.jsonl");
+		for (let step = 0; step < 3; step += 1) component.moveArcSelection(1);
+		expect(component.getSelectedArc()?.path).toBe("/s/1.jsonl");
+	});
 });
 
 describe("empty-prompt keys", () => {
@@ -161,5 +182,118 @@ describe("empty-prompt keys", () => {
 		expect(instance.tryStartScreenKey("\r")).toBe(false);
 		expect(handleResumeSession).not.toHaveBeenCalled();
 		expect(instance.tryStartScreenKey("x")).toBe(false);
+	});
+});
+
+describe("clicks on the start screen's marks", () => {
+	const sgr = (column: number, row: number, press = true) =>
+		`\x1b[<0;${column};${row}${press ? "M" : "m"}`;
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllEnvs();
+		resetCapabilitiesCache();
+	});
+
+	/** The app with the start screen painted at the top, on the real (faked) clock. */
+	function clickMode(overlay = false) {
+		for (const name of [
+			"AURELIAN_EMBEDDED_TERMINAL",
+			"AURELIAN_TERMINAL_IMAGES",
+			"TERM_PROGRAM",
+		])
+			vi.stubEnv(name, "");
+		resetCapabilitiesCache();
+		vi.useFakeTimers();
+		vi.setSystemTime(NOW);
+		const banner = new StartupBannerComponent({
+			cwd: "/tmp/Twin-Sparrow",
+			version: "4.12",
+		});
+		banner.setRecentArcs(ARCS);
+		let lines = banner.render(100);
+		// A render repaints the frame, as the TUI does.
+		const requestRender = vi.fn(() => {
+			lines = banner.render(100);
+		});
+		const instance = Object.assign(Object.create(InteractiveMode.prototype), {
+			startupBannerComponent: banner,
+			chatContainer: { children: [banner] },
+			ui: {
+				requestRender,
+				hasVisibleExclusiveOverlay: () => overlay,
+				getPaintedContentFrame: () => ({
+					lines,
+					viewportTop: 0,
+					contentWidth: 100,
+					height: 40,
+				}),
+			},
+		}) as {
+			handleStartScreenMarkClick(data: string): { consume: true } | undefined;
+		};
+		const plain = lines.map(stripAnsiForHitTest);
+		const name = plain.findIndex((line) => line.includes("Twin-Sparrow"));
+		const greeting = plain.findIndex((line) => line.includes("Good evening"));
+		const textColumn = (plain[greeting] ?? "").indexOf("Good evening");
+		// Terminal rows and columns are 1-based.
+		const marks = {
+			sparrow: { column: 3, row: name + 1 },
+			blossom: { column: textColumn - 2, row: greeting + 1 },
+			name: { column: textColumn + 1, row: name + 1 },
+		};
+		const click = (at: { column: number; row: number }, press = true) =>
+			instance.handleStartScreenMarkClick(sgr(at.column, at.row, press));
+		return { banner, click, marks, requestRender, lines: () => lines };
+	}
+
+	it("plays the sparrow on a press, takes its release without playing again, then stops at rest", () => {
+		const { banner, click, marks, requestRender } = clickMode();
+		const play = vi.spyOn(banner, "play");
+		expect(click(marks.sparrow)).toEqual({ consume: true });
+		expect(click(marks.sparrow, false)).toEqual({ consume: true });
+		expect(play).toHaveBeenCalledTimes(1);
+		expect(play).toHaveBeenCalledWith("sparrow");
+		expect(banner.isMoving()).toBe(true);
+		vi.advanceTimersByTime(SPARROW_GREETING_MS + 100);
+		expect(banner.isMoving()).toBe(false);
+		// The frame clock stopped once the sparrow was at rest.
+		expect(vi.getTimerCount()).toBe(0);
+		expect(requestRender.mock.calls.length).toBeGreaterThan(20);
+	});
+
+	it("plays on a release where the host sends no press", () => {
+		const { banner, click, marks } = clickMode();
+		const play = vi.spyOn(banner, "play");
+		expect(click(marks.sparrow, false)).toEqual({ consume: true });
+		expect(play).toHaveBeenCalledWith("sparrow");
+	});
+
+	it("sways the flower and turns the quote on a click", () => {
+		const { banner, click, marks, lines } = clickMode();
+		const quoteLine = () =>
+			lines()
+				.map(stripAnsiForHitTest)
+				.find((line) => line.includes('"'));
+		const before = quoteLine();
+		expect(click(marks.blossom)).toEqual({ consume: true });
+		vi.advanceTimersByTime(BREEZE_MS + 100);
+		expect(banner.isMoving()).toBe(false);
+		expect(quoteLine()).not.toBe(before);
+	});
+
+	it("passes every other click on to the transcript", () => {
+		const { banner, click, marks } = clickMode();
+		const play = vi.spyOn(banner, "play");
+		expect(click(marks.name)).toBeUndefined();
+		expect(click({ column: 3, row: 200 })).toBeUndefined();
+		expect(play).not.toHaveBeenCalled();
+	});
+
+	it("leaves clicks to an exclusive overlay", () => {
+		const { banner, click, marks } = clickMode(true);
+		const play = vi.spyOn(banner, "play");
+		expect(click(marks.sparrow)).toBeUndefined();
+		expect(play).not.toHaveBeenCalled();
 	});
 });

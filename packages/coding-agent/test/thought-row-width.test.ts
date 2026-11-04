@@ -9,9 +9,8 @@ beforeAll(() => {
 	initTheme("dark", true);
 });
 
-// A monologue that compresses into a title + a multi-branch chip line — the
-// exact shape that crashed the TUI (chip line joined 3 branches with " · " and
-// overran a 104-col terminal). The engine render guard throws when any painted
+// A monologue that compresses into a title + three branches joined by " · " —
+// the shape that crashed the TUI (the branches overran a 104-col terminal). The engine render guard throws when any painted
 // line's visibleWidth exceeds the terminal width; this asserts the invariant it
 // enforces directly at the component, so the crash cannot recur.
 const VERBOSE_THINKING = [
@@ -31,12 +30,15 @@ function assertWithinWidth(lines: string[], width: number): void {
 describe("ThoughtRowComponent width invariant", () => {
 	// Computed inside tests — formatThoughtAperture reads the theme, which
 	// beforeAll initializes after describe collection.
-	it("produces a multi-line aperture (title + chip) for verbose thinking", () => {
-		// Guard the fixture: if compression ever collapses this to one line the
-		// tests below would pass vacuously.
-		expect(
-			formatThoughtAperture(VERBOSE_THINKING).split("\n").length,
-		).toBeGreaterThanOrEqual(2);
+	it("gives verbose thinking a heading wider than 104 columns, with more to open", () => {
+		// Guard the fixture: if compression ever shortens the heading, or the
+		// row stops opening, the tests below would pass vacuously.
+		const heading = formatThoughtAperture(VERBOSE_THINKING);
+		expect(heading.split(" · ").length).toBeGreaterThanOrEqual(3);
+		expect(visibleWidth(heading)).toBeGreaterThan(104);
+		const row = new ThoughtRowComponent();
+		row.setContent(heading, VERBOSE_THINKING);
+		expect(row.isExpandable()).toBe(true);
 	});
 
 	it("expanded detail shows cleaned reasoning sentences without a full-width fill", () => {
