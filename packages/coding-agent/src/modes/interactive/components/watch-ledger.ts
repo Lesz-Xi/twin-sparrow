@@ -92,7 +92,7 @@ function runMark(run: BackgroundRun): string {
 }
 
 /** The account's read line: whose message it is, and what was observed. */
-function readState(landing: ComsLanding): string {
+function readState(landing: ComsLanding, handed: boolean): string {
 	if (landing.own) return "your post — this seat wrote it";
 	if (landing.addressed === false)
 		return `for ${landing.coms?.to ?? "another seat"} — not this seat's to read`;
@@ -102,8 +102,9 @@ function readState(landing: ComsLanding): string {
 			: landing.carried
 				? "read — its arrival carried it whole to the companion"
 				: "read — the companion was shown it whole";
-	const delivery =
-		landing.delivery === "held"
+	const delivery = handed
+		? " · the companion has been asked to read it"
+		: landing.delivery === "held"
 			? landing.carried
 				? " · carried, waits for your next message"
 				: " · waits for you"
@@ -113,11 +114,12 @@ function readState(landing: ComsLanding): string {
 	return theme.fg("accent", `not yet — observed, not read${delivery}`);
 }
 
-function landingState(landing: ComsLanding): string {
+function landingState(landing: ComsLanding, handed: boolean): string {
 	if (landing.own) return "your post";
 	if (landing.addressed === false && landing.coms)
 		return `to ${landing.coms.to}`;
 	if (landing.read) return "read";
+	if (handed) return "unread · companion asked";
 	return landing.delivery === "held" ? "unread · waits for you" : "unread";
 }
 
@@ -187,9 +189,10 @@ export function ledgerRowParts(
 	if (row.kind === "landing") {
 		const { landing } = row;
 		const pressing = awaitsReading(landing);
+		const handed = registry.isHandedOver(landing);
 		const mark = !pressing
 			? theme.fg("dim", WATCH_MARKS.quiet)
-			: landing.delivery === "held"
+			: landing.delivery === "held" && !handed
 				? theme.fg("warning", WATCH_MARKS.held)
 				: theme.fg("accent", WATCH_MARKS.awaits);
 		const slug = printable(landing.coms?.slug ?? "");
@@ -198,7 +201,7 @@ export function ledgerRowParts(
 			`${mark} ${theme.fg("text", describeLanding(landing))}  ${theme.fg("muted", slug)}`,
 			theme.fg(
 				pressing ? "accent" : "dim",
-				`${landingState(landing)}${change} · ${formatAgo(now - landing.landedAt)}`,
+				`${landingState(landing, handed)}${change} · ${formatAgo(now - landing.landedAt)}`,
 			),
 		];
 	}
@@ -415,7 +418,7 @@ export class WatchLedgerComponent implements Component {
 				this.act(row, "stop");
 				break;
 			case "hand":
-				if (row?.kind === "landing" && awaitsReading(row.landing)) {
+				if (row?.kind === "landing" && this.canHand(row.landing)) {
 					this.actions.onHand(row.landing);
 					this.actions.onClose();
 					return;
@@ -515,6 +518,7 @@ export class WatchLedgerComponent implements Component {
 		} else if (row.kind === "landing" && awaitsReading(row.landing)) {
 			// Only a message waiting for this seat can be handed over or marked.
 			if (matchesKey(data, "enter")) {
+				if (!this.canHand(row.landing)) return;
 				this.actions.onHand(row.landing);
 				this.actions.onClose();
 				return;
@@ -522,6 +526,11 @@ export class WatchLedgerComponent implements Component {
 			if (data === "d") this.actions.onMarkRead(row.landing);
 		}
 		this.tui.requestRender();
+	}
+
+	/** It waits for this seat, and no hand-over of it is on its way. */
+	private canHand(landing: ComsLanding): boolean {
+		return awaitsReading(landing) && !this.registry.isHandedOver(landing);
 	}
 
 	private act(row: LedgerRow | undefined, action: "stop"): void {
@@ -589,17 +598,27 @@ export class WatchLedgerComponent implements Component {
 				? `${theme.bold(`${coms.number}`)}  ${coms.from} → ${coms.to}  ${theme.fg("muted", printable(coms.slug))}`
 				: theme.bold(printable(landing.name));
 			const waiting = awaitsReading(landing);
+			const handable = this.canHand(landing);
 			this.header(
 				lines,
 				head,
-				waiting ? "↵ ask companion to read · d mark read · esc" : "esc back",
-				waiting
+				handable
+					? "↵ ask companion to read · d mark read · esc"
+					: waiting
+						? "d mark read · esc"
+						: "esc back",
+				handable
 					? [
 							["ask companion to read", "hand"],
 							["mark read", "read"],
 							[BACK_LABEL, "back"],
 						]
-					: [[BACK_LABEL, "back"]],
+					: waiting
+						? [
+								["mark read", "read"],
+								[BACK_LABEL, "back"],
+							]
+						: [[BACK_LABEL, "back"]],
 				width,
 			);
 			lines.push(
@@ -616,7 +635,9 @@ export class WatchLedgerComponent implements Component {
 					`${formatAgo(now - landing.landedAt)} · ${landing.change === "added" ? "new" : "edited after posting"} · ${formatBytes(landing.size)}${theme.fg("dim", origin)}`,
 				),
 			);
-			lines.push(field("read", readState(landing)));
+			lines.push(
+				field("read", readState(landing, this.registry.isHandedOver(landing))),
+			);
 			if (landing.addressed === undefined && !landing.own) {
 				lines.push(
 					field(

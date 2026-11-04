@@ -508,6 +508,13 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 	let promptSince: number | undefined;
 	const promptPreparing = (): boolean =>
 		promptSince !== undefined && Date.now() - promptSince < PROMPT_PREPARING_MS;
+	/**
+	 * Idle with nothing queued, no hand-over is on its way: each was taken
+	 * up, taken back, or its prompt never started a run.
+	 */
+	const settleHandOvers = (): void => {
+		if (ctx?.isIdle() && !ctx.hasPendingMessages()) registry.settleHandOvers();
+	};
 
 	/** The seat this session last recorded for `dir`, from its own branch. */
 	const recordedSeat = (
@@ -650,6 +657,19 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 			const text = landing.carried
 				? `${which} waits for you: its arrival carried it whole (the file is ${quoted(landing.path)}). Act on it.`
 				: `Read the letter at ${quoted(landing.path)} in full before acting on it.`;
+			// A cancelled run puts what it had queued back in the prompt: a
+			// second hand-over would send this one twice.
+			if (ctx.hasUI && ctx.ui.getEditorText().includes(text)) {
+				registry.settleHandOvers(landing);
+				ctx.ui.notify(
+					"This hand-over is already in your prompt: press Enter to send it.",
+					"info",
+				);
+				return;
+			}
+			// A prompt can fail before its run starts; then no run ends to settle it.
+			const expiry = setTimeout(settleHandOvers, PROMPT_PREPARING_MS);
+			expiry.unref?.();
 			if (ctx.isIdle()) pi.sendUserMessage(text);
 			else pi.sendUserMessage(text, { deliverAs: "followUp" });
 			return;
@@ -940,6 +960,7 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 		const settle = setTimeout(() => {
 			if (!(ctx?.isIdle() ?? false)) return;
 			resend(registry.takeInFlight("follow"));
+			settleHandOvers();
 			publish();
 		}, FOLLOW_SETTLE_MS);
 		settle.unref?.();
@@ -1009,6 +1030,8 @@ export function bindWatches(pi: ExtensionAPI, registry: WatchRegistry): void {
 	pi.on("session_start", async (event, sessionCtx) => {
 		recorded.clear();
 		promptSince = undefined;
+		// Nothing queued in the last session reaches this one.
+		registry.settleHandOvers();
 		// A round's mailbox in this project is watched without asking; the
 		// watch only observes, and `/watch stop coms` ends it. The seat is the
 		// one this session recorded, never the seat that saved the mailbox

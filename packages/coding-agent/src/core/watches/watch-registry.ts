@@ -266,6 +266,11 @@ export class WatchRegistry {
 	private readonly listeners = new Set<(event: WatchEvent) => void>();
 	/** Ended runs whose arrival waits for Chief's next prompt. */
 	private readonly held = new Set<string>();
+	/**
+	 * Letters handed to the companion whose hand-over is still on its way:
+	 * queued, or in the run it started. Never saved.
+	 */
+	private readonly handed = new Set<string>();
 	private deliverer: ((event: WatchEvent) => void) | undefined;
 	private readonly undelivered: WatchEvent[] = [];
 	private readonly inFlight = new Map<string, InFlightArrival>();
@@ -603,9 +608,34 @@ export class WatchRegistry {
 		return this.mailboxList.some((mailbox) => mailbox.hasUnread);
 	}
 
-	/** Hand a letter that waits for this seat to the companion now. */
+	/** A hand-over of `landing` is still on its way to the companion. */
+	isHandedOver(landing: ComsLanding): boolean {
+		return this.handed.has(landing.path);
+	}
+
+	/**
+	 * Hand a letter that waits for this seat to the companion. One letter,
+	 * one hand-over: while the last is on its way another press sends nothing,
+	 * so copies cannot pile up in the queue.
+	 */
 	handOver(landing: ComsLanding): void {
+		if (!this.deliverer || this.handed.has(landing.path)) return;
+		this.handed.add(landing.path);
 		this.emit({ type: "hand", landing });
+		this.emit({ type: "changed" });
+	}
+
+	/**
+	 * Nothing is on its way any more, for `landing` or for every letter: the
+	 * run ended, or its queue was taken back. A letter still unread may be
+	 * handed over again.
+	 */
+	settleHandOvers(landing?: ComsLanding): void {
+		const changed = landing
+			? this.handed.delete(landing.path)
+			: this.handed.size > 0;
+		if (!landing) this.handed.clear();
+		if (changed) this.emit({ type: "changed" });
 	}
 
 	/**
@@ -653,12 +683,13 @@ export class WatchRegistry {
 		const notable = unread.length + held.length + running.length;
 		const first = unread[0];
 		if (first) {
+			const waitsForChief =
+				first.delivery === "held" && !this.isHandedOver(first);
 			return {
-				mark: first.delivery === "held" ? WATCH_MARKS.held : WATCH_MARKS.awaits,
-				label:
-					first.delivery === "held"
-						? `${describeLanding(first)} · waits for you`
-						: describeLanding(first),
+				mark: waitsForChief ? WATCH_MARKS.held : WATCH_MARKS.awaits,
+				label: waitsForChief
+					? `${describeLanding(first)} · waits for you`
+					: describeLanding(first),
 				tone: "accent",
 				more: notable - 1,
 			};

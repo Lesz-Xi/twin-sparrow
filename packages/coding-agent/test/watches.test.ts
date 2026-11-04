@@ -514,6 +514,7 @@ function fakeHost() {
 		cwd,
 		hasUI: true,
 		isIdle: () => idle,
+		hasPendingMessages: () => false,
 		sessionManager: {
 			getBranch: () => [
 				...branch,
@@ -524,6 +525,7 @@ function fakeHost() {
 			setStatus: (key: string, text: string | undefined) =>
 				statuses.set(key, text),
 			notify: () => {},
+			getEditorText: () => "",
 		},
 	});
 	return {

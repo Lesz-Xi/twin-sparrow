@@ -383,8 +383,12 @@ describe("F3 · F2 · F12 · seats: whose a mailbox's memory is, and how a seat 
 /** A host whose session is busy or idle on demand, recording what it is sent. */
 function busyHost() {
 	const sent: { content: string; options: unknown }[] = [];
+	const userMessages: { text: string; options: unknown }[] = [];
+	const notices: string[] = [];
 	const handlers = new Map<string, (e: unknown, c: unknown) => unknown>();
 	let idle = true;
+	let pending = false;
+	let editorText = "";
 	const api = {
 		on: (name: string, handler: never) => handlers.set(name, handler),
 		registerTool: () => {},
@@ -392,7 +396,8 @@ function busyHost() {
 		registerMessageRenderer: () => {},
 		sendMessage: (message: { content: string }, options?: unknown) =>
 			sent.push({ content: message.content, options }),
-		sendUserMessage: () => {},
+		sendUserMessage: (text: string, options?: unknown) =>
+			userMessages.push({ text, options }),
 		appendEntry: () => {},
 	} as unknown as ExtensionAPI;
 	const start = async (root: string, reason = "startup") =>
@@ -400,9 +405,14 @@ function busyHost() {
 			{ type: "session_start", reason },
 			{
 				cwd: root,
-				hasUI: false,
+				hasUI: true,
 				isIdle: () => idle,
-				ui: { setStatus: () => {}, notify: () => {} },
+				hasPendingMessages: () => pending,
+				ui: {
+					setStatus: () => {},
+					notify: (text: string) => notices.push(text),
+					getEditorText: () => editorText,
+				},
 				sessionManager: { getBranch: () => [] },
 			},
 		);
@@ -410,9 +420,17 @@ function busyHost() {
 		api,
 		handlers,
 		sent,
+		userMessages,
+		notices,
 		start,
 		setIdle: (value: boolean) => {
 			idle = value;
+		},
+		setPending: (value: boolean) => {
+			pending = value;
+		},
+		setEditorText: (value: string) => {
+			editorText = value;
 		},
 	};
 }
@@ -588,6 +606,129 @@ describe("F6 · F7 · F8 · F13 · F14 · delivery: an arrival never fails a pro
 		made.pollNow();
 		expect(host.sent).toHaveLength(1);
 		expect(host.sent[0]?.options).toBeUndefined();
+	});
+
+	describe("one letter, one hand-over", () => {
+		/** A held letter in a bound session, for the hand-over tests. */
+		async function heldLetter() {
+			const { root, coms } = round();
+			const made = registry();
+			const host = busyHost();
+			bindWatches(host.api, made);
+			await host.start(root);
+			made.watchMailbox(coms, "pi");
+			setWatchPostureProvider(() => "plan");
+			writeFileSync(join(coms, "02--claude-to-pi--x.md"), "X LETTER\n");
+			made.pollNow();
+			made.pollNow();
+			const landing = made.mailboxes[0]?.landings.at(-1);
+			if (!landing) throw new Error("the letter did not land");
+			return { made, host, landing };
+		}
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it("five presses while the companion works queue one message, and Esc gives back one", async () => {
+			const { made, harness, land } = await watchedSession();
+			let release: () => void = () => {};
+			const hold = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			harness.setResponses([
+				async () => {
+					await hold;
+					return fauxAssistantMessage("first");
+				},
+			]);
+			const first = harness.session.prompt("start");
+			await vi.waitFor(() => expect(harness.session.isStreaming).toBe(true));
+			land("02--claude-to-pi--late.md", "LATE LETTER\n");
+			const landing = made.mailboxes[0]?.landings.at(-1);
+			if (!landing) throw new Error("the letter did not land");
+			for (let press = 0; press < 5; press++) made.handOver(landing);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect(harness.session.getFollowUpMessages()).toHaveLength(1);
+			// What Esc does: take the queue back, then abort the turn.
+			expect(harness.session.clearQueue().followUp).toHaveLength(1);
+			const aborted = harness.session.abort();
+			release();
+			await aborted;
+			await first.catch(() => {});
+			await vi.waitFor(() => expect(made.isHandedOver(landing)).toBe(false), {
+				timeout: 4000,
+			});
+		});
+
+		it("a press while one is on its way sends nothing; a letter still unread can be asked for again once the run is over", async () => {
+			const { made, host, landing } = await heldLetter();
+			vi.useFakeTimers();
+			host.setIdle(false);
+			made.handOver(landing);
+			made.handOver(landing);
+			expect(host.userMessages).toEqual([
+				{ text: expect.any(String), options: { deliverAs: "followUp" } },
+			]);
+			// The run stopped with the message still queued: it is on its way.
+			host.setIdle(true);
+			host.setPending(true);
+			await host.handlers.get("agent_end")?.({}, {});
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(made.isHandedOver(landing)).toBe(true);
+			host.setPending(false);
+			await host.handlers.get("agent_end")?.({}, {});
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(made.isHandedOver(landing)).toBe(false);
+			made.handOver(landing);
+			expect(host.userMessages).toHaveLength(2);
+		});
+
+		it("a hand-over already in the prompt, after a cancel, is not sent beside it", async () => {
+			const { made, host, landing } = await heldLetter();
+			vi.useFakeTimers();
+			host.setIdle(false);
+			made.handOver(landing);
+			const [sent] = host.userMessages;
+			// Esc: the queue goes back to the prompt, and the run ends.
+			host.setEditorText(`draft\n\n${sent?.text}`);
+			host.setIdle(true);
+			await host.handlers.get("agent_end")?.({}, {});
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(made.isHandedOver(landing)).toBe(false);
+			made.handOver(landing);
+			expect(host.userMessages).toHaveLength(1);
+			expect(host.notices.join()).toContain("already in your prompt");
+			expect(made.isHandedOver(landing)).toBe(false);
+		});
+
+		it("a hand-over whose prompt never started a run frees its letter", async () => {
+			const { made, host, landing } = await heldLetter();
+			vi.useFakeTimers();
+			made.handOver(landing);
+			// Still running at the deadline: the run's end decides, not the clock.
+			host.setIdle(false);
+			await vi.advanceTimersByTimeAsync(120_000);
+			expect(made.isHandedOver(landing)).toBe(true);
+			host.setIdle(true);
+			made.settleHandOvers();
+			made.handOver(landing);
+			await vi.advanceTimersByTimeAsync(120_000);
+			expect(made.isHandedOver(landing)).toBe(false);
+		});
+
+		it("with no session bound a press hands nothing, and marks nothing", () => {
+			const { coms } = round();
+			const made = registry();
+			made.watchMailbox(coms, "pi");
+			writeFileSync(join(coms, "02--claude-to-pi--x.md"), "X\n");
+			made.pollNow();
+			made.pollNow();
+			const landing = made.mailboxes[0]?.landings.at(-1);
+			if (!landing) throw new Error("the letter did not land");
+			made.handOver(landing);
+			expect(made.isHandedOver(landing)).toBe(false);
+		});
 	});
 
 	it("F13 · the posture is judged as the app applies it, never by its raw spelling", () => {

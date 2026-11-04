@@ -532,6 +532,33 @@ describe("the watches card", () => {
 		card.dispose();
 	});
 
+	it("a letter handed over says so and offers no second hand-over until that one is over", () => {
+		const { registry } = round();
+		const unbind = registry.bindDeliverer(() => {});
+		const landing = registry.mailboxes[0]?.landings.at(-1);
+		if (!landing) throw new Error("no landing");
+		landing.delivery = "held";
+		expect(registry.catchword()?.label).toContain("waits for you");
+		const { card, frame } = stage(registry);
+		registry.openSurface();
+		click(card, frame(), "2 claude→pi");
+		click(card, frame(), "ask companion to read");
+		expect(rows(frame()).join("\n")).toMatch(
+			/2 claude→pi\s+universe-pushed\s+unread · companion asked/,
+		);
+		expect(registry.catchword()?.label).not.toContain("waits for you");
+		click(card, frame(), "2 claude→pi");
+		const account = rows(frame()).join("\n");
+		expect(account).not.toContain("ask companion to read");
+		expect(account).toMatch(/mark read · \[←\]$/m);
+		expect(account).toContain("the companion has been asked to read it");
+		registry.settleHandOvers();
+		expect(rows(frame()).join("\n")).toContain("ask companion to read");
+		expect(registry.catchword()?.label).toContain("waits for you");
+		unbind();
+		card.dispose();
+	});
+
 	it("a click on a shut card's row opens that row's account; stop stops a live run", async () => {
 		const { root, coms, registry } = round();
 		for (const n of [3, 4, 5])
