@@ -18,3 +18,20 @@ The full report, with context on the company, is `~/.twin-sparrow/agent/memory/x
 Also on the makers themselves: Escobedo, "My black clothes and my sketchbook" (0:04–0:07), "Polestar is an obsession for design. Being obsessed with designing the unconventional." (0:28–0:31), and seeing the car move, "when you see your kid walk for the first time… For designers, it's the ultimate reward." (1:46–2:10). Bernal: "My work is my passion." (0:28)
 
 Context on the company (history, ownership, finances, Formula 2030): the report's section 2, from Wikipedia's Polestar article, Wallpaper\* (Jonathan Bell, 2026-11-10) and Road & Track (Emmet White, 2026-11-10), all read 2026-11-12.
+
+## The taste (section 4), added 2026-11-17
+
+Read from thirty-one screenshots of Polestar's Polestar 4 SUV web page (desktop, about 1440 wide), taken by Chief. The method, every measure and the contact sheets are in `~/.twin-sparrow/agent/memory/xi-polestar-princip/page-2026-11-17/` (`measures.md`). Values marked ≈ are measured from pictures at a device scale of about 2.06, not taken from Polestar's code. Stills only: motion, the phone layout and their other pages were not read.
+
+| # | Taste line | What it rests on |
+|---|---|---|
+| 1 | The picture speaks | Every daylight heading measures ≈30px, the hero's name ≈28; the pictures and everything that isn't a flat colour fill ≈35% of the screens. Nothing typographic is laid over a picture's middle; the only words on the hero film sit low on the left. |
+| 2 | One voice | Five sizes found (≈30, ≈24, ≈15, ≈12, ≈11); regular weight only; no bold, italic or capitals used as labels. Headings set solid (≈1.0), body ≈1.15. |
+| 3 | Black is an act | Black (#000000) for every word, the filled action, the active underline and rail, and the ground of the sustainability chapter; the page otherwise #FFFFFF, #F0F0F0, #E1E1E1. |
+| 4 | One colour | One colour on the page itself, #E0762D, found only on the arrows of text links: ≈0.0015% of the screens. (The orange inside the car's own screens and the seat belts is in the photographs, not the page.) |
+| 5 | Edges without lines | Chapters separated by a change of ground (white, #F0F0F0, black, #E1E1E1); frames a 1px #D9D9D9; no shadow and no rounded card found on any of the 31 screens. |
+| 6 | Square, the height of a line | Buttons ≈32 high, square, ≈12 inner sides; outline for the soft ask, filled black for the real one, side by side; swatches ringed when chosen; a 1px track with a 2px black length; two thin arrows. |
+| 7 | Grey means not now | The model menu: the pointed model stays black, the rest #666666. The chapter rail: the section in view black, the rest #606060. |
+| 8 | Measured space | Margin ≈96, twelve columns, gutter ≈30 that is also a panel's inner side; title to its sentence ≈8, sentence to picture ≈30. |
+| 9 | Plain words | Labels and links name things ("Interior", "Explore features", "Polestar locations"); figures carry footnote numbers; chapter openings carry the only selling lines. |
+| 10 | Specimens, not scenes | The sustainability chapter: wool, leather and minerals alone on #141514 plates on black, lit from one side; the car in use is shown in daylight. |
