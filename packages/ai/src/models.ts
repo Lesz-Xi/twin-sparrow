@@ -78,8 +78,20 @@ function isGpt6Family(modelId: string): boolean {
  */
 const GPT6_ASTRA_PATTERN = /^gpt-6(?:\.\d+)?-astra(?:-|$)/;
 
-function isGpt6Astra(modelId: string): boolean {
-	return GPT6_ASTRA_PATTERN.test(openaiModelLeafId(modelId));
+/**
+ * GPT-6 Sol point releases (gpt-6.1-sol, gpt-6.2-sol, …). The original
+ * gpt-6-sol is deliberately excluded: it accepts `none`.
+ */
+const GPT6_SOL_POINT_RELEASE_PATTERN = /^gpt-6\.\d+-sol(?:-|$)/;
+
+/**
+ * Models that reject `reasoning.effort: "none"` with HTTP 400: every GPT-6
+ * Astra release and the GPT-6 Sol point releases (6.1 observed; 6.2+ assumed,
+ * since mapping `none` to `low` is the failure-safe direction).
+ */
+function rejectsNoneReasoningId(modelId: string): boolean {
+	const id = openaiModelLeafId(modelId);
+	return GPT6_ASTRA_PATTERN.test(id) || GPT6_SOL_POINT_RELEASE_PATTERN.test(id);
 }
 
 /**
@@ -109,13 +121,14 @@ export function supportsXhigh<TApi extends Api>(model: Model<TApi>): boolean {
 }
 
 /**
- * GPT-6 Astra (every point release) rejects `reasoning.effort: "none"` (HTTP 400).
- * GPT-6 Sol and Luna accept `none`, so this must remain model-specific.
+ * GPT-6 Astra (every release) and GPT-6 Sol point releases (6.1+) reject
+ * `reasoning.effort: "none"` (HTTP 400). GPT-6 Sol and Luna accept `none`,
+ * so this must remain model-specific.
  */
 export function rejectsNoneReasoning<TApi extends Api>(
 	model: Model<TApi>,
 ): boolean {
-	return isGpt6Astra(model.id);
+	return rejectsNoneReasoningId(model.id);
 }
 
 export type OpenAIReasoningEffort =
@@ -128,8 +141,8 @@ export type OpenAIReasoningEffort =
 
 /**
  * Clamp OpenAI reasoning effort to what the selected model accepts.
- * GPT-5.2+ reject `minimal` (map to `low`). GPT-6 Astra also rejects `none`;
- * GPT-6 Sol and Luna accept it.
+ * GPT-5.2+ reject `minimal` (map to `low`). GPT-6 Astra and the GPT-6 Sol
+ * point releases (6.1+) also reject `none`; GPT-6 Sol and Luna accept it.
  */
 export function clampOpenAIReasoningEffort(
 	modelId: string,
@@ -147,7 +160,7 @@ export function clampOpenAIReasoningEffort(
 	) {
 		return "low";
 	}
-	if (isGpt6Astra(id) && effort === "none") return "low";
+	if (rejectsNoneReasoningId(id) && effort === "none") return "low";
 	if (id === "gpt-5.1" && effort === "xhigh") return "high";
 	if (id === "gpt-5.1-codex-mini") {
 		return effort === "high" || effort === "xhigh" ? "high" : "medium";

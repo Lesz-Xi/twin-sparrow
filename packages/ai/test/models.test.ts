@@ -243,7 +243,7 @@ describe("model registry", () => {
 		expect(supportsXhigh(sol62)).toBe(true);
 		expect(supportsXhigh(astra62)).toBe(true);
 		expect(supportsXhigh(astra63)).toBe(true);
-		expect(rejectsNoneReasoning(sol62)).toBe(false);
+		expect(rejectsNoneReasoning(sol62)).toBe(true);
 		expect(rejectsNoneReasoning(astra62)).toBe(true);
 		expect(rejectsNoneReasoning(astra63)).toBe(true);
 	});
@@ -262,25 +262,25 @@ describe("model registry", () => {
 		expect(clampOpenAIReasoningEffort("gpt-5.6-sol", "minimal")).toBe("low");
 	});
 
-	it("applies the Astra none-rejection to every GPT-6 Astra point release", () => {
+	it("maps none to low for every GPT-6 Astra release and GPT-6 Sol point release", () => {
 		for (const id of [
 			"gpt-6.2-astra",
 			"gpt-6.3-astra",
 			"openai/gpt-6.3-astra",
 			"gpt-6-astra-pro",
+			"gpt-6.1-sol",
+			"gpt-6.2-sol",
+			"openai/gpt-6.2-sol",
 		]) {
 			expect(clampOpenAIReasoningEffort(id, "none")).toBe("low");
 			expect(clampOpenAIReasoningEffort(id, "minimal")).toBe("low");
 			expect(clampOpenAIReasoningEffort(id, "xhigh")).toBe("xhigh");
 		}
-		expect(clampOpenAIReasoningEffort("gpt-6.2-sol", "none")).toBe("none");
-		expect(clampOpenAIReasoningEffort("gpt-6.2-sol", "minimal")).toBe("low");
-		expect(clampOpenAIReasoningEffort("gpt-6.2-sol", "xhigh")).toBe("xhigh");
-		// Prefix look-alikes are not Astra.
+		// The original GPT-6 Sol still accepts none.
+		expect(clampOpenAIReasoningEffort("gpt-6-sol", "none")).toBe("none");
+		// Look-alikes are neither Astra nor a Sol point release.
 		expect(clampOpenAIReasoningEffort("gpt-6-astral", "none")).toBe("none");
-		expect(clampOpenAIReasoningEffort("gpt-6.2-sol-astra", "none")).toBe(
-			"none",
-		);
+		expect(clampOpenAIReasoningEffort("gpt-6.2-solar", "none")).toBe("none");
 	});
 
 	it("registers OpenRouter GLM-5.3 Flash (Ox Alpha) and the free GLM-5.2 route", () => {
