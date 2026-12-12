@@ -73,6 +73,16 @@ function isGpt6Family(modelId: string): boolean {
 }
 
 /**
+ * GPT-6 Astra and its point releases (gpt-6-astra, gpt-6.2-astra,
+ * gpt-6.3-astra, …), including suffixed variants such as gpt-6-astra-pro.
+ */
+const GPT6_ASTRA_PATTERN = /^gpt-6(?:\.\d+)?-astra(?:-|$)/;
+
+function isGpt6Astra(modelId: string): boolean {
+	return GPT6_ASTRA_PATTERN.test(openaiModelLeafId(modelId));
+}
+
+/**
  * Check if a model supports xhigh thinking level.
  *
  * Supported today:
@@ -99,13 +109,13 @@ export function supportsXhigh<TApi extends Api>(model: Model<TApi>): boolean {
 }
 
 /**
- * GPT-6 Astra rejects `reasoning.effort: "none"` (HTTP 400).
+ * GPT-6 Astra (every point release) rejects `reasoning.effort: "none"` (HTTP 400).
  * GPT-6 Sol and Luna accept `none`, so this must remain model-specific.
  */
 export function rejectsNoneReasoning<TApi extends Api>(
 	model: Model<TApi>,
 ): boolean {
-	return openaiModelLeafId(model.id).startsWith("gpt-6-astra");
+	return isGpt6Astra(model.id);
 }
 
 export type OpenAIReasoningEffort =
@@ -137,7 +147,7 @@ export function clampOpenAIReasoningEffort(
 	) {
 		return "low";
 	}
-	if (id.startsWith("gpt-6-astra") && effort === "none") return "low";
+	if (isGpt6Astra(id) && effort === "none") return "low";
 	if (id === "gpt-5.1" && effort === "xhigh") return "high";
 	if (id === "gpt-5.1-codex-mini") {
 		return effort === "high" || effort === "xhigh" ? "high" : "medium";

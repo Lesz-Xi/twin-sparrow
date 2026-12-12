@@ -200,6 +200,54 @@ describe("model registry", () => {
 		expect(rejectsNoneReasoning(sol)).toBe(false);
 	});
 
+	it("registers GPT-6.2 Sol, GPT-6.2 Astra, and GPT-6.3 Astra for ChatGPT subscription (openai-codex)", () => {
+		const sol62 = MODELS["openai-codex"]["gpt-6.2-sol"];
+		const astra62 = MODELS["openai-codex"]["gpt-6.2-astra"];
+		const astra63 = MODELS["openai-codex"]["gpt-6.3-astra"];
+		const codexRoute = {
+			api: "openai-codex-responses",
+			provider: "openai-codex",
+			baseUrl: "https://chatgpt.com/backend-api",
+			reasoning: true,
+			input: ["text", "image"],
+			maxTokens: 128000,
+		};
+
+		expect(sol62).toMatchObject({
+			...codexRoute,
+			id: "gpt-6.2-sol",
+			name: "GPT-6.2 Sol",
+			cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 },
+			contextWindow: 500000,
+		});
+		expect(astra62).toMatchObject({
+			...codexRoute,
+			id: "gpt-6.2-astra",
+			name: "GPT-6.2 Astra",
+			cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 0 },
+			contextWindow: 272000,
+		});
+		expect(astra63).toMatchObject({
+			...codexRoute,
+			id: "gpt-6.3-astra",
+			name: "GPT-6.3 Astra",
+			cost: { input: 10, output: 50, cacheRead: 1, cacheWrite: 0 },
+			contextWindow: 272000,
+		});
+
+		// Subscription-only for now: no API/Azure/OpenRouter routes without verified pricing.
+		for (const id of ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"]) {
+			expect((MODELS.openai as Record<string, unknown>)[id]).toBeUndefined();
+		}
+
+		expect(supportsXhigh(sol62)).toBe(true);
+		expect(supportsXhigh(astra62)).toBe(true);
+		expect(supportsXhigh(astra63)).toBe(true);
+		expect(rejectsNoneReasoning(sol62)).toBe(false);
+		expect(rejectsNoneReasoning(astra62)).toBe(true);
+		expect(rejectsNoneReasoning(astra63)).toBe(true);
+	});
+
 	it("applies model-specific GPT-6 reasoning constraints", () => {
 		expect(clampOpenAIReasoningEffort("gpt-6-astra", "none")).toBe("low");
 		expect(clampOpenAIReasoningEffort("gpt-6-astra", "minimal")).toBe("low");
@@ -212,6 +260,27 @@ describe("model registry", () => {
 		expect(clampOpenAIReasoningEffort("gpt-6-luna", "minimal")).toBe("low");
 		expect(clampOpenAIReasoningEffort("gpt-5.6-sol", "none")).toBe("none");
 		expect(clampOpenAIReasoningEffort("gpt-5.6-sol", "minimal")).toBe("low");
+	});
+
+	it("applies the Astra none-rejection to every GPT-6 Astra point release", () => {
+		for (const id of [
+			"gpt-6.2-astra",
+			"gpt-6.3-astra",
+			"openai/gpt-6.3-astra",
+			"gpt-6-astra-pro",
+		]) {
+			expect(clampOpenAIReasoningEffort(id, "none")).toBe("low");
+			expect(clampOpenAIReasoningEffort(id, "minimal")).toBe("low");
+			expect(clampOpenAIReasoningEffort(id, "xhigh")).toBe("xhigh");
+		}
+		expect(clampOpenAIReasoningEffort("gpt-6.2-sol", "none")).toBe("none");
+		expect(clampOpenAIReasoningEffort("gpt-6.2-sol", "minimal")).toBe("low");
+		expect(clampOpenAIReasoningEffort("gpt-6.2-sol", "xhigh")).toBe("xhigh");
+		// Prefix look-alikes are not Astra.
+		expect(clampOpenAIReasoningEffort("gpt-6-astral", "none")).toBe("none");
+		expect(clampOpenAIReasoningEffort("gpt-6.2-sol-astra", "none")).toBe(
+			"none",
+		);
 	});
 
 	it("registers OpenRouter GLM-5.3 Flash (Ox Alpha) and the free GLM-5.2 route", () => {
