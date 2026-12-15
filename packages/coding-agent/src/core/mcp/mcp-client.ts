@@ -52,7 +52,9 @@ export function formatMcpError(error: unknown, serverName: string): string {
 		error instanceof UnauthorizedError ||
 		message.toLowerCase().includes("unauthorized")
 	) {
-		return `MCP server "${serverName}" requires authentication. Run /mcp status for the authorization URL, then /mcp auth ${serverName} <code-or-redirect-url>.`;
+		// Signing in is the person's setting, not a task for the agent: say
+		// where it is done, so an agent does not improvise an OAuth flow.
+		return `MCP server "${serverName}" requires sign-in. Ask the user to sign in from 2041's Settings › Plugins & MCP, or to run \`twin-sparrow mcp login ${serverName}\` in a terminal; then /mcp reload. Do not try to complete the sign-in yourself.`;
 	}
 	if (error instanceof Error) {
 		return `MCP server "${serverName}" failed: ${error.message}`;
