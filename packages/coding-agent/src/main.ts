@@ -17,6 +17,7 @@ import { processFileArguments } from "./cli/file-processor.js";
 import { buildInitialMessage } from "./cli/initial-message.js";
 import { handleLibraryCommand } from "./cli/library-command.js";
 import { listModels } from "./cli/list-models.js";
+import { handleMcpCommand } from "./cli/mcp-command.js";
 import { selectSession } from "./cli/session-picker.js";
 import {
 	formatLoadedEnvFilesMessage,
@@ -436,6 +437,10 @@ export async function main(args: string[]) {
 	}
 
 	if (await handleLibraryCommand(args)) {
+		return;
+	}
+
+	if (await handleMcpCommand(args)) {
 		return;
 	}
 
