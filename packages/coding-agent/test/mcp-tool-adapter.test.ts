@@ -51,6 +51,90 @@ class FakeMcpClient implements McpToolClient {
 }
 
 describe("MCP tool adapter", () => {
+	it("registers hosted TinyFish Search and Fetch without dropping input constraints or data", () => {
+		const tinyfish = {
+			...server,
+			name: "tinyfish",
+			url: "https://agent.tinyfish.ai/mcp",
+		};
+		const inputSchema = {
+			type: "object" as const,
+			properties: {
+				query: { type: "string", minLength: 1, example: "Philippines news" },
+				example: { type: "string", const: "literal property" },
+				options: {
+					type: "object",
+					properties: {
+						mode: { const: { example: "literal value" }, example: {} },
+					},
+					additionalProperties: false,
+				},
+			},
+			required: ["query"],
+			additionalProperties: false,
+		};
+		const tools = ["search", "fetch_content"].map((name) => ({
+			name,
+			inputSchema,
+		}));
+		const client = new FakeMcpClient();
+		const { definitions, diagnostics } = createMcpToolDefinitions(
+			tinyfish,
+			tools,
+			client,
+		);
+		expect(definitions.map(({ name }) => name)).toEqual([
+			"mcp__tinyfish__search",
+			"mcp__tinyfish__fetch_content",
+		]);
+		expect(diagnostics).toHaveLength(2);
+		for (const definition of definitions) {
+			expect(definition.parameters).not.toHaveProperty(
+				"properties.query.example",
+			);
+			const valid = {
+				query: "news",
+				example: "literal property",
+				options: { mode: { example: "literal value" } },
+			};
+			const validate = (args: Record<string, unknown>) =>
+				validateToolArguments(definition, {
+					type: "toolCall",
+					id: "tinyfish-test",
+					name: definition.name,
+					arguments: args,
+				});
+			expect(validate(valid)).toEqual(valid);
+			// Preserve the existing scalar coercion policy, not just rejection paths.
+			expect(validate({ query: 5 })).toEqual({ query: "5" });
+			for (const invalid of [
+				{},
+				{ query: "" },
+				{ query: {} },
+				{ query: "news", extra: true },
+				{ query: "news", options: { mode: {} } },
+			]) {
+				expect(() => validate(invalid)).toThrow();
+			}
+		}
+		expect(inputSchema.properties.query.example).toBe("Philippines news");
+		const untouched = [
+			createMcpToolDefinitions(server, tools, client),
+			createMcpToolDefinitions(
+				tinyfish,
+				[{ name: "get_run", inputSchema }],
+				client,
+			),
+		];
+		for (const result of untouched) {
+			expect(result.diagnostics).toEqual([]);
+			expect(result.definitions[0]?.parameters).toHaveProperty(
+				"properties.query.example",
+				"Philippines news",
+			);
+		}
+	});
+
 	it("namespaces remote MCP tool names", () => {
 		expect(createMcpToolName("Rindler AI", "search-things")).toBe(
 			"mcp__rindler_ai__search_things",

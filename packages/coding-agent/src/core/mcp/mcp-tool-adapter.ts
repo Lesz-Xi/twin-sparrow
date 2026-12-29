@@ -20,6 +20,7 @@ import {
 import { DEFAULT_MAX_BYTES, formatSize } from "../tools/truncate.js";
 import { formatMcpError, type McpToolClient } from "./mcp-client.js";
 import type { McpServerDefinition } from "./mcp-config.js";
+import { correctTinyFishInputSchema } from "./tinyfish-schema-compat.js";
 
 export { looksLikeResearchSearch } from "../tools/research-search.js";
 
@@ -398,6 +399,16 @@ export function createMcpToolDefinitions(
 				? budgetPolicy.exaTextMaxChars
 				: DEFAULT_MAX_BYTES;
 
+		const { inputSchema, corrected } = correctTinyFishInputSchema(
+			server,
+			remoteTool,
+		);
+		if (corrected) {
+			diagnostics.push(
+				`MCP server "${server.name}" tool "${remoteTool.name}": removed nonstandard TinyFish example annotations; input constraints are unchanged.`,
+			);
+		}
+
 		definitions.push({
 			name: toolName,
 			label: `MCP ${server.name}/${remoteTool.name}`,
@@ -414,7 +425,7 @@ export function createMcpToolDefinitions(
 						? formatMcpBudgetGuidelines(budgetPolicy)
 						: []),
 			],
-			parameters: normalizeMcpInputSchema(remoteTool.inputSchema),
+			parameters: normalizeMcpInputSchema(inputSchema),
 			execute: async (
 				_toolCallId: string,
 				params: unknown,
